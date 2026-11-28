@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  DEFAULT_CONFIG, PRESETS, estimate, initialState, input, messages, render, shape, withPreset,
+  DEFAULT_CONFIG, PRESETS, estimate, flubStats, initialState, input, messages, render, shape, withPreset,
   type RouterConfig,
 } from "./router.js";
 
@@ -207,5 +207,72 @@ describe("dequantize (stepped controllers)", () => {
     for (const f of render(st, c, vals.length * 30)) out.push((f.bytes[2]! << 7) | f.bytes[5]!);
     const changes = out.slice(10);
     expect(new Set(changes).size).toBeGreaterThan(vals.length * 4);
+  });
+});
+
+describe("key delay (flubs)", () => {
+  // frameMs 1 so emission times are exact (normally they fall on the next frame).
+  const kd = (ms: number) => cfg({ keyDelayMs: ms, sourceChannel: 5, frameMs: 1, destinations: [] });
+  const on = (n: number, v = 90) => [0x94, n, v];
+  const off = (n: number) => [0x94, n, 0];      // the Dio's note-off: note-on velocity 0
+  /** Feed events, render a frame every ms, collect what reaches the synth. */
+  function play(c: RouterConfig, events: Array<[number, number[]]>, until: number) {
+    const st = initialState();
+    const sent: Array<[number, number[]]> = [];
+    let i = 0;
+    for (let t = 0; t <= until; t++) {
+      while (i < events.length && events[i]![0] <= t) { for (const m of input(st, c, events[i]![0], events[i]![1])) sent.push([events[i]![0], m]); i++; }
+      for (const f of render(st, c, t)) for (const m of messages(f.bytes)) sent.push([f.t, m]);
+    }
+    return { st, sent };
+  }
+  const notesOn = (sent: Array<[number, number[]]>) => sent.filter(([, m]) => (m[0]! & 0xf0) === 0x90 && m[2]! > 0).map(([t, m]) => [t, m[1]]);
+
+  it("passes notes straight through when off", () => {
+    const { sent } = play(kd(0), [[0, on(60)], [100, on(62)], [104, off(60)]], 120);
+    expect(notesOn(sent)).toEqual([[0, 60], [100, 62]]);
+  });
+
+  it("never delays the first note of a phrase", () => {
+    const { sent } = play(kd(8), [[10, on(60)]], 30);
+    expect(notesOn(sent)).toEqual([[10, 60]]);
+  });
+
+  it("swallows a note replaced within the delay (the Dio's overlap pattern)", () => {
+    // 60 sounding; fingers pass through 62 for 5 ms on the way to 64.
+    const { st, sent } = play(kd(8), [[0, on(60)], [100, on(62)], [104, off(60)], [105, on(64)], [109, off(62)]], 140);
+    expect(notesOn(sent)).toEqual([[0, 60], [113, 64]]);   // 62 never sounds; 64 after 8 ms
+    // legato kept: 60's off comes AFTER 64's on
+    const tOff60 = sent.find(([, m]) => m[1] === 60 && m[2] === 0)![0];
+    expect(tOff60).toBeGreaterThanOrEqual(113);
+    expect(st.suppressed).toBe(1);
+  });
+
+  it("delays a clean legato change by exactly the delay", () => {
+    const { sent } = play(kd(7), [[0, on(60)], [200, on(62)], [205, off(60)]], 230);
+    expect(notesOn(sent)).toEqual([[0, 60], [207, 62]]);
+  });
+});
+
+describe("flub analysis", () => {
+  it("finds short legato notes and suggests a key delay", () => {
+    const c = cfg({ flubMs: 40, sourceChannel: 5, destinations: [] });
+    const st = initialState();
+    const seq: Array<[number, number[]]> = [];
+    let t = 0;
+    // 8 clean notes of 300 ms with a 6–12 ms flub between some of them
+    for (let i = 0; i < 8; i++) {
+      seq.push([t, [0x94, 60 + i, 90]]);
+      if (i % 2) { seq.push([t + 300, [0x94, 90, 90]]); t += 300 + 6 + i; } else t += 300;
+    }
+    seq.push([t, [0x94, 72, 90]], [t + 300, [0x94, 72, 0]]); // end on a real note, then release
+    for (const [tt, m] of seq) input(st, c, tt, m);
+    const s = flubStats(st, c);
+    expect(s.flubs.length).toBe(4);
+    expect(s.flubs.every((f) => f.lenMs < 40 && f.note === 90)).toBe(true);
+    expect(s.suggestedKeyDelayMs).toBeGreaterThanOrEqual(10);
+    expect(s.suggestedKeyDelayMs).toBeLessThanOrEqual(16);
+    // flubs of 7, 9, 11, 13 ms: two under 10 ms, two from 10 to 20
+    expect(s.histogram.filter((h) => h.upTo <= 20).map((h) => h.count)).toEqual([2, 2]);
   });
 });

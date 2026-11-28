@@ -18,9 +18,10 @@
  * without hardware.
  */
 import {
-  DEFAULT_CONFIG, PRESETS, initialState, input, messages, render, shape,
+  DEFAULT_CONFIG, PRESETS, flubStats, initialState, input, messages, render, shape,
   type Destination, type RouterConfig, type RouterState,
 } from "./router.ts";
+import { capture, toCSV, toJSON, toMidi, type NoteEvent, type Phrase, type Sample } from "./capture.ts";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -86,7 +87,20 @@ function onInput(t: number, bytes: number[]) {
   if (learning) noteForLearn(bytes);
   for (const m of input(st, cfg, t, bytes)) send(m);
   if ((bytes[0]! & 0xf0) === 0xb0 && bytes[1] === cfg.gateCc) gateEvents.push([t, bytes[2]! >= 64]);
-  if (isSource(bytes)) rawTrace.push([t, st.rawIn]);
+  if (isSource(bytes)) { rawTrace.push([t, st.rawIn]); rawHist.push([t, st.rawIn]); }
+  const type = bytes[0]! & 0xf0;
+  if (type === 0x90 || type === 0x80) noteHist.push({ t, note: bytes[1]!, vel: bytes[2]!, on: type === 0x90 && bytes[2]! > 0 });
+}
+
+// ─── History for capture (the last minute) ──────────────────────────────
+
+const HISTORY_MS = 60000;
+const rawHist: Sample[] = [];
+const outHist: Sample[] = [];
+const noteHist: NoteEvent[] = [];
+function trimHistory(now: number) {
+  for (const h of [rawHist, outHist] as Sample[][]) while (h.length && h[0]![0] < now - HISTORY_MS) h.shift();
+  while (noteHist.length && noteHist[0]!.t < now - HISTORY_MS) noteHist.shift();
 }
 
 function isSource(b: number[]) {
@@ -130,6 +144,7 @@ function tick() {
   if (demo.on) demoStep(now);
   for (const f of render(st, cfg, now + cfg.frameMs)) send(f.bytes, f.t);
   outTrace.push([now, st.value]);
+  outHist.push([now, st.value]);
   if (now - lastRateAt >= 1000) { sentPerSecond = sentCount; sentCount = 0; lastRateAt = now; }
 }
 let lastRateAt = performance.now();
@@ -141,7 +156,8 @@ function reset() {
 
 // ─── Demo input (Zefiro-like) ───────────────────────────────────────────
 
-const demo = { on: false, t0: 0, lastSent: -1, nextAt: 0, glitchAt: 0, lip: true };
+const demo = { on: false, t0: 0, lastSent: -1, nextAt: 0, glitchAt: 0, lip: true,
+  slot: -1, step: 0, note: null as number | null, pendingFlub: null as { at: number; note: number; flub: number } | null };
 
 function demoValue(t: number): number {
   // Phrases of ~1.6 s: slow swell, a fast accent, a release, a breath.
@@ -162,12 +178,37 @@ function demoStep(now: number) {
     let v = Math.round(demoValue(t) * 127);
     // The measured hard-blow glitch: 127 → 0 → back, inside 10 ms, once a phrase.
     if (p > 1.02 && p < 1.03) v = 0;
+    // Notes: a new one every 320 ms while breathing; one change in three passes
+    // through a neighbour for 9 ms on the way (a flub), the way fingers do.
+    const chBits = cfg.sourceChannel ? cfg.sourceChannel - 1 : 0;
+    const slot = Math.floor((p * 1000) / 320);
+    if (p < 1.9 && slot !== demo.slot) {
+      demo.slot = slot;
+      const next = DEMO_LINE[(demo.step++) % DEMO_LINE.length]!;
+      if (demo.step % 3 === 0 && demo.note !== null) {
+        onInput(t, [0x90 | chBits, next + 1, 90]);
+        onInput(t + 4, [0x90 | chBits, demo.note, 0]);
+        demo.pendingFlub = { at: t + 9, note: next, flub: next + 1 };
+      } else {
+        onInput(t, [0x90 | chBits, next, 90]);
+        if (demo.note !== null) onInput(t + 5, [0x90 | chBits, demo.note, 0]);
+        demo.note = next;
+      }
+    }
+    if (demo.pendingFlub && t >= demo.pendingFlub.at) {
+      const f = demo.pendingFlub; demo.pendingFlub = null;
+      onInput(f.at, [0x90 | chBits, f.note, 90]);
+      onInput(f.at + 4, [0x90 | chBits, f.flub, 0]);
+      demo.note = f.note;
+    }
+    if (p >= 1.9 && demo.note !== null) { onInput(t, [0x90 | chBits, demo.note, 0]); demo.note = null; demo.slot = -1; }
     if (v === demo.lastSent) continue;
     demo.lastSent = v;
     const src = typeof cfg.source === "number" ? cfg.source : 2;
-    onInput(t, [0xb0 | (cfg.sourceChannel ? cfg.sourceChannel - 1 : 0), src, v]);
+    onInput(t, [0xb0 | chBits, src, v]);
   }
 }
+const DEMO_LINE = [62, 65, 67, 69, 67, 64, 62];
 
 // ─── Drawing ────────────────────────────────────────────────────────────
 
@@ -229,6 +270,80 @@ function drawCurve() {
   g.stroke();
 }
 
+// ─── Flubs ──────────────────────────────────────────────────────────────
+
+const NAMES = ["C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B"];
+const noteName = (n: number | null) => (n === null ? "—" : `${NAMES[n % 12]}${Math.floor(n / 12) - 1}`);
+
+function renderFlubs() {
+  const s = flubStats(st, cfg);
+  const pct = s.legato ? Math.round((100 * s.flubs.length) / s.legato) : 0;
+  $("flub-stats").textContent = s.notes
+    ? `${s.notes} notes · ${s.legato} legato changes · ${s.flubs.length} shorter than ${cfg.flubMs} ms (${pct}%)` +
+      (cfg.keyDelayMs > 0 ? ` · ${s.suppressed} held back by the key delay` : "") +
+      (s.suggestedKeyDelayMs !== null ? ` · suggested key delay ${s.suggestedKeyDelayMs} ms` : "")
+    : "No notes yet.";
+  $("flub-list").innerHTML = s.flubs.slice(-6).reverse().map((f) =>
+    `<li>${noteName(f.prev)} → <strong>${noteName(f.note)}</strong> (${Math.round(f.lenMs)} ms) → ${noteName(f.next)}</li>`).join("");
+  const c = $("flub-hist") as HTMLCanvasElement, g = c.getContext("2d")!;
+  const W = c.width, H = c.height, n = s.histogram.length, max = Math.max(1, ...s.histogram.map((h) => h.count));
+  g.clearRect(0, 0, W, H);
+  g.font = `${Math.round(H / 8)}px ${getComputedStyle(document.body).fontFamily}`;
+  s.histogram.forEach((h, i) => {
+    const bw = W / n, x = i * bw, bh = ((H - 28) * h.count) / max;
+    g.fillStyle = h.upTo <= cfg.flubMs ? css("--es-danger") : css("--es-accent");
+    g.fillRect(x + 3, H - 18 - bh, bw - 6, bh);
+    g.fillStyle = css("--es-fg-muted");
+    g.fillText(h.upTo === Infinity ? "more" : `<${h.upTo}`, x + 4, H - 4);
+  });
+}
+
+// ─── Capture ────────────────────────────────────────────────────────────
+
+const captures: Phrase[] = [];
+
+function download(name: string, data: string | Uint8Array, type: string) {
+  const url = URL.createObjectURL(new Blob([data as BlobPart], { type }));
+  const a = document.createElement("a");
+  a.href = url; a.download = name;
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+function captureNow() {
+  trimHistory(performance.now());
+  const name = `breath ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`;
+  const p = capture(rawHist, outHist, noteHist, name);
+  if (!p) { status("Nothing to capture yet: play a phrase first."); return; }
+  captures.unshift(p);
+  if (captures.length > 12) captures.pop();
+  status(`Captured ${(p.durationMs / 1000).toFixed(2)} s, ${p.notes.length} notes.`);
+  renderCaptures();
+}
+
+function renderCaptures() {
+  const host = $("captures");
+  host.replaceChildren();
+  captures.forEach((p, i) => {
+    const row = document.createElement("div");
+    row.className = "capture";
+    const file = p.name.replace(/[^a-z0-9]+/gi, "-");
+    row.innerHTML = `<canvas width="240" height="48" aria-label="Shape of ${p.name}"></canvas>
+      <span class="cap-name">${p.name} · ${(p.durationMs / 1000).toFixed(2)} s · ${p.notes.length} notes</span>
+      <button type="button" class="btn" data-f="json">JSON</button>
+      <button type="button" class="btn" data-f="csv">CSV</button>
+      <button type="button" class="btn" data-f="mid">MIDI</button>`;
+    const g = row.querySelector("canvas")!.getContext("2d")!;
+    g.strokeStyle = css("--es-accent"); g.lineWidth = 2; g.beginPath();
+    p.curve256.forEach((v, k) => { const x = (k / 255) * 240, y = 46 - v * 44; k ? g.lineTo(x, y) : g.moveTo(x, y); });
+    g.stroke();
+    row.querySelector('[data-f="json"]')!.addEventListener("click", () => download(`${file}.json`, toJSON(captures[i]!), "application/json"));
+    row.querySelector('[data-f="csv"]')!.addEventListener("click", () => download(`${file}.csv`, toCSV(captures[i]!), "text/csv"));
+    row.querySelector('[data-f="mid"]')!.addEventListener("click", () => download(`${file}.mid`, toMidi(captures[i]!), "audio/midi"));
+    host.append(row);
+  });
+}
+
 // ─── Form ───────────────────────────────────────────────────────────────
 
 const SLIDERS: Array<[keyof RouterConfig, string, number, number, number, (v: number) => string]> = [
@@ -241,9 +356,15 @@ const SLIDERS: Array<[keyof RouterConfig, string, number, number, number, (v: nu
   ["frameMs", "Frame", 1, 10, 0.5, (v) => `${v} ms (${Math.round(1000 / v)} /s)`],
 ];
 
+const NOTE_SLIDERS: typeof SLIDERS = [
+  ["keyDelayMs", "Key delay", 0, 30, 1, (v) => (v ? `${v} ms` : "off")],
+  ["flubMs", "Flub threshold", 10, 80, 1, (v) => `notes under ${v} ms`],
+];
+
 function buildSliders() {
-  const host = $("sliders");
-  for (const [key, label, min, max, step, fmt] of SLIDERS) {
+  for (const [hostId, list] of [["sliders", SLIDERS], ["note-sliders", NOTE_SLIDERS]] as const) {
+  const host = $(hostId);
+  for (const [key, label, min, max, step, fmt] of list) {
     const id = `s-${key}`;
     const row = document.createElement("div");
     row.className = "slider";
@@ -257,10 +378,11 @@ function buildSliders() {
       drawCurve(); saveConfig();
     });
   }
+  }
 }
 
 function syncForm() {
-  for (const [key, , , , , fmt] of SLIDERS) {
+  for (const [key, , , , , fmt] of [...SLIDERS, ...NOTE_SLIDERS]) {
     const inp = $(`s-${key}`) as HTMLInputElement;
     inp.value = String(cfg[key]);
     ($(`s-${key}-v`) as HTMLOutputElement).textContent = fmt(Number(cfg[key]));
@@ -357,6 +479,9 @@ function wire() {
     demo.t0 = demo.nextAt = performance.now();
     reset();
   });
+  $("capture").addEventListener("click", captureNow);
+  $("flub-reset").addEventListener("click", () => { st.noteLog = []; st.suppressed = 0; renderFlubs(); });
+  setInterval(() => { renderFlubs(); trimHistory(performance.now()); }, 500);
   syncForm();
   startTicker();
   requestAnimationFrame(drawScope);

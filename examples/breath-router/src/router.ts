@@ -22,6 +22,11 @@
  *      destination takes it.
  *   3. Gate (optional): a lip sensor (the Zefiro's CC1, on/off) can close
  *      the breath, so lips off fades the phrase out over the release time.
+ *   3b. Key delay (optional, notes): in a legato transition, a new note is held
+ *      back for `keyDelayMs`; if another note replaces it within that time, the
+ *      first never sounds (a fingering "flub" between two notes). The old
+ *      note's note-off waits for the new note, so legato stays legato. The
+ *      first note of a phrase is never delayed.
  *   4. Route: any number of destinations (7-bit CC, 14-bit CC pair, channel
  *      pressure), each with its own channel, range and number.
  *
@@ -63,6 +68,11 @@ export interface RouterConfig {
 
   destinations: Destination[];
   passThrough: boolean;
+
+  /** Hold legato note changes this long; a note replaced within it never sounds. 0 = off. */
+  keyDelayMs: number;
+  /** Legato notes shorter than this count as flub candidates in the analysis. */
+  flubMs: number;
 }
 
 export const DEFAULT_CONFIG: RouterConfig = {
@@ -82,6 +92,8 @@ export const DEFAULT_CONFIG: RouterConfig = {
   frameMs: 3,
   destinations: [{ kind: "cc14", channel: 1, cc: 2, min: 0, max: 1 }],
   passThrough: true,
+  keyDelayMs: 0,
+  flubMs: 40,
 };
 
 /** Starting points measured with Manifold's probe (2026-11-28). */
@@ -114,13 +126,25 @@ export interface RouterState {
   dqInit: boolean; dqPrev: number; dqEdge: number; dqRate: number; dqT: number;
   dqLo: number; dqHi: number; dqQuantum: number;
   lsbSeen: boolean; // a 14-bit LSB has actually arrived (so steps are 1/16383)
+  // Key delay
+  sounding: number | null;                         // note the synth is playing (as we sent it)
+  pending: { note: number; bytes: number[]; emitAt: number } | null;
+  deferredOffs: number[][];                       // offs for the sounding note, sent after `pending`
+  suppressed: number;                             // notes the key delay kept from sounding
+  // Analysis (input notes, before the key delay)
+  noteLog: NoteRecord[];
+  openNote: { note: number; t: number; prev: number | null } | null;
 }
+
+/** One played note, as it arrived. `lenMs` is until the next note-on or its own note-off. */
+export interface NoteRecord { t: number; note: number; prev: number | null; next: number | null; lenMs: number; legato: boolean }
 
 export function initialState(): RouterState {
   return {
     rawIn: 0, dropoutsIgnored: 0, raw: 0, target: 0, value: 0, gateOpen: true, pendingDropAt: null,
     lastFrameT: null, lastSent: new Map(), msb: new Map(),
     dqInit: false, dqPrev: 0, dqEdge: 0, dqRate: 0, dqT: 0, dqLo: 0, dqHi: 0, dqQuantum: 1 / 127, lsbSeen: false,
+    sounding: null, pending: null, deferredOffs: [], suppressed: 0, noteLog: [], openNote: null,
   };
 }
 
@@ -201,6 +225,7 @@ export function input(st: RouterState, cfg: RouterConfig, t: number, bytes: numb
   const d2 = bytes[2] ?? 0;
 
   if (matchesChannel(cfg, ch)) {
+    if (type === 0x90 || type === 0x80) return noteIn(st, cfg, t, bytes, d1, type === 0x90 && d2 > 0);
     if (cfg.source === "pressure" && type === 0xd0) {
       acceptBreath(st, cfg, t, d1 / 127);
       return [];
@@ -226,6 +251,87 @@ export function input(st: RouterState, cfg: RouterConfig, t: number, bytes: numb
     }
   }
   return cfg.passThrough ? [bytes] : [];
+}
+
+const NOTE_LOG_MAX = 400;
+
+function logNoteOn(st: RouterState, t: number, note: number) {
+  const prev = st.openNote;
+  if (prev) closeNote(st, t, true, note);
+  st.openNote = { note, t, prev: prev ? prev.note : (st.noteLog.at(-1)?.note ?? null) };
+}
+function closeNote(st: RouterState, t: number, legato: boolean, next: number | null) {
+  const o = st.openNote!;
+  st.noteLog.push({ t: o.t, note: o.note, prev: o.prev, next, lenMs: t - o.t, legato });
+  if (st.noteLog.length > NOTE_LOG_MAX) st.noteLog.shift();
+  st.openNote = null;
+}
+
+/** Notes: analysis, then the key delay. Returns what passes through now. */
+function noteIn(st: RouterState, cfg: RouterConfig, t: number, bytes: number[], note: number, on: boolean): number[][] {
+  if (on) logNoteOn(st, t, note);
+  else if (st.openNote && st.openNote.note === note) closeNote(st, t, false, null);
+  const pass = cfg.passThrough ? [bytes] : [];
+
+  if (!(cfg.keyDelayMs > 0)) {
+    st.sounding = on ? note : st.sounding === note ? null : st.sounding;
+    return pass;
+  }
+  if (on) {
+    if (st.sounding === null && st.pending === null) { st.sounding = note; return pass; } // phrase start: no delay
+    if (st.pending) st.suppressed++;                    // replaced before it ever sounded: a flub
+    st.pending = { note, bytes, emitAt: t + cfg.keyDelayMs };
+    return [];
+  }
+  // note-off
+  if (st.pending && st.pending.note === note) {        // released before it sounded
+    st.pending = null;
+    st.suppressed++;
+    const offs = st.deferredOffs; st.deferredOffs = [];
+    if (offs.length) st.sounding = null;
+    return cfg.passThrough ? offs : [];
+  }
+  if (note === st.sounding) {
+    if (st.pending) { st.deferredOffs.push(bytes); return []; } // keep legato: off after the new note
+    st.sounding = null;
+  }
+  return pass;
+}
+
+/** Emit a held-back note whose delay has run out (called once per frame). */
+function releasePending(st: RouterState, cfg: RouterConfig, t: number): number[] {
+  if (!st.pending || t < st.pending.emitAt) return [];
+  const out = cfg.passThrough ? [...st.pending.bytes, ...st.deferredOffs.flat()] : [];
+  st.sounding = st.pending.note;
+  st.pending = null;
+  st.deferredOffs = [];
+  return out;
+}
+
+export interface FlubStats {
+  notes: number;
+  legato: number;
+  flubs: NoteRecord[];      // legato notes shorter than flubMs
+  suppressed: number;       // kept from sounding by the key delay
+  histogram: Array<{ upTo: number; count: number }>; // legato note lengths
+  suggestedKeyDelayMs: number | null;
+}
+
+const HIST_EDGES = [10, 20, 30, 40, 60, 80, 120, 200, 400, Infinity];
+
+/** Flub analysis over the notes played so far. */
+export function flubStats(st: RouterState, cfg: Pick<RouterConfig, "flubMs">): FlubStats {
+  const legato = st.noteLog.filter((n) => n.legato);
+  const flubs = legato.filter((n) => n.lenMs < cfg.flubMs);
+  const histogram = HIST_EDGES.map((upTo) => ({ upTo, count: 0 }));
+  for (const n of legato) histogram.find((h) => n.lenMs < h.upTo)!.count++;
+  // Enough delay to cover nearly all flubs, but no more: the 90th percentile, + 2 ms.
+  let suggested: number | null = null;
+  if (flubs.length >= 3) {
+    const lens = flubs.map((n) => n.lenMs).sort((a, b) => a - b);
+    suggested = Math.min(cfg.flubMs, Math.ceil(lens[Math.floor(0.9 * (lens.length - 1))]! + 2));
+  }
+  return { notes: st.noteLog.length, legato: legato.length, flubs, suppressed: st.suppressed, histogram, suggestedKeyDelayMs: suggested };
 }
 
 /** Destination value as integers, keyed for change detection. */
@@ -274,7 +380,7 @@ export function render(st: RouterState, cfg: RouterConfig, until: number): Frame
     if (Math.abs(st.value - st.target) < 1e-5) st.value = st.target;
     st.lastFrameT = t;
 
-    const bytes: number[] = [];
+    const bytes: number[] = releasePending(st, cfg, t);
     for (const dest of cfg.destinations) {
       for (const e of encode(dest, st.value)) {
         if (st.lastSent.get(e.key) === e.n) continue;

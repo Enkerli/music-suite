@@ -49,6 +49,11 @@ canvas { width: 100%; display: block; background: var(--es-bg-sunken); border-ra
 @media (max-width: 520px) { .slider { grid-template-columns: 1fr; gap: 2px; margin-bottom: 10px; } }
 input[type=range] { width: 100%; accent-color: var(--es-accent); }
 .dest select { font-size: var(--es-text-sm); }
+#flub-hist { height: 120px; margin-top: var(--es-space-2); }
+ul.flubs { font-family: var(--es-font-mono); font-size: var(--es-text-xs); padding-left: 1.2em; min-height: 1em; }
+.capture { display: flex; flex-wrap: wrap; align-items: center; gap: var(--es-space-2); padding: var(--es-space-2) 0; border-bottom: 1px solid var(--es-border-soft); }
+.capture canvas { width: 120px; height: 24px; background: var(--es-bg-sunken); border-radius: 6px; }
+.cap-name { font-size: var(--es-text-sm); flex: 1 1 12em; min-width: 0; }
 .dest { display: flex; flex-wrap: wrap; gap: var(--es-space-2) var(--es-space-3); align-items: center; padding: var(--es-space-2) 0; border-bottom: 1px solid var(--es-border-soft); }
 .help { font-size: var(--es-text-sm); color: var(--es-fg-2); max-width: 75ch; }
 .help li { margin-bottom: 4px; }
@@ -104,6 +109,25 @@ input[type=range] { width: 100%; accent-color: var(--es-accent); }
       <canvas id="curve" width="600" height="360" aria-label="Breath curve: input across, output up"></canvas>
       <label style="margin-top: var(--es-space-3)"><input type="checkbox" id="dq"> Dequantize: rebuild a continuous curve from the controller's steps (no added lag)</label>
       <div id="sliders" style="margin-top: var(--es-space-3)"></div>
+    </section>
+  </div>
+
+  <div class="grid2">
+    <section class="card" aria-labelledby="notes-h">
+      <h2 id="notes-h">Notes and flubs</h2>
+      <div id="note-sliders"></div>
+      <p class="stats" id="flub-stats" role="status"></p>
+      <canvas id="flub-hist" width="600" height="160" aria-label="Lengths of legato notes; red bars are under the flub threshold"></canvas>
+      <ul class="help flubs" id="flub-list" aria-label="Latest flubs"></ul>
+      <div class="row"><button type="button" class="btn" id="flub-reset">Reset analysis</button></div>
+      <p class="help">A flub is a legato note too short to be meant: the fingers passing through it on the way to the next. <strong>Key delay</strong> holds each legato change back that long; a note replaced within it never sounds, and the previous note's release waits, so legato stays legato. The first note of a phrase is never delayed. The flubs counted here are the ones that got past the controller's own key delay (the Dio's, if it has one), so the two delays add up: try a router delay near the suggestion, and judge the legato response by ear.</p>
+    </section>
+
+    <section class="card" aria-labelledby="cap-h">
+      <h2 id="cap-h">Capture</h2>
+      <div class="row"><button type="button" class="btn primary" id="capture">Capture last phrase</button></div>
+      <div id="captures"></div>
+      <p class="help">Keeps the last phrase you played (up to a minute back): breath as sent, breath as shaped, and the notes. <strong>JSON</strong> has both curves with their timing, plus a 256-point version for DrawnQurve. <strong>MIDI</strong> has the notes and the shaped breath as 14-bit CC2 + CC34, for a DAW or WindCore's bench.</p>
     </section>
   </div>
 

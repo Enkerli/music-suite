@@ -22,6 +22,16 @@ so the scope shows the effect with no hardware.
 | Drop CCs | Remove duplicates from pass-through | Diosynth: breath on CC2 and CC11 |
 | Destinations | 14-bit CC pair, 7-bit CC, channel pressure; own channel and range each | Triode-style synths listen on another CC |
 
+| Key delay | Holds each legato change N ms; a note replaced within it never sounds, and the old note's release waits so legato stays legato | Flubs that get past the Dio's own key delay |
+
+**Notes and flubs** analyses every legato note: lengths as a histogram,
+the latest short ones with their neighbours (e.g. D4 → E♭4 (9 ms) → D4),
+and a suggested key delay (the 90th percentile of flub lengths, + 2 ms).
+
+**Capture** keeps the last minute and saves the last phrase as JSON (raw
+and shaped breath with timing, notes, and a 256-point curve for
+DrawnQurve), CSV, or MIDI (notes + 14-bit CC2/CC34 breath).
+
 Added latency is about one frame. Timing runs in a Web Worker; keep the page
 open while playing.
 
