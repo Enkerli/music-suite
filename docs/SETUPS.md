@@ -210,23 +210,30 @@ measured the base Zefiro (now recorded in its profile).
 | Values used | 126 of 128 | The full 7-bit range is really used |
 | Timing | Only on change, 5 ms grid, ≤ 200 msg/s | Fast enough; steps, not lag, are the issue |
 | Slow breath | Single steps, dithering 20 ↔ 21 at a steady level | Hints at a finer sensor signal behind the 7 bits |
-| Attack to the top | 81 → 127 or 99 → 127 in one 5 ms step; 127 on most phrases | The top third of the range is a cliff: curve or gain saturation |
-| Release | Snaps to 0 from 12–39 | Abrupt note ends on breath-to-amplitude patches |
+| Attack to the top | Slow crescendos step finely to 127; fast attacks reach it in a few steps; 127 on most phrases | No curve cliff, but the gain runs high |
+| Release | Slow: 3, 2, 1, 0. Fast: quick, sometimes a final jump to 0 from 10–40 | Short release smoothing helps |
+| Hard blowing | Glitch: 127 → 0 → ~70 within 5–10 ms, repeatedly | Must be filtered, or it sounds like stutter |
+| Lip (CC1) | On/off only, 0/127, follows lip contact | A free legato/phrase gate |
+
+*(Corrected after a second, longer capture: the first one suggested a cliff
+at the top and frequent snaps to 0; most of that was fast playing.)*
 
 So the **breath router** (#3) is worth more than chasing a 14-bit output.
 From this data its first version needs:
 
+0. **Dropout filter**: a fall to 0 that recovers within ~10 ms is ignored
+   (the hard-blowing glitch).
 1. **Interpolation**: upsample 200 Hz, 7-bit steps into a smooth 14-bit
    curve (CC2 + CC34, or whatever the target takes), with at most a few ms
    of added latency.
-2. **A curve**: expand the low end and soften the cliff at the top, so
-   expression lives across the whole range and not just its lower 90.
-3. **A release ramp**: replace the snap to 0 with a short fade (the length
-   to be chosen by ear).
+2. **A curve and gain**: lower the effective gain so 127 is rare, and
+   shape the low end, so expression uses the whole range.
+3. **A release ramp**: smooth the final drop to 0 (the length to be chosen
+   by ear), optionally gated by the lip sensor, so lips off ends the phrase.
 4. **Re-targeting**: send it to the CC the synth listens to (the Triode case).
 
 And first, a check on the device: whether the Zefiro has a sensitivity or
-curve setting **(verify)** that removes the cliff at the source.
+curve setting **(verify)** that lowers the gain at the source.
 
 Deliberately later: the Instrument 1 investigation, Orba 2, firmware-level
 Orba work, real-time voice tracking in the suite, and the Aodyo Loom (not
