@@ -108,9 +108,26 @@ ul.flubs { font-family: var(--es-font-mono); font-size: var(--es-text-xs); paddi
       <h2 id="curve-h">Shape</h2>
       <canvas id="curve" width="600" height="360" aria-label="Breath curve: input across, output up"></canvas>
       <label style="margin-top: var(--es-space-3)"><input type="checkbox" id="dq"> Dequantize: rebuild a continuous curve from the controller's steps (no added lag)</label>
+      <label><input type="checkbox" id="smooth2"> Two smoothing stages: a burst of steps becomes an S-curve instead of a jump (a few ms later)</label>
       <div id="sliders" style="margin-top: var(--es-space-3)"></div>
     </section>
   </div>
+
+  <section class="card" aria-labelledby="bend-h">
+    <h2 id="bend-h">Bend (bite or lip)</h2>
+    <p class="help">Reshapes the controller's pitch bend before the synth sees it: a rest point, a deadzone around it, how much
+      travel counts as full each way, and how many semitones that gives. On the controller, choose the bite setting with the
+      widest travel and let this page do the rest. <b>Learn bite</b>: two seconds relaxed (the rest point and its jitter), then
+      four seconds through your whole range, loosest to tightest.</p>
+    <div class="row">
+      <label><input type="checkbox" id="bend-on"> Reshape bend</label>
+      <label><input type="checkbox" id="bend-inv"> Invert (tighter = up)</label>
+      <button class="btn" id="bend-learn" type="button">Learn bite</button>
+      <button class="btn" id="bend-lipzero" type="button" title="Rest point = no bend, only upward, up to 2 semitones (a WX11 set to lip zero)">Lip zero, up 2 st</button>
+      <span class="num" id="bend-read" aria-live="off">in 0.00 &rarr; 0.00 st</span>
+    </div>
+    <div id="bend-sliders" style="margin-top: var(--es-space-3)"></div>
+  </section>
 
   <div class="grid2">
     <section class="card" aria-labelledby="notes-h">
