@@ -271,6 +271,7 @@ function syncForm() {
   ($("gate") as HTMLInputElement).value = cfg.gateCc === null ? "" : String(cfg.gateCc);
   ($("drop") as HTMLInputElement).value = cfg.dropCcs.join(", ");
   ($("pass") as HTMLInputElement).checked = cfg.passThrough;
+  ($("dq") as HTMLInputElement).checked = cfg.dequantize;
   renderDestinations();
   drawCurve();
 }
@@ -284,6 +285,7 @@ function readSource() {
   cfg.gateCc = gate === "" ? null : Math.max(0, Math.min(127, Number(gate)));
   cfg.dropCcs = ($("drop") as HTMLInputElement).value.split(/[\s,]+/).filter(Boolean).map(Number).filter((n) => n >= 0 && n < 128);
   cfg.passThrough = ($("pass") as HTMLInputElement).checked;
+  cfg.dequantize = ($("dq") as HTMLInputElement).checked;
   st.gateOpen = true;
   saveConfig();
 }
@@ -340,7 +342,7 @@ function wire() {
   const ch = $("src-ch") as HTMLSelectElement;
   ch.add(new Option("Any", "0"));
   for (let i = 1; i <= 16; i++) ch.add(new Option(String(i), String(i)));
-  for (const id of ["src-ch", "src", "src14", "gate", "drop", "pass"]) $(id).addEventListener("change", readSource);
+  for (const id of ["src-ch", "src", "src14", "gate", "drop", "pass", "dq"]) $(id).addEventListener("change", readSource);
   $("enable").addEventListener("click", () => void enableMidi());
   $("in-port").addEventListener("change", chooseIn);
   $("out-port").addEventListener("change", chooseOut);

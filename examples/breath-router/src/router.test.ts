@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
-  DEFAULT_CONFIG, PRESETS, initialState, input, messages, render, shape, withPreset,
+  DEFAULT_CONFIG, PRESETS, estimate, initialState, input, messages, render, shape, withPreset,
   type RouterConfig,
 } from "./router.js";
 
+// Older tests check exact values, so they run with the dequantizer off; its own tests turn it on.
 const cfg = (over: Partial<RouterConfig> = {}): RouterConfig => ({
-  ...DEFAULT_CONFIG, ...over,
+  ...DEFAULT_CONFIG, dequantize: false, ...over,
   destinations: over.destinations ?? [{ kind: "cc7", channel: 1, cc: 2, min: 0, max: 1 }],
 });
 
@@ -67,7 +68,7 @@ describe("dropout filter (the Zefiro's hard-blow glitch)", () => {
 
 describe("smoothing", () => {
   it("turns a 7-bit step into many 14-bit values, rising monotonically", () => {
-    const c = cfg({ curve: 1, deadzone: 0, destinations: [{ kind: "cc14", channel: 1, cc: 2, min: 0, max: 1 }] });
+    const c = cfg({ curve: 1, deadzone: 0, attackMs: 4, destinations: [{ kind: "cc14", channel: 1, cc: 2, min: 0, max: 1 }] });
     const st = initialState();
     render(st, c, 0);
     input(st, c, 0, [0xb0, 2, 64]);
@@ -147,5 +148,64 @@ describe("presets", () => {
     expect(PRESETS.zefiro!.gateCc).toBe(1);
     expect(PRESETS.diosynth!.sourceChannel).toBe(5);
     expect(PRESETS.diosynth!.dropCcs).toContain(11);
+  });
+});
+
+describe("dequantize (stepped controllers)", () => {
+  const dq = (on: boolean) => cfg({
+    dequantize: on, curve: 1, deadzone: 0, attackMs: 0, releaseMs: 0, frameMs: 3, dropoutMs: 0,
+    destinations: [{ kind: "cc14", channel: 1, cc: 2, min: 0, max: 1 }],
+  });
+  /** A slow crescendo the way the Diosynth sends it: +1 every 40 ms. */
+  function slowRamp(c: RouterConfig) {
+    const st = initialState();
+    const out: Array<[number, number]> = [];
+    const take = (until: number) => { for (const f of render(st, c, until)) out.push([f.t, (f.bytes[2]! << 7) | f.bytes[5]!]); };
+    for (let i = 0, v = 20; v <= 40; i++, v++) { take(i * 40); input(st, c, i * 40, [0xb0, 2, v]); }
+    take(21 * 40);
+    return out.filter(([t]) => t > 60 && t < 780);
+  }
+  /** Longest run of frames with no output change, in ms. */
+  function longestPlateau(out: Array<[number, number]>) {
+    let worst = 0;
+    for (let i = 1; i < out.length; i++) worst = Math.max(worst, out[i]![0] - out[i - 1]![0]);
+    return worst;
+  }
+
+  it("turns 40 ms steps into a continuous ramp", () => {
+    const on = slowRamp(dq(true)), off = slowRamp(dq(false));
+    expect(longestPlateau(off)).toBeGreaterThanOrEqual(36);  // the staircase
+    expect(longestPlateau(on)).toBeLessThanOrEqual(6);       // a frame or two
+    expect(on.length).toBeGreaterThan(off.length * 8);
+    for (let i = 1; i < on.length; i++) expect(on[i]![1]).toBeGreaterThanOrEqual(on[i - 1]![1]);
+  });
+
+  it("adds no lag: a step lands on the boundary at once", () => {
+    const c = dq(true), st = initialState();
+    input(st, c, 0, [0xb0, 2, 60]);
+    input(st, c, 40, [0xb0, 2, 61]);
+    expect(estimate(st, c, 40) * 127).toBeCloseTo(60.5, 1);
+  });
+
+  it("never leaves the current step, even when the breath turns round", () => {
+    const c = dq(true), st = initialState();
+    input(st, c, 0, [0xb0, 2, 50]);
+    input(st, c, 40, [0xb0, 2, 51]);
+    input(st, c, 80, [0xb0, 2, 50]); // turned round
+    for (let t = 80; t < 400; t += 7) {
+      const v = estimate(st, c, t) * 127;
+      expect(v).toBeGreaterThanOrEqual(49.5 - 1e-6);
+      expect(v).toBeLessThanOrEqual(50.5 + 1e-6);
+    }
+  });
+
+  it("follows the Diosynth's +1/+2 steps without stalling", () => {
+    const c = dq(true), st = initialState();
+    const vals = [14, 15, 17, 18, 20, 21, 23, 24, 26, 28, 29, 31, 32, 34];
+    const out: number[] = [];
+    vals.forEach((v, i) => { for (const f of render(st, c, i * 30)) out.push((f.bytes[2]! << 7) | f.bytes[5]!); input(st, c, i * 30, [0xb0, 2, v]); });
+    for (const f of render(st, c, vals.length * 30)) out.push((f.bytes[2]! << 7) | f.bytes[5]!);
+    const changes = out.slice(10);
+    expect(new Set(changes).size).toBeGreaterThan(vals.length * 4);
   });
 });

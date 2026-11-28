@@ -102,6 +102,7 @@ input[type=range] { width: 100%; accent-color: var(--es-accent); }
     <section class="card" aria-labelledby="curve-h">
       <h2 id="curve-h">Shape</h2>
       <canvas id="curve" width="600" height="360" aria-label="Breath curve: input across, output up"></canvas>
+      <label style="margin-top: var(--es-space-3)"><input type="checkbox" id="dq"> Dequantize: rebuild a continuous curve from the controller's steps (no added lag)</label>
       <div id="sliders" style="margin-top: var(--es-space-3)"></div>
     </section>
   </div>
@@ -118,6 +119,8 @@ input[type=range] { width: 100%; accent-color: var(--es-accent); }
     <ul class="help">
       <li><strong>Glitch window</strong>: a fall to 0 that comes back within this time is ignored. It removes the Zefiro's hard-blowing stutter (127 → 0 → 70 within 10 ms), and it delays a real release by the same amount.</li>
       <li><strong>Curve</strong> above 1 keeps low and middle breath quieter, for a controller whose gain runs high; below 1 does the opposite.</li>
+      <li><strong>Dequantize</strong>: a stepped controller only reports a new value when the breath crosses into the next step, so at that moment the breath is on the boundary. The router outputs that point at once, then keeps moving at the rate the last steps implied, without leaving the current step. Slow breath becomes a ramp instead of a staircase, with no lag. Smoothing on top can then stay very short.</li>
+      <li><strong>Receivers that only read 7-bit CCs</strong> (Vane, for now) should get a 7-bit CC destination: a 14-bit pair arrives there as two separate controls.</li>
       <li><strong>Attack and release</strong> are smoothing times. Short attack keeps articulation crisp; a slightly longer release replaces abrupt endings with a fade.</li>
       <li><strong>Lip gate</strong>: with the Zefiro, lips off (CC1 = 0) fades the breath out over the release time.</li>
       <li>Keep the page open while playing. Timing runs in a background worker, but browsers may still slow pages that are hidden for long.</li>
