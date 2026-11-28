@@ -20,6 +20,8 @@ export interface Phrase {
   out: Sample[];
   notes: Array<{ t: number; d: number; note: number; vel: number }>;
   curve256: number[];
+  bendRaw?: Sample[];        // incoming pitch bend, -1..1 (the controller's bite or lip)
+  bendOut?: Sample[];        // the bend the router sent, in semitones (with Bend reshaped)
 }
 
 /**
@@ -51,7 +53,8 @@ export function resample(s: Sample[], from: number, to: number, n = 256): number
   return res;
 }
 
-export function capture(raw: Sample[], out: Sample[], notes: NoteEvent[], name: string, now = new Date()): Phrase | null {
+export function capture(raw: Sample[], out: Sample[], notes: NoteEvent[], name: string, now = new Date(),
+  bend?: { raw: Sample[]; out: Sample[] }): Phrase | null {
   const span = lastPhrase(out);
   if (!span) return null;
   const within = (s: Sample[]) => s.filter(([t]) => t >= span.from && t <= span.to).map(([t, v]): Sample => [Math.round((t - span.from) * 10) / 10, Math.round(v * 1e5) / 1e5]);
@@ -67,6 +70,7 @@ export function capture(raw: Sample[], out: Sample[], notes: NoteEvent[], name: 
     name, captured: now.toISOString(), durationMs: Math.round(span.to - span.from),
     raw: within(raw), out: within(out), notes: ns,
     curve256: resample(out, span.from, span.to, 256),
+    ...(bend && bend.raw.length ? { bendRaw: within(bend.raw), bendOut: within(bend.out) } : {}),
   };
 }
 
@@ -78,6 +82,8 @@ export function toCSV(p: Phrase): string {
   const rows = ["t_ms,source,value"];
   for (const [t, v] of p.raw) rows.push(`${t},raw,${v}`);
   for (const [t, v] of p.out) rows.push(`${t},out,${v}`);
+  for (const [t, v] of p.bendRaw ?? []) rows.push(`${t},bend_raw,${v}`);
+  for (const [t, v] of p.bendOut ?? []) rows.push(`${t},bend_out_semis,${v}`);
   return rows.join("\n") + "\n";
 }
 

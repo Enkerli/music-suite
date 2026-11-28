@@ -76,9 +76,22 @@ function chooseOut() {
   outPort = access?.outputs.get(($("out-port") as HTMLSelectElement).value) ?? null;
 }
 
+// Frames go out up to a frame ahead, with timestamps; a message passed straight through must never overtake one
+// already scheduled (a note-off arriving just after a key-delayed note-on was released would reach the synth first,
+// and the note would stick), so it goes out no earlier than the latest scheduled time.
+let lastScheduled = 0;
 function send(bytes: number[], t?: number) {
   if (!outPort) return;
-  for (const m of messages(bytes)) { outPort.send(m, t); sentCount++; }
+  const now = performance.now();
+  const at = t === undefined ? (lastScheduled > now ? lastScheduled : undefined) : Math.max(t, lastScheduled);
+  if (at !== undefined) lastScheduled = Math.max(lastScheduled, at);
+  for (const m of messages(bytes)) { outPort.send(m, at); sentCount++; }
+}
+function panic() {
+  if (!outPort) return;
+  for (let ch = 0; ch < 16; ch++) { outPort.send([0xb0 | ch, 123, 0]); outPort.send([0xb0 | ch, 120, 0]); outPort.send([0xe0 | ch, 0, 64]); }
+  st.sounding = null; st.pending = null; st.deferredOffs = [];
+  status("Panic: all notes off on every output channel, bend centred.");
 }
 
 let learning: Map<string, number> | null = null;
@@ -92,6 +105,10 @@ function onInput(t: number, bytes: number[]) {
   for (const m of input(st, cfg, t, bytes)) send(m);
   if ((bytes[0]! & 0xf0) === 0xb0 && bytes[1] === cfg.gateCc) gateEvents.push([t, bytes[2]! >= 64]);
   if (isSource(bytes)) { rawTrace.push([t, st.rawIn]); rawHist.push([t, st.rawIn]); }
+  if ((bytes[0]! & 0xf0) === 0xe0) {
+    const v = ((bytes[2]! << 7) | bytes[1]!) - 8192;
+    bendRawHist.push([t, v < 0 ? v / 8192 : v / 8191]);
+  }
   const type = bytes[0]! & 0xf0;
   if (type === 0x90 || type === 0x80) noteHist.push({ t, note: bytes[1]!, vel: bytes[2]!, on: type === 0x90 && bytes[2]! > 0 });
 }
@@ -101,9 +118,11 @@ function onInput(t: number, bytes: number[]) {
 const HISTORY_MS = 60000;
 const rawHist: Sample[] = [];
 const outHist: Sample[] = [];
+const bendRawHist: Sample[] = [];   // incoming bend, -1..1
+const bendOutHist: Sample[] = [];   // what the router sends, in semitones
 const noteHist: NoteEvent[] = [];
 function trimHistory(now: number) {
-  for (const h of [rawHist, outHist] as Sample[][]) while (h.length && h[0]![0] < now - HISTORY_MS) h.shift();
+  for (const h of [rawHist, outHist, bendRawHist, bendOutHist] as Sample[][]) while (h.length && h[0]![0] < now - HISTORY_MS) h.shift();
   while (noteHist.length && noteHist[0]!.t < now - HISTORY_MS) noteHist.shift();
 }
 
@@ -153,7 +172,7 @@ function learnBite() {
       const up = Math.max(0, ...all.map((x) => x - zero)), down = Math.max(0, ...all.map((x) => zero - x));
       const travel = Math.max(1e-3, Math.min(up || 1, down || 1));
       Object.assign(cfg, {
-        bendOn: true, bendZero: Math.round(zero * 1000) / 1000,
+        bendOn: true, bendBlock: false, bendZero: Math.round(zero * 1000) / 1000,
         bendInUp: Math.max(0.02, Math.round(up * 100) / 100), bendInDown: Math.max(0.02, Math.round(down * 100) / 100),
         bendDeadzone: Math.min(0.3, Math.max(0.02, Math.round((1.5 * jitter / travel) * 200) / 200)),
       });
@@ -177,9 +196,10 @@ function tick() {
   for (const f of render(st, cfg, now + cfg.frameMs)) send(f.bytes, f.t);
   outTrace.push([now, st.value]);
   outHist.push([now, st.value]);
+  if (cfg.bendOn && (bendOutHist.length === 0 || bendOutHist.at(-1)![1] !== st.bendSemis)) bendOutHist.push([now, st.bendSemis]);
   if (now - lastBendReadAt > 100) {
     lastBendReadAt = now;
-    $("bend-read").textContent = cfg.bendOn ? `in ${st.bendIn.toFixed(3)} \u2192 ${st.bendSemis >= 0 ? "+" : ""}${st.bendSemis.toFixed(2)} st` : "off: bend passes through";
+    $("bend-read").textContent = cfg.bendBlock && cfg.bendOn ? `in ${st.bendIn.toFixed(3)} \u2192 none (bend off)` : cfg.bendOn ? `in ${st.bendIn.toFixed(3)} \u2192 ${st.bendSemis >= 0 ? "+" : ""}${st.bendSemis.toFixed(2)} st` : "off: bend passes through";
   }
   if (now - lastRateAt >= 1000) { sentPerSecond = sentCount; sentCount = 0; lastRateAt = now; }
 }
@@ -350,7 +370,7 @@ function download(name: string, data: string | Uint8Array, type: string) {
 function captureNow() {
   trimHistory(performance.now());
   const name = `breath ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`;
-  const p = capture(rawHist, outHist, noteHist, name);
+  const p = capture(rawHist, outHist, noteHist, name, new Date(), { raw: bendRawHist, out: bendOutHist });
   if (!p) { status("Nothing to capture yet: play a phrase first."); return; }
   captures.unshift(p);
   if (captures.length > 12) captures.pop();
@@ -393,13 +413,16 @@ const SLIDERS: Array<[keyof RouterConfig, string, number, number, number, (v: nu
   ["frameMs", "Frame", 1, 10, 0.5, (v) => `${v} ms (${Math.round(1000 / v)} /s)`],
 ];
 
+/** Under a semitone in cents, above it in semitones. */
+function cents(v: number) { return v === 0 ? "none" : v < 1 ? `${Math.round(v * 100)} cents` : `${Math.round(v * 100) / 100} st`; }
+
 const BEND_SLIDERS: typeof SLIDERS = [
   ["bendZero", "Rest point", -1, 1, 0.005, (v) => v.toFixed(3)],
   ["bendDeadzone", "Deadzone", 0, 0.5, 0.005, (v) => `${Math.round(v * 100)}% of travel`],
   ["bendInUp", "Travel above rest", 0.02, 2, 0.01, (v) => v.toFixed(2)],
   ["bendInDown", "Travel below rest", 0.02, 2, 0.01, (v) => v.toFixed(2)],
-  ["bendUpSemis", "Up", 0, 12, 0.25, (v) => `${v} st`],
-  ["bendDownSemis", "Down", 0, 12, 0.25, (v) => `${v} st`],
+  ["bendUpSemis", "Up", 0, 4, 0.01, cents],
+  ["bendDownSemis", "Down", 0, 4, 0.01, cents],
   ["bendCurve", "Curve", 0.5, 3, 0.05, (v) => (v === 1 ? "linear" : v > 1 ? `${v} (fine near rest)` : `${v} (quick off rest)`)],
   ["bendRangeSemis", "Synth's bend range", 1, 48, 1, (v) => `${v} st`],
   ["bendSmoothMs", "Smoothing", 0, 30, 1, (v) => (v ? `${v} ms` : "off")],
@@ -444,7 +467,7 @@ function syncForm() {
   ($("pass") as HTMLInputElement).checked = cfg.passThrough;
   ($("dq") as HTMLInputElement).checked = cfg.dequantize;
   ($("smooth2") as HTMLInputElement).checked = cfg.smoothOrder === 2;
-  ($("bend-on") as HTMLInputElement).checked = cfg.bendOn;
+  ($("bend-mode") as HTMLSelectElement).value = !cfg.bendOn ? "pass" : cfg.bendBlock ? "off" : "shape";
   ($("bend-inv") as HTMLInputElement).checked = cfg.bendInvert;
   renderDestinations();
   drawCurve();
@@ -461,7 +484,8 @@ function readSource() {
   cfg.passThrough = ($("pass") as HTMLInputElement).checked;
   cfg.dequantize = ($("dq") as HTMLInputElement).checked;
   cfg.smoothOrder = ($("smooth2") as HTMLInputElement).checked ? 2 : 1;
-  cfg.bendOn = ($("bend-on") as HTMLInputElement).checked;
+  const bm = ($("bend-mode") as HTMLSelectElement).value;
+  cfg.bendOn = bm !== "pass"; cfg.bendBlock = bm === "off";
   cfg.bendInvert = ($("bend-inv") as HTMLInputElement).checked;
   st.gateOpen = true;
   saveConfig();
@@ -519,10 +543,11 @@ function wire() {
   const ch = $("src-ch") as HTMLSelectElement;
   ch.add(new Option("Any", "0"));
   for (let i = 1; i <= 16; i++) ch.add(new Option(String(i), String(i)));
-  for (const id of ["src-ch", "src", "src14", "gate", "drop", "pass", "dq", "smooth2", "bend-on", "bend-inv"]) $(id).addEventListener("change", readSource);
+  for (const id of ["src-ch", "src", "src14", "gate", "drop", "pass", "dq", "smooth2", "bend-mode", "bend-inv"]) $(id).addEventListener("change", readSource);
   $("bend-learn").addEventListener("click", learnBite);
+  $("panic").addEventListener("click", panic);
   $("bend-lipzero").addEventListener("click", () => {
-    Object.assign(cfg, { bendOn: true, bendUpSemis: 2, bendDownSemis: 0 });
+    Object.assign(cfg, { bendOn: true, bendBlock: false, bendUpSemis: 2, bendDownSemis: 0 });
     syncForm(); saveConfig(); status("Lip zero: no bend at rest, up to 2 semitones. Learn bite sets the rest point and travel.");
   });
   $("enable").addEventListener("click", () => void enableMidi());
