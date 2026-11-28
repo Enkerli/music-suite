@@ -199,6 +199,35 @@ sitting.
 | 11 | **XV-2020 as an MPE target** | A rare polysynth; Roger Linn's multi-part method **(verify)** | 16 parts, same patch, one channel each, matching bend range | Exquis MPE plays it per note |
 | 12 | **Airmotion Neo: keep or return** | Decide before the return window closes | Probe it the same way as the Zefiro | A clear yes or no |
 
+### 5.1 First measurement: Zefiro breath (2026-11-28)
+
+Experiment #1 works: [Manifold's probe](https://github.com/Enkerli/manifold/tree/main/tools/probe)
+measured the base Zefiro (now recorded in its profile).
+
+| Measured | Value | What it means for playing |
+|---|---|---|
+| Message | CC2, channel 1, 7-bit, no 14-bit pair | Smoothing has to happen downstream |
+| Values used | 126 of 128 | The full 7-bit range is really used |
+| Timing | Only on change, 5 ms grid, ≤ 200 msg/s | Fast enough; steps, not lag, are the issue |
+| Slow breath | Single steps, dithering 20 ↔ 21 at a steady level | Hints at a finer sensor signal behind the 7 bits |
+| Attack to the top | 81 → 127 or 99 → 127 in one 5 ms step; 127 on most phrases | The top third of the range is a cliff: curve or gain saturation |
+| Release | Snaps to 0 from 12–39 | Abrupt note ends on breath-to-amplitude patches |
+
+So the **breath router** (#3) is worth more than chasing a 14-bit output.
+From this data its first version needs:
+
+1. **Interpolation**: upsample 200 Hz, 7-bit steps into a smooth 14-bit
+   curve (CC2 + CC34, or whatever the target takes), with at most a few ms
+   of added latency.
+2. **A curve**: expand the low end and soften the cliff at the top, so
+   expression lives across the whole range and not just its lower 90.
+3. **A release ramp**: replace the snap to 0 with a short fade (the length
+   to be chosen by ear).
+4. **Re-targeting**: send it to the CC the synth listens to (the Triode case).
+
+And first, a check on the device: whether the Zefiro has a sensitivity or
+curve setting **(verify)** that removes the cliff at the source.
+
 Deliberately later: the Instrument 1 investigation, Orba 2, firmware-level
 Orba work, real-time voice tracking in the suite, and the Aodyo Loom (not
 here yet).
