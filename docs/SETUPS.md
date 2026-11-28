@@ -232,7 +232,12 @@ From this data its first version needs:
    by ear), optionally gated by the lip sensor, so lips off ends the phrase.
 4. **Re-targeting**: send it to the CC the synth listens to (the Triode case).
 
-And first, a check on the device: whether the Zefiro has a sensitivity or
+**Built (2026-11-28):** [`examples/breath-router`](../examples/breath-router), with
+Zefiro and Diosynth presets from these measurements. The Diosynth capture
+added two facts: its breath goes out on CC2 *and* CC11 at 400 msg/s with only
+≈ 6.4 bits of content, so it benefits from the same smoothing.
+
+Still worth checking on the device: whether the Zefiro has a sensitivity or
 curve setting **(verify)** that lowers the gain at the source.
 
 Deliberately later: the Instrument 1 investigation, Orba 2, firmware-level

@@ -1,0 +1,151 @@
+import { describe, expect, it } from "vitest";
+import {
+  DEFAULT_CONFIG, PRESETS, initialState, input, messages, render, shape, withPreset,
+  type RouterConfig,
+} from "./router.js";
+
+const cfg = (over: Partial<RouterConfig> = {}): RouterConfig => ({
+  ...DEFAULT_CONFIG, ...over,
+  destinations: over.destinations ?? [{ kind: "cc7", channel: 1, cc: 2, min: 0, max: 1 }],
+});
+
+/** Feed (t, value) CC2 ch1 pairs, rendering as we go; returns the last 7-bit output per frame. */
+function run(c: RouterConfig, events: Array<[number, number]>, until: number) {
+  const st = initialState();
+  const trace: Array<[number, number]> = [];
+  for (const [t, v] of events) {
+    for (const f of render(st, c, t)) trace.push([f.t, f.bytes[2]!]);
+    input(st, c, t, [0xb0, 2, v]);
+  }
+  for (const f of render(st, c, until)) trace.push([f.t, f.bytes[2]!]);
+  // The very first frame (before any input) reports the initial 0; it isn't a release.
+  return { st, trace: trace.filter(([t]) => t > events[0]![0]) };
+}
+
+describe("shape", () => {
+  it("deadzone, curve, ceiling", () => {
+    const c = { deadzone: 0.1, curve: 2, ceiling: 1 };
+    expect(shape(0.05, c)).toBe(0);
+    expect(shape(1, c)).toBe(1);
+    expect(shape(0.55, c)).toBeCloseTo(0.25, 6); // halfway after deadzone, squared
+    expect(shape(1, { ...c, ceiling: 0.8 })).toBeCloseTo(0.8, 6);
+  });
+  it("is monotonic", () => {
+    let prev = -1;
+    for (let i = 0; i <= 100; i++) {
+      const y = shape(i / 100, { deadzone: 0.02, curve: 1.4, ceiling: 1 });
+      expect(y).toBeGreaterThanOrEqual(prev);
+      prev = y;
+    }
+  });
+});
+
+describe("dropout filter (the Zefiro's hard-blow glitch)", () => {
+  const c = cfg({ curve: 1, deadzone: 0, attackMs: 0, releaseMs: 0, frameMs: 1, dropoutMs: 12 });
+
+  it("ignores 127 → 0 → 70 within 10 ms", () => {
+    // Measured shape: 182039.6 ms 127, then 0, then 70 ten ms later.
+    const { trace } = run(c, [[0, 127], [100, 0], [110, 70]], 140);
+    const during = trace.filter(([t]) => t >= 100 && t < 110).map(([, v]) => v);
+    expect(during.every((v) => v === 127 || v === undefined)).toBe(true);
+    expect(trace.some(([, v]) => v === 0)).toBe(false);
+    expect(trace.at(-1)![1]).toBe(70);
+  });
+
+  it("lets a real release through once the window has passed", () => {
+    const { trace } = run(c, [[0, 100], [50, 0]], 100);
+    const first0 = trace.find(([, v]) => v === 0)!;
+    expect(first0[0]).toBeGreaterThanOrEqual(62); // 50 + 12 ms
+    expect(first0[0]).toBeLessThanOrEqual(63);
+  });
+
+  it("can be switched off", () => {
+    const { trace } = run(cfg({ ...c, dropoutMs: 0 }), [[0, 100], [50, 0]], 60);
+    expect(trace.find(([, v]) => v === 0)![0]).toBeLessThanOrEqual(51);
+  });
+});
+
+describe("smoothing", () => {
+  it("turns a 7-bit step into many 14-bit values, rising monotonically", () => {
+    const c = cfg({ curve: 1, deadzone: 0, destinations: [{ kind: "cc14", channel: 1, cc: 2, min: 0, max: 1 }] });
+    const st = initialState();
+    render(st, c, 0);
+    input(st, c, 0, [0xb0, 2, 64]);
+    const frames = render(st, c, 30);
+    const values = frames.map((f) => (f.bytes[2]! << 7) | f.bytes[5]!);
+    expect(values.length).toBeGreaterThan(5);
+    for (let i = 1; i < values.length; i++) expect(values[i]!).toBeGreaterThan(values[i - 1]!);
+    expect(values.at(-1)!).toBeGreaterThan(8000); // ~64/127 of 16383 = 8256
+    expect(frames[0]!.bytes.slice(0, 2)).toEqual([0xb0, 2]);   // MSB first
+    expect(frames[0]!.bytes.slice(3, 5)).toEqual([0xb0, 34]);  // then LSB on CC34
+  });
+
+  it("only sends when a destination's value changes", () => {
+    const c = cfg({ attackMs: 0, releaseMs: 0 });
+    const st = initialState();
+    input(st, c, 0, [0xb0, 2, 90]);
+    expect(render(st, c, 0).length).toBe(1);
+    expect(render(st, c, 50).length).toBe(0); // steady: nothing more
+  });
+});
+
+describe("gate (lip sensor)", () => {
+  it("closes and reopens the breath", () => {
+    const c = cfg({ gateCc: 1, attackMs: 0, releaseMs: 0, curve: 1, deadzone: 0 });
+    const st = initialState();
+    input(st, c, 0, [0xb0, 2, 100]);
+    expect(render(st, c, 0).at(-1)!.bytes[2]).toBe(100);
+    input(st, c, 5, [0xb0, 1, 0]);
+    expect(render(st, c, 10).at(-1)!.bytes[2]).toBe(0);
+    input(st, c, 15, [0xb0, 1, 127]);
+    expect(render(st, c, 20).at(-1)!.bytes[2]).toBe(100);
+  });
+});
+
+describe("pass-through", () => {
+  it("consumes breath and dropped CCs, passes everything else", () => {
+    const c = withPreset(cfg(), "diosynth");
+    const st = initialState();
+    expect(input(st, c, 0, [0xb4, 2, 50])).toEqual([]);          // breath ch5
+    expect(input(st, c, 0, [0xb4, 11, 50])).toEqual([]);         // duplicate CC11 dropped
+    expect(input(st, c, 0, [0x94, 62, 99])).toEqual([[0x94, 62, 99]]); // note
+    expect(input(st, c, 0, [0xe4, 0, 70])).toEqual([[0xe4, 0, 70]]);   // bend
+    expect(input(st, c, 0, [0xb0, 2, 50])).toEqual([[0xb0, 2, 50]]);   // CC2 on another channel
+    expect(input(st, c, 0, [0xf8])).toEqual([[0xf8]]);                 // clock
+  });
+
+  it("accepts a 14-bit source", () => {
+    const c = cfg({ source14: true, curve: 1, deadzone: 0, attackMs: 0, releaseMs: 0,
+      destinations: [{ kind: "cc14", channel: 1, cc: 2, min: 0, max: 1 }] });
+    const st = initialState();
+    input(st, c, 0, [0xb0, 2, 64]);
+    input(st, c, 0.5, [0xb0, 34, 100]);
+    const f = render(st, c, 1).at(-1)!;
+    expect((f.bytes[2]! << 7) | f.bytes[5]!).toBe((64 << 7) | 100);
+  });
+});
+
+describe("destinations", () => {
+  it("routes one breath to several targets with their own ranges", () => {
+    const c = cfg({
+      attackMs: 0, releaseMs: 0, curve: 1, deadzone: 0,
+      destinations: [
+        { kind: "cc7", channel: 1, cc: 2, min: 0, max: 1 },
+        { kind: "cc7", channel: 2, cc: 52, min: 0.25, max: 0.75 }, // e.g. a filter on another CC
+        { kind: "pressure", channel: 1, min: 0, max: 1 },
+      ],
+    });
+    const st = initialState();
+    input(st, c, 0, [0xb0, 2, 127]);
+    const msgs = messages(render(st, c, 0).at(-1)!.bytes);
+    expect(msgs).toEqual([[0xb0, 2, 127], [0xb1, 52, 95], [0xd0, 127]]);
+  });
+});
+
+describe("presets", () => {
+  it("are measured starting points", () => {
+    expect(PRESETS.zefiro!.gateCc).toBe(1);
+    expect(PRESETS.diosynth!.sourceChannel).toBe(5);
+    expect(PRESETS.diosynth!.dropCcs).toContain(11);
+  });
+});

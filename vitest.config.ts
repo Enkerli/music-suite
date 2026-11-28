@@ -10,6 +10,8 @@ export default defineConfig({
     include: [
       "apps/**/*.test.{js,jsx,ts,tsx}",
       "packages/**/*.test.{js,jsx,ts,tsx}",
+      // examples/: prototypes outside the app inventory, with tests of their pure cores.
+      "examples/**/*.test.{js,jsx,ts,tsx}",
       // tools/ holds cross-repo checks (the WebView bridge audit) that need to
       // run with the normal suite, not as a thing someone remembers to invoke.
       "tools/**/*.test.mjs",

@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Breath Router</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Smooths, reshapes and re-targets breath from a wind or breath controller: dropout filter, curve, 14-bit output, lip gate.">
+<style>
+/**
+ * @enkerli/ui — design tokens v0.2: the "paper & ink" language.
+ *
+ * Codified from the suite's two most mature UIs rather than invented:
+ * Vane (warm cream surfaces, warm dark counterpart, per-dimension accent
+ * colors, Inter/JetBrains Mono, soft 20/14/10 radii) and DrawnQurve
+ * (the same paper palette — its --paper-bg IS Vane's panel2 — plus serif
+ * and hand display faces). See packages/ui/DESIGN.md.
+ *
+ * Theming: LIGHT IS THE DEFAULT design target; dark is a first-class
+ * variant. Resolution order: [data-theme="light"|"dark"] wins; otherwise
+ * the OS preference applies. theme.js provides the persisted toggle.
+ *
+ * Accessibility ground rules encoded here:
+ *  - color is never the only channel (dimension dots pair with labels)
+ *  - touch targets ≥ 44px on coarse pointers (controls scale up)
+ *  - motion respects prefers-reduced-motion
+ */
+
+/* Fonts are loaded separately via '@enkerli/ui/fonts.css' (self-hosted, SIL
+   OFL) — kept out of tokens.css so text-injected consumers don't runtime-fetch
+   a bundler-relative @import. Each app imports fonts.css the way its build
+   wants it (bundled url() for vite, injected text + dist/fonts for esbuild). */
+
+:root {
+  /* ── Type ────────────────────────────────────────────────────────── */
+  --es-font-sans: "Inter Tight", Inter, -apple-system, BlinkMacSystemFont,
+                  "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+  --es-font-mono: "JetBrains Mono", "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+  /* Optional display voices (DrawnQurve's flavor — opt-in per app) */
+  --es-font-serif: "Domine", Georgia, "Iowan Old Style", serif;
+  --es-font-hand: "Caveat", "Segoe Script", cursive;
+
+  --es-text-xs: 0.6875rem;  /* 11px — dense plugin labels */
+  --es-text-sm: 0.8125rem;  /* 13px */
+  --es-text-md: 1rem;       /* 16px — body */
+  --es-text-lg: 1.25rem;
+  --es-text-xl: 1.5625rem;
+
+  /* ── Spacing ─────────────────────────────────────────────────────── */
+  --es-space-1: 0.25rem;
+  --es-space-2: 0.5rem;
+  --es-space-3: 0.75rem;
+  --es-space-4: 1rem;
+  --es-space-6: 1.5rem;
+  --es-gap: 10px;
+
+  /* ── Shape (the Vane radii) ──────────────────────────────────────── */
+  --es-radius-lg: 20px;
+  --es-radius-md: 14px;
+  --es-radius-sm: 10px;
+  --es-shadow: 0 6px 22px rgba(28, 25, 20, 0.05);
+
+  /* ── Interaction ─────────────────────────────────────────────────── */
+  --es-ctl-h: 32px;            /* control height; scales up on touch */
+  --es-touch-target: 44px;
+  --es-section-header: 28px;   /* collapsed-section header (PitchFold grammar) */
+  --es-focus-ring: 2px solid var(--es-accent);
+  --es-focus-offset: 2px;
+
+  /* ── Motion ──────────────────────────────────────────────────────── */
+  --es-motion-fast: 120ms ease-out;
+  --es-motion-base: 200ms ease-out;
+
+  /* ── Expressive-dimension semantics (Vane vocabulary, suite-wide;
+        pairs with manifold's controller dimensions). Always pair the
+        color with a label or dot — never color alone. ───────────────── */
+  --es-dim-breath: #4b86c7;   --es-dim-breath-tint: #dde8f4;
+  --es-dim-expr: #2d9d8a;     --es-dim-expr-tint: #d6ebe6;
+  --es-dim-pressure: #d28330; --es-dim-pressure-tint: #f4e3cf;
+  --es-dim-slide: #a35bbf;    --es-dim-slide-tint: #ecdcf2;
+  --es-dim-bend: #c39529;     --es-dim-bend-tint: #f1e6c3;
+  --es-dim-vel: #7a4cff;
+
+  /* ── Pitch-class palette — the canonical Exquis "Chromeful" identity
+        (Alex's hardware-validated scheme; provenance + derivation in
+        tools/make-pc-palette.mjs). ONE hue per pc — C yellow, C♯ purple,
+        D green, D♯ rose, E cyan, F orange, F♯ blue, G spring, G♯ magenta,
+        A green, A♯ red, B azure — expressed two ways:
+         · --es-pc-pad-* : the EXACT vivid Exquis LED colours, for dark /
+           pad surfaces, with --es-pc-pad-ink-* (black or white per pad,
+           chosen for legibility exactly as the Exquis does).
+         · --es-pc-* : the same hue tone-mapped to ≥3:1 (WCAG 1.4.11) on
+           chips against the theme surfaces — this :root carries the light
+           (paper) set; the dark blocks override. Hue is preserved; only
+           lightness moves to satisfy contrast. ─────────────────────────── */
+  --es-pc-0: #919108;  --es-pc-1: #7f0df2;  --es-pc-2: #09a309;
+  --es-pc-3: #f24060;  --es-pc-4: #089b9b;  --es-pc-5: #d7710c;
+  --es-pc-6: #0d0df2;  --es-pc-7: #0ba05c;  --es-pc-8: #f20df2;
+  --es-pc-9: #0ba236;  --es-pc-10: #f20d0d; --es-pc-11: #0d7ff2;
+  /* exact Exquis pad colours (dark/LED surfaces) */
+  --es-pc-pad-0: #f2f20d;  --es-pc-pad-1: #7f0df2;  --es-pc-pad-2: #0df20d;
+  --es-pc-pad-3: #f24060;  --es-pc-pad-4: #0df2f2;  --es-pc-pad-5: #f27f0d;
+  --es-pc-pad-6: #0d0df2;  --es-pc-pad-7: #40f2a0;  --es-pc-pad-8: #f20df2;
+  --es-pc-pad-9: #0dbf40;  --es-pc-pad-10: #f20d0d; --es-pc-pad-11: #0d7ff2;
+  /* per-pad ink (black/white, ≥4.4:1 on its pad) */
+  --es-pc-pad-ink-0: #0d0d0d;  --es-pc-pad-ink-1: #ffffff;  --es-pc-pad-ink-2: #0d0d0d;
+  --es-pc-pad-ink-3: #0d0d0d;  --es-pc-pad-ink-4: #0d0d0d;  --es-pc-pad-ink-5: #0d0d0d;
+  --es-pc-pad-ink-6: #ffffff;  --es-pc-pad-ink-7: #0d0d0d;  --es-pc-pad-ink-8: #0d0d0d;
+  --es-pc-pad-ink-9: #0d0d0d;  --es-pc-pad-ink-10: #000000; --es-pc-pad-ink-11: #0d0d0d;
+  /* pad-ink-10 is true black: the A♯ red is the dimmest pad, and #0d0d0d
+     lands at 4.48:1 — a hair under AA small-text; #000 clears 4.8:1. */
+}
+
+/* ── Paper (light) — the default design target ─────────────────────── */
+:root,
+:root[data-theme="light"] {
+  --es-bg: #f5f2eb;          /* paper */
+  --es-bg-raised: #fcfbf7;   /* panel */
+  --es-bg-sunken: #efebe2;   /* field / well */
+  --es-fg: #2d2b27;          /* ink */
+  --es-fg-2: #4b463e;
+  --es-fg-muted: #6b665b;    /* ≥4.5:1 on bg, bg-raised AND bg-sunken (was
+                                #736e62, which hit 4.26 on sunken — apps
+                                legitimately put muted text on wells) */
+  --es-fg-faint: #b3ac9e;    /* disabled ink ONLY (WCAG-exempt) — never for
+                                content; replaces --vn-muted-2 / PAPER.ink30 */
+  --es-border: #ddd6ca;      /* decorative — separation, not identification */
+  --es-border-soft: #eae3d4;
+  --es-border-strong: #9d8967; /* ≥3:1 — boundaries that identify a control */
+  --es-accent: #2f66a5;      /* breath blue, deepened further (a11y pass):
+                                usable as SMALL TEXT ≥4.5:1 on bg, raised and
+                                sunken — links, chips, readouts — while white
+                                text on it stays ≥4.5:1 and it stays ≥3:1 vs
+                                paper as a focus ring (the graphic dim-breath
+                                hue stays #4b86c7) */
+  --es-accent-fg: #ffffff;
+  --es-danger: #b3403a;        /* destructive actions; ≥3:1 on both surfaces */
+  color-scheme: light;
+}
+
+/* ── Warm dark ─────────────────────────────────────────────────────── */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --es-bg: #1a1814;
+    --es-bg-raised: #221f1a;
+    --es-bg-sunken: #14130f;
+    --es-fg: #e8e1d2;
+    --es-fg-2: #cfc7b5;
+    --es-fg-muted: #908672;    /* ≥4.5:1 on bg and bg-raised */
+    --es-fg-faint: #5f584a;    /* disabled ink ONLY (WCAG-exempt) */
+    --es-border: #38332b;
+    --es-border-soft: #2b2620;
+    --es-border-strong: #736958; /* ≥3:1 — boundaries that identify a control */
+    --es-accent: #6da3df;
+    --es-accent-fg: #14130f;
+    --es-danger: #cf6a5e;        /* destructive actions; ≥3:1 on both surfaces */
+    /* pc palette: the Exquis hues, kept vivid on the dark surfaces
+       (only C♯ and F♯ lifted to clear the near-black). */
+    --es-pc-0: #f2f20d;  --es-pc-1: #902ef4;  --es-pc-2: #0df20d;
+    --es-pc-3: #f24060;  --es-pc-4: #0df2f2;  --es-pc-5: #f27f0d;
+    --es-pc-6: #5151f6;  --es-pc-7: #40f2a0;  --es-pc-8: #f20df2;
+    --es-pc-9: #0dbf40;  --es-pc-10: #f20d0d; --es-pc-11: #0d7ff2;
+    --es-shadow: 0 6px 22px rgba(0, 0, 0, 0.28);
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme="dark"] {
+  --es-bg: #1a1814;
+  --es-bg-raised: #221f1a;
+  --es-bg-sunken: #14130f;
+  --es-fg: #e8e1d2;
+  --es-fg-2: #cfc7b5;
+  --es-fg-muted: #908672;    /* ≥4.5:1 on bg and bg-raised */
+  --es-fg-faint: #5f584a;    /* disabled ink ONLY (WCAG-exempt) */
+  --es-border: #38332b;
+  --es-border-soft: #2b2620;
+  --es-border-strong: #736958; /* ≥3:1 — boundaries that identify a control */
+  --es-accent: #6da3df;
+  --es-accent-fg: #14130f;
+  --es-danger: #cf6a5e;        /* destructive actions; ≥3:1 on both surfaces */
+  /* pc palette: the Exquis hues, kept vivid on the dark surfaces
+     (only C♯ and F♯ lifted to clear the near-black). */
+  --es-pc-0: #f2f20d;  --es-pc-1: #902ef4;  --es-pc-2: #0df20d;
+  --es-pc-3: #f24060;  --es-pc-4: #0df2f2;  --es-pc-5: #f27f0d;
+  --es-pc-6: #5151f6;  --es-pc-7: #40f2a0;  --es-pc-8: #f20df2;
+  --es-pc-9: #0dbf40;  --es-pc-10: #f20d0d; --es-pc-11: #0d7ff2;
+  --es-shadow: 0 6px 22px rgba(0, 0, 0, 0.28);
+  color-scheme: dark;
+}
+
+/* ── Touch scaling (the Vane --ctl-h pattern) ──────────────────────── */
+@media (pointer: coarse) {
+  :root {
+    --es-ctl-h: 44px;
+    --es-gap: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --es-motion-fast: 0ms;
+    --es-motion-base: 0ms;
+  }
+}
+
+:root {
+  --raw: var(--es-fg-faint);
+  --grid: var(--es-border-soft);
+  --gate: color-mix(in srgb, var(--es-fg) 7%, transparent);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--es-bg); color: var(--es-fg); font: var(--es-text-md)/1.45 var(--es-font-sans); }
+main { max-width: 1060px; margin: 0 auto; padding-block: var(--es-space-4) var(--es-space-6);
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+h1 { font-size: var(--es-text-xl); margin: 0; }
+h2 { font-size: var(--es-text-sm); text-transform: uppercase; letter-spacing: 0.06em; color: var(--es-fg-muted); margin: 0 0 var(--es-space-2); font-weight: 600; }
+.lede { margin: 4px 0 0; color: var(--es-fg-2); font-size: var(--es-text-sm); max-width: 70ch; }
+.card { background: var(--es-bg-raised); border: 1px solid var(--es-border-soft); border-radius: var(--es-radius-lg); padding: var(--es-space-4); margin-top: var(--es-space-4); }
+.row { display: flex; flex-wrap: wrap; gap: var(--es-space-2) var(--es-space-3); align-items: center; }
+.grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--es-space-4); }
+@media (max-width: 760px) { .grid2 { grid-template-columns: minmax(0, 1fr); } }
+button, select, input { font: inherit; color: inherit; }
+.btn, select, input[type=number], input[type=text] { min-height: 36px; border-radius: var(--es-radius-sm); border: 1px solid var(--es-border); background: var(--es-bg); padding: 0 10px; }
+.btn { cursor: pointer; border-radius: 999px; font-size: var(--es-text-sm); }
+.btn.primary { background: var(--es-accent); color: var(--es-accent-fg); border-color: var(--es-accent); }
+.btn:disabled, select:disabled { opacity: 0.5; cursor: default; }
+input[type=number] { width: 5em; }
+label { font-size: var(--es-text-sm); display: inline-flex; align-items: center; gap: 6px; }
+:focus-visible { outline: 2px solid var(--es-focus-ring, var(--es-accent)); outline-offset: 2px; }
+.status { font-size: var(--es-text-sm); color: var(--es-fg-2); }
+canvas { width: 100%; display: block; background: var(--es-bg-sunken); border-radius: var(--es-radius-md); }
+#scope { height: 220px; }
+#curve { height: 180px; aspect-ratio: auto; }
+.legend { display: flex; gap: var(--es-space-4); font-size: var(--es-text-xs); color: var(--es-fg-muted); margin-top: 6px; flex-wrap: wrap; }
+.legend span::before { content: ""; display: inline-block; width: 18px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+.legend .l-raw::before { background: var(--raw); }
+.legend .l-out::before { background: var(--es-accent); }
+.legend .l-gate::before { background: var(--es-fg-faint); height: 10px; opacity: .35; }
+.stats { font-family: var(--es-font-mono); font-size: var(--es-text-xs); color: var(--es-fg-2); margin-top: 6px; font-variant-numeric: tabular-nums; }
+.slider { display: grid; grid-template-columns: 8.5em minmax(0, 1fr) 11em; gap: var(--es-space-2); align-items: center; margin-bottom: 4px; }
+.slider label { font-size: var(--es-text-sm); }
+.slider output { font-family: var(--es-font-mono); font-size: var(--es-text-xs); color: var(--es-fg-2); }
+@media (max-width: 520px) { .slider { grid-template-columns: 1fr; gap: 2px; margin-bottom: 10px; } }
+input[type=range] { width: 100%; accent-color: var(--es-accent); }
+.dest select { font-size: var(--es-text-sm); }
+.dest { display: flex; flex-wrap: wrap; gap: var(--es-space-2) var(--es-space-3); align-items: center; padding: var(--es-space-2) 0; border-bottom: 1px solid var(--es-border-soft); }
+.help { font-size: var(--es-text-sm); color: var(--es-fg-2); max-width: 75ch; }
+.help li { margin-bottom: 4px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Breath Router</h1>
+  <p class="lede">Sits between a breath controller and a synth. It ignores the controller's glitches, reshapes the breath, smooths it into 14-bit, and sends it to whatever the synth listens to. Notes and everything else pass straight through.</p>
+
+  <section class="card" aria-labelledby="midi-h">
+    <h2 id="midi-h">MIDI</h2>
+    <div class="row">
+      <button type="button" class="btn primary" id="enable">Enable MIDI</button>
+      <label>From <select id="in-port" disabled><option value="">None</option></select></label>
+      <label>To <select id="out-port" disabled><option value="">None</option></select></label>
+      <label><input type="checkbox" id="demo"> Demo input</label>
+    </div>
+    <p class="status" id="status" role="status">The demo input imitates a Zefiro, glitch and lip sensor included. Turn it off once a controller is connected.</p>
+  </section>
+
+  <section class="card" aria-labelledby="scope-h">
+    <h2 id="scope-h">Breath, last 3 seconds</h2>
+    <canvas id="scope" width="2000" height="440" aria-label="Incoming breath as steps, outgoing breath as a smooth line"></canvas>
+    <div class="legend"><span class="l-raw">in (as sent)</span><span class="l-out">out (shaped, smoothed)</span><span class="l-gate">lip off</span></div>
+    <p class="stats" id="stats"></p>
+  </section>
+
+  <div class="grid2">
+    <section class="card" aria-labelledby="src-h">
+      <h2 id="src-h">Source</h2>
+      <div class="row">
+        <button type="button" class="btn" id="p-zefiro">Zefiro preset</button>
+        <button type="button" class="btn" id="p-diosynth">Diosynth preset</button>
+        <button type="button" class="btn" id="learn">Learn (blow for 2 s)</button>
+      </div>
+      <div class="row" style="margin-top: var(--es-space-3)">
+        <label>Channel <select id="src-ch"></select></label>
+        <label>Breath CC <input type="text" id="src" size="8" aria-describedby="src-help"></label>
+        <label><input type="checkbox" id="src14"> 14-bit (LSB on CC+32)</label>
+      </div>
+      <div class="row" style="margin-top: var(--es-space-2)">
+        <label>Lip gate CC <input type="text" id="gate" size="4" placeholder="none"></label>
+        <label>Drop CCs <input type="text" id="drop" size="8" placeholder="e.g. 11"></label>
+        <label><input type="checkbox" id="pass"> Pass everything else through</label>
+      </div>
+      <p class="help" id="src-help">A CC number, or "pressure" for channel pressure. "Drop CCs" removes duplicates the controller sends alongside its breath (the Diosynth repeats it on CC11).</p>
+    </section>
+
+    <section class="card" aria-labelledby="curve-h">
+      <h2 id="curve-h">Shape</h2>
+      <canvas id="curve" width="600" height="360" aria-label="Breath curve: input across, output up"></canvas>
+      <div id="sliders" style="margin-top: var(--es-space-3)"></div>
+    </section>
+  </div>
+
+  <section class="card" aria-labelledby="dest-h">
+    <h2 id="dest-h">Destinations</h2>
+    <div id="dests"></div>
+    <div class="row" style="margin-top: var(--es-space-3)"><button type="button" class="btn" id="add-dest">Add destination</button></div>
+    <p class="help">14-bit CCs go out as an MSB/LSB pair (CC 0–31 with CC+32). Min and max scale the breath into a slice of the destination's range, useful when a filter opens too far.</p>
+  </section>
+
+  <section class="card">
+    <h2>Notes</h2>
+    <ul class="help">
+      <li><strong>Glitch window</strong>: a fall to 0 that comes back within this time is ignored. It removes the Zefiro's hard-blowing stutter (127 → 0 → 70 within 10 ms), and it delays a real release by the same amount.</li>
+      <li><strong>Curve</strong> above 1 keeps low and middle breath quieter, for a controller whose gain runs high; below 1 does the opposite.</li>
+      <li><strong>Attack and release</strong> are smoothing times. Short attack keeps articulation crisp; a slightly longer release replaces abrupt endings with a fade.</li>
+      <li><strong>Lip gate</strong>: with the Zefiro, lips off (CC1 = 0) fades the breath out over the release time.</li>
+      <li>Keep the page open while playing. Timing runs in a background worker, but browsers may still slow pages that are hidden for long.</li>
+    </ul>
+  </section>
+</main>
+<script type="module">
+var E={sourceChannel:0,source:2,source14:!0,gateCc:null,dropCcs:[],dropoutMs:12,dropoutFrom:.15,deadzone:.02,curve:1.4,ceiling:1,attackMs:4,releaseMs:14,frameMs:3,destinations:[{kind:"cc14",channel:1,cc:2,min:0,max:1}],passThrough:!0},A={zefiro:{sourceChannel:1,source:2,source14:!1,gateCc:1,dropCcs:[1],dropoutMs:12,curve:1.5,attackMs:4,releaseMs:14},diosynth:{sourceChannel:5,source:2,source14:!1,gateCc:null,dropCcs:[11],dropoutMs:0,curve:1.2,attackMs:3,releaseMs:10}};function D(){return{rawIn:0,dropoutsIgnored:0,raw:0,target:0,value:0,gateOpen:!0,pendingDropAt:null,lastFrameT:null,lastSent:new Map,msb:new Map}}var g=e=>e<0?0:e>1?1:e;function H(e,n){let t=g(n.deadzone);if(e<=t)return 0;let r=g((e-t)/(1-t||1));return g(Math.pow(r,Math.max(.05,n.curve))*g(n.ceiling))}function F(e,n){e.target=e.gateOpen?H(e.raw,n):0}function X(e,n){return e.sourceChannel===0||e.sourceChannel===n}function R(e,n,t,r){if(e.rawIn=r,n.dropoutMs>0&&r<=.02&&e.raw>=n.dropoutFrom){e.pendingDropAt===null&&(e.pendingDropAt=t);return}e.pendingDropAt!==null&&e.dropoutsIgnored++,e.pendingDropAt=null,e.raw=r,F(e,n)}function W(e,n,t,r){let c=r[0]??0;if(c>=240)return n.passThrough?[r]:[];let a=c&240,u=(c&15)+1,i=r[1]??0,m=r[2]??0;if(X(n,u)){if(n.source==="pressure"&&a===208)return R(e,n,t,i/127),[];if(a===176&&typeof n.source=="number"){if(i===n.source)return n.source14&&n.source<32&&e.msb.set(u,m),R(e,n,t,m/127),[];if(n.source14&&n.source<32&&i===n.source+32){let l=e.msb.get(u)??0;return R(e,n,t,(l<<7|m)/16383),[]}if(n.gateCc!==null&&i===n.gateCc)return e.gateOpen=m>=64,F(e,n),n.dropCcs.includes(i)?[]:n.passThrough?[r]:[];if(n.dropCcs.includes(i))return[]}}return n.passThrough?[r]:[]}function ee(e,n){let t=g(e.min),r=g(e.max),c=t+(r-t)*n,a=Math.max(1,Math.min(16,e.channel))-1&15;switch(e.kind){case"cc7":{let u=Math.round(c*127);return[{key:`cc7:${a}:${e.cc}`,bytes:[176|a,e.cc&127,u],n:u}]}case"cc14":{let u=Math.round(c*16383),i=e.cc&31;return[{key:`cc14:${a}:${i}`,bytes:[176|a,i,u>>7,176|a,i+32,u&127],n:u}]}case"pressure":{let u=Math.round(c*127);return[{key:`cp:${a}`,bytes:[208|a,u],n:u}]}}}function z(e,n,t){let r=[],c=Math.max(.5,n.frameMs),a=e.lastFrameT===null?t:e.lastFrameT+c;for(e.lastFrameT===null&&(e.lastFrameT=t-c);a<=t+1e-9;a+=c){e.pendingDropAt!==null&&a-e.pendingDropAt>=n.dropoutMs&&(e.pendingDropAt=null,e.raw=0,F(e,n));let u=a-e.lastFrameT,i=e.target>e.value?n.attackMs:n.releaseMs;e.value=i<=0?e.target:e.value+(e.target-e.value)*(1-Math.exp(-u/i)),Math.abs(e.value-e.target)<1e-5&&(e.value=e.target),e.lastFrameT=a;let m=[];for(let l of n.destinations)for(let p of ee(l,e.value))e.lastSent.get(p.key)!==p.n&&(e.lastSent.set(p.key,p.n),m.push(...p.bytes));m.length&&r.push({t:a,bytes:m})}return r}function q(e){let n=[];for(let t=0;t<e.length;){let r=(e[t]&240)===208||(e[t]&240)===192?2:3;n.push(e.slice(t,t+r)),t+=r}return n}var s=e=>document.getElementById(e),G="breath-router.config";function ne(){try{let e=JSON.parse(localStorage.getItem(G)??"null");if(e&&Array.isArray(e.destinations))return{...E,...e}}catch{}return{...E,...A.zefiro,destinations:E.destinations.map(e=>({...e}))}}function b(){try{localStorage.setItem(G,JSON.stringify(o))}catch{}}var o=ne(),f=D(),M=null,k=null,w=null,J=0,O=0;async function te(){if(!navigator.requestMIDIAccess){h("This browser has no Web MIDI. Use Chrome or Edge.");return}try{M=await navigator.requestMIDIAccess({sysex:!1})}catch{h("MIDI access was refused.");return}let e=()=>{for(let[n,t]of[[s("in-port"),M.inputs],[s("out-port"),M.outputs]]){let r=n,c=r.value;r.replaceChildren(new Option("None",""));for(let a of t.values())r.add(new Option(a.name??a.id,a.id));[...r.options].some(a=>a.value===c)&&(r.value=c),r.disabled=!1}};e(),M.onstatechange=e,s("enable").disabled=!0,h("Choose the controller as input and a virtual port (IAC Driver, loopMIDI) as output.")}function re(){k&&(k.onmidimessage=null),k=M?.inputs.get(s("in-port").value)??null,k&&(k.onmidimessage=e=>{e.data&&S(e.timeStamp,Array.from(e.data))})}function oe(){w=M?.outputs.get(s("out-port").value)??null}function _(e,n){if(w)for(let t of q(e))w.send(t,n),O++}var T=null;function S(e,n){T&&se(n);for(let t of W(f,o,e,n))_(t);(n[0]&240)===176&&n[1]===o.gateCc&&x.push([e,n[2]>=64]),ae(n)&&v.push([e,f.rawIn])}function ae(e){let n=e[0]&240,t=(e[0]&15)+1;return o.sourceChannel&&o.sourceChannel!==t?!1:o.source==="pressure"?n===208:n===176&&e[1]===o.source}function se(e){let n=e[0]&240,t=(e[0]&15)+1,r=n===208?`${t}:pressure`:n===176?`${t}:${e[1]}`:null;r&&T.set(r,(T.get(r)??0)+1)}function ue(){T=new Map,h("Learning: blow a few slow crescendos for two seconds\u2026"),setTimeout(()=>{let e=[...T.entries()].sort((r,c)=>c[1]-r[1])[0];if(T=null,!e){h("Nothing arrived. Is the input port right?");return}let[n,t]=e[0].split(":");o.sourceChannel=Number(n),o.source=t==="pressure"?"pressure":Number(t),h(`Learned: ${t==="pressure"?"channel pressure":`CC${t}`} on channel ${n}.`),N(),P(),b()},2e3)}var K=new Worker(URL.createObjectURL(new Blob(["let id; onmessage = (e) => { clearInterval(id); id = setInterval(() => postMessage(0), e.data); };"],{type:"text/javascript"})));K.onmessage=ce;var V=()=>K.postMessage(Math.max(1,o.frameMs));function ce(){let e=performance.now();d.on&&le(e);for(let n of z(f,o,e+o.frameMs))_(n.bytes,n.t);I.push([e,f.value]),e-B>=1e3&&(J=O,O=0,B=e)}var B=performance.now();function N(){f=D(),v.length=0,I.length=0,x.length=0}var d={on:!1,t0:0,lastSent:-1,nextAt:0,glitchAt:0,lip:!0};function ie(e){let n=(e-d.t0)%2400/1e3;if(n>1.9)return 0;let t=Math.sin(Math.min(1,n/1.9)*Math.PI)**1.6*.78,r=n>.9&&n<1.15?Math.sin((n-.9)/.25*Math.PI)*.35:0;return Math.min(1,t+r+.01*Math.sin(e/37))}function le(e){for(;d.nextAt<=e;){let n=d.nextAt;d.nextAt+=5;let t=(n-d.t0)%2400/1e3,r=t<1.95;r!==d.lip&&(d.lip=r,S(n,[176|(o.sourceChannel?o.sourceChannel-1:0),o.gateCc??1,r?127:0]));let c=Math.round(ie(n)*127);if(t>1.02&&t<1.03&&(c=0),c===d.lastSent)continue;d.lastSent=c;let a=typeof o.source=="number"?o.source:2;S(n,[176|(o.sourceChannel?o.sourceChannel-1:0),a,c])}}var v=[],I=[],x=[],U=3e3,L=document.createElement("span");L.hidden=!0;document.body.append(L);function C(e){return L.style.color=`var(${e})`,getComputedStyle(L).color}function Y(){let e=s("scope"),n=e.getContext("2d"),t=e.width,r=e.height,c=performance.now(),a=c-U;for(let l of[v,I])for(;l.length&&l[0][0]<a-500;)l.shift();for(;x.length>1&&x[1][0]<a;)x.shift();n.clearRect(0,0,t,r),n.strokeStyle=C("--grid"),n.lineWidth=1;for(let l=1;l<4;l++)n.beginPath(),n.moveTo(0,r*l/4),n.lineTo(t,r*l/4),n.stroke();let u=l=>(l-a)/U*t,i=l=>r-4-l*(r-8);n.fillStyle=C("--gate");let m=null;for(let[l,p]of x)!p&&m===null&&(m=l),p&&m!==null&&(n.fillRect(u(m),0,u(l)-u(m),r),m=null);m!==null&&n.fillRect(u(m),0,t-u(m),r),n.strokeStyle=C("--raw"),n.lineWidth=1.5,n.beginPath(),v.forEach(([l,p],y)=>{y&&n.lineTo(u(l),i(v[y-1][1])),n.lineTo(u(l),i(p))}),n.lineTo(t,i(v.at(-1)?.[1]??0)),n.stroke(),n.strokeStyle=C("--es-accent"),n.lineWidth=2.5,n.beginPath(),I.forEach(([l,p],y)=>y?n.lineTo(u(l),i(p)):n.moveTo(u(l),i(p))),n.stroke(),s("stats").textContent=`Out: ${(f.value*127).toFixed(1)} of 127 \xB7 ${w?`${J} msg/s to ${w.name}`:"no output port"} \xB7 glitches ignored: ${f.dropoutsIgnored}`+(o.gateCc!==null?` \xB7 lip ${f.gateOpen?"on":"off"}`:""),requestAnimationFrame(Y)}function Z(){let e=s("curve"),n=e.getContext("2d"),t=e.width,r=e.height;n.clearRect(0,0,t,r),n.strokeStyle=C("--grid"),n.lineWidth=1,n.beginPath(),n.moveTo(4,r-4),n.lineTo(t-4,4),n.stroke(),n.strokeStyle=C("--es-accent"),n.lineWidth=2.5,n.beginPath();for(let c=0;c<=100;c++){let a=4+c/100*(t-8),u=r-4-H(c/100,o)*(r-8);c?n.lineTo(a,u):n.moveTo(a,u)}n.stroke()}var Q=[["deadzone","Deadzone",0,.2,.005,e=>`${Math.round(e*127)} of 127`],["curve","Curve",.5,3,.05,e=>e===1?"linear":e>1?`${e.toFixed(2)} (quieter low/mid)`:`${e.toFixed(2)} (louder low/mid)`],["ceiling","Ceiling",.3,1,.01,e=>`${Math.round(e*100)}%`],["attackMs","Attack",0,30,.5,e=>`${e} ms`],["releaseMs","Release",0,80,1,e=>`${e} ms`],["dropoutMs","Glitch window",0,30,1,e=>e?`${e} ms`:"off"],["frameMs","Frame",1,10,.5,e=>`${e} ms (${Math.round(1e3/e)} /s)`]];function me(){let e=s("sliders");for(let[n,t,r,c,a,u]of Q){let i=`s-${n}`,m=document.createElement("div");m.className="slider",m.innerHTML=`<label for="${i}">${t}</label><input type="range" id="${i}" min="${r}" max="${c}" step="${a}"><output id="${i}-v"></output>`,e.append(m);let l=m.querySelector("input");l.addEventListener("input",()=>{o[n]=Number(l.value),s(`${i}-v`).textContent=u(Number(l.value)),n==="frameMs"&&V(),Z(),b()})}}function P(){for(let[e,,,,,n]of Q){let t=s(`s-${e}`);t.value=String(o[e]),s(`s-${e}-v`).textContent=n(Number(o[e]))}s("src-ch").value=String(o.sourceChannel),s("src").value=o.source==="pressure"?"pressure":String(o.source),s("src14").checked=o.source14,s("gate").value=o.gateCc===null?"":String(o.gateCc),s("drop").value=o.dropCcs.join(", "),s("pass").checked=o.passThrough,$(),Z()}function pe(){o.sourceChannel=Number(s("src-ch").value);let e=s("src").value.trim().toLowerCase();o.source=e.startsWith("p")?"pressure":Math.max(0,Math.min(127,Number(e)||0)),o.source14=s("src14").checked;let n=s("gate").value.trim();o.gateCc=n===""?null:Math.max(0,Math.min(127,Number(n))),o.dropCcs=s("drop").value.split(/[\s,]+/).filter(Boolean).map(Number).filter(t=>t>=0&&t<128),o.passThrough=s("pass").checked,f.gateOpen=!0,b()}function $(){let e=s("dests");e.replaceChildren(),o.destinations.forEach((n,t)=>{let r=document.createElement("div");r.className="dest",r.innerHTML=`
+      <select aria-label="Message type" data-f="kind">
+        <option value="cc14">14-bit CC</option><option value="cc7">7-bit CC</option><option value="pressure">Channel pressure</option>
+      </select>
+      <label>Ch <input type="number" min="1" max="16" data-f="channel" value="${n.channel}"></label>
+      <label class="cc">CC <input type="number" min="0" max="${n.kind==="cc14"?31:127}" data-f="cc" value="${"cc"in n?n.cc:""}" ${n.kind==="pressure"?"disabled":""}></label>
+      <label>Min <input type="number" min="0" max="100" data-f="min" value="${Math.round(n.min*100)}">%</label>
+      <label>Max <input type="number" min="0" max="100" data-f="max" value="${Math.round(n.max*100)}">%</label>
+      <button type="button" class="btn" data-f="remove" aria-label="Remove destination ${t+1}">Remove</button>`,r.querySelector('[data-f="kind"]').value=n.kind,r.addEventListener("change",c=>{let a=c.target.dataset.f,u=c.target.value,i=o.destinations[t],m;if(a==="kind"){let l="cc"in i?i.cc:2;m=u==="pressure"?{kind:"pressure",channel:i.channel,min:i.min,max:i.max}:{kind:u,channel:i.channel,cc:u==="cc14"?Math.min(31,l):l,min:i.min,max:i.max}}else m={...i,[a]:a==="min"||a==="max"?Number(u)/100:Number(u)};o.destinations[t]=m,f.lastSent.clear(),b(),$()}),r.querySelector('[data-f="remove"]').addEventListener("click",()=>{o.destinations.splice(t,1),b(),$()}),e.append(r)})}function h(e){s("status").textContent=e}function j(e){o={...o,...A[e]},N(),P(),b(),h(`${e==="zefiro"?"Zefiro":"Diosynth"} preset: measured starting points. Adjust by ear.`)}function de(){me();let e=s("src-ch");e.add(new Option("Any","0"));for(let n=1;n<=16;n++)e.add(new Option(String(n),String(n)));for(let n of["src-ch","src","src14","gate","drop","pass"])s(n).addEventListener("change",pe);s("enable").addEventListener("click",()=>void te()),s("in-port").addEventListener("change",re),s("out-port").addEventListener("change",oe),s("learn").addEventListener("click",ue),s("p-zefiro").addEventListener("click",()=>j("zefiro")),s("p-diosynth").addEventListener("click",()=>j("diosynth")),s("add-dest").addEventListener("click",()=>{o.destinations.push({kind:"cc7",channel:1,cc:11,min:0,max:1}),b(),$()}),s("demo").addEventListener("change",()=>{d.on=s("demo").checked,d.t0=d.nextAt=performance.now(),N()}),P(),V(),requestAnimationFrame(Y),s("demo").checked=!0,s("demo").dispatchEvent(new Event("change"))}de();window.breathRouter={get cfg(){return o},get st(){return f},onInput:S};
+
+</script>
+</body>
+</html>
