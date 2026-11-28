@@ -55,3 +55,34 @@ class Keys(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Library(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        import os
+        cls.names = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pcs-names.json")
+        cls.all = b.library_scales(cls.names, only_named=False, sizes=None, all_names=False)
+
+    def test_every_rooted_set_once(self):
+        self.assertEqual(len(self.all), 2048)
+        self.assertEqual(len({sc["description"] for sc in self.all}), 2048)
+        masks = {b.pcs_to_mask(iv["semitones"] for iv in sc["intervals"]) for sc in self.all}
+        self.assertEqual(masks, {m for m in range(1, 4096) if m & 1})
+
+    def test_names_carry_their_mask(self):
+        by = {sc["description"]: sc for sc in self.all}
+        self.assertIn("Ionian (2741)", by)        # not 2773 (that's Lydian)
+        self.assertIn("Lydian (2773)", by)
+        self.assertIn("Messiaen mode 3 (3549)", by)
+        self.assertIn("PCS 3", by)                 # {0,1}: no name
+        for d in by:
+            self.assertTrue(b.LIBRARY_NAME.search(d), d)
+
+    def test_ordered_by_size_then_mask(self):
+        keys = [(len(sc["intervals"]), b.pcs_to_mask(iv["semitones"] for iv in sc["intervals"])) for sc in self.all]
+        self.assertEqual(keys, sorted(keys))
+
+    def test_filters(self):
+        named = b.library_scales(self.names, only_named=True, sizes=range(7, 8), all_names=False)
+        self.assertTrue(all(len(sc["intervals"]) == 7 and "(" in sc["description"] for sc in named))

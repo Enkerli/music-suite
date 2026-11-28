@@ -15,6 +15,9 @@ tells the others to re-read it. See docs/HARDWARE_REPURPOSING.md §12.5.
                                                    #   ScaleBud 2 looks scales up by name)
     python3 budscale.py write ... --dry-run         # print the JSON, change nothing
     python3 budscale.py unregister "Messiaen mode 3"
+    python3 budscale.py library --out all.plist    # all 2048 rooted sets, named where known
+    python3 budscale.py library --only-named --install   # ~200 named sets into ScaleBud 2
+    python3 budscale.py uninstall-library          # take them out again
     python3 budscale.py write --json '{"description":…}' --root D   # exact JSON
     python3 budscale.py scales                     # the apps' own scales, as JSON
     python3 budscale.py doctor                     # disk vs cfprefsd, ownership
@@ -303,6 +306,66 @@ def cmd_doctor(args):
     print("restore the backup, run `killall cfprefsd` (it restarts on its own), relaunch the apps.")
 
 
+LIBRARY_NAME = __import__("re").compile(r"^PCS \d{1,4}$|\(\d{1,4}\)$")
+
+
+def library_scales(names_file: str, only_named: bool, sizes: range | None, all_names: bool) -> list[dict]:
+    """Every rooted set (mask containing pc 0) in ScaleBud 2's custom-scale format.
+
+    2048 sets: every non-empty pitch-class set is one of these, heard from
+    one of its members. Names come from pcs-names.json (scales, then chord
+    qualities); each carries its mask so names can't collide with ScaleBud's
+    catalogue or drift (ScaleBud resolves scales by name). Unnamed sets are
+    "PCS <mask>". Ordered by size, then mask.
+    """
+    with open(names_file) as f:
+        names = {int(k): v for k, v in json.load(f)["names"].items()}
+    out = []
+    for mask in sorted((m for m in range(1, 4096) if m & 1), key=lambda m: (bin(m).count("1"), m)):
+        size = bin(mask).count("1")
+        if sizes is not None and size not in sizes:
+            continue
+        known = names.get(mask)
+        if only_named and not known:
+            continue
+        label = (" / ".join(known) if all_names else known[0]) + f" ({mask})" if known else f"PCS {mask}"
+        out.append({"intervals": spell(mask_to_pcs(mask), "structural"), "description": label})
+    return out
+
+
+def cmd_library(args):
+    sizes = None
+    if args.sizes:
+        lo, _, hi = args.sizes.partition("-")
+        sizes = range(int(lo), int(hi or lo) + 1)
+    scales = library_scales(args.names, args.only_named, sizes, args.all_names)
+    if args.out:
+        with open(args.out, "wb") as f:
+            if args.out.endswith(".json"):
+                f.write(json.dumps(scales, ensure_ascii=False, indent=1).encode())
+            else:
+                plistlib.dump(scales, f, fmt=plistlib.FMT_BINARY)  # customScales' own encoding
+        print(f"wrote {len(scales)} scales to {args.out}")
+    if args.install:
+        require_mac()
+        mine = {sc["description"] for sc in scales}
+        kept = [sc for sc in _custom_scales() if sc.get("description") not in mine]
+        _write_custom_scales(kept + scales)
+        print(f"installed {len(scales)} scales into customScales ({len(kept)} of yours kept)")
+    if not args.out and not args.install:
+        for sc in scales[:10]:
+            print(sc["description"], " ".join(interval_name(iv) for iv in sc["intervals"]))
+        print(f"… {len(scales)} scales (use --out FILE or --install)")
+
+
+def cmd_uninstall_library(args):
+    require_mac()
+    scales = _custom_scales()
+    kept = [sc for sc in scales if not LIBRARY_NAME.search(sc.get("description", ""))]
+    _write_custom_scales(kept)
+    print(f"removed {len(scales) - len(kept)} library scales; {len(kept)} custom scales left")
+
+
 def cmd_trigger(args):
     if not shutil.which("sendmidi"):
         raise SystemExit("sendmidi not found: send Program Change 69 on channel 1 by other means")
@@ -333,6 +396,16 @@ def main():
                    help="also add the scale to customScales, so ScaleBud 2 can find it by name")
     w.add_argument("--dry-run", action="store_true")
     w.set_defaults(fn=cmd_write)
+    li = sub.add_parser("library", help="every rooted PCS (2048) in ScaleBud 2's custom-scale format")
+    li.add_argument("--names", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "pcs-names.json"))
+    li.add_argument("--only-named", action="store_true", help="just the sets that have a name (~200)")
+    li.add_argument("--sizes", help="cardinalities to include, e.g. 7 or 5-8")
+    li.add_argument("--all-names", action="store_true", help="join every known name, not just the first")
+    li.add_argument("--out", help="write a binary plist (customScales format) or .json")
+    li.add_argument("--install", action="store_true", help="merge into ScaleBud 2's customScales (back up first)")
+    li.set_defaults(fn=cmd_library)
+    ul = sub.add_parser("uninstall-library", help="remove every 'PCS n' / 'Name (n)' entry from customScales")
+    ul.set_defaults(fn=cmd_uninstall_library)
     un = sub.add_parser("unregister", help="remove a scale from customScales by name")
     un.add_argument("name")
     un.set_defaults(fn=cmd_unregister)
