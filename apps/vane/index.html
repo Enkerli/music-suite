@@ -2041,9 +2041,14 @@ function chSet(s){ s=(s||'any').trim().toLowerCase();
 // engine applies: notes pass on channels an instance claims with Notes on; mod
 // on channels claimed with Mod on. Empty → 0xFFFF (accept all), so a plain
 // single-controller rig changes nothing.
-function applyRouting(){ let nm=0, mm=0;
-  rigInstances().forEach(it=>{ const cs=chSet(it.ch); if(it.notes)nm|=cs; if(it.mod)mm|=cs; });
-  Bridge.send('setMidiRouting',{notesMask:(nm||0xFFFF)&0xFFFF, modMask:(mm||0xFFFF)&0xFFFF}); }
+// A third mask marks the channels of standard (non-MPE) controllers (catalog
+// mpe:false): notes there bend by "Pitchbend Range" (2 st), not the MPE range.
+// Channel 1 is always standard. Without it, a wind on channel 5 (the Diosynth)
+// bent by 48 st because only channel 1 counted as non-MPE.
+function applyRouting(){ let nm=0, mm=0, sm=0x0001;
+  rigInstances().forEach(it=>{ const cs=chSet(it.ch); if(it.notes)nm|=cs; if(it.mod)mm|=cs;
+    const c=catEntry(it.ctrl); if(c && c.mpe===false) sm|=cs; });
+  Bridge.send('setMidiRouting',{notesMask:(nm||0xFFFF)&0xFFFF, modMask:(mm||0xFFFF)&0xFFFF, stdMask:sm&0xFFFF}); }
 // Compile the rig's instances down to the flat binding pool the engine reads:
 // breath from the first instance that has one; aux = each instance's catalog
 // sources concatenated (capped at 8). Roles + match are stored, not yet enforced
@@ -2101,6 +2106,7 @@ const CATALOG = {
   'Generic MPE':         { mpe:true,  breathCC:null, sources:['Pressure','Slide','Pitchbend','Velocity'], aux:[], note:'Bare MPE: per-note pitch/slide/pressure. Add your controller for tailored sources.' },
   'Sylphyo':             { mpe:true,  breathCC:2,    mono:true, sources:['Breath','Pitchbend','Velocity'], aux:[], note:'Wind controller. Breath on CC2, bite = channel pressure. MPE or single-channel per its app; in MPE set pitch-bend range to 48 to match.' },
   'LinnStrument':        { mpe:true,  breathCC:null, sources:['Pressure','Slide','Pitchbend','Velocity'], aux:[], note:'MPE grid. Per-pad pressure (Z), slide (Y/CC74), pitch (X). No breath.' },
+  'Diosynth':            { mpe:false, breathCC:2,    mono:true, sources:['Breath','Pitchbend','Velocity'], aux:[{label:'Dio CC21',cc:21},{label:'Dio CC22',cc:22},{label:'Dio CC25',cc:25},{label:'Dio CC26',cc:26},{label:'Dio CC27',cc:27}], note:'Windsynth / wind controller (USB MIDI + audio). Measured: channel 5, breath on CC2 at 400 msg/s and repeated on CC11, so keep Expression routes off or the VCA hears breath twice. Pitch bend means 2 st. Sends MIDI clock. CC21–27 are its other controls (rename once identified). For smoother breath, run it through the Breath Router (14-bit CC2).' },
   'EWI-USB':             { mpe:false, breathCC:2,    mono:true, sources:['Breath','Pitchbend','Velocity'], aux:[], note:'Breath on CC2. No per-note expression — single channel wind controller.' },
   'Zefiro Pro':          { mpe:false, breathCC:2,    mono:true, sources:['Breath','Pitchbend','Velocity'], aux:[{label:'Accel X',cc:0},{label:'Accel Y',cc:0},{label:'Accel Z',cc:0}], note:'Breath on CC2. Pro 3-axis accelerometer → 3 aux; CCs not yet documented in Manifold, so assign via Learn.' },
   'Exquis':              { mpe:true,  breathCC:null, sources:['Pressure','Slide','Pitchbend','Velocity'], aux:[{label:'Encoder 1',cc:0},{label:'Encoder 2',cc:0},{label:'Encoder 3',cc:0},{label:'Encoder 4',cc:0}], note:'MPE surface. Four push-encoders → 4 aux; CC numbers depend on your Exquis / BWS config — assign via Learn.' },
