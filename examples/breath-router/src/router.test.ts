@@ -248,6 +248,14 @@ describe("key delay (flubs)", () => {
     expect(st.suppressed).toBe(1);
   });
 
+  it("keeps the first note when the fingers pass through another and come back (A -> B -> A)", () => {
+    const { st, sent } = play(kd(8), [[0, on(60)], [100, on(62)], [104, off(60)], [106, on(60)], [108, off(62)], [300, off(60)]], 320);
+    expect(notesOn(sent)).toEqual([[0, 60]]);                              // 62 never sounds, 60 is not struck again
+    const offs60 = sent.filter(([, m]) => m[1] === 60 && m[2] === 0).map(([t]) => t);
+    expect(offs60).toEqual([300]);                                         // and is not cut short
+    expect(st.suppressed).toBe(1);
+  });
+
   it("delays a clean legato change by exactly the delay", () => {
     const { sent } = play(kd(7), [[0, on(60)], [200, on(62)], [205, off(60)]], 230);
     expect(notesOn(sent)).toEqual([[0, 60], [207, 62]]);
@@ -322,6 +330,14 @@ describe("bend", () => {
     expect(last[0]).toBe(0xe4);
     expect(((last[2]! << 7) | last[1]!) - 8192).toBe(4096);          // 1 st of the synth's 2
     expect(frames.length).toBeGreaterThan(3);                          // it glides there
+  });
+  it("bend off: incoming bend is dropped and the synth held at the centre", () => {
+    const c = b({ bendBlock: true, frameMs: 1, destinations: [] });
+    const st = initialState();
+    render(st, c, 0);
+    expect(input(st, c, 0, [0xe4, 0, 0x7f])).toEqual([]);
+    const ms = render(st, c, 20).flatMap((f) => messages(f.bytes));
+    expect(ms).toEqual([[0xe4, 0, 64]]);
   });
   it("off: bend passes through untouched", () => {
     const st = initialState();

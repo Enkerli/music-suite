@@ -52,4 +52,13 @@ describe("capture", () => {
     const has = (cc: number) => bytes.some((b, i) => (b & 0xf0) === 0xb0 && bytes[i + 1] === cc);
     expect(has(2) && has(34)).toBe(true);
   });
+  it("keeps the bend too when there is some: raw and sent, in JSON and CSV", () => {
+    const out = breath();
+    const p = capture(out, out, [], "bend", new Date(0), { raw: [[1000, 0], [1600, 0.25], [2000, -0.1]], out: [[1600, 0.5]] })!;
+    expect(p.bendRaw!.map(([, v]) => v)).toEqual([0.25, -0.1]);   // inside the phrase only
+    expect(p.bendOut!.length).toBe(1);
+    expect(toCSV(p)).toContain(",bend_raw,0.25");
+    expect(JSON.parse(toJSON(p)).bendOut[0][1]).toBe(0.5);
+    expect(capture(out, out, [], "none", new Date(0))!.bendRaw).toBeUndefined();
+  });
 });

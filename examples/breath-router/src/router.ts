@@ -84,6 +84,8 @@ export interface RouterConfig {
 
   /** Bend (step 5). Off: pitch bend passes through untouched. */
   bendOn: boolean;
+  /** With bendOn: no bend at all (incoming bend is dropped; the synth is held at the centre). */
+  bendBlock: boolean;
   bendZero: number;       // incoming bend at rest, -1..1
   bendDeadzone: number;   // 0..0.5 of full travel around the rest point that sends no bend
   bendInUp: number;       // incoming travel above the rest point that counts as full (0..2)
@@ -117,6 +119,7 @@ export const DEFAULT_CONFIG: RouterConfig = {
   keyDelayMs: 0,
   flubMs: 40,
   bendOn: false,
+  bendBlock: false,
   bendZero: 0,
   bendDeadzone: 0.05,
   bendInUp: 1,
@@ -137,7 +140,7 @@ export const PRESETS: Record<string, Partial<RouterConfig>> = {
   },
   diosynth: {
     sourceChannel: 5, source: 2, source14: false, gateCc: null, dropCcs: [11],
-    dropoutMs: 0, curve: 1.2, dequantize: true, attackMs: 1.5, releaseMs: 5,
+    dropoutMs: 0, curve: 1.2, dequantize: true, attackMs: 3, releaseMs: 5, smoothOrder: 2, // two stages: Alex, 2026-11-28
   },
 };
 
@@ -346,6 +349,11 @@ function noteIn(st: RouterState, cfg: RouterConfig, t: number, bytes: number[], 
   if (on) {
     if (st.sounding === null && st.pending === null) { st.sounding = note; return pass; } // phrase start: no delay
     if (st.pending) st.suppressed++;                    // replaced before it ever sounded: a flub
+    if (note === st.sounding) {                         // back to the note still sounding (A -> B -> A): keep A,
+      st.pending = null;                                // drop B, and forget A's held-back release
+      st.deferredOffs = st.deferredOffs.filter((m) => m[1] !== note);
+      return [];
+    }
     st.pending = { note, bytes, emitAt: t + cfg.keyDelayMs };
     return [];
   }
@@ -452,7 +460,7 @@ export function render(st: RouterState, cfg: RouterConfig, until: number): Frame
 
     const bytes: number[] = releasePending(st, cfg, t);
     if (cfg.bendOn && st.bendCh !== null) {
-      const goal = shapeBend(st.bendIn, cfg);
+      const goal = cfg.bendBlock ? 0 : shapeBend(st.bendIn, cfg);
       const k = cfg.bendSmoothMs <= 0 ? 1 : 1 - Math.exp(-dt / cfg.bendSmoothMs);
       st.bendSemis1 += (goal - st.bendSemis1) * k;
       st.bendSemis += (st.bendSemis1 - st.bendSemis) * k;

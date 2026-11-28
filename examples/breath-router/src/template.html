@@ -72,6 +72,7 @@ ul.flubs { font-family: var(--es-font-mono); font-size: var(--es-text-xs); paddi
       <label>From <select id="in-port" disabled><option value="">None</option></select></label>
       <label>To <select id="out-port" disabled><option value="">None</option></select></label>
       <label><input type="checkbox" id="demo"> Demo input</label>
+      <button type="button" class="btn" id="panic" title="All notes off on every channel of the output">Panic</button>
     </div>
     <p class="status" id="status" role="status">The demo input imitates a Zefiro, glitch and lip sensor included. Turn it off once a controller is connected.</p>
   </section>
@@ -120,7 +121,7 @@ ul.flubs { font-family: var(--es-font-mono); font-size: var(--es-text-xs); paddi
       widest travel and let this page do the rest. <b>Learn bite</b>: two seconds relaxed (the rest point and its jitter), then
       four seconds through your whole range, loosest to tightest.</p>
     <div class="row">
-      <label><input type="checkbox" id="bend-on"> Reshape bend</label>
+      <label>Bend <select id="bend-mode"><option value="pass">passes through</option><option value="shape">reshaped</option><option value="off">off (none at all)</option></select></label>
       <label><input type="checkbox" id="bend-inv"> Invert (tighter = up)</label>
       <button class="btn" id="bend-learn" type="button">Learn bite</button>
       <button class="btn" id="bend-lipzero" type="button" title="Rest point = no bend, only upward, up to 2 semitones (a WX11 set to lip zero)">Lip zero, up 2 st</button>
