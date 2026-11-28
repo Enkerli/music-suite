@@ -16,26 +16,42 @@
  * Demo input generates Zefiro-like breath (7-bit steps on a 5 ms grid, with
  * the measured hard-blow glitch and lip on/off) so the effect is visible
  * without hardware.
+ *
+ * In the Flue plugin (plugin.ts) the plugin's audio thread does the routing
+ * and this page is its panel: no Web MIDI, no ticker, no demo. What came in
+ * arrives in batches and goes through a shadow router here, for Learn, the
+ * flub analysis and captures; the scope's output line and the counters are
+ * the plugin's own.
  */
 import {
   DEFAULT_CONFIG, PRESETS, flubStats, initialState, input, messages, render, shape,
   type Destination, type RouterConfig, type RouterState,
 } from "./router.ts";
 import { capture, toCSV, toJSON, toMidi, type NoteEvent, type Phrase, type Sample } from "./capture.ts";
+import {
+  PLUGIN_MAX_DEST, PLUGIN_MAX_DROP, clockMapper, fromPlugin, inPlugin, saveInPlugin, toPlugin, type PluginTick,
+} from "./plugin.ts";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
-// ─── Config (persisted per viewer) ──────────────────────────────────────
+// ─── Config (persisted per viewer; in the plugin, the plugin's state) ────
 
 const KEY = "breath-router.config";
+/** Where the plugin starts: the Diosynth (the plugin's core starts there too, before the page says otherwise). */
+const pluginDefault = (): RouterConfig =>
+  ({ ...DEFAULT_CONFIG, ...PRESETS.diosynth, destinations: DEFAULT_CONFIG.destinations.map((d) => ({ ...d })) });
 function loadConfig(): RouterConfig {
+  if (inPlugin) return pluginDefault();
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? "null");
     if (raw && Array.isArray(raw.destinations)) return { ...DEFAULT_CONFIG, ...raw };
   } catch { /* private mode or bad JSON */ }
   return { ...DEFAULT_CONFIG, ...PRESETS.zefiro, destinations: DEFAULT_CONFIG.destinations.map((d) => ({ ...d })) };
 }
-function saveConfig() { try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch { /* ignore */ } }
+function saveConfig() {
+  if (inPlugin) { toPlugin("setConfig", cfg); return; }
+  try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch { /* ignore */ }
+}
 
 let cfg = loadConfig();
 let st: RouterState = initialState();
@@ -88,6 +104,12 @@ function send(bytes: number[], t?: number) {
   for (const m of messages(bytes)) { outPort.send(m, at); sentCount++; }
 }
 function panic() {
+  if (inPlugin) {
+    toPlugin("panic");
+    st.sounding = null; st.pending = null; st.deferredOffs = [];
+    status("Panic: all notes off on every channel, bend centred.");
+    return;
+  }
   if (!outPort) return;
   for (let ch = 0; ch < 16; ch++) { outPort.send([0xb0 | ch, 123, 0]); outPort.send([0xb0 | ch, 120, 0]); outPort.send([0xe0 | ch, 0, 64]); }
   st.sounding = null; st.pending = null; st.deferredOffs = [];
@@ -184,11 +206,18 @@ function learnBite() {
 
 // ─── Clock: a Worker ticker ─────────────────────────────────────────────
 
-const worker = new Worker(URL.createObjectURL(new Blob(
-  [`let id; onmessage = (e) => { clearInterval(id); id = setInterval(() => postMessage(0), e.data); };`],
-  { type: "text/javascript" })));
-worker.onmessage = tick;
-const startTicker = () => worker.postMessage(Math.max(1, cfg.frameMs));
+// (Not in the plugin: there the plugin's audio thread keeps time, and a blob Worker may not even start.)
+let worker: Worker | null = null;
+function startTicker() {
+  if (inPlugin) return;
+  if (!worker) {
+    worker = new Worker(URL.createObjectURL(new Blob(
+      [`let id; onmessage = (e) => { clearInterval(id); id = setInterval(() => postMessage(0), e.data); };`],
+      { type: "text/javascript" })));
+    worker.onmessage = tick;
+  }
+  worker.postMessage(Math.max(1, cfg.frameMs));
+}
 
 function tick() {
   const now = performance.now();
@@ -197,18 +226,46 @@ function tick() {
   outTrace.push([now, st.value]);
   outHist.push([now, st.value]);
   if (cfg.bendOn && (bendOutHist.length === 0 || bendOutHist.at(-1)![1] !== st.bendSemis)) bendOutHist.push([now, st.bendSemis]);
-  if (now - lastBendReadAt > 100) {
-    lastBendReadAt = now;
-    $("bend-read").textContent = cfg.bendBlock && cfg.bendOn ? `in ${st.bendIn.toFixed(3)} \u2192 none (bend off)` : cfg.bendOn ? `in ${st.bendIn.toFixed(3)} \u2192 ${st.bendSemis >= 0 ? "+" : ""}${st.bendSemis.toFixed(2)} st` : "off: bend passes through";
-  }
+  showBend(now, st.bendIn, st.bendSemis);
   if (now - lastRateAt >= 1000) { sentPerSecond = sentCount; sentCount = 0; lastRateAt = now; }
 }
 let lastRateAt = performance.now();
 let lastBendReadAt = 0;
 
+function showBend(now: number, bendIn: number, bendSemis: number) {
+  if (now - lastBendReadAt <= 100) return;
+  lastBendReadAt = now;
+  $("bend-read").textContent = cfg.bendBlock && cfg.bendOn ? `in ${bendIn.toFixed(3)} \u2192 none (bend off)` : cfg.bendOn ? `in ${bendIn.toFixed(3)} \u2192 ${bendSemis >= 0 ? "+" : ""}${bendSemis.toFixed(2)} st` : "off: bend passes through";
+}
+
 function reset() {
   st = initialState();
   rawTrace.length = 0; outTrace.length = 0; gateEvents.length = 0;
+  if (inPlugin) toPlugin("reset");
+}
+
+// ─── In the plugin: its batches stand in for Web MIDI and the ticker ─────
+
+let pluginState: PluginTick["s"] | null = null;
+const toPageTime = clockMapper();
+
+function onPluginTick(d: PluginTick) {
+  const offset = toPageTime(d.now);
+  for (const e of d.ev) onInput(e[0]! + offset, e.slice(1));
+  render(st, cfg, d.now + offset);   // the shadow router keeps up (its output goes nowhere)
+  for (const [t, v, semis] of d.fr) {
+    outTrace.push([t! + offset, v!]);
+    outHist.push([t! + offset, v!]);
+    if (cfg.bendOn && (bendOutHist.length === 0 || bendOutHist.at(-1)![1] !== semis)) bendOutHist.push([t! + offset, semis!]);
+  }
+  pluginState = d.s;
+  sentPerSecond = d.rate;
+  showBend(performance.now(), d.s.bendIn, d.s.bendSemis);
+}
+
+/** What the scope and counters show: the plugin's router in the plugin, this page's otherwise. */
+function live() {
+  return pluginState ?? { value: st.value, dropouts: st.dropoutsIgnored, gateOpen: st.gateOpen, suppressed: st.suppressed };
 }
 
 // ─── Demo input (Zefiro-like) ───────────────────────────────────────────
@@ -307,9 +364,10 @@ function drawScope() {
   g.strokeStyle = css("--es-accent"); g.lineWidth = 2.5; g.beginPath();
   outTrace.forEach(([t, v], i) => (i ? g.lineTo(x(t), y(v)) : g.moveTo(x(t), y(v))));
   g.stroke();
+  const L = live();
   $("stats").textContent =
-    `Out: ${(st.value * 127).toFixed(1)} of 127 · ${outPort ? `${sentPerSecond} msg/s to ${outPort.name}` : "no output port"}` +
-    ` · glitches ignored: ${st.dropoutsIgnored}` + (cfg.gateCc !== null ? ` · lip ${st.gateOpen ? "on" : "off"}` : "");
+    `Out: ${(L.value * 127).toFixed(1)} of 127 · ${inPlugin ? `${sentPerSecond} msg/s out` : outPort ? `${sentPerSecond} msg/s to ${outPort.name}` : "no output port"}` +
+    ` · glitches ignored: ${L.dropouts}` + (cfg.gateCc !== null ? ` · lip ${L.gateOpen ? "on" : "off"}` : "");
   requestAnimationFrame(drawScope);
 }
 
@@ -334,6 +392,7 @@ const noteName = (n: number | null) => (n === null ? "—" : `${NAMES[n % 12]}${
 
 function renderFlubs() {
   const s = flubStats(st, cfg);
+  s.suppressed = live().suppressed;
   const pct = s.legato ? Math.round((100 * s.flubs.length) / s.legato) : 0;
   $("flub-stats").textContent = s.notes
     ? `${s.notes} notes · ${s.legato} legato changes · ${s.flubs.length} shorter than ${cfg.flubMs} ms (${pct}%)` +
@@ -360,6 +419,7 @@ function renderFlubs() {
 const captures: Phrase[] = [];
 
 function download(name: string, data: string | Uint8Array, type: string) {
+  if (inPlugin) { saveInPlugin(name, data); return; }
   const url = URL.createObjectURL(new Blob([data as BlobPart], { type }));
   const a = document.createElement("a");
   a.href = url; a.download = name;
@@ -480,7 +540,8 @@ function readSource() {
   cfg.source14 = ($("src14") as HTMLInputElement).checked;
   const gate = ($("gate") as HTMLInputElement).value.trim();
   cfg.gateCc = gate === "" ? null : Math.max(0, Math.min(127, Number(gate)));
-  cfg.dropCcs = ($("drop") as HTMLInputElement).value.split(/[\s,]+/).filter(Boolean).map(Number).filter((n) => n >= 0 && n < 128);
+  cfg.dropCcs = ($("drop") as HTMLInputElement).value.split(/[\s,]+/).filter(Boolean).map(Number).filter((n) => n >= 0 && n < 128)
+    .slice(0, inPlugin ? PLUGIN_MAX_DROP : undefined);
   cfg.passThrough = ($("pass") as HTMLInputElement).checked;
   cfg.dequantize = ($("dq") as HTMLInputElement).checked;
   cfg.smoothOrder = ($("smooth2") as HTMLInputElement).checked ? 2 : 1;
@@ -557,6 +618,7 @@ function wire() {
   $("p-zefiro").addEventListener("click", () => applyPreset("zefiro"));
   $("p-diosynth").addEventListener("click", () => applyPreset("diosynth"));
   $("add-dest").addEventListener("click", () => {
+    if (inPlugin && cfg.destinations.length >= PLUGIN_MAX_DEST) { status(`The plugin takes up to ${PLUGIN_MAX_DEST} destinations.`); return; }
     cfg.destinations.push({ kind: "cc7", channel: 1, cc: 11, min: 0, max: 1 }); saveConfig(); renderDestinations();
   });
   $("demo").addEventListener("change", () => {
@@ -565,14 +627,39 @@ function wire() {
     reset();
   });
   $("capture").addEventListener("click", captureNow);
-  $("flub-reset").addEventListener("click", () => { st.noteLog = []; st.suppressed = 0; renderFlubs(); });
+  $("flub-reset").addEventListener("click", () => {
+    st.noteLog = []; st.suppressed = 0;
+    if (pluginState) pluginState.suppressed = 0;
+    toPlugin("resetFlubs");
+    renderFlubs();
+  });
   setInterval(() => { renderFlubs(); trimHistory(performance.now()); }, 500);
   syncForm();
-  startTicker();
   requestAnimationFrame(drawScope);
+  if (inPlugin) { wirePlugin(); return; }
+  startTicker();
   // Start with the demo running, so the page shows what it does before any hardware is connected.
   ($("demo") as HTMLInputElement).checked = true;
   $("demo").dispatchEvent(new Event("change"));
+}
+
+function wirePlugin() {
+  // The host routes the MIDI: no ports to choose, and no demo (its notes would go to the synth).
+  for (const id of ["enable", "in-port", "out-port", "demo"]) {
+    const el = $(id);
+    (el.closest("label") ?? el).style.display = "none";   // (`hidden` loses to the page's label styles)
+  }
+  status("Flue: play into this track; the plugin shapes the breath on the way to the instrument.");
+  fromPlugin<PluginTick>("tick", onPluginTick);
+  fromPlugin<Partial<RouterConfig> | null>("config", (saved) => {
+    const fresh = !saved || !Array.isArray(saved.destinations);
+    cfg = fresh ? pluginDefault() : { ...DEFAULT_CONFIG, ...saved };
+    st = initialState();
+    rawTrace.length = 0; outTrace.length = 0; gateEvents.length = 0;
+    syncForm();
+    if (fresh) saveConfig();   // the plugin now holds what the page shows
+  });
+  toPlugin("uiReady");
 }
 
 wire();
