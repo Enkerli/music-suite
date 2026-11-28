@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  DEFAULT_CONFIG, PRESETS, estimate, flubStats, initialState, input, messages, render, shape, withPreset,
+  DEFAULT_CONFIG, PRESETS, bendValue, estimate, flubStats, initialState, input, messages, render, shape, shapeBend, withPreset,
   type RouterConfig,
 } from "./router.js";
 
@@ -274,5 +274,57 @@ describe("flub analysis", () => {
     expect(s.suggestedKeyDelayMs).toBeLessThanOrEqual(16);
     // flubs of 7, 9, 11, 13 ms: two under 10 ms, two from 10 to 20
     expect(s.histogram.filter((h) => h.upTo <= 20).map((h) => h.count)).toEqual([2, 2]);
+  });
+});
+
+describe("two smoothing stages", () => {
+  it("turn a jump into an S-curve: slower to start, no overshoot, same destination", () => {
+    const one = cfg({ attackMs: 4, releaseMs: 4, frameMs: 1 }), two = cfg({ attackMs: 4, releaseMs: 4, frameMs: 1, smoothOrder: 2 });
+    const a = run(one, [[0, 0], [10, 127]], 80), b = run(two, [[0, 0], [10, 127]], 80);
+    const at = (tr: Array<[number, number]>, t: number) => tr.filter(([u]) => u <= t).at(-1)?.[1] ?? 0;
+    expect(at(b.trace, 12)).toBeLessThan(at(a.trace, 12));      // starts more gently
+    expect(Math.max(...b.trace.map(([, v]) => v))).toBe(127);   // gets there, never past
+    expect(at(b.trace, 80)).toBe(127);
+  });
+});
+
+describe("bend", () => {
+  const b = (over: Partial<RouterConfig> = {}) => ({ ...DEFAULT_CONFIG, bendOn: true, ...over });
+  it("rest point, deadzone, travel and semitones each way", () => {
+    const c = b({ bendZero: 0.1, bendDeadzone: 0.2, bendInUp: 0.5, bendInDown: 0.4, bendUpSemis: 2, bendDownSemis: 1 });
+    expect(shapeBend(0.1, c)).toBe(0);                  // at rest
+    expect(shapeBend(0.15, c)).toBe(0);                 // inside the deadzone (0.05 of 0.5 travel = 10%)
+    expect(shapeBend(0.6, c)).toBeCloseTo(2);           // full travel up
+    expect(shapeBend(0.9, c)).toBeCloseTo(2);           // past it: clamped
+    expect(shapeBend(-0.3, c)).toBeCloseTo(-1);         // full travel down
+    expect(shapeBend(0.1 + 0.5 * 0.6, c)).toBeCloseTo(2 * 0.5); // 60% travel: halfway past the deadzone
+  });
+  it("lip zero, up only; invert swaps the sides", () => {
+    const c = b({ bendDownSemis: 0, bendUpSemis: 2, bendDeadzone: 0 });
+    expect(shapeBend(-1, c)).toBeCloseTo(0);
+    expect(shapeBend(1, c)).toBeCloseTo(2);
+    expect(shapeBend(-1, { ...c, bendInvert: true })).toBeCloseTo(2);
+  });
+  it("semitones to 14-bit for the synth's range", () => {
+    expect(bendValue(0, 2)).toBe(8192);
+    expect(bendValue(2, 2)).toBe(16383);
+    expect(bendValue(-2, 2)).toBe(0);
+    expect(bendValue(1, 2)).toBe(8192 + 4096);
+    expect(bendValue(1, 48)).toBe(8192 + Math.round(8191 / 48));
+  });
+  it("consumes incoming bend and sends a smoothed 14-bit bend on its channel", () => {
+    const c = b({ bendDeadzone: 0, bendSmoothMs: 2, frameMs: 1, destinations: [] });
+    const st = initialState();
+    render(st, c, 0);                                                // start the frame clock
+    expect(input(st, c, 0, [0xe4, 0, 0x40 + 0x20])).toEqual([]);   // ch 5, half up (raw 12288)
+    const frames = render(st, c, 40).flatMap((f) => messages(f.bytes));
+    const last = frames.at(-1)!;
+    expect(last[0]).toBe(0xe4);
+    expect(((last[2]! << 7) | last[1]!) - 8192).toBe(4096);          // 1 st of the synth's 2
+    expect(frames.length).toBeGreaterThan(3);                          // it glides there
+  });
+  it("off: bend passes through untouched", () => {
+    const st = initialState();
+    expect(input(st, { ...DEFAULT_CONFIG }, 0, [0xe4, 1, 0x50])).toEqual([[0xe4, 1, 0x50]]);
   });
 });

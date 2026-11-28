@@ -29,6 +29,12 @@
  *      first note of a phrase is never delayed.
  *   4. Route: any number of destinations (7-bit CC, 14-bit CC pair, channel
  *      pressure), each with its own channel, range and number.
+ *   5. Bend (optional): the controller's pitch bend (its bite or lip sensor)
+ *      is reshaped: a rest point, a deadzone around it, how much travel counts
+ *      as full each way, a curve, and how many semitones full travel gives up
+ *      and down, then smoothed (two stages) and sent as 14-bit pitch bend on
+ *      the channel it came in on. `bendRangeSemis` is the synth's own bend range,
+ *      so the semitones come out right. Calibrate it with Learn bite (the page).
  *
  * Everything else the controller sends (notes, bend, other CCs) passes
  * through untouched, apart from the breath source itself and any CCs listed
@@ -62,8 +68,10 @@ export interface RouterConfig {
   deadzone: number;    // 0–1 input below which output is 0
   curve: number;       // exponent; 1 = linear, > 1 = quieter low/mid
   ceiling: number;     // 0–1 output maximum before each destination's range
-  attackMs: number;    // one-pole time constants
+  attackMs: number;    // smoothing time constants (each stage's)
   releaseMs: number;
+  /** Smoothing stages: 1 = one one-pole, 2 = two in series (a burst of steps becomes an S-curve, not a jump). */
+  smoothOrder: 1 | 2;
   frameMs: number;     // output frame period
 
   destinations: Destination[];
@@ -73,6 +81,19 @@ export interface RouterConfig {
   keyDelayMs: number;
   /** Legato notes shorter than this count as flub candidates in the analysis. */
   flubMs: number;
+
+  /** Bend (step 5). Off: pitch bend passes through untouched. */
+  bendOn: boolean;
+  bendZero: number;       // incoming bend at rest, -1..1
+  bendDeadzone: number;   // 0..0.5 of full travel around the rest point that sends no bend
+  bendInUp: number;       // incoming travel above the rest point that counts as full (0..2)
+  bendInDown: number;     // the same below it
+  bendUpSemis: number;    // what full travel above the rest point gives, in semitones (0 = nothing)
+  bendDownSemis: number;  // what full travel below it gives
+  bendInvert: boolean;    // swap which way is up
+  bendCurve: number;      // exponent each side; > 1 = finer control near the rest point
+  bendRangeSemis: number; // the synth's pitch-bend range (Vane, standard channels: 2)
+  bendSmoothMs: number;   // two-stage smoothing; hides coarse steps
 }
 
 export const DEFAULT_CONFIG: RouterConfig = {
@@ -89,11 +110,23 @@ export const DEFAULT_CONFIG: RouterConfig = {
   ceiling: 1,
   attackMs: 1.5,
   releaseMs: 4,
+  smoothOrder: 1,
   frameMs: 3,
   destinations: [{ kind: "cc14", channel: 1, cc: 2, min: 0, max: 1 }],
   passThrough: true,
   keyDelayMs: 0,
   flubMs: 40,
+  bendOn: false,
+  bendZero: 0,
+  bendDeadzone: 0.05,
+  bendInUp: 1,
+  bendInDown: 1,
+  bendUpSemis: 2,
+  bendDownSemis: 2,
+  bendInvert: false,
+  bendCurve: 1,
+  bendRangeSemis: 2,
+  bendSmoothMs: 6,
 };
 
 /** Starting points measured with Manifold's probe (2026-11-28). */
@@ -116,6 +149,7 @@ export interface RouterState {
   raw: number;          // last accepted input, 0–1 (after the dropout filter)
   target: number;       // shaped target, 0–1
   value: number;        // smoothed output, 0–1
+  value1: number;       // first smoothing stage (when smoothOrder is 2)
   gateOpen: boolean;
   pendingDropAt: number | null;
   lastFrameT: number | null;
@@ -131,6 +165,8 @@ export interface RouterState {
   pending: { note: number; bytes: number[]; emitAt: number } | null;
   deferredOffs: number[][];                       // offs for the sounding note, sent after `pending`
   suppressed: number;                             // notes the key delay kept from sounding
+  // Bend (step 5): last incoming bend (-1..1), its channel, and the smoothed output in semitones
+  bendIn: number; bendCh: number | null; bendSemis: number; bendSemis1: number;
   // Analysis (input notes, before the key delay)
   noteLog: NoteRecord[];
   openNote: { note: number; t: number; prev: number | null } | null;
@@ -141,10 +177,11 @@ export interface NoteRecord { t: number; note: number; prev: number | null; next
 
 export function initialState(): RouterState {
   return {
-    rawIn: 0, dropoutsIgnored: 0, raw: 0, target: 0, value: 0, gateOpen: true, pendingDropAt: null,
+    rawIn: 0, dropoutsIgnored: 0, raw: 0, target: 0, value: 0, value1: 0, gateOpen: true, pendingDropAt: null,
     lastFrameT: null, lastSent: new Map(), msb: new Map(),
     dqInit: false, dqPrev: 0, dqEdge: 0, dqRate: 0, dqT: 0, dqLo: 0, dqHi: 0, dqQuantum: 1 / 127, lsbSeen: false,
     sounding: null, pending: null, deferredOffs: [], suppressed: 0, noteLog: [], openNote: null,
+    bendIn: 0, bendCh: null, bendSemis: 0, bendSemis1: 0,
   };
 }
 
@@ -160,6 +197,29 @@ export function shape(x: number, cfg: Pick<RouterConfig, "deadzone" | "curve" | 
 
 function retarget(st: RouterState, cfg: RouterConfig) {
   st.target = st.gateOpen ? shape(st.raw, cfg) : 0;
+}
+
+/**
+ * Step 5: incoming bend (-1..1) to semitones. Measured from the rest point, each side
+ * is scaled by its own travel, then the deadzone, the curve and that side's semitones.
+ */
+export function shapeBend(x: number, cfg: Pick<RouterConfig, "bendZero" | "bendDeadzone" | "bendInUp" | "bendInDown" |
+  "bendUpSemis" | "bendDownSemis" | "bendInvert" | "bendCurve">): number {
+  const d = x - cfg.bendZero;
+  if (d === 0) return 0;
+  const travel = d > 0 ? cfg.bendInUp : cfg.bendInDown;
+  let n = clamp01(Math.abs(d) / Math.max(1e-3, travel));
+  const dz = Math.min(0.9, Math.max(0, cfg.bendDeadzone));
+  n = n <= dz ? 0 : (n - dz) / (1 - dz);
+  n = Math.pow(n, Math.max(0.1, cfg.bendCurve));
+  const up = (d > 0) !== cfg.bendInvert;
+  return up ? n * Math.max(0, cfg.bendUpSemis) : -n * Math.max(0, cfg.bendDownSemis);
+}
+
+/** Semitones to a 14-bit pitch-bend value for a synth whose bend range is `rangeSemis`. */
+export function bendValue(semis: number, rangeSemis: number): number {
+  const v = semis / Math.max(0.01, rangeSemis);
+  return Math.max(0, Math.min(16383, Math.round(8192 + (v < 0 ? v * 8192 : v * 8191))));
 }
 
 /** Step 1b: register a newly reported value (already past the dropout filter). */
@@ -226,6 +286,12 @@ export function input(st: RouterState, cfg: RouterConfig, t: number, bytes: numb
 
   if (matchesChannel(cfg, ch)) {
     if (type === 0x90 || type === 0x80) return noteIn(st, cfg, t, bytes, d1, type === 0x90 && d2 > 0);
+    if (type === 0xe0 && cfg.bendOn) {
+      const v = ((d2 << 7) | d1) - 8192;
+      st.bendIn = v < 0 ? v / 8192 : v / 8191;
+      st.bendCh = ch;
+      return [];
+    }
     if (cfg.source === "pressure" && type === 0xd0) {
       acceptBreath(st, cfg, t, d1 / 127);
       return [];
@@ -375,12 +441,25 @@ export function render(st: RouterState, cfg: RouterConfig, until: number): Frame
     }
     st.target = st.gateOpen ? shape(estimate(st, cfg, t), cfg) : 0;
     const dt = t - st.lastFrameT!;
-    const tau = st.target > st.value ? cfg.attackMs : cfg.releaseMs;
-    st.value = tau <= 0 ? st.target : st.value + (st.target - st.value) * (1 - Math.exp(-dt / tau));
-    if (Math.abs(st.value - st.target) < 1e-5) st.value = st.target;
+    const pole = (from: number, to: number) => {
+      const tau = to > from ? cfg.attackMs : cfg.releaseMs;
+      const v = tau <= 0 ? to : from + (to - from) * (1 - Math.exp(-dt / tau));
+      return Math.abs(v - to) < 1e-5 ? to : v;
+    };
+    if (cfg.smoothOrder === 2) { st.value1 = pole(st.value1, st.target); st.value = pole(st.value, st.value1); }
+    else st.value = st.value1 = pole(st.value, st.target);
     st.lastFrameT = t;
 
     const bytes: number[] = releasePending(st, cfg, t);
+    if (cfg.bendOn && st.bendCh !== null) {
+      const goal = shapeBend(st.bendIn, cfg);
+      const k = cfg.bendSmoothMs <= 0 ? 1 : 1 - Math.exp(-dt / cfg.bendSmoothMs);
+      st.bendSemis1 += (goal - st.bendSemis1) * k;
+      st.bendSemis += (st.bendSemis1 - st.bendSemis) * k;
+      if (Math.abs(st.bendSemis - goal) < 1e-4) st.bendSemis = st.bendSemis1 = goal;
+      const n = bendValue(st.bendSemis, cfg.bendRangeSemis), key = `pb:${st.bendCh}`;
+      if (st.lastSent.get(key) !== n) { st.lastSent.set(key, n); bytes.push(0xe0 | ((st.bendCh - 1) & 0x0f), n & 0x7f, n >> 7); }
+    }
     for (const dest of cfg.destinations) {
       for (const e of encode(dest, st.value)) {
         if (st.lastSent.get(e.key) === e.n) continue;

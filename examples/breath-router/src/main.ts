@@ -85,6 +85,10 @@ let learning: Map<string, number> | null = null;
 
 function onInput(t: number, bytes: number[]) {
   if (learning) noteForLearn(bytes);
+  if (biteLearn && (bytes[0]! & 0xf0) === 0xe0) {
+    const v = ((bytes[2]! << 7) | bytes[1]!) - 8192;
+    biteLearn.push(v < 0 ? v / 8192 : v / 8191);
+  }
   for (const m of input(st, cfg, t, bytes)) send(m);
   if ((bytes[0]! & 0xf0) === 0xb0 && bytes[1] === cfg.gateCc) gateEvents.push([t, bytes[2]! >= 64]);
   if (isSource(bytes)) { rawTrace.push([t, st.rawIn]); rawHist.push([t, st.rawIn]); }
@@ -131,6 +135,34 @@ function learn() {
   }, 2000);
 }
 
+// ─── Learn bite: rest, then the whole range ─────────────────────────────
+
+let biteLearn: number[] | null = null;
+function learnBite() {
+  biteLearn = [];
+  status("Learn bite: relax your lips as you play, two seconds…");
+  setTimeout(() => {
+    const rest = biteLearn!.slice().sort((a, b) => a - b);
+    if (rest.length < 5) { biteLearn = null; status("No pitch bend arrived. Is the controller sending bend, on this input?"); return; }
+    const zero = rest[Math.floor(rest.length / 2)]!;
+    const jitter = rest.map((x) => Math.abs(x - zero)).sort((a, b) => a - b)[Math.floor(0.95 * (rest.length - 1))]!;
+    biteLearn = [];
+    status("Now go through your whole range, loosest to tightest and back, four seconds…");
+    setTimeout(() => {
+      const all = biteLearn!; biteLearn = null;
+      const up = Math.max(0, ...all.map((x) => x - zero)), down = Math.max(0, ...all.map((x) => zero - x));
+      const travel = Math.max(1e-3, Math.min(up || 1, down || 1));
+      Object.assign(cfg, {
+        bendOn: true, bendZero: Math.round(zero * 1000) / 1000,
+        bendInUp: Math.max(0.02, Math.round(up * 100) / 100), bendInDown: Math.max(0.02, Math.round(down * 100) / 100),
+        bendDeadzone: Math.min(0.3, Math.max(0.02, Math.round((1.5 * jitter / travel) * 200) / 200)),
+      });
+      syncForm(); saveConfig();
+      status(`Bite learned: rest ${cfg.bendZero.toFixed(3)} (jitter ${jitter.toFixed(3)}), travel up ${up.toFixed(2)}, down ${down.toFixed(2)}, deadzone ${Math.round(cfg.bendDeadzone * 100)}%.`);
+    }, 4000);
+  }, 2000);
+}
+
 // ─── Clock: a Worker ticker ─────────────────────────────────────────────
 
 const worker = new Worker(URL.createObjectURL(new Blob(
@@ -145,9 +177,14 @@ function tick() {
   for (const f of render(st, cfg, now + cfg.frameMs)) send(f.bytes, f.t);
   outTrace.push([now, st.value]);
   outHist.push([now, st.value]);
+  if (now - lastBendReadAt > 100) {
+    lastBendReadAt = now;
+    $("bend-read").textContent = cfg.bendOn ? `in ${st.bendIn.toFixed(3)} \u2192 ${st.bendSemis >= 0 ? "+" : ""}${st.bendSemis.toFixed(2)} st` : "off: bend passes through";
+  }
   if (now - lastRateAt >= 1000) { sentPerSecond = sentCount; sentCount = 0; lastRateAt = now; }
 }
 let lastRateAt = performance.now();
+let lastBendReadAt = 0;
 
 function reset() {
   st = initialState();
@@ -356,13 +393,25 @@ const SLIDERS: Array<[keyof RouterConfig, string, number, number, number, (v: nu
   ["frameMs", "Frame", 1, 10, 0.5, (v) => `${v} ms (${Math.round(1000 / v)} /s)`],
 ];
 
+const BEND_SLIDERS: typeof SLIDERS = [
+  ["bendZero", "Rest point", -1, 1, 0.005, (v) => v.toFixed(3)],
+  ["bendDeadzone", "Deadzone", 0, 0.5, 0.005, (v) => `${Math.round(v * 100)}% of travel`],
+  ["bendInUp", "Travel above rest", 0.02, 2, 0.01, (v) => v.toFixed(2)],
+  ["bendInDown", "Travel below rest", 0.02, 2, 0.01, (v) => v.toFixed(2)],
+  ["bendUpSemis", "Up", 0, 12, 0.25, (v) => `${v} st`],
+  ["bendDownSemis", "Down", 0, 12, 0.25, (v) => `${v} st`],
+  ["bendCurve", "Curve", 0.5, 3, 0.05, (v) => (v === 1 ? "linear" : v > 1 ? `${v} (fine near rest)` : `${v} (quick off rest)`)],
+  ["bendRangeSemis", "Synth's bend range", 1, 48, 1, (v) => `${v} st`],
+  ["bendSmoothMs", "Smoothing", 0, 30, 1, (v) => (v ? `${v} ms` : "off")],
+];
+
 const NOTE_SLIDERS: typeof SLIDERS = [
   ["keyDelayMs", "Key delay", 0, 30, 1, (v) => (v ? `${v} ms` : "off")],
   ["flubMs", "Flub threshold", 10, 80, 1, (v) => `notes under ${v} ms`],
 ];
 
 function buildSliders() {
-  for (const [hostId, list] of [["sliders", SLIDERS], ["note-sliders", NOTE_SLIDERS]] as const) {
+  for (const [hostId, list] of [["sliders", SLIDERS], ["note-sliders", NOTE_SLIDERS], ["bend-sliders", BEND_SLIDERS]] as const) {
   const host = $(hostId);
   for (const [key, label, min, max, step, fmt] of list) {
     const id = `s-${key}`;
@@ -382,7 +431,7 @@ function buildSliders() {
 }
 
 function syncForm() {
-  for (const [key, , , , , fmt] of [...SLIDERS, ...NOTE_SLIDERS]) {
+  for (const [key, , , , , fmt] of [...SLIDERS, ...NOTE_SLIDERS, ...BEND_SLIDERS]) {
     const inp = $(`s-${key}`) as HTMLInputElement;
     inp.value = String(cfg[key]);
     ($(`s-${key}-v`) as HTMLOutputElement).textContent = fmt(Number(cfg[key]));
@@ -394,6 +443,9 @@ function syncForm() {
   ($("drop") as HTMLInputElement).value = cfg.dropCcs.join(", ");
   ($("pass") as HTMLInputElement).checked = cfg.passThrough;
   ($("dq") as HTMLInputElement).checked = cfg.dequantize;
+  ($("smooth2") as HTMLInputElement).checked = cfg.smoothOrder === 2;
+  ($("bend-on") as HTMLInputElement).checked = cfg.bendOn;
+  ($("bend-inv") as HTMLInputElement).checked = cfg.bendInvert;
   renderDestinations();
   drawCurve();
 }
@@ -408,6 +460,9 @@ function readSource() {
   cfg.dropCcs = ($("drop") as HTMLInputElement).value.split(/[\s,]+/).filter(Boolean).map(Number).filter((n) => n >= 0 && n < 128);
   cfg.passThrough = ($("pass") as HTMLInputElement).checked;
   cfg.dequantize = ($("dq") as HTMLInputElement).checked;
+  cfg.smoothOrder = ($("smooth2") as HTMLInputElement).checked ? 2 : 1;
+  cfg.bendOn = ($("bend-on") as HTMLInputElement).checked;
+  cfg.bendInvert = ($("bend-inv") as HTMLInputElement).checked;
   st.gateOpen = true;
   saveConfig();
 }
@@ -464,7 +519,12 @@ function wire() {
   const ch = $("src-ch") as HTMLSelectElement;
   ch.add(new Option("Any", "0"));
   for (let i = 1; i <= 16; i++) ch.add(new Option(String(i), String(i)));
-  for (const id of ["src-ch", "src", "src14", "gate", "drop", "pass", "dq"]) $(id).addEventListener("change", readSource);
+  for (const id of ["src-ch", "src", "src14", "gate", "drop", "pass", "dq", "smooth2", "bend-on", "bend-inv"]) $(id).addEventListener("change", readSource);
+  $("bend-learn").addEventListener("click", learnBite);
+  $("bend-lipzero").addEventListener("click", () => {
+    Object.assign(cfg, { bendOn: true, bendUpSemis: 2, bendDownSemis: 0 });
+    syncForm(); saveConfig(); status("Lip zero: no bend at rest, up to 2 semitones. Learn bite sets the rest point and travel.");
+  });
   $("enable").addEventListener("click", () => void enableMidi());
   $("in-port").addEventListener("change", chooseIn);
   $("out-port").addEventListener("change", chooseOut);
