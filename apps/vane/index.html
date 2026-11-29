@@ -2993,6 +2993,9 @@ const CHOICE={ Mode:['Filter mode',['Low-pass','Band-pass','High-pass']], NoiseT
   VowelMode:['Vowel filter mode',['Vowel','Wah']], SbMode:['Keyboard breath',['Off','Auto','Always']], UniVox:['Unison',['1','2','3','4','6']], UniMode:['Unison mode',['Detune','Chord']],
   GlideMode:['Portamento mode',['Time','Rate']], GlideCurve:['Portamento curve',['Lin','Exp','RC','Béz']], TrTrigger:['Sample trigger',['Always','Non-legato']],
   TrFilt:['Through the filter',['Off','On']], VoiceTongue:['Voice tongue',['Off','On']], VoicePitch:['Voice pitch',['Off','Notes','Follow']], VoiceMidiOut:['Voice MIDI out',['Off','On']] };
+// A build may add its own choices, control text and models before this script runs:
+// window.VANE_CHOICE {key:[label,[names]]}, window.VANE_CTL {key:{label,lo,hi,says}}, window.VANE_MODEL_INFO (above).
+Object.assign(CHOICE, window.VANE_CHOICE||{});
 // Longer notes, behind "more" (from the previous panel's paragraphs).
 const MORE={
   SbMode:'A sequencer, a piano roll and most keyboards send notes but no breath. This blows the reed with an envelope instead. Auto steps aside as soon as a real breath, expression or pressure message arrives; it joins the same maximum as every other breath source.',
@@ -3001,7 +3004,7 @@ const MORE={
   VoiceMidiOut:'Sends what your voice plays out on channel 1: notes and bends, loudness as CC2, vowel as CC74, consonant brightness as CC71.',
   RoomMix:'Early reflections and a short tail. Acoustic models sound much more like a real instrument with a little room. 0 is off.',
 };
-function ctlInfo(key){ const w=WIND_BY_KEY[key]; if(w) return {label:w.label,lo:w.lo,hi:w.hi,says:w.says};
+function ctlInfo(key){ const x=(window.VANE_CTL||{})[key]; if(x) return x; const w=WIND_BY_KEY[key]; if(w) return {label:w.label,lo:w.lo,hi:w.hi,says:w.says};
   const c=CTL[key]; if(c) return {label:c[0],lo:c[1],hi:c[2],says:c[3]+(MORE[key]?' '+MORE[key]:'')};
   const ch=CHOICE[key]; if(ch) return {label:ch[0],lo:'',hi:'',says:MORE[key]||''};
   return {label:key,lo:'',hi:'',says:''}; }
@@ -3282,6 +3285,7 @@ function renderDesign(){ if(tab!=='patch') return; const el=$('#tabbody'); if(!e
   el.querySelectorAll('.pslider[data-pk]').forEach(wirePatchSlider);
   el.querySelectorAll('[data-ck]').forEach(c=>{ patchUpd[c.dataset.ck]=()=>{ const cur=Math.round(state.patch[c.dataset.ck]||0); c.querySelectorAll('.vseg button').forEach((b,i)=>b.classList.toggle('active',i===cur)); }; });
   if(V.section==='source'&&!isReed()&&state.wt.strip) renderStrip(state.wt.strip);
+  if(V.section==='source'&&isReed()){ const mi=MODEL_INFO[modelName()]; if(mi&&mi.wire) mi.wire(); }   // a model's own widgets
   if(V.section==='playing'&&Math.round(state.patch.GlideCurve)===3) glideCurveWire();
   if(V.section==='tuning') wireTuning(el);
   updateDims(); markRoutes(); el.scrollTop=sc; }
@@ -3318,7 +3322,7 @@ function secSource(){ const names=['Wavetable',...state.reedModels], cur=soundSo
       +WAVETABLE_KEYS.slice(0,2).map(k=>vctl(k,'--vn-slide')).join(''))
       +group('Character',WAVETABLE_KEYS.slice(2).map(k=>vctl(k,'--vn-slide')).join('')+vchoice('NoiseType'));
   } else { const mi=MODEL_INFO[modelName()];
-    body=mi?mi.groups.map((g,gi)=>group(g.label,g.keys.map(k=>vctl(k,gi%2?'--vn-breath':'--vn-expr')).join(''))).join('')
+    body=mi?mi.groups.map((g,gi)=>group(g.label,g.keys.map(k=>CHOICE[k]?vchoice(k):vctl(k,gi%2?'--vn-breath':'--vn-expr')).join('')+(g.html?g.html():''))).join('')
       +(modelName()==='WindCore'?`<div class="dgroup"><button class="vb" onclick="windReset()">Reset WindCore’s character</button></div>`:'')
       :`<p class="dline">This build’s ${escH(modelName())} model is not described to the panel yet; its controls are in Settings › Compatibility.</p>`; }
   return secHead('Source',chooser)+`<p class="dline">${isReed()?escH(modelName())+': breath blows the reed directly. Tuning and level are corrected as each control moves.':'The wavetable oscillator; breath shapes it through Movement.'}</p><div class="dgroups">${body}</div>`; }
