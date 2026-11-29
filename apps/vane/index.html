@@ -188,6 +188,8 @@ input,textarea,[contenteditable]{ -webkit-user-select:text; user-select:text; -w
 /* collapsible patch sections (#14) */
 .grp-head{display:flex;align-items:center;justify-content:space-between;cursor:pointer;user-select:none;margin-bottom:10px}
 .grp-head .eyebrow{margin-bottom:0}
+.grp-note{letter-spacing:0;text-transform:none;font-weight:400;margin-left:6px;opacity:.85}
+.group[hidden]{display:none}
 .grp-head .chev{color:var(--vn-muted);font-size:15px;line-height:1;width:18px;text-align:center}
 .grp-head:hover .chev{color:var(--vn-text-2)}
 .group.collapsed > :not(.grp-head){display:none}
@@ -903,7 +905,8 @@ function updateActivity(){ const now=performance.now(); const bump=s=>{ srcActiv
   if(aP)bump('Pressure'); if(aS)bump('Slide'); if(aB)bump('Pitchbend');
   // a voice on the input: shown while it is speaking, and its brightness while a consonant rings
   if((state.meters['Voice Level']||0)>0.02){ bump('Voice Level'); bump('Voice Vowel'); }
-  if((state.meters['Voice Brightness']||0)>0.04) bump('Voice Brightness'); }
+  if((state.meters['Voice Brightness']||0)>0.04) bump('Voice Brightness');
+  noteSeen(); }
 function activeSources(){ const now=performance.now();
   const out=METER_SRC.filter(s=>(srcActiveUntil[s]||0)>now);
   return out.length ? out : ctrlSources(); }   // idle → controller's catalog set
@@ -1129,8 +1132,8 @@ function voicePanel(){
          <div class="seg" style="width:100%">${["Off","On"].map((n,i)=>`<button class="${Math.round(state.patch.VoiceTongue||0)===i?'active':''}" onclick="setChoice('VoiceTongue',${i})" style="flex:1">${n}</button>`).join('')}</div>
          <div class="num" style="color:var(--vn-muted);font-size:12px;padding-top:5px">On: ${osc?'the oscillator is silent':'the reed stops'} while your mouth is closed and starts again at each consonant ("t", "k", "p"), so with no voice there is no sound. Each consonant also fires the Transient sample, if one is chosen. </div></div>`
     + `<div class="pslider" style="grid-column:1/-1"><div class="top"><span class="lbl">Voice pitch</span></div>
-         <div class="seg" style="width:100%">${["Off","Notes","Glide"].map((n,i)=>`<button class="${Math.round(state.patch.VoicePitch||0)===i?'active':''}" onclick="setChoice('VoicePitch',${i})" style="flex:1">${n}</button>`).join('')}</div>
-         <div class="num" style="color:var(--vn-muted);font-size:12px;padding-top:5px">Your sung pitch plays the notes, with no MIDI needed. Notes: a new note at each sung note (after a consonant, or on a clear move), with some of your pitch's movement as bend. Glide: the instrument follows your pitch continuously, smoothed by Voice pitch slew, with no re-attacks.</div></div>`
+         <div class="seg" style="width:100%">${["Off","Notes","Follow"].map((n,i)=>`<button class="${Math.round(state.patch.VoicePitch||0)===i?'active':''}" onclick="setChoice('VoicePitch',${i})" style="flex:1">${n}</button>`).join('')}</div>
+         <div class="num" style="color:var(--vn-muted);font-size:12px;padding-top:5px">Your sung pitch plays the notes, with no MIDI needed. Notes: a new note at each sung note (after a consonant, or on a clear move), with some of your pitch's movement as bend. Follow: the instrument follows your pitch continuously, smoothed by Voice pitch slew, with no re-attacks.</div></div>`
     + pslider('VoicePitchSlew','Voice pitch slew','--vn-expr')
     + pslider('VoicePitchBend','Voice pitch bend','--vn-expr')
     + `<div class="num" style="grid-column:1/-1;color:var(--vn-muted);font-size:12px;padding:0 0 6px">How much of your pitch's wander around each note is heard: 0 locks to the note, 100% keeps every scoop and waver. Notes change at consonants, and between them only on a clear move.</div>`
@@ -1138,18 +1141,17 @@ function voicePanel(){
     + `<div class="pslider" style="grid-column:1/-1"><div class="top"><span class="lbl">Voice MIDI out</span></div>
          <div class="seg" style="width:100%">${["Off","On"].map((n,i)=>`<button class="${Math.round(state.patch.VoiceMidiOut||0)===i?'active':''}" onclick="setChoice('VoiceMidiOut',${i})" style="flex:1">${n}</button>`).join('')}</div>
          <div class="num" style="color:var(--vn-muted);font-size:12px;padding-top:5px">Sends what your voice plays out of the plugin on channel 1, for other instruments: the notes and bends (with Voice pitch on), loudness as CC2, vowel as CC74, each consonant's brightness as CC71.</div></div>`
-    + pslider('VoiceVowel','Voice vowel','--vn-expr')
+    + pslider('VoiceVowel', osc ? 'Voice vowel (to Vowel filter)' : 'Voice vowel (to Mouth)','--vn-expr')
     + `<div class="num" style="grid-column:1/-1;color:var(--vn-muted);font-size:12px;padding:0 0 6px">${osc?'Your first two formants set the Vowel filter (F1 opens it, F2 fronts it) at this strength, with the loudness kept the same; it works whether or not that filter is on, and replaces its Open and Front.':'The two vowel resonances sit on your own first two formants (any vowel) while your mouth is open, at this strength, up to 10 dB; it replaces Mouth shape and Mouth strength.'} Off at 0. For more, route Voice Vowel (back to front, scaled to the range you use), Voice Level or Voice Brightness in the modulation matrix.</div>`
     + (osc ? '' : pslider('VoiceUpper','Voice upper formants','--vn-expr')   // WindCore's mouth only
     + `<div class="num" style="grid-column:1/-1;color:var(--vn-muted);font-size:12px;padding:0 0 6px">Adds your third and fourth formants to the first two on the vowel resonances: the vowel's upper colour, more continuous than two peaks. Needs Voice vowel above 0.</div>`)
     + pslider('VoiceBreath','Voice breath follow','--vn-expr')
     + `<div class="num" style="grid-column:1/-1;color:var(--vn-muted);font-size:12px;padding:0 0 6px">${osc?'Your loudness is the level: a quiet syllable is a quiet note, as with an envelope follower. Off at 0, where the level comes from velocity and the matrix (with neither, a voice patch needs this).':'Your loudness is the breath: a quiet syllable is a quiet note, as with an envelope follower. Off at 0, where the breath is whatever your controller says.'} The sound trails your voice by about 50 ms.</div>`
-    + (osc ? '' : pslider('VoiceChiff','Voice onset noise','--vn-expr'));   // WindCore's chiff
+    + (osc ? '' : pslider('VoiceChiff','Voice onset noise (adds to Chiff)','--vn-expr'));   // WindCore's chiff
 }
 function windPanel(){
   return WIND.groups.map((g,gi)=>`<div class="num" style="grid-column:1/-1;color:var(--vn-text);font-size:12px;padding-top:10px"><b>${g.label}</b> <span style="color:var(--vn-muted)">${g.hint}</span></div>`
     + WIND.controls.filter(c=>c.group===g.id).map(c=>windSlider(c, gi%2 ? '--vn-breath' : '--vn-expr')).join('')).join('')
-    + voicePanel()
     + `<div class="pslider" style="grid-column:1/-1"><div class="seg" style="width:100%"><button onclick="windReset()" style="flex:1">Reset character to default</button></div>
        <div class="num" style="color:var(--vn-muted);font-size:12px;padding-top:5px">Tuning and level are corrected as each control moves, to within about 10 cents. Embouchure, Reed Stiffness and the other MiniSax sliders do nothing in WindCore, so they are hidden here.</div></div>`;
 }
@@ -1169,16 +1171,55 @@ function pslider(key,label,color="--vn-breath"){
 const patchUpd={};   // key → in-place updater, so param echoes don't rebuild the tab
 // Collapsible patch sections (#14): clickable header + persisted open/closed.
 const collapsed={};
-function gh(name){ return `<div class="grp-head" onclick="toggleGroup('${name}')"><span class="eyebrow">${name}</span><span class="chev">${collapsed[name]?'▸':'▾'}</span></div>`; }
-function toggleGroup(name){ collapsed[name]=!collapsed[name];
-  const g=document.querySelector(`.group[data-grp="${name}"]`); if(g){ g.classList.toggle('collapsed',!!collapsed[name]);
-    const c=g.querySelector('.chev'); if(c)c.textContent=collapsed[name]?'▸':'▾'; } }
+// A group the player has not opened or closed follows its default, which can depend on what is
+// connected (grpDefault). Once toggled, the player's choice wins for the session.
+function grpDefault(name){
+  if(name==='Voice') return !(seen.voice || voiceInUse());          // folded until a voice is heard or used
+  if(name==='Synthetic breath') return seen.breath && Math.round(state.patch.SbMode)!==2;   // stood aside
+  return false; }
+function isColl(name){ return collapsed[name] ?? grpDefault(name); }
+function grpNote(name){
+  if(name==='Voice' && !seen.voice) return voiceInUse() ? 'set, no voice heard yet' : 'connect a voice to use';
+  if(name==='Synthetic breath' && seen.breath && Math.round(state.patch.SbMode)===1) return 'standing aside: breath is coming in';
+  return ''; }
+function gh(name){ return `<div class="grp-head" onclick="toggleGroup('${name}')"><span class="eyebrow">${name} <span class="grp-note">${grpNote(name)}</span></span><span class="chev">${isColl(name)?'▸':'▾'}</span></div>`; }
+function grp(name, hidden){ return `<div class="group ${isColl(name)?'collapsed':''}" data-grp="${name}"${hidden?' hidden':''}>${gh(name)}`; }
+function toggleGroup(name){
+  const g=document.querySelector(`.group[data-grp="${name}"]`); collapsed[name]=!isColl(name);
+  if(g){ g.classList.toggle('collapsed',collapsed[name]); const c=g.querySelector('.chev'); if(c)c.textContent=collapsed[name]?'▸':'▾'; } }
+// ── Show only what acts (panel cleanup, pass 1) ─────────────────────────────
+// Latched for the session: has a breath (CC breath, expression or pressure) or a voice on the input
+// been heard? Defaults follow without a re-render (a re-render mid-drag would drop the drag).
+const seen={breath:false, voice:false};
+function voiceInUse(){ const P=state.patch;
+  return Math.round(P.VoiceTongue||0)===1 || Math.round(P.VoicePitch||0)!==0 || Math.round(P.VoiceMidiOut||0)===1
+      || (P.VoiceVowel||0)>0 || (P.VoiceUpper||0)>0 || (P.VoiceBreath||0)>0 || (P.VoiceChiff||0)>0; }
+function noteSeen(){ const m=state.meters; let changed=[];
+  if(!seen.breath && ((m.Breath||0)>0.02 || (m.Expression||0)>0.02 || (m.Pressure||0)>0.02)){ seen.breath=true; changed.push('Synthetic breath'); }
+  if(!seen.voice && (m['Voice Level']||0)>0.02){ seen.voice=true; changed.push('Voice'); }
+  for(const name of changed){ const g=document.querySelector(`.group[data-grp="${name}"]`); if(!g) continue;
+    const c=isColl(name); g.classList.toggle('collapsed',c);
+    const ch=g.querySelector('.chev'); if(ch) ch.textContent=c?'▸':'▾';
+    const n=g.querySelector('.grp-note'); if(n) n.textContent=grpNote(name); } }
+// One choice for what makes the sound: the wavetable oscillator or a reed model (WaveguideOn + WgModel).
+function soundSource(){ return Math.round(state.patch.WaveguideOn)!==1 ? 0 : (Math.round(state.patch.WgModel||0)===1 ? 2 : 1); }
+function setSource(i){ const set=(k,v)=>{ state.patch[k]=v; Bridge.send('setParam',{id:k,value:v}); };
+  set('WaveguideOn', i===0?0:1); if(i>0) set('WgModel', i===2?1:0); markDirty(); renderPatch(); }
 function renderPatch(){
   for(const k in patchUpd) delete patchUpd[k];
   const _sc=$('#tabbody').scrollTop;
   $('#tabbody').innerHTML=`<div class="params">
-    <div class="group ${collapsed['Oscillator']?'collapsed':''}" data-grp="Oscillator">${gh('Oscillator')}
-      ${Math.round(state.patch.WaveguideOn)===1 ? `<div class="pslider" style="grid-column:1/-1;padding:8px 10px;background:var(--vn-panel2);border-radius:8px;color:var(--vn-muted);font-size:12px">Wavetable is silent — <b style="color:var(--vn-text)">Waveguide mode</b> is driving the oscillator (see below).</div>` : ''}
+    ${grp('Sound source')}
+      <div class="pslider" style="grid-column:1/-1">
+        <div class="seg" style="width:100%">${["Wavetable","MiniSax","WindCore"].map((n,i)=>`<button class="${soundSource()===i?'active':''}" onclick="setSource(${i})" style="flex:1">${n}</button>`).join('')}</div>
+        <div class="num" style="color:var(--vn-muted);font-size:12px;padding-top:5px">${[
+          'The wavetable oscillator. Breath and the other sources shape it through the Modulation matrix.',
+          'MiniSax: Vane\'s first reed and bore model. Breath blows the reed directly: dynamics, subtone and rearticulation come from the model, with no VCA routing needed.',
+          'WindCore (the default reed): a reed, cone and mouth model with character controls. Breath blows the reed directly, with no VCA routing needed.'][soundSource()]}
+          The Vowel filter, attack sample and room apply to either.</div>
+      </div>
+    </div>
+    ${grp('Oscillator', soundSource()!==0)}
       <div class="pslider" style="grid-column:1/-1">
         <div class="top"><span class="lbl">Wavetable</span>
           <span class="num" id="wtFrame" style="color:var(--vn-text-2)">frame —</span></div>
@@ -1198,34 +1239,19 @@ function renderPatch(){
       ${pslider('Noise','Noise','--vn-slide')}
       <div class="pslider"><div class="top"><span class="lbl">Noise Type</span></div>
         <div class="seg">${["White","Pink","Brown"].map((n,i)=>`<button class="${state.patch.NoiseType===i?'active':''}" onclick="setChoice('NoiseType',${i})">${n}</button>`).join('')}</div></div>
-      ${pslider('Detune','Detune','--vn-slide')}
-      <div class="pslider" style="grid-column:1/-1"><div class="top"><span class="lbl">Unison</span></div>
-        <div class="seg">${["1","2","3","4","6"].map((n,i)=>`<button class="${Math.round(state.patch.UniVox)===i?'active':''}" onclick="setChoice('UniVox',${i})">${n}</button>`).join('')}</div></div>
-      <div class="pslider" style="grid-column:1/-1"><div class="top"><span class="lbl">Voice Mode</span></div>
-        <div class="seg">${["Detune","Chord"].map((n,i)=>`<button class="${Math.round(state.patch.UniMode)===i?'active':''}" onclick="setChoice('UniMode',${i})">${n}</button>`).join('')}</div></div>
-      ${Math.round(state.patch.UniMode)===1 ? chordSeqEditorHTML() : pslider('UniDet','Uni Detune','--vn-slide')}
-      ${pslider('UniWid','Uni Width','--vn-slide')}
-      ${Math.round(state.patch.WaveguideOn)===1 ? '' : voicePanel()}
     </div>
-    <div class="group ${collapsed['Waveguide']?'collapsed':''}" data-grp="Waveguide">${gh('Waveguide')}
-      <div class="pslider" style="grid-column:1/-1">
-        <div class="top"><span class="lbl">Reed / Bore Engine</span></div>
-        <div class="seg" style="width:100%">${["Off","On"].map((n,i)=>`<button class="${Math.round(state.patch.WaveguideOn)===i?'active':''}" onclick="setChoice('WaveguideOn',${i})" style="flex:1">${n}</button>`).join('')}</div>
-        <div class="num" style="color:var(--vn-muted);font-size:12px;padding-top:5px">Replaces the wavetable oscillator with a reed/bore model (choose the model below). Breath blows the reed directly — dynamics, subtone below the speaking threshold, and rearticulation come from the model itself; no VCA routing needed.</div>
-      </div>
+    ${grp(soundSource()===2?'Reed: WindCore':'Reed: MiniSax', soundSource()===0)}
       ${Math.round(state.patch.WaveguideOn)===1 ? `
-        <div class="pslider" style="grid-column:1/-1">
-          <div class="top"><span class="lbl">Model</span></div>
-          <div class="seg" style="width:100%">${["MiniSax","WindCore"].map((n,i)=>`<button class="${Math.round(state.patch.WgModel||0)===i?'active':''}" onclick="setChoice('WgModel',${i})" style="flex:1">${n}</button>`).join('')}</div>
-          <div class="num" style="color:var(--vn-muted);font-size:12px;padding-top:5px"><b style="color:var(--vn-text)">MiniSax</b> is Vane's first reed/bore model. <b style="color:var(--vn-text)">WindCore</b> (the default) is a reed, cone and mouth model with character controls, here and in the plugin. The voice controls need an audio input: the plugin's, or the Mic chip at the top of this page.</div>
-        </div>
         ${Math.round(state.patch.WgModel||0)===1 ? windPanel() : `
         ${pslider('WgEmbouchure','Embouchure','--vn-expr')}${pslider('WgReedStiff','Reed Stiffness','--vn-expr')}
         ${pslider('WgReedAperture','Reed Aperture','--vn-expr')}${pslider('WgBoreDamping','Bore Damping','--vn-expr')}
         ${pslider('WgBellBright','Bell Brightness','--vn-expr')}${pslider('WgConical','Conical Amount','--vn-expr')}
         ${pslider('WgBreathNoise','Breath Noise','--vn-expr')}${pslider('WgGrowl','Growl','--vn-expr')}`}
+      ` : ''}
+    </div>
+    ${grp('Synthetic breath', soundSource()===0)}
         <div class="pslider" style="grid-column:1/-1">
-          <div class="top"><span class="lbl">Synthetic Breath</span></div>
+          <div class="top"><span class="lbl">Mode</span></div>
           <div class="seg" style="width:100%">${["Off","Auto","Always"].map((n,i)=>`<button class="${Math.round(state.patch.SbMode)===i?'active':''}" onclick="setChoice('SbMode',${i})" style="flex:1">${n}</button>`).join('')}</div>
           <div class="num" style="color:var(--vn-muted);font-size:12px;padding-top:5px">A sequencer, a piano roll and most keyboards send notes but no breath, so the reed gets nothing and stays silent. This blows it with an envelope instead. <b style="color:var(--vn-text)">Auto</b> steps aside as soon as a real breath, expression or pressure message arrives. It joins the same maximum as every other breath source, so it never overrides someone actually blowing — and a slur keeps one breath across several notes.</div>
         </div>
@@ -1233,15 +1259,25 @@ function renderPatch(){
           ${pslider('SbAtk','Breath Attack','--vn-breath')}${pslider('SbDec','Breath Decay','--vn-breath')}
           ${pslider('SbSus','Breath Sustain','--vn-breath')}${pslider('SbRel','Breath Release','--vn-breath')}
         ` : ''}
-      ` : ''}
     </div>
-    <div class="group ${collapsed['Filter']?'collapsed':''}" data-grp="Filter">${gh('Filter')}
+    ${grp('Voice', soundSource()===1)}
+      ${soundSource()===1 ? '' : voicePanel()}
+    </div>
+    ${grp('Unison and chords')}
+      <div class="pslider" style="grid-column:1/-1"><div class="top"><span class="lbl">Unison</span></div>
+        <div class="seg">${["1","2","3","4","6"].map((n,i)=>`<button class="${Math.round(state.patch.UniVox)===i?'active':''}" onclick="setChoice('UniVox',${i})">${n}</button>`).join('')}</div></div>
+      <div class="pslider" style="grid-column:1/-1"><div class="top"><span class="lbl">Unison mode</span></div>
+        <div class="seg">${["Detune","Chord"].map((n,i)=>`<button class="${Math.round(state.patch.UniMode)===i?'active':''}" onclick="setChoice('UniMode',${i})">${n}</button>`).join('')}</div></div>
+      ${Math.round(state.patch.UniMode)===1 ? chordSeqEditorHTML() : pslider('UniDet','Uni Detune','--vn-slide')}
+      ${pslider('UniWid','Uni Width','--vn-slide')}
+    </div>
+    ${grp('Filter')}
       ${pslider('Cutoff','Cutoff','--vn-breath')}${pslider('Reso','Resonance','--vn-breath')}
       <div class="pslider"><div class="top"><span class="lbl">Mode</span></div>
         <div class="seg">${["LP","BP","HP"].map((n,i)=>`<button class="${state.patch.Mode===i?'active':''}" onclick="setChoice('Mode',${i})">${n}</button>`).join('')}</div></div>
     </div>
-    <div class="group ${collapsed['Vowel']?'collapsed':''}" data-grp="Vowel">${gh('Vowel')}
-      <div class="pslider" style="grid-column:1/-1"><div class="top"><span class="lbl">Formant Filter</span></div>
+    ${grp('Vowel filter')}
+      <div class="pslider" style="grid-column:1/-1"><div class="top"><span class="lbl">On</span></div>
         <div class="seg">${["Off","On"].map((n,i)=>`<button class="${Math.round(state.patch.VowelEn)===i?'active':''}" onclick="setChoice('VowelEn',${i})">${n}</button>`).join('')}</div></div>
       <div class="pslider" style="grid-column:1/-1"><div class="top"><span class="lbl">Mode</span></div>
         <div class="seg">${["Vowel","Wah"].map((n,i)=>`<button class="${Math.round(state.patch.VowelMode)===i?'active':''}" onclick="setChoice('VowelMode',${i})">${n}</button>`).join('')}</div></div>
@@ -1253,22 +1289,23 @@ function renderPatch(){
       ${pslider('VowelAmt','Amount','--vn-breath')}${pslider('VowelBite','Bite','--vn-breath')}
       ${pslider('VowelMove','Move','--vn-breath')}
     </div>
-    <div class="group ${collapsed['Room']?'collapsed':''}" data-grp="Room">${gh('Room')}
+    ${grp('Room')}
       ${pslider('RoomMix','Mix','--vn-expr')}${pslider('RoomSize','Size','--vn-expr')}${pslider('RoomTone','Tone','--vn-expr')}
       <div class="num" style="grid-column:1/-1;color:var(--vn-muted);font-size:12px">The space the instrument sounds in, as a close microphone hears it: early reflections and a short tail. Acoustic models such as WindCore sound much more like a real instrument with a little room. Mix 0 is off.</div>
     </div>
-    <div class="group ${collapsed['Performance']?'collapsed':''}" data-grp="Performance">${gh('Performance')}
+    ${grp('Performance')}
       ${pslider('Output','Output','--vn-pressure')}${pslider('VelVCA','Vel → VCA','--vn-pressure')}
-      ${pslider('Glide','Glide','--vn-pressure')}${pslider('MasterTune','Master Tune','--vn-pressure')}
+      ${pslider('Glide','Portamento','--vn-pressure')}${pslider('MasterTune','Master Tune','--vn-pressure')}
+      ${pslider('Detune','Fine tune','--vn-pressure')}
       <div class="row2">
-        <div class="pslider"><div class="top"><span class="lbl">Glide Mode</span></div>
+        <div class="pslider"><div class="top"><span class="lbl">Portamento mode</span></div>
           <div class="seg">${["Time","Rate"].map((n,i)=>`<button class="${state.patch.GlideMode===i?'active':''}" onclick="setChoice('GlideMode',${i})">${n}</button>`).join('')}</div></div>
-        <div class="pslider"><div class="top"><span class="lbl">Glide Curve</span></div>
+        <div class="pslider"><div class="top"><span class="lbl">Portamento curve</span></div>
           <div class="seg">${["Lin","Exp","RC","Béz"].map((n,i)=>`<button class="${state.patch.GlideCurve===i?'active':''}" onclick="setChoice('GlideCurve',${i})">${n}</button>`).join('')}</div></div>
       </div>
       ${Math.round(state.patch.GlideCurve)===3?glideEditorHTML():''}
     </div>
-    <div class="group ${collapsed['Transient']?'collapsed':''}" data-grp="Transient">${gh('Transient')}
+    ${grp('Attack sample')}
       <div class="pslider" style="grid-column:1/-1"><div class="top"><span class="lbl">Sample</span>
           <span class="val num">${(state.transients||['None'])[Math.round(state.patch.TrChoice)]||'None'}</span></div>
         <div class="seg" style="flex-wrap:wrap">${(state.transients||['None']).map((n,i)=>`<button class="${Math.round(state.patch.TrChoice)===i?'active':''}" onclick="trChoice(${i})">${n}</button>`).join('')}</div>
