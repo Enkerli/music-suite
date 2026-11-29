@@ -159,13 +159,20 @@ function isSource(b: number[]) {
 function noteForLearn(b: number[]) {
   const type = b[0]! & 0xf0, ch = (b[0]! & 0x0f) + 1;
   const key = type === 0xd0 ? `${ch}:pressure` : type === 0xb0 ? `${ch}:${b[1]}` : null;
-  if (key) learning!.set(key, (learning!.get(key) ?? 0) + 1);
+  if (key && learning) learning.set(key, (learning.get(key) ?? 0) + 1);
 }
+// Each press of Learn or Learn bite starts a new run and cancels the one in progress: its timers find their run
+// superseded and do nothing (two overlapping runs used to share one buffer, and the later timer of one met the
+// buffer the other had already cleared: a crash, and a bite "learned" from no movement at all).
+let learnRun = 0, biteRun = 0;
+
 function learn() {
+  const run = ++learnRun;
   learning = new Map();
   status("Learning: blow a few slow crescendos for two seconds…");
   setTimeout(() => {
-    const best = [...learning!.entries()].sort((a, b) => b[1] - a[1])[0];
+    if (run !== learnRun || !learning) return;
+    const best = [...learning.entries()].sort((a, b) => b[1] - a[1])[0];
     learning = null;
     if (!best) { status("Nothing arrived. Is the input port right?"); return; }
     const [ch, src] = best[0].split(":");
@@ -180,26 +187,39 @@ function learn() {
 
 let biteLearn: number[] | null = null;
 function learnBite() {
+  const run = ++biteRun;
   biteLearn = [];
   status("Learn bite: relax your lips as you play, two seconds…");
   setTimeout(() => {
-    const rest = biteLearn!.slice().sort((a, b) => a - b);
+    if (run !== biteRun || !biteLearn) return;
+    const rest = biteLearn.slice().sort((a, b) => a - b);
     if (rest.length < 5) { biteLearn = null; status("No pitch bend arrived. Is the controller sending bend, on this input?"); return; }
     const zero = rest[Math.floor(rest.length / 2)]!;
     const jitter = rest.map((x) => Math.abs(x - zero)).sort((a, b) => a - b)[Math.floor(0.95 * (rest.length - 1))]!;
     biteLearn = [];
     status("Now go through your whole range, loosest to tightest and back, four seconds…");
     setTimeout(() => {
-      const all = biteLearn!; biteLearn = null;
+      if (run !== biteRun || !biteLearn) return;
+      const all = biteLearn; biteLearn = null;
       const up = Math.max(0, ...all.map((x) => x - zero)), down = Math.max(0, ...all.map((x) => zero - x));
-      const travel = Math.max(1e-3, Math.min(up || 1, down || 1));
+      // Too little movement to be a range (or none at all): keep what was there. Learned anyway, a tiny travel makes
+      // any wobble full bend, and the synth sits at the top of the range whatever the player does.
+      const enough = Math.max(0.05, 3 * jitter);
+      if (all.length < 5 || Math.max(up, down) < enough) {
+        status(`Learn bite: the range moved only ${Math.max(up, down).toFixed(3)} from rest (needs ${enough.toFixed(3)}). Nothing changed; try again, through your whole range.`);
+        return;
+      }
+      // A one-sided bite (only up, or only down): give the unused side the same travel, so jitter there stays small.
+      const usedUp = up >= enough, usedDown = down >= enough;
+      const upT = usedUp ? up : down, downT = usedDown ? down : up;
+      const travel = Math.max(1e-3, Math.min(upT, downT));
       Object.assign(cfg, {
         bendOn: true, bendBlock: false, bendZero: Math.round(zero * 1000) / 1000,
-        bendInUp: Math.max(0.02, Math.round(up * 100) / 100), bendInDown: Math.max(0.02, Math.round(down * 100) / 100),
+        bendInUp: Math.max(0.02, Math.round(upT * 100) / 100), bendInDown: Math.max(0.02, Math.round(downT * 100) / 100),
         bendDeadzone: Math.min(0.3, Math.max(0.02, Math.round((1.5 * jitter / travel) * 200) / 200)),
       });
       syncForm(); saveConfig();
-      status(`Bite learned: rest ${cfg.bendZero.toFixed(3)} (jitter ${jitter.toFixed(3)}), travel up ${up.toFixed(2)}, down ${down.toFixed(2)}, deadzone ${Math.round(cfg.bendDeadzone * 100)}%.`);
+      status(`Bite learned: rest ${cfg.bendZero.toFixed(3)} (jitter ${jitter.toFixed(3)}), travel up ${up.toFixed(2)}, down ${down.toFixed(2)}${usedUp && usedDown ? "" : " (one-sided)"}, deadzone ${Math.round(cfg.bendDeadzone * 100)}%.`);
     }, 4000);
   }, 2000);
 }
