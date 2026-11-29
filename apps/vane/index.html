@@ -2990,6 +2990,8 @@ const CTL={
   VoiceTranspose:['Voice transpose','−36 st','+36 st','Moves your sung notes.'], VoiceVowel:['Voice vowel','off','strong','Your vowel shapes the sound.'],
   VoiceUpper:['Voice upper formants','two only','all four','Adds your third and fourth formants.'], VoiceBreath:['Voice breath follow','off','full','Your loudness is the breath.'],
   VoiceChiff:['Voice onset noise','as Chiff','strong','Extra air at each consonant.'],
+  PBRange:['Note bend range','±1 st','±96 st','How far a note bends at full per-note bend (MPE member channels). Match your controller; 48 is the MPE standard.'],
+  PBRangeStd:['Master bend range','±1 st','±96 st','How far the master channel and standard (non-MPE) channels bend. MIDI’s default is 2.'],
 };
 const CHOICE={ Mode:['Filter mode',['Low-pass','Band-pass','High-pass']], NoiseType:['Noise type',['White','Pink','Brown']], VowelEn:['Vowel filter',['Off','On']],
   VowelMode:['Vowel filter mode',['Vowel','Wah']], SbMode:['Keyboard breath',['Off','Auto','Always']], UniVox:['Unison',['1','2','3','4','6']], UniMode:['Unison mode',['Detune','Chord']],
@@ -3066,6 +3068,8 @@ function group(label,body,hint){ return `<div class="dgroup"><span class="eyebro
 
 // ── Undo: every parameter change from the panel, one step per gesture (a drag, a tap, a key).
 // Bridge.send is the one path every control takes, so the history sits there.
+Object.assign(state.patch,{PBRange:48,PBRangeStd:2}); Object.assign(RANGE,{PBRange:[1,96,1],PBRangeStd:[1,96,1]});
+FMT.PBRange=v=>'±'+Math.round(v)+' st'; FMT.PBRangeStd=v=>'±'+Math.round(v)+' st';
 const shadow={...state.patch}; let shadowSlots=state.slots.map(s=>({...s})); let _grp=0, _replay=false;
 document.addEventListener('pointerdown',()=>{ _grp++; },true);
 document.addEventListener('keydown',()=>{ _grp++; },true);
@@ -3118,12 +3122,16 @@ function vOpenSnaps(){ vSheet('Snapshots of '+escH(V.soundName||'this Sound'), V
 function curSoundName(){ const e=$('#presetName'); return (e&&e.textContent)||'(unsaved)'; }
 function tuningShort(){ const t=tuningState; if(t.source==='off') return '12-TET'; if(t.source==='internal') return sourceName(); return state.mts?(t.name||'MTS-ESP'):'12-TET (no master)'; }
 function isMpeNow(){ const p=state.probe||{}; return !!(p.hostMpe||p.mpeConfigs>0) || now()-V.lastMpe<3000 || V.sim==='mpe'; }
+function ctrlKind(){ const c=typeof catEntry==='function'?catEntry(state.controller):null; if(!c) return '';
+  if(c.mono||c.breathCC) return 'breath'; if(c.mpe) return 'mpe'; return 'keys'; }
 function derivePlayedBy(){ const P=state.patch;
   if(Math.round(P.VoiceTongue||0)===1||Math.round(P.VoicePitch||0)!==0) return 'voice';
-  if(isMpeNow()) return 'mpe'; if(Math.round(P.SbMode)===2) return 'keys'; return 'breath'; }
+  const k=ctrlKind(); if(k) return k; if(isMpeNow()) return 'mpe'; if(Math.round(P.SbMode)===2) return 'keys'; return 'breath'; }
 const PLAYED={breath:'breath',keys:'keys',mpe:'touch (MPE)',voice:'voice'};
-function soundSummary(){ const P=state.patch; return {source:srcName(),tuning:tuningShort(),playedBy:PLAYED[derivePlayedBy()],
-  room:P.RoomMix<0.005?'Room off':'Room '+Math.round(P.RoomMix*100)+'%', mpe:isMpeNow()}; }
+function soundSummary(){ const P=state.patch, pb=derivePlayedBy(); return {source:srcName(),tuning:tuningShort(),playedBy:PLAYED[pb],
+  room:P.RoomMix<0.005?'Room off':'Room '+Math.round(P.RoomMix*100)+'%', mpe:pb==='mpe', controller:state.controller||''}; }
+// The controller a Sound was saved with arrives after it loads: describe the Sound again then.
+['controllerLabel','controllerState'].forEach(ev=>Bridge.on(ev,()=>{ const n=curSoundName(); if(V.info[n]&&V.soundName===n){ V.info[n]=soundSummary(); lsSet('vane.soundinfo.v1',V.info); V.playedBy=derivePlayedBy(); vRenderPlay(); } }));
 function setMembers(){ const st=V.sets.sets[V.sets.cur]; return st?st.items.filter(n=>PRESETS.some(p=>p.name===n)):PRESETS.map(p=>p.name); }
 function setName(){ const st=V.sets.sets[V.sets.cur]; return st?st.name:'All sounds'; }
 function loadSoundByName(n){ const i=PRESETS.findIndex(p=>p.name===n); if(i<0) return;
@@ -3203,9 +3211,13 @@ function vBuildPerf(){ _perfMpe=isMpeNow(); const lanes=Array.from({length:4},(_
     :`<div class="vstreams">${['Bend','Slide','Pressure','Velocity'].map(n=>`<div class="vstream" data-st="${n}"><span>${n}</span><span class="vbar"><i></i></span></div>`).join('')}</div>
       <div class="vsounding"><span class="lab">Sounding</span><span class="nn" id="vNN">—</span><span class="cc" id="vCC">rest</span></div>`}`; }
 // A voice's pitch, split into its tuning's offset and its own bend (cents from 12-TET).
-function pitchParts(hz){ const m=69+12*Math.log2(hz/440), r=Math.round(m), pc=((r%12)+12)%12, t=tuningState;
+// A voice's pitch: "hz" is its note as tuned, without bend; "bendSt" is its bend in semitones (note bend plus
+// the master channel's share). A plugin that sends no bendSt gets an estimate from the -1..1 "bend".
+function bendSemis(v){ return typeof v.bendSt==='number'?v.bendSt:(v.bend||0)*(isMpeNow()?(state.patch.PBRange||48):(state.patch.PBRangeStd||2)); }
+function pitchParts(hz,bst=0){ const m0=69+12*Math.log2(hz/440), r=Math.round(m0), pc=((r%12)+12)%12, t=tuningState;
   const tuned=t.source!=='off'&&t.devTable&&t.devTable.length===12&&!(t.source==='mts'&&!state.mts);
-  const dev=tuned?(+t.devTable[pc]||0):0; return {m, r, name:noteName(r), dev, bend:(m-r)*100-dev, tuned}; }
+  const dev=tuned?(+t.devTable[pc]||0):0; return {m:m0+bst, r, name:noteName(r), dev, bend:(m0-r)*100-dev+bst*100, tuned}; }
+const vPitch=v=>pitchParts(v.hz,bendSemis(v));
 function vPaintPerf(){ if(isMpeNow()!==_perfMpe) vBuildPerf();   // inside the strip's fixed box only
   const H=V.hist, n=H.length, W=480, y=v=>80-clamp(v,0,1)*74, t1=now(), t0=t1-8000;
   const xs=h=>((h.t-t0)/8000*W).toFixed(1); let g='';
@@ -3217,7 +3229,7 @@ function vPaintPerf(){ if(isMpeNow()!==_perfMpe) vBuildPerf();   // inside the s
     const pbv=(m.Pitchbend??0.5)-0.5; set('Bend',50+Math.min(0,pbv)*100,Math.abs(pbv)*100+1,Math.abs(pbv)>0.01); set('Slide',0,(m.Slide||0)*100,(m.Slide||0)>0.01);
     set('Pressure',0,(m.Pressure||0)*100,(m.Pressure||0)>0.01); set('Velocity',0,(m.Velocity||0)*100,(m.Velocity||0)>0.01);
     const v=(state.voices||[]).find(v=>v.hz>16); const nn=$('#vNN'), cc=$('#vCC');
-    if(v){ const p=pitchParts(v.hz); nn.textContent=p.name;
+    if(v){ const p=vPitch(v); nn.textContent=p.name;
       cc.textContent=(p.tuned?tuningShort().split(' ')[0].toLowerCase()+' '+sgn(p.dev,1)+' c':'12-TET')+(Math.abs(p.bend)>=1?' · bend '+sgn(p.bend)+' c':''); }
     else if(nn){ nn.textContent='—'; cc.textContent='rest'; }
   } else { const vs=(state.voices||[]).filter(v=>v.hz>16).sort((a,b)=>(a.vi??0)-(b.vi??0));
@@ -3226,7 +3238,7 @@ function vPaintPerf(){ if(isMpeNow()!==_perfMpe) vBuildPerf();   // inside the s
       g+=`<polyline vector-effect="non-scaling-stroke" points="${pts}" fill="none" stroke="var(${VCOL[(id||0)%8]})" stroke-width="2" stroke-linejoin="round"/>`; });
     const mo=$('#vMore'); if(mo) mo.textContent=vs.length>4?'and '+(vs.length-4)+' more':'';
     document.querySelectorAll('#vPerf .vlane[data-vl]').forEach(el=>{ const i=el.dataset.vl;
-      const v=vs[+i]; el.classList.toggle('off',!v); if(!v) return; const p=pitchParts(v.hz), col=VCOL[(v.vi??+i)%8];
+      const v=vs[+i]; el.classList.toggle('off',!v); if(!v) return; const p=vPitch(v), col=VCOL[(v.vi??+i)%8];
       el.querySelectorAll('i').forEach(x=>x.style.background=`var(${col})`); el.querySelector('.nm').textContent=p.name;
       const bar=el.querySelector('.vbar i'); bar.style.width=((v.pressure||0)*100)+'%';
       el.querySelector('.bc').textContent=sgn(p.bend+p.dev)+' c'; el.title=`${p.name}: bend ${sgn(p.bend)} c, tuning ${sgn(p.dev,1)} c, slide ${(v.slide??0).toFixed(2)}, pressure ${(v.pressure||0).toFixed(2)}`; }); }
@@ -3250,7 +3262,7 @@ function vPaintRange(){ const R=rangeLoHi(), t=tuningState, k=R.lo+'-'+R.hi+'-'+
   box.querySelectorAll('.vmark').forEach((e,i)=>{ if(i>=vs.length) e.remove(); });
   let marks=box.querySelectorAll('.vmark'); while(marks.length<Math.max(1,vs.length)){ box.insertAdjacentHTML('beforeend','<i class="vmark" style="display:none"></i>'); marks=box.querySelectorAll('.vmark'); }
   box.querySelectorAll('span.now').forEach(e=>e.classList.remove('now')); let top=null;
-  vs.forEach((v,i)=>{ const p=pitchParts(v.hz), e=marks[i]; e.style.display='block'; e.style.left=((p.m-R.lo+0.5)/span*100).toFixed(2)+'%';
+  vs.forEach((v,i)=>{ const p=vPitch(v), e=marks[i]; e.style.display='block'; e.style.left=((p.m-R.lo+0.5)/span*100).toFixed(2)+'%';
     const press=mpe?(v.pressure||0):Math.max(state.meters.Breath||0,state.meters.Expression||0), slide=mpe?(v.slide??0.5):(state.meters.Slide??0.5);
     e.style.width=(3+clamp(press,0,1)*9).toFixed(1)+'px'; if(!e.firstChild) e.innerHTML='<b></b>'; e.firstChild.style.top=((1-clamp(slide,0,1))*100).toFixed(1)+'%';
     e.style.setProperty('--mk',mpe?`var(${VCOL[(v.vi??i)%8]})`:'var(--vn-text)');
@@ -3291,6 +3303,7 @@ function renderDesign(){ if(tab!=='patch') return; const el=$('#tabbody'); if(!e
   if(V.section==='source'&&isReed()){ const mi=MODEL_INFO[modelName()]; if(mi&&mi.wire) mi.wire(); }   // a model's own widgets
   if(V.section==='playing'&&Math.round(state.patch.GlideCurve)===3) glideCurveWire();
   if(V.section==='tuning') wireTuning(el);
+  if(V._wireSlots){ V._wireSlots.forEach(i=>wireSlot(i)); V._wireSlots=null; }
   updateDims(); markRoutes(); el.scrollTop=sc; }
 function sbCtls(){ return Math.round(state.patch.SbMode)===0?offLine('Keyboard breath'):vctl('SbAtk')+vctl('SbDec')+vctl('SbSus')+vctl('SbRel'); }
 function secPlayedBy(){ const pb=V.playedBy||derivePlayedBy(), P=state.patch;
@@ -3303,11 +3316,19 @@ function secPlayedBy(){ const pb=V.playedBy||derivePlayedBy(), P=state.patch;
       <dt>Breath curve</dt><dd>${vca?(['linear','exponential','S-shaped'][vca.curve]||'custom')+' · on the Breath → level route (Movement)':'no Breath → level route'}</dd>
       <dt>Deadzone</dt><dd>${later}</dd><dt>Ceiling</dt><dd>${later}</dd><dt>Smoothing</dt><dd>${later}</dd><dt>Key delay</dt><dd>${later}</dd><dt>Bite bend</dt><dd>${later}</dd></dl>
       <p class="dline">With Flue in front of Vane, these are Flue’s settings; reading them from Flue comes later.</p>`)
+      +(()=>{ const i=state.slots.findIndex(s=>SOURCES[s.src]==='Breath'&&DESTS[s.dst]==='VCA'); if(i<0) return ''; V._wireSlots=[i];
+        return `<div class="dgroup" style="column-span:all"><span class="eyebrow">Breath → level, with its curve</span><div class="slots">${slotRow(state.slots[i],i)}</div></div>`; })()
       +group('When no breath arrives',vchoice('SbMode')+sbCtls());
   } else if(pb==='keys'){ body=group('Keyboard breath',vchoice('SbMode')+sbCtls())+group('Velocity',vctl('VelVCA','--vn-vel'));
   } else if(pb==='mpe'){ const per=state.slots.filter(s=>s.on&&['Pressure','Slide','Pitchbend'].includes(SOURCES[s.src])).map(s=>`${SOURCES[s.src]} → ${DESTS[s.dst]==='VCA'?'level':DESTS[s.dst]} ${sgn(s.amt,2)}${s.curve?' ('+CURVES[s.curve]+')':''}`);
-    body=group('Per note',`<p style="font-size:15px;line-height:1.6;margin:0 0 12px">${per.length?per.map(escH).join(' · '):'No per-note routes yet'} · Note bend per note at the controller’s MPE range, on top of the master bend</p>
-      <p class="dline">Each note is its own reed: pressure blows it, slide and bend belong to that note. Change the routes in Movement.</p>`);
+    const rows=state.slots.map((s,i)=>({s,i})).filter(x=>x.s.src>0&&['Pressure','Slide','Pitchbend','Velocity'].includes(SOURCES[x.s.src]));
+    body=group('Per note',`<p style="font-size:15px;line-height:1.6;margin:0 0 12px">${per.length?per.map(escH).join(' · '):'No per-note routes yet'}</p>
+      <p class="dline">Each note is its own reed: pressure blows it, slide and bend belong to that note.</p>`
+      +`<div class="dchoice"><span class="lbl">Voices</span><div class="vseg"><button class="${mono?'active':''}" onclick="if(!mono)toggleMono();renderDesign()">Mono</button><button class="${!mono?'active':''}" onclick="if(mono)toggleMono();renderDesign()">Poly (one voice per note)</button></div></div>`)
+      +group('Bend',vctl('PBRange','--vn-bend')+vctl('PBRangeStd','--vn-bend'))
+      +`<div class="dgroup" style="column-span:all"><span class="eyebrow">Per-note routes</span><div class="slots">${rows.map(({s,i})=>slotRow(s,i)).join('')}</div>
+        <button class="vb" onclick="vSection('movement')">All routes and new ones, in Movement</button></div>`;
+    V._wireSlots=rows.map(r=>r.i);
   } else { body=group('Voice',vchoice('VoiceTongue')+vchoice('VoicePitch')+(Math.round(P.VoicePitch||0)===0?offLine('Voice pitch'):vctl('VoicePitchSlew','--vn-expr')+vctl('VoicePitchBend','--vn-expr')+vctl('VoiceTranspose','--vn-expr')))
       +group('What the voice shapes',vctl('VoiceVowel','--vn-expr')+(isReed()?vctl('VoiceUpper','--vn-expr'):'')+vctl('VoiceBreath','--vn-expr')+(isReed()?vctl('VoiceChiff','--vn-expr'):'')+vchoice('VoiceMidiOut'))
       +'<p class="dline">The voice replaces the controller. In this browser version, the Mic chip of the previous panel feeds it.</p>'; }
@@ -3380,7 +3401,7 @@ function vPaintListen(){ const svg=$('#lTrace'); if(!svg) return; const t1=now()
     else g=`<polyline points="${H.map(h=>xs(h)+','+y(h.breath)).join(' ')}" fill="none" stroke="var(--vn-breath)" stroke-width="2.2"/>`;
     if(V.whatWin&&V.whatWin[1]>t0) g=`<rect x="${((V.whatWin[0]-t0)/8000*W).toFixed(1)}" y="0" width="${((V.whatWin[1]-V.whatWin[0])/8000*W).toFixed(1)}" height="96" fill="color-mix(in srgb,var(--vn-bend) 22%,transparent)"/>`+g; }
   svg.innerHTML=g;
-  const vs=(state.voices||[]).filter(v=>v.hz>16); $('#lNotes').innerHTML=vs.length?vs.slice(0,6).map(v=>{ const p=pitchParts(v.hz);
+  const vs=(state.voices||[]).filter(v=>v.hz>16); $('#lNotes').innerHTML=vs.length?vs.slice(0,6).map(v=>{ const p=vPitch(v);
     return `<span>${p.name} · ${p.tuned?'tuning '+sgn(p.dev,1)+' c · ':''}bend ${sgn(p.bend)} c</span>`; }).join(''):'<span style="color:var(--vn-text-2)">no notes sounding</span>'; }
 function vWhatMoved(){ const t1=V.whatWin?V.whatWin[1]:now(), t0=V.whatWin?V.whatWin[0]:t1-4000; V.whatWin=null;
   const H=V.hist.filter(h=>h.t>=t0&&h.t<=t1), out=[];
@@ -3405,7 +3426,7 @@ function vInfo(key){ const i=ctlInfo(key), s=i.says||'', first=(s.match(/^[^.]*[
 function vLater(what){ showToast(what+' arrives in Phase 3: keeping the last phrase (MIDI, audio and settings).'); }
 function vOpenSounds(){ const sets=V.sets.sets, cur=V.sets.cur, F=V.facet;
   const facetVals=(f)=>[...new Set(PRESETS.map(p=>f(p)).flat().filter(Boolean))];
-  const FAC=[['Played by',p=>(V.info[p.name]||{}).playedBy],['Source',p=>(V.info[p.name]||{}).source],['Tuning',p=>(V.info[p.name]||{}).tuning],['Tags',p=>p.tags||[]]];
+  const FAC=[['Played by',p=>(V.info[p.name]||{}).playedBy],['Controller',p=>(V.info[p.name]||{}).controller||p.ctrl],['Source',p=>(V.info[p.name]||{}).source],['Tuning',p=>(V.info[p.name]||{}).tuning],['Tags',p=>p.tags||[]]];
   const pass=p=>FAC.every(([n,f])=>!F[n]||[].concat(f(p)).includes(F[n]));
   const inSet=n=>cur>=0&&sets[cur].items.includes(n);
   vSheet('All sounds',`<div class="vseg" style="margin-bottom:8px"><button class="${cur<0?'active':''}" onclick="V.sets.cur=-1;vSaveSets();vOpenSounds()">All sounds</button>
@@ -3422,7 +3443,7 @@ function vOpenSounds(){ const sets=V.sets.sets, cur=V.sets.cur, F=V.facet;
 // Sounds grouped by what plays them: wind (mono) apart from touch (poly, MPE). Known once opened on this device.
 const KINDS=[['wind','Wind and breath · mono'],['mpe','Touch · poly and MPE'],['keys','Keys'],['voice','Voice'],['unknown','Not opened on this device yet']];
 function kindOf(p){ const o=V.info[p.name]; if(!o){ const t=(p.tags||[]).join(' '); return /mpe/.test(t)?'mpe':/breath|expr/.test(t)?'wind':'unknown'; }
-  return o.mpe||/MPE/.test(o.playedBy)?'mpe':o.playedBy==='voice'?'voice':o.playedBy==='keys'?'keys':'wind'; }
+  return o.mpe||/MPE/.test(o.playedBy)||(catEntry(o.controller||'')||{}).mpe&&!(catEntry(o.controller||'')||{}).mono&&!(catEntry(o.controller||'')||{}).breathCC?'mpe':o.playedBy==='voice'?'voice':o.playedBy==='keys'?'keys':'wind'; }
 function vSaveSets(){ lsSet('vane.sets.v1',V.sets); vRenderPlay(); }
 function vNewSet(){ vSheet('New set',`<input class="rn" id="vSetName" placeholder="Sunday session" style="width:100%;min-height:44px;font-size:16px;padding:8px 12px;border:1px solid var(--vn-line);border-radius:10px;background:var(--vn-field);color:var(--vn-text)">
   <div style="display:flex;gap:8px;margin-top:12px"><button class="vb" onclick="vOpenSounds()">Cancel</button><button class="vb on" onclick="const n=$('#vSetName').value.trim();if(n){V.sets.sets.push({name:n,items:[curSoundName()].filter(x=>PRESETS.some(p=>p.name===x))});V.sets.cur=V.sets.sets.length-1;vSaveSets();}vOpenSounds()">Create</button></div>`);
@@ -3458,12 +3479,12 @@ if(window.__vaneStandalone){ const _sm=window.__vaneStandalone.setMeters; window
 setInterval(()=>{ if(HAS_JUCE||V.sim==='off'||now()-V.lastReal<2000) return; const t=(now()/1000)%9; const m=state.meters;
   if(V.sim==='mpe'){ const CH=[[61,65,68],[63,66,70,73],[58,65,70]], ci=Math.floor(t/3)%3, ph=(t%3)/3, env=Math.max(0,Math.sin(Math.PI*Math.min(1,ph*1.15)));
     state.voices=CH[ci].map((n,i)=>{ const bend=0.12*Math.sin(t*5+i*1.7)+(i===0&&ph>0.6?(ph-0.6)*2.5:0);
-      return {vi:i,note:noteName(n),hz:440*Math.pow(2,(n+bend-69)/12),pressure:clamp(env*(0.55+0.15*i)+0.05*Math.sin(t*6+i),0,1),slide:0.4+0.3*Math.sin(t*0.8+i),bend:bend/2}; });
+      return {vi:i,note:noteName(n),hz:440*Math.pow(2,(n-69)/12),bendSt:bend,pressure:clamp(env*(0.55+0.15*i)+0.05*Math.sin(t*6+i),0,1),slide:0.4+0.3*Math.sin(t*0.8+i),bend:bend/2}; });
     m.Breath=0; m.Pressure=Math.max(...state.voices.map(v=>v.pressure)); m.Slide=state.voices[0].slide; m.Pitchbend=0.5; m.Velocity=0.6;
   } else { const N=[[0,.9,61],[.9,.5,63],[1.4,.6,65],[2,.8,68],[2.8,.5,70],[3.3,.7,73],[4,.6,77],[4.6,.7,80],[5.3,.5,85],[5.8,.6,89],[6.4,.6,92],[7,.6,94]], on=t<7.6;
     let note=null; for(const x of N) if(t>=x[0]&&t<x[0]+x[1]) note=x[2]; const bend=on?0.25*Math.sin(t*5.3):0;
     m.Breath=on?clamp(0.32+0.4*Math.sin(Math.PI*t/7.6)+0.07*Math.sin(t*7),0,0.92):Math.max(0,0.3-(t-7.6)*0.6); m.Pitchbend=0.5+bend/2*0.25; m.Slide=0.35+0.25*Math.sin(t*0.9); m.Velocity=0.62; m.Pressure=0;
-    state.voices=note!=null?[{vi:0,note:noteName(note),hz:440*Math.pow(2,(note+bend*0.18-69)/12),pressure:0,slide:m.Slide,bend:0}]:[]; }
+    state.voices=note!=null?[{vi:0,note:noteName(note),hz:440*Math.pow(2,(note-69)/12),bendSt:bend*0.5,pressure:0,slide:m.Slide,bend:0}]:[]; }
   tickMeters(); },40);
 
 // ── Start: the mode and section the player left, light theme, the current Sound described.
