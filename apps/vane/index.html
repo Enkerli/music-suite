@@ -3161,7 +3161,7 @@ function vRenderPlay(){ if(!$('#vplay')) return; const S=soundSummary(), m=setMe
     return `<button class="vsetcard ${c?'cur':''}" onclick="loadSoundByName(${JSON.stringify(n).replace(/"/g,'&quot;')})"><span class="pc">${i+1} of ${m.length}</span><b>${escH(n)}</b>
       <span class="d">${o?escH(o.source+' · '+o.tuning):'not opened yet'}</span><span class="d">${c?'playing now':o?escH(diffText(o,S)):'opens to find out'}</span></button>`; }).join('')
     || '<p class="dline">This set is empty. Add Sounds from All sounds.</p>';
-  vPaintTop(); }
+  vPaintTop(); vPaintLights(); vPaintLive(); vPaintPerf(); vPaintRange(); }   // painted once even when nothing is arriving
 function diffText(o,S){ const d=[]; if(o.source!==S.source) d.push(o.source); if(o.tuning!==S.tuning) d.push(o.tuning);
   if(!!o.mpe!==!!S.mpe) d.push(o.mpe?'per-note bend':'bend from the controller'); if(o.playedBy!==S.playedBy) d.push('by '+o.playedBy);
   return d.length?'changes: '+d.join(', '):'same setup'; }
