@@ -578,15 +578,16 @@ input,textarea,[contenteditable]{ -webkit-user-select:text; user-select:text; -w
 #vshell button{font-family:var(--vn-ui)}
 .vb{min-height:44px;min-width:44px;padding:0 14px;border:1px solid var(--vn-line);border-radius:12px;background:var(--vn-panel);
   color:var(--vn-text);font-size:14px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
-.vb.quiet{background:transparent;border-color:transparent;color:var(--vn-text-2)}
+.vb.quiet{background:transparent;border-color:var(--vn-line);color:var(--vn-text)}
 .vb.on{background:var(--vn-text);color:var(--vn-bg);border-color:var(--vn-text)}
 .vb.warn{background:color-mix(in srgb,var(--vn-pressure) 16%,var(--vn-panel));border-color:var(--vn-pressure);color:var(--vn-pressure-ink)}
 #vshell,#vsheet{color-scheme:light} [data-theme="dark"] #vshell,[data-theme="dark"] #vsheet{color-scheme:dark}
 .vb:disabled{opacity:.5;cursor:default}
 .vb .n{font-family:var(--vn-mono);font-weight:500;font-size:12px}
 .vseg{display:inline-flex;background:var(--vn-field);border-radius:12px;padding:4px;gap:3px;flex-wrap:wrap}
-.vseg button{min-height:44px;min-width:44px;padding:0 16px;border:0;border-radius:9px;background:transparent;color:var(--vn-text-2);font-size:14px;font-weight:600;cursor:pointer}
-.vseg button.active{background:var(--vn-panel);color:var(--vn-text);box-shadow:0 1px 4px rgba(0,0,0,.08)}
+.vseg button{min-height:44px;min-width:44px;padding:0 14px;border:1px solid var(--vn-line);border-radius:9px;background:transparent;color:var(--vn-text-2);font-size:14px;font-weight:600;cursor:pointer}
+.vseg button.active{background:var(--vn-panel);color:var(--vn-text);border-color:var(--vn-text-2);box-shadow:0 1px 4px rgba(0,0,0,.08)}
+.dchoice .vseg{display:flex;width:100%}.dchoice .vseg button{flex:1 1 auto}
 .vseg.dark button.active{background:var(--vn-text);color:var(--vn-bg)}
 .vtop{flex:none;display:flex;align-items:center;gap:10px;min-height:52px;overflow:hidden}
 .vtop .grow{flex:1;min-width:0}
@@ -620,8 +621,8 @@ input,textarea,[contenteditable]{ -webkit-user-select:text; user-select:text; -w
 .vbar{height:10px;border-radius:5px;background:var(--vn-field);position:relative;overflow:hidden}
 .vbar i{position:absolute;top:0;bottom:0;left:0;border-radius:5px;background:var(--vn-muted)}
 .vtile .s{font-size:12px;color:var(--vn-text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.vperf{display:grid;grid-template-columns:minmax(0,1fr) 150px 210px;gap:12px;padding:12px 14px;flex:none;align-items:stretch}
-.vperf svg{width:100%;height:84px;display:block}
+.vperf{display:grid;grid-template-columns:minmax(0,1fr) 150px 210px;gap:12px;padding:12px 14px;flex:1 1 auto;min-height:150px;align-items:stretch}
+.vperf svg{width:100%;height:100%;min-height:110px;display:block}
 .vstreams{display:flex;flex-direction:column;gap:7px;justify-content:center}
 .vstream{display:grid;grid-template-columns:64px 1fr;gap:8px;align-items:center;font-size:12px;color:var(--vn-text-2)}
 .vsounding{background:var(--vn-field);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;justify-content:center;gap:2px;min-width:0}
@@ -634,18 +635,24 @@ input,textarea,[contenteditable]{ -webkit-user-select:text; user-select:text; -w
 .vlane .nm{font-family:var(--vn-mono);font-weight:600;color:var(--vn-text)}
 .vlane .bc{font-family:var(--vn-mono);text-align:right}
 .vlane.off{visibility:hidden}
-.vrange{padding:10px 14px 8px;flex:none}
+.vmore{font-size:12px;color:var(--vn-text-2);font-family:var(--vn-mono);min-height:18px}
+.vrange{padding:10px 14px 8px;flex:0 0 auto}
 .vrange .head{display:flex;gap:10px;font-size:12px;color:var(--vn-text-2);margin-bottom:6px}
 .vrange .head .warn{color:var(--vn-warn-ink);font-weight:600;visibility:hidden}
 .vrange .head .warn.on{visibility:visible}
-.vcells{position:relative;display:flex;gap:1px;height:30px}
+.vcells{position:relative;display:flex;gap:1px;height:72px}
 .vcells span{flex:1;border-radius:2px;background:var(--vn-cell-off)}
 .vcells span.in{background:var(--vn-cell)} .vcells span.edge{background:var(--vn-cell-edge-off)} .vcells span.edge.in{background:var(--vn-cell-edge)}
 .vcells span.now{background:var(--vn-cell-now)}
-.vmark{position:absolute;top:-4px;bottom:-4px;width:3px;margin-left:-1.5px;border-radius:2px;background:var(--vn-text)}
+/* a sounding note: x = note + its own bend; width = pressure (or breath); the dot's height = slide */
+.vmark{position:absolute;top:-3px;bottom:-3px;width:3px;transform:translateX(-50%);border-radius:3px;background:var(--mk,var(--vn-text));opacity:.9;pointer-events:none}
+.vmark b{position:absolute;left:50%;top:50%;width:16px;height:16px;border-radius:8px;transform:translate(-50%,-50%);background:var(--mk,var(--vn-text));border:2px solid var(--vn-panel)}
 .voct{position:relative;height:16px;font-size:11px;color:var(--vn-text-2);font-family:var(--vn-mono)}
 .voct span{position:absolute;transform:translateX(-50%)}
-.vsetrow{display:flex;gap:10px;flex:none;align-items:stretch;min-height:96px}
+.vsetrow{display:flex;gap:10px;flex:none;align-items:stretch}
+.vsetrow .vb{min-height:52px}
+.vsetrow .vb.sounds{flex:1;justify-content:flex-start;min-width:0}
+.vsetrow .vb.sounds span{overflow:hidden;text-overflow:ellipsis}
 .vsetcards{display:flex;gap:8px;overflow-x:auto;flex:1;min-width:0;padding-bottom:2px}
 .vsetcard{flex:0 0 190px;text-align:left;padding:10px 12px;display:flex;flex-direction:column;gap:3px;border:1px solid var(--vn-line-soft);
   border-radius:14px;background:var(--vn-panel2);color:var(--vn-text);cursor:pointer;font-size:13px;min-height:44px}
@@ -670,8 +677,8 @@ input,textarea,[contenteditable]{ -webkit-user-select:text; user-select:text; -w
 .lmoved .q{color:var(--vn-text-2);background:none;padding:0}
 .dsec-title{display:flex;align-items:center;gap:10px;margin:0 0 12px}
 .dsec-title h2{margin:0;font-size:18px;flex:1}
-.dgroups{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:4px 22px;align-items:start}
-.dgroup{margin-bottom:12px;min-width:0}
+.dgroups{columns:300px 3;column-gap:28px}
+.dgroup{margin-bottom:18px;min-width:0;break-inside:avoid;display:inline-block;width:100%}
 .dgroup>.eyebrow{display:block;margin:6px 0 10px;font-size:11px;color:var(--vn-text-2)}
 .dline{font-size:13px;color:var(--vn-text-2);margin:0 0 12px}
 .vc .top{min-height:44px}
@@ -714,9 +721,9 @@ input,textarea,[contenteditable]{ -webkit-user-select:text; user-select:text; -w
 #app[hidden]{display:none !important}
 @media (max-width:760px){ .vtop{flex-wrap:wrap;row-gap:6px} .vtop .design-only.grow{order:-1;flex-basis:100%} .vtop .line,.vlight span{display:none} .vperf{grid-template-columns:minmax(0,1fr) 150px} .vperf .vstreams{display:none}
   .vhero .vlive{grid-template-columns:repeat(2,minmax(0,1fr))} .vhero .step{min-height:64px} .vsound .big{font-size:28px} .vsound .src,.vsound .vchips{display:none}
-  .vperf svg{height:44px} .vsetrow{flex-direction:column} .vkeep{width:auto;flex-direction:row}
+  .vperf{min-height:96px} .vperf svg{min-height:60px} .vcells{height:56px}
   #vdesign{display:flex;flex-direction:column} #dsecs{flex-direction:row;overflow-x:auto;flex:none;padding:6px} #dsecs button{flex:none}
-  #tabbody.dcentre{flex:1;min-height:0} .dgroups{grid-template-columns:minmax(0,1fr)} }
+  #tabbody.dcentre{flex:1;min-height:0} .dgroups{columns:1} }
 @media (max-width:480px){ .vhero{grid-template-columns:52px minmax(0,1fr) 52px} .vsound{padding:10px 12px} .vperf{grid-template-columns:minmax(0,1fr)} .vperf .vsounding{order:-1}
   .vtop{gap:6px} .vtop .vseg button{padding:0 10px} }
 </style>
@@ -830,14 +837,9 @@ input,textarea,[contenteditable]{ -webkit-user-select:text; user-select:text; -w
     <div class="vcard vperf" id="vPerf"></div>
     <div class="vcard vrange" id="vRange"></div>
     <div class="vsetrow">
-      <div class="vsetcards" id="vSetCards"></div>
-      <div class="vkeep">
-        <button class="vb" onclick="vLater('Keep')">Keep <span class="vlater">coming in Phase 3</span></button>
-        <div style="display:flex;gap:8px">
-          <button class="vb" style="flex:1" onclick="vLater('Takes')">Takes <span class="vlater">Phase 3</span></button>
-          <button class="vb" style="flex:1" onclick="vOpenSounds()">All sounds</button>
-        </div>
-      </div>
+      <button class="vb sounds" onclick="vOpenSounds()"><span id="vSetBtn">Sounds</span></button>
+      <button class="vb" onclick="vLater('Keep')">Keep <span class="vlater">Phase 3</span></button>
+      <button class="vb" onclick="vLater('Takes')">Takes <span class="vlater">Phase 3</span></button>
     </div>
   </div>
   <div id="vdesign">
@@ -3059,6 +3061,7 @@ function vchoice(key,opts){ const c=CHOICE[key]; const names=opts||c[1]; const c
   return `<div class="dchoice" data-ck="${key}"><button class="lbl vc-lbl" style="border:0;background:none;padding:0;min-height:32px;cursor:pointer;font:inherit;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--vn-text)" onclick="vInfo('${key}')">${escH(c[0])}</button>
     <div class="vseg">${names.map((n,i)=>`<button class="${cur===i?'active':''}" onclick="vChoose('${key}',${i})">${escH(n)}</button>`).join('')}</div></div>`; }
 function vChoose(key,i){ setChoice(key,i); }   // a deliberate choice may change what is drawn (setChoice re-renders)
+function offLine(what){ return `<p class="dline">${what} is off; turn it on to see its controls.</p>`; }
 function group(label,body,hint){ return `<div class="dgroup"><span class="eyebrow">${escH(label)}</span>${body}</div>`; }
 
 // ── Undo: every parameter change from the panel, one step per gesture (a drag, a tap, a key).
@@ -3157,10 +3160,7 @@ function vRenderPlay(){ if(!$('#vplay')) return; const S=soundSummary(), m=setMe
   $('#vChips').innerHTML=`<span class="vchip">Tuning · ${escH(S.tuning)}</span><span class="vchip" id="vBendChip">Bend · ${S.mpe?'per note':'from the controller'}</span>
     <span class="vchip">${S.room}</span><span class="vchip warn" id="vNeedsAudio" style="visibility:hidden">needs audio in</span>`;
   vBuildLive(); vBuildPerf(); vBuildRange();
-  $('#vSetCards').innerHTML=m.map((n,i)=>{ const o=V.info[n], c=n===cur;
-    return `<button class="vsetcard ${c?'cur':''}" onclick="loadSoundByName(${JSON.stringify(n).replace(/"/g,'&quot;')})"><span class="pc">${i+1} of ${m.length}</span><b>${escH(n)}</b>
-      <span class="d">${o?escH(o.source+' · '+o.tuning):'not opened yet'}</span><span class="d">${c?'playing now':o?escH(diffText(o,S)):'opens to find out'}</span></button>`; }).join('')
-    || '<p class="dline">This set is empty. Add Sounds from All sounds.</p>';
+  $('#vSetBtn').textContent=setName()+' · '+(pos>=0?(pos+1)+' of '+m.length:m.length+' Sounds')+' · choose a Sound';
   vPaintTop(); vPaintLights(); vPaintLive(); vPaintPerf(); vPaintRange(); }   // painted once even when nothing is arriving
 function diffText(o,S){ const d=[]; if(o.source!==S.source) d.push(o.source); if(o.tuning!==S.tuning) d.push(o.tuning);
   if(!!o.mpe!==!!S.mpe) d.push(o.mpe?'per-note bend':'bend from the controller'); if(o.playedBy!==S.playedBy) d.push('by '+o.playedBy);
@@ -3169,7 +3169,7 @@ function diffText(o,S){ const d=[]; if(o.source!==S.source) d.push(o.source); if
 const LIVE_BY_SOUND=Object.assign({ 'Dio Smoothie':['Cutoff','Morph','Fold','Noise'], 'Dio Smoothie Dry':['Cutoff','Morph','Fold','Noise'],
   'Dio WindCore Reed':['WindMouth','WindAir','WindVibrato','WindBloom'] }, window.VANE_LIVE_BY_SOUND||{});
 function liveKeys(){ const declared=LIVE_BY_SOUND[curSoundName()]; const drawable=k=>RANGE[k]&&(isReed()?(modelUses().includes(k)||!/^Wind|^Wg/.test(k)):!/^Wind|^Wg/.test(k));
-  if(declared) return declared.filter(drawable).slice(0,4);
+  const dec=(declared||[]).filter(drawable); if(dec.length) return dec.slice(0,4);
   const w={}; state.slots.forEach(s=>{ if(s.src>0&&s.on){ const k=DEST_KEY[DESTS[s.dst]]; if(k&&drawable(k)) w[k]=(w[k]||0)+Math.abs(s.amt); } });
   const out=Object.keys(w).sort((a,b)=>w[b]-w[a]);
   const fill=isReed()?((MODEL_INFO[modelName()]||{}).main||[]):['Morph','Fold','Noise','Cutoff'];
@@ -3199,7 +3199,7 @@ const VCOL=['--vn-breath','--vn-pressure','--vn-expr','--vn-slide','--vn-bend','
 let _perfMpe=null;
 function vBuildPerf(){ _perfMpe=isMpeNow(); const lanes=Array.from({length:4},(_,i)=>`<div class="vlane off" data-vl="${i}"><i style="background:var(${VCOL[i]})"></i><span class="nm"></span><span class="vbar"><i style="background:var(${VCOL[i]})"></i></span><span class="bc"></span></div>`).join('');
   $('#vPerf').innerHTML=`<svg viewBox="0 0 480 84" preserveAspectRatio="none" id="vTrace" aria-label="The last 8 seconds"></svg>
-    ${_perfMpe?`<div class="vlanes" style="grid-column:span 2">${lanes}<div class="vlane off" data-vl="more"><span></span><span class="nm"></span></div></div>`
+    ${_perfMpe?`<div class="vlanes" style="grid-column:span 2">${lanes}<div class="vmore" id="vMore"></div></div>`
     :`<div class="vstreams">${['Bend','Slide','Pressure','Velocity'].map(n=>`<div class="vstream" data-st="${n}"><span>${n}</span><span class="vbar"><i></i></span></div>`).join('')}</div>
       <div class="vsounding"><span class="lab">Sounding</span><span class="nn" id="vNN">—</span><span class="cc" id="vCC">rest</span></div>`}`; }
 // A voice's pitch, split into its tuning's offset and its own bend (cents from 12-TET).
@@ -3210,8 +3210,8 @@ function vPaintPerf(){ if(isMpeNow()!==_perfMpe) vBuildPerf();   // inside the s
   const H=V.hist, n=H.length, W=480, y=v=>80-clamp(v,0,1)*74, t1=now(), t0=t1-8000;
   const xs=h=>((h.t-t0)/8000*W).toFixed(1); let g='';
   if(!_perfMpe){ const b=H.map(h=>xs(h)+','+y(h.breath).toFixed(1)).join(' '), pb=H.map(h=>xs(h)+','+(42-h.bend*36).toFixed(1)).join(' ');
-    g=`<line x1="0" x2="${W}" y1="42" y2="42" stroke="var(--vn-line)" stroke-width="1"/><polyline points="${pb}" fill="none" stroke="var(--vn-bend)" stroke-width="1.6"/>
-       <polyline points="${b}" fill="none" stroke="var(--vn-breath)" stroke-width="2.6" stroke-linejoin="round"/>`;
+    g=`<line vector-effect="non-scaling-stroke" x1="0" x2="${W}" y1="42" y2="42" stroke="var(--vn-line)" stroke-width="1"/><polyline vector-effect="non-scaling-stroke" points="${pb}" fill="none" stroke="var(--vn-bend)" stroke-width="1.6"/>
+       <polyline vector-effect="non-scaling-stroke" points="${b}" fill="none" stroke="var(--vn-breath)" stroke-width="2.6" stroke-linejoin="round"/>`;
     const m=state.meters, set=(nm,l,w,on)=>{ const e=document.querySelector(`[data-st="${nm}"]`); if(!e)return; const i=e.querySelector('i'); i.style.left=l+'%'; i.style.width=w+'%';
       i.style.background=`var(${SRC_COLOR[nm==='Bend'?'Pitchbend':nm]})`; e.style.opacity=on?1:.5; };
     const pbv=(m.Pitchbend??0.5)-0.5; set('Bend',50+Math.min(0,pbv)*100,Math.abs(pbv)*100+1,Math.abs(pbv)>0.01); set('Slide',0,(m.Slide||0)*100,(m.Slide||0)>0.01);
@@ -3223,9 +3223,9 @@ function vPaintPerf(){ if(isMpeNow()!==_perfMpe) vBuildPerf();   // inside the s
   } else { const vs=(state.voices||[]).filter(v=>v.hz>16).sort((a,b)=>(a.vi??0)-(b.vi??0));
     const ids=new Set(); H.forEach(h=>h.vp.forEach(p=>ids.add(p.vi)));
     ids.forEach(id=>{ const pts=H.map(h=>{ const p=h.vp.find(q=>q.vi===id); return p?xs(h)+','+y(p.p).toFixed(1):null; }).filter(Boolean).join(' ');
-      g+=`<polyline points="${pts}" fill="none" stroke="var(${VCOL[(id||0)%8]})" stroke-width="2" stroke-linejoin="round"/>`; });
+      g+=`<polyline vector-effect="non-scaling-stroke" points="${pts}" fill="none" stroke="var(${VCOL[(id||0)%8]})" stroke-width="2" stroke-linejoin="round"/>`; });
+    const mo=$('#vMore'); if(mo) mo.textContent=vs.length>4?'and '+(vs.length-4)+' more':'';
     document.querySelectorAll('#vPerf .vlane[data-vl]').forEach(el=>{ const i=el.dataset.vl;
-      if(i==='more'){ el.classList.toggle('off',vs.length<=4); el.querySelector('.nm').textContent=vs.length>4?'+'+(vs.length-4)+' more voices':''; return; }
       const v=vs[+i]; el.classList.toggle('off',!v); if(!v) return; const p=pitchParts(v.hz), col=VCOL[(v.vi??+i)%8];
       el.querySelectorAll('i').forEach(x=>x.style.background=`var(${col})`); el.querySelector('.nm').textContent=p.name;
       const bar=el.querySelector('.vbar i'); bar.style.width=((v.pressure||0)*100)+'%';
@@ -3243,15 +3243,18 @@ function vBuildRange(){ const R=rangeLoHi(), t=tuningState, holes=(t.source!=='o
   let oct=''; for(let m=Math.ceil(R.lo/12)*12;m<=R.hi;m+=12) oct+=`<span style="left:${((m-R.lo+0.5)/span*100).toFixed(2)}%">C${m/12-1}</span>`;
   const mi=isReed()?MODEL_INFO[modelName()]:null;
   $('#vRange').innerHTML=`<div class="head"><span>${R.model?'This model speaks from '+noteName(R.lo)+' to '+noteName(R.hi):isReed()?'Range of this model not known to the panel':'No model limit · the span you play'}</span>
-    <span style="flex:1"></span><span class="warn" id="vNearTop">near the top of the model’s range</span></div>
-    <div class="vcells" id="vCells" aria-hidden="true">${cells}<i class="vmark" style="display:none"></i></div><div class="voct">${oct}</div>`; }
+    <span style="flex:1"></span><span>line: note and bend · width: pressure · dot: slide</span><span class="warn" id="vNearTop">near the top of the model’s range</span></div>
+    <div class="vcells" id="vCells" aria-hidden="true">${cells}<i class="vmark" style="display:none"><b></b></i></div><div class="voct">${oct}</div>`; }
 function vPaintRange(){ const R=rangeLoHi(), t=tuningState, k=R.lo+'-'+R.hi+'-'+((t.source!=='off'&&t.holeFlags)||[]).join(''); if(k!==_rangeKey) vBuildRange();
   const box=$('#vCells'); if(!box) return; const span=R.hi-R.lo+1, vs=(state.voices||[]).filter(v=>v.hz>16), mpe=isMpeNow();
   box.querySelectorAll('.vmark').forEach((e,i)=>{ if(i>=vs.length) e.remove(); });
   let marks=box.querySelectorAll('.vmark'); while(marks.length<Math.max(1,vs.length)){ box.insertAdjacentHTML('beforeend','<i class="vmark" style="display:none"></i>'); marks=box.querySelectorAll('.vmark'); }
   box.querySelectorAll('span.now').forEach(e=>e.classList.remove('now')); let top=null;
   vs.forEach((v,i)=>{ const p=pitchParts(v.hz), e=marks[i]; e.style.display='block'; e.style.left=((p.m-R.lo+0.5)/span*100).toFixed(2)+'%';
-    e.style.background=mpe?`var(${VCOL[(v.vi??i)%8]})`:'var(--vn-text)'; const c=box.querySelector(`span[data-m="${p.r}"]`); if(c) c.classList.add('now');
+    const press=mpe?(v.pressure||0):Math.max(state.meters.Breath||0,state.meters.Expression||0), slide=mpe?(v.slide??0.5):(state.meters.Slide??0.5);
+    e.style.width=(3+clamp(press,0,1)*9).toFixed(1)+'px'; if(!e.firstChild) e.innerHTML='<b></b>'; e.firstChild.style.top=((1-clamp(slide,0,1))*100).toFixed(1)+'%';
+    e.style.setProperty('--mk',mpe?`var(${VCOL[(v.vi??i)%8]})`:'var(--vn-text)');
+    e.title=`${p.name} ${sgn(p.bend)} c, pressure ${press.toFixed(2)}, slide ${slide.toFixed(2)}`; const c=box.querySelector(`span[data-m="${p.r}"]`); if(c) c.classList.add('now');
     top=top==null?p.r:Math.max(top,p.r); V.played.lo=V.played.lo==null?p.r:Math.min(V.played.lo,p.r); V.played.hi=V.played.hi==null?p.r:Math.max(V.played.hi,p.r); });
   if(!vs.length&&marks[0]) marks[0].style.display='none';
   const w=$('#vNearTop'); if(w) w.classList.toggle('on',!!(R.model&&top!=null&&top>R.hi-5)); }
@@ -3289,6 +3292,7 @@ function renderDesign(){ if(tab!=='patch') return; const el=$('#tabbody'); if(!e
   if(V.section==='playing'&&Math.round(state.patch.GlideCurve)===3) glideCurveWire();
   if(V.section==='tuning') wireTuning(el);
   updateDims(); markRoutes(); el.scrollTop=sc; }
+function sbCtls(){ return Math.round(state.patch.SbMode)===0?offLine('Keyboard breath'):vctl('SbAtk')+vctl('SbDec')+vctl('SbSus')+vctl('SbRel'); }
 function secPlayedBy(){ const pb=V.playedBy||derivePlayedBy(), P=state.patch;
   const chooser=`<div class="vseg" style="margin-bottom:14px">${Object.keys(PLAYED).map(k=>`<button class="${k===pb?'active':''}" onclick="V.playedBy='${k}';renderDesign()">${k==='mpe'?'MPE touch':k[0].toUpperCase()+k.slice(1)}</button>`).join('')}</div>`;
   let body='';
@@ -3299,12 +3303,12 @@ function secPlayedBy(){ const pb=V.playedBy||derivePlayedBy(), P=state.patch;
       <dt>Breath curve</dt><dd>${vca?(['linear','exponential','S-shaped'][vca.curve]||'custom')+' · on the Breath → level route (Movement)':'no Breath → level route'}</dd>
       <dt>Deadzone</dt><dd>${later}</dd><dt>Ceiling</dt><dd>${later}</dd><dt>Smoothing</dt><dd>${later}</dd><dt>Key delay</dt><dd>${later}</dd><dt>Bite bend</dt><dd>${later}</dd></dl>
       <p class="dline">With Flue in front of Vane, these are Flue’s settings; reading them from Flue comes later.</p>`)
-      +group('When no breath arrives',vchoice('SbMode')+vctl('SbAtk')+vctl('SbDec')+vctl('SbSus')+vctl('SbRel'));
-  } else if(pb==='keys'){ body=group('Keyboard breath',vchoice('SbMode')+vctl('SbAtk')+vctl('SbDec')+vctl('SbSus')+vctl('SbRel'))+group('Velocity',vctl('VelVCA','--vn-vel'));
+      +group('When no breath arrives',vchoice('SbMode')+sbCtls());
+  } else if(pb==='keys'){ body=group('Keyboard breath',vchoice('SbMode')+sbCtls())+group('Velocity',vctl('VelVCA','--vn-vel'));
   } else if(pb==='mpe'){ const per=state.slots.filter(s=>s.on&&['Pressure','Slide','Pitchbend'].includes(SOURCES[s.src])).map(s=>`${SOURCES[s.src]} → ${DESTS[s.dst]==='VCA'?'level':DESTS[s.dst]} ${sgn(s.amt,2)}${s.curve?' ('+CURVES[s.curve]+')':''}`);
     body=group('Per note',`<p style="font-size:15px;line-height:1.6;margin:0 0 12px">${per.length?per.map(escH).join(' · '):'No per-note routes yet'} · Note bend per note at the controller’s MPE range, on top of the master bend</p>
       <p class="dline">Each note is its own reed: pressure blows it, slide and bend belong to that note. Change the routes in Movement.</p>`);
-  } else { body=group('Voice',vchoice('VoiceTongue')+vchoice('VoicePitch')+vctl('VoicePitchSlew','--vn-expr')+vctl('VoicePitchBend','--vn-expr')+vctl('VoiceTranspose','--vn-expr'))
+  } else { body=group('Voice',vchoice('VoiceTongue')+vchoice('VoicePitch')+(Math.round(P.VoicePitch||0)===0?offLine('Voice pitch'):vctl('VoicePitchSlew','--vn-expr')+vctl('VoicePitchBend','--vn-expr')+vctl('VoiceTranspose','--vn-expr')))
       +group('What the voice shapes',vctl('VoiceVowel','--vn-expr')+(isReed()?vctl('VoiceUpper','--vn-expr'):'')+vctl('VoiceBreath','--vn-expr')+(isReed()?vctl('VoiceChiff','--vn-expr'):'')+vchoice('VoiceMidiOut'))
       +'<p class="dline">The voice replaces the controller. In this browser version, the Mic chip of the previous panel feeds it.</p>'; }
   return secHead('Played by')+chooser+`<div class="dgroups">${body}</div>`; }
@@ -3328,16 +3332,16 @@ function secSource(){ const names=['Wavetable',...state.reedModels], cur=soundSo
   return secHead('Source',chooser)+`<p class="dline">${isReed()?escH(modelName())+': breath blows the reed directly. Tuning and level are corrected as each control moves.':'The wavetable oscillator; breath shapes it through Movement.'}</p><div class="dgroups">${body}</div>`; }
 function secShape(){ const P=state.patch, wah=Math.round(P.VowelMode)===1;
   return secHead('Shape')+`<div class="dgroups">`+group('Filter',vctl('Cutoff')+vctl('Reso')+vchoice('Mode'))
-    +group('Vowel filter',vchoice('VowelEn')+vchoice('VowelMode')+(wah?vctl('Vowel'):`<div class="dchoice"><span class="lbl">Cardinal vowels</span><div class="vseg">${[['i',.05,1,0],['e',.30,.85,0],['a',1,.5,0],['o',.35,.10,.85],['u',.05,0,1],['y',.05,1,1],['ø',.30,.85,.9]].map(v=>`<button onclick="setVowelPreset(${v[1]},${v[2]},${v[3]})">${v[0]}</button>`).join('')}</div></div>`+vctl('Vowel')+vctl('VowFront')+vctl('VowRound'))+vctl('VowelAmt')+vctl('VowelBite')+vctl('VowelMove'))
+    +group('Vowel filter',vchoice('VowelEn')+(Math.round(P.VowelEn)===0?offLine('The vowel filter'):vchoice('VowelMode')+(wah?vctl('Vowel'):`<div class="dchoice"><span class="lbl">Cardinal vowels</span><div class="vseg">${[['i',.05,1,0],['e',.30,.85,0],['a',1,.5,0],['o',.35,.10,.85],['u',.05,0,1],['y',.05,1,1],['ø',.30,.85,.9]].map(v=>`<button onclick="setVowelPreset(${v[1]},${v[2]},${v[3]})">${v[0]}</button>`).join('')}</div></div>`+vctl('Vowel')+vctl('VowFront')+vctl('VowRound'))+vctl('VowelAmt')+vctl('VowelBite')+vctl('VowelMove')))
     +group('Attack sample',`<div class="dchoice"><span class="lbl">Sample</span><div class="vseg">${(state.transients||['None']).map((n,i)=>`<button class="${Math.round(P.TrChoice)===i?'active':''}" onclick="trChoice(${i})">${escH(n)}</button>`).join('')}</div></div>`
-      +['TrGain','TrDecay','TrVar','TrDyn','TrReso','TrDamp','TrMorph'].map(k=>vctl(k,'--vn-vel')).join('')+vchoice('TrTrigger')+vchoice('TrFilt'))+`</div>`; }
+      +(Math.round(P.TrChoice)===0?'<p class="dline">No sample: choose one to see its controls.</p>':['TrGain','TrDecay','TrVar','TrDyn','TrReso','TrDamp','TrMorph'].map(k=>vctl(k,'--vn-vel')).join('')+vchoice('TrTrigger')+vchoice('TrFilt')))+`</div>`; }
 function secSpace(){ return secHead('Space')+`<div class="dgroups">`+group('Room',vctl('RoomMix','--vn-expr')+vctl('RoomSize','--vn-expr')+vctl('RoomTone','--vn-expr'))
     +group('Level',vctl('Output','--vn-pressure'))+`</div><p class="dline">Vane FX uses this same panel; its Played by says “audio in”.</p>`; }
 function secPlaying(){ const P=state.patch;
   return secHead('Playing')+`<div class="dgroups">`+group('Voices',`<div class="dchoice"><span class="lbl">Mono or poly</span><div class="vseg"><button class="${mono?'active':''}" onclick="if(!mono)toggleMono();renderDesign()">Mono</button><button class="${!mono?'active':''}" onclick="if(mono)toggleMono();renderDesign()">Poly</button></div></div>
       <p class="dline">${mono?'Mono is legato, always: a new attack needs a tongued start (a breath break), never note overlap.':'Poly and MPE: one voice per note, each reed its own instrument.'}</p>`)
     +group('Portamento',vctl('Glide','--vn-pressure')+vchoice('GlideMode')+vchoice('GlideCurve')+(Math.round(P.GlideCurve)===3?glideEditorHTML():''))
-    +group('Unison and chords',vchoice('UniVox')+vchoice('UniMode')+(Math.round(P.UniMode)===1?chordSeqEditorHTML():vctl('UniDet','--vn-slide'))+vctl('UniWid','--vn-slide'))+`</div>`; }
+    +group('Unison and chords',vchoice('UniVox')+(Math.round(P.UniVox)===0?'<p class="dline">One voice: choose more to stack them or play chords.</p>':vchoice('UniMode')+(Math.round(P.UniMode)===1?chordSeqEditorHTML():vctl('UniDet','--vn-slide'))+vctl('UniWid','--vn-slide')))+`</div>`; }
 function secTuning(){ const t=tuningState, noMaster=t.source==='mts'&&!state.mts;
   const dev=noMaster||t.devTable.length!==12?new Array(12).fill(0):t.devTable, holes=noMaster||t.holeFlags.length!==12?new Array(12).fill(false):t.holeFlags;
   const chord=Math.round(state.patch.UniMode)===1;
@@ -3409,11 +3413,16 @@ function vOpenSounds(){ const sets=V.sets.sets, cur=V.sets.cur, F=V.facet;
       <button onclick="vNewSet()">+ New set</button></div>
     ${cur>=0?`<div style="display:flex;gap:8px;margin-bottom:8px"><button class="vb quiet" onclick="vRenameSet()">Rename set</button><button class="vb quiet" onclick="vDeleteSet()">Delete set</button></div>`:''}
     <div class="vfacets">${FAC.map(([n,f])=>{ const vals=facetVals(f); if(!vals.length) return ''; return `<div class="vfacet"><span>${n}</span>${vals.map(v=>`<button class="vb ${F[n]===v?'on':'quiet'}" onclick="V.facet[${JSON.stringify(n).replace(/"/g,'&quot;')}]=V.facet[${JSON.stringify(n).replace(/"/g,'&quot;')}]===${JSON.stringify(v).replace(/"/g,'&quot;')}?null:${JSON.stringify(v).replace(/"/g,'&quot;')};vOpenSounds()">${escH(v)}</button>`).join('')}</div>`; }).join('')}</div>
-    <div class="vrows">${PRESETS.filter(pass).map(p=>{ const o=V.info[p.name], q=JSON.stringify(p.name).replace(/"/g,'&quot;');
-      return `<div class="vrow"><div class="t"><b>${escH(p.name)}</b><span>${o?escH(o.source+' · '+o.tuning+' · played by '+o.playedBy):'not opened on this device yet'}</span></div>
+    ${KINDS.map(([kind,title])=>{ const rows=PRESETS.filter(pass).filter(p=>kindOf(p)===kind); if(!rows.length) return '';
+      return `<div class="vsheet-sec"><span class="eyebrow">${title} · ${rows.length}</span><div class="vrows">${rows.map(p=>{ const o=V.info[p.name], q=JSON.stringify(p.name).replace(/"/g,'&quot;'), S=soundSummary();
+      return `<div class="vrow"><div class="t"><b>${escH(p.name)}</b><span>${o?escH(o.source+' · '+o.tuning+(p.name===curSoundName()?' · playing now':' · '+diffText(o,S))):'not opened on this device yet'}</span></div>
         ${cur>=0?(inSet(p.name)?`<button class="vb quiet" aria-label="earlier in the set" onclick="vMove(${q},-1)">↑</button><button class="vb quiet" aria-label="later in the set" onclick="vMove(${q},1)">↓</button><button class="vb" onclick="vToggleInSet(${q})">In set ✓</button>`:`<button class="vb quiet" onclick="vToggleInSet(${q})">Add to set</button>`):''}
-        <button class="vb ${p.name===curSoundName()?'on':''}" onclick="loadSoundByName(${q});vCloseSheet()">Play</button></div>`; }).join('')||'<p class="dline">No Sound matches.</p>'}</div>
+        <button class="vb ${p.name===curSoundName()?'on':''}" onclick="loadSoundByName(${q});vCloseSheet()">Play</button></div>`; }).join('')}</div></div>`; }).join('')||'<p class="dline">No Sound matches.</p>'}
     <p class="dline" style="margin-top:12px">Sets are kept on this device (per host app). Sounds are described once they have been opened here.</p>`); }
+// Sounds grouped by what plays them: wind (mono) apart from touch (poly, MPE). Known once opened on this device.
+const KINDS=[['wind','Wind and breath · mono'],['mpe','Touch · poly and MPE'],['keys','Keys'],['voice','Voice'],['unknown','Not opened on this device yet']];
+function kindOf(p){ const o=V.info[p.name]; if(!o){ const t=(p.tags||[]).join(' '); return /mpe/.test(t)?'mpe':/breath|expr/.test(t)?'wind':'unknown'; }
+  return o.mpe||/MPE/.test(o.playedBy)?'mpe':o.playedBy==='voice'?'voice':o.playedBy==='keys'?'keys':'wind'; }
 function vSaveSets(){ lsSet('vane.sets.v1',V.sets); vRenderPlay(); }
 function vNewSet(){ vSheet('New set',`<input class="rn" id="vSetName" placeholder="Sunday session" style="width:100%;min-height:44px;font-size:16px;padding:8px 12px;border:1px solid var(--vn-line);border-radius:10px;background:var(--vn-field);color:var(--vn-text)">
   <div style="display:flex;gap:8px;margin-top:12px"><button class="vb" onclick="vOpenSounds()">Cancel</button><button class="vb on" onclick="const n=$('#vSetName').value.trim();if(n){V.sets.sets.push({name:n,items:[curSoundName()].filter(x=>PRESETS.some(p=>p.name===x))});V.sets.cur=V.sets.sets.length-1;vSaveSets();}vOpenSounds()">Create</button></div>`);
