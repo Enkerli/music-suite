@@ -2223,7 +2223,10 @@ function probeReadout(){
     const vch = (v.channels&&v.channels.length)? v.channels.join(', ') : '—';
     return `&nbsp;&nbsp;"${v.name}": ${v.created?'created':'<b>NOT created</b>'}, received <b>${Math.round(v.events||0)}</b> (ch ${vch})`;
   }).join('<br>');
-  return `Host stream — events: <b>${Math.round(p.events)}</b>&nbsp;(~${(p.rate||0).toFixed(0)}/s), channels: <b>${chans}</b><br>`
+  const bendLine = `Pitch bend — messages: <b>${Math.round(p.bends||0)}</b>`
+    + (p.bendValue>=0 ? `, last on ch <b>${p.bendCh}</b>: <b>${p.bendValue}</b> (${((p.bendValue-8192)/8192*100).toFixed(0)}%)` : '')
+    + ` · a voice's bend now: <b>${((p.voiceBend||0)*100).toFixed(0)}%</b> · host MPE setup: <b>${p.hostMpe?'yes':'no'}</b> (${Math.round(p.mpeConfigs||0)} msgs)<br>`;
+  return `Host stream — events: <b>${Math.round(p.events)}</b>&nbsp;(~${(p.rate||0).toFixed(0)}/s), channels: <b>${chans}</b><br>` + bendLine
        + `MIDI sources visible (<b>${p.sources.length}</b>):<br>${srcs}`
        + (vps? `<br>Test input ports (route sources to these in your host):<br>${vps}` : '');
 }
@@ -2540,7 +2543,8 @@ Bridge.on('controllerState',({aux,breathCC,exprCC,controller,rig})=>{ state.aux 
   updateCtrlPill(); buildMeters();
   if(ctrlOpen)renderControllers(); if(tab==='matrix')renderMatrix(); });
 // MIDI probe (diagnostics): host MIDI stats + visible CoreMIDI sources.
-Bridge.on('midiProbe',({events,channels,sources,vports})=>{ const p=state.probe; const now=performance.now();
+Bridge.on('midiProbe',({events,channels,sources,vports,bends,bendCh,bendValue,mpeConfigs,hostMpe,voiceBend})=>{ const p=state.probe; const now=performance.now();
+  Object.assign(p,{bends:bends||0,bendCh:bendCh||0,bendValue:(bendValue===undefined?-1:bendValue),mpeConfigs:mpeConfigs||0,hostMpe:!!hostMpe,voiceBend:voiceBend||0});
   if(p.prevT){ const dt=(now-p.prevT)/1000; if(dt>0) p.rate=Math.max(0,(events-p.prevEvents)/dt); }
   p.prevT=now; p.prevEvents=events;
   p.events=events||0; p.channels=Array.isArray(channels)?channels:[]; p.sources=Array.isArray(sources)?sources:[];
