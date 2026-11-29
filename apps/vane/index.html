@@ -725,6 +725,7 @@ const state = {
   spec:[],   // real output spectrum bins
 
   mts:true, dirty:false, sim:true,
+  reedModels:['MiniSax','WindCore'],   // the plugin sends its own list
 };
 // seed factory-ish routing
 [["Breath","VCA",1.0,0,5,80],["Expression","VCA",1.0,0,5,80],["Pressure","VCA",0.5,1,3,50],
@@ -1202,20 +1203,25 @@ function noteSeen(){ const m=state.meters; let changed=[];
     const ch=g.querySelector('.chev'); if(ch) ch.textContent=c?'▸':'▾';
     const n=g.querySelector('.grp-note'); if(n) n.textContent=grpNote(name); } }
 // One choice for what makes the sound: the wavetable oscillator or a reed model (WaveguideOn + WgModel).
-function soundSource(){ return Math.round(state.patch.WaveguideOn)!==1 ? 0 : (Math.round(state.patch.WgModel||0)===1 ? 2 : 1); }
+// The reed models are the plugin's own choice list (reedModels event); the browser version has these two.
+const REED_SAYS={
+  MiniSax:'MiniSax: Vane\'s first reed and bore model. Breath blows the reed directly: dynamics, subtone and rearticulation come from the model, with no VCA routing needed.',
+  WindCore:'WindCore (the default reed): a reed, cone and mouth model with character controls. Breath blows the reed directly, with no VCA routing needed.'};
+// The model in use, as an index into state.reedModels; one this build lacks plays as WindCore.
+function reedModel(){ const m=Math.round(state.patch.WgModel??1); return m>=0 && m<state.reedModels.length ? m : 1; }
+function soundSource(){ return Math.round(state.patch.WaveguideOn)!==1 ? 0 : 1+reedModel(); }
 function setSource(i){ const set=(k,v)=>{ state.patch[k]=v; Bridge.send('setParam',{id:k,value:v}); };
-  set('WaveguideOn', i===0?0:1); if(i>0) set('WgModel', i===2?1:0); markDirty(); renderPatch(); }
+  set('WaveguideOn', i===0?0:1); if(i>0) set('WgModel', i-1); markDirty(); renderPatch(); }
 function renderPatch(){
   for(const k in patchUpd) delete patchUpd[k];
   const _sc=$('#tabbody').scrollTop;
   $('#tabbody').innerHTML=`<div class="params">
     ${grp('Sound source')}
       <div class="pslider" style="grid-column:1/-1">
-        <div class="seg" style="width:100%">${["Wavetable","MiniSax","WindCore"].map((n,i)=>`<button class="${soundSource()===i?'active':''}" onclick="setSource(${i})" style="flex:1">${n}</button>`).join('')}</div>
-        <div class="num" style="color:var(--vn-muted);font-size:12px;padding-top:5px">${[
-          'The wavetable oscillator. Breath and the other sources shape it through the Modulation matrix.',
-          'MiniSax: Vane\'s first reed and bore model. Breath blows the reed directly: dynamics, subtone and rearticulation come from the model, with no VCA routing needed.',
-          'WindCore (the default reed): a reed, cone and mouth model with character controls. Breath blows the reed directly, with no VCA routing needed.'][soundSource()]}
+        <div class="seg" style="width:100%">${["Wavetable",...state.reedModels].map((n,i)=>`<button class="${soundSource()===i?'active':''}" onclick="setSource(${i})" style="flex:1">${n}</button>`).join('')}</div>
+        <div class="num" style="color:var(--vn-muted);font-size:12px;padding-top:5px">${soundSource()===0
+          ? 'The wavetable oscillator. Breath and the other sources shape it through the Modulation matrix.'
+          : (REED_SAYS[state.reedModels[reedModel()]] || 'A reed model in this build. Breath blows the reed directly.')}
           The Vowel filter, attack sample and room apply to either.</div>
       </div>
     </div>
@@ -1240,9 +1246,9 @@ function renderPatch(){
       <div class="pslider"><div class="top"><span class="lbl">Noise Type</span></div>
         <div class="seg">${["White","Pink","Brown"].map((n,i)=>`<button class="${state.patch.NoiseType===i?'active':''}" onclick="setChoice('NoiseType',${i})">${n}</button>`).join('')}</div></div>
     </div>
-    ${grp(soundSource()===2?'Reed: WindCore':'Reed: MiniSax', soundSource()===0)}
+    ${grp('Reed: '+(state.reedModels[reedModel()]||'WindCore'), soundSource()===0)}
       ${Math.round(state.patch.WaveguideOn)===1 ? `
-        ${Math.round(state.patch.WgModel||0)===1 ? windPanel() : `
+        ${reedModel()===1 ? windPanel() : `
         ${pslider('WgEmbouchure','Embouchure','--vn-expr')}${pslider('WgReedStiff','Reed Stiffness','--vn-expr')}
         ${pslider('WgReedAperture','Reed Aperture','--vn-expr')}${pslider('WgBoreDamping','Bore Damping','--vn-expr')}
         ${pslider('WgBellBright','Bell Brightness','--vn-expr')}${pslider('WgConical','Conical Amount','--vn-expr')}
@@ -2557,6 +2563,8 @@ Bridge.on('wavetableWave',({pts,frame,frames})=>{
     +`<path d="${d}" fill="none" stroke="var(--vn-slide)" stroke-width="1.6" stroke-linejoin="round"/>`;
   const fe=$('#wtFrame'); if(fe&&frames>0) fe.textContent=`frame ${(frame||0).toFixed(1)} / ${frames}`;
   positionStripCursor(frame||0); });
+Bridge.on('reedModels',({names})=>{ if(Array.isArray(names)&&names.length>=2){ state.reedModels=names; if(tab==='patch') renderPatch(); } });
+Bridge.on('loadNotice',({text})=>{ if(text) showToast(text, null, null, 9000); });
 Bridge.on('controllerLabel',({name})=>{ if(name)state.controller=name; updateCtrlPill(); buildMeters(); });
 // Live played-note readout (♪) from the engine's last note.
 Bridge.on('voice',({note})=>{ const e=$('#noteRead'); if(e)e.textContent='♪ '+(note||'—'); });
