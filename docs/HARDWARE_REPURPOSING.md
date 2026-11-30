@@ -540,6 +540,14 @@ Observations:
   encoding: **0 diminished, 1 perfect, 2 minor, 3 major, 4 augmented**,
   consistent across every interval seen (P1 = 1, m2 = 2, M3 = 3, A4 = 4,
   d5 = 0). Codes for doubly-altered intervals are unseen.
+  **Confirmed by Cem Olcay (2026-11-30): ScaleBud uses MusicTheory v1, and the
+  v2 format won't work.** v1's `IntervalQuality` is the plain ordered enum
+  (diminished, perfect, minor, major, augmented = 0…4), which is what the store
+  holds. v1 has no doubly-altered qualities, so a set whose spelling needs one
+  must be respelled, or written by semitones with the nearest v1 quality.
+  Anything written for the Bud apps (budscale, a bridge) must emit v1 JSON:
+  `{degree, quality 0–4, semitones}` intervals and `{type, accidental}` keys.
+  It must not emit v2's signed qualities or its other field names.
 - **Key encoding, confirmed** by selecting B♭ in BrainBud: `{type: 11,
   accidental: -1}`. So `type` is the natural letter's pitch class, not a
   letter index, and the earlier sample `{5, 1}` was F♯.
@@ -611,7 +619,7 @@ count are the ones stored under that name. So, for a bridge:
 - **Name arbitrary sets by their mask** so names cannot collide or drift.
   The suite's canonical decimal mask does this (`PCS 3549`), optionally with
   a friendly suffix. Catalogue sets should use the catalogue's own name
-  (harvest it from `MusicTheory`'s `ScaleType` list and check each against
+  (harvest it from `MusicTheory` **v1**'s `ScaleType` list, since v2 renamed and added scales, and check each against
   ScaleBud).
 - **Clutter:** every new set adds a custom scale. A bridge should prune its
   own (`PCS …`) entries.

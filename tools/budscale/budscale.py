@@ -33,7 +33,8 @@ Encodings (observed, not documented by the developer):
   brainbud.scale  JSON {"description": str,
                         "intervals": [{"degree": 1-7, "quality": q, "semitones": 0-11}]}
                   quality: 0 diminished, 1 perfect, 2 minor, 3 major, 4 augmented
-                  (an older MusicTheory enum: not today's public one)
+                  (MusicTheory v1's IntervalQuality, confirmed by Cem Olcay 2026-11-30:
+                   ScaleBud reads v1 only; the v2 encoding will not work)
   brainbud.key    JSON {"type": natural-letter pitch class (C0 D2 E4 F5 G7 A9 B11),
                         "accidental": semitones (-1 flat, +1 sharp)}
 

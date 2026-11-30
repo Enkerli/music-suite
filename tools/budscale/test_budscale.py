@@ -86,3 +86,17 @@ class Library(unittest.TestCase):
     def test_filters(self):
         named = b.library_scales(self.names, only_named=True, sizes=range(7, 8), all_names=False)
         self.assertTrue(all(len(sc["intervals"]) == 7 and "(" in sc["description"] for sc in named))
+
+
+class MusicTheoryV1(unittest.TestCase):
+    """ScaleBud reads MusicTheory v1 only (Cem Olcay, 2026-11-30): quality is the
+    plain 0..4 enum (d, P, m, M, A), with no doubly-altered or signed v2 qualities."""
+    def test_every_set(self):
+        for mask in range(1, 4096, 2):          # sets are written from their root
+            rel = b.mask_to_pcs(mask)
+            for mode in ("structural", "raw"):
+                for iv in b.spell(rel, mode):
+                    self.assertEqual(set(iv), {"degree", "quality", "semitones"}, (mask, iv))
+                    self.assertIn(iv["quality"], (0, 1, 2, 3, 4), (mask, mode, iv))
+                    self.assertTrue(1 <= iv["degree"] <= 7, (mask, mode, iv))
+                    self.assertTrue(0 <= iv["semitones"] <= 11, (mask, mode, iv))
