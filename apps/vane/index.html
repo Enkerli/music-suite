@@ -609,6 +609,9 @@ input,textarea,[contenteditable]{ -webkit-user-select:text; user-select:text; -w
 .vhero .step{font-size:34px;border-radius:16px;min-height:180px}
 .vsound{padding:16px 20px;display:flex;flex-direction:column;gap:6px;min-width:0}
 .vsound .over{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--vn-text-2)}
+.vtake{flex-wrap:wrap}.vtakesounds{flex-basis:100%;display:flex;gap:6px;flex-wrap:wrap;padding-top:4px}.vtakesounds .vb{min-height:44px}.vtakesounds .n{font-family:var(--vn-mono);color:var(--vn-text-2);margin-right:4px}
+.vsound .bigrow{display:flex;align-items:center;gap:10px;min-width:0}.vsound .bigrow .big{flex:0 1 auto;min-width:0}
+.vsound .bigrow .vstar{flex:none;min-width:44px;min-height:44px;font-size:22px}.vsound .bigrow .vstar[hidden]{display:none}
 .vsound .big{font-size:40px;line-height:1.12;font-weight:700;letter-spacing:-.02em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .vsound .src{font-size:15px;color:var(--vn-text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .vchips{display:flex;gap:8px;flex-wrap:wrap;margin-top:auto}
@@ -722,7 +725,7 @@ input,textarea,[contenteditable]{ -webkit-user-select:text; user-select:text; -w
 .vrow .vpick b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .vrow .vpick span{font-size:12px;color:var(--vn-text-2)}
 .vrow.cur{border-color:var(--vn-text-2);background:var(--vn-panel)}
-.vstar{font-size:20px}.vstar.on{color:var(--vn-bend-ink)}.vrow .t b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vstar{font-size:20px}.vb.vstar.on{color:var(--vn-bend-ink);background:var(--vn-panel);border-color:var(--vn-bend)}.vrow .t b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .vrow .t span{font-size:12px;color:var(--vn-text-2)}
 .vsheet-sec{margin-bottom:18px}.vsheet-sec>.eyebrow{display:block;margin-bottom:8px;color:var(--vn-text-2)}
 .vwarn{background:var(--vn-warn-tint);color:var(--vn-warn-ink);border-radius:10px;padding:8px 12px;font-size:13px;margin-bottom:12px}
@@ -840,7 +843,7 @@ input,textarea,[contenteditable]{ -webkit-user-select:text; user-select:text; -w
       <button class="vb step" aria-label="Previous Sound" onclick="vStep(-1)">‹</button>
       <div class="vcard vsound">
         <span class="over" id="vOver"></span>
-        <span class="big" id="vBig"></span>
+        <span class="bigrow"><span class="big" id="vBig"></span><button class="vb quiet vstar" id="vBigStar" onclick="vFav(curSoundName())" aria-pressed="false" aria-label="Add to favourites">☆</button></span>
         <span class="src" id="vSrc"></span>
         <div class="vchips" id="vChips"></div>
       </div>
@@ -3190,6 +3193,8 @@ function vRenderPlay(){ if(!$('#vplay')) return; const S=soundSummary(), m=setMe
   $('#vLights').innerHTML=LIGHTS.map(([n,c])=>`<span class="vlight" data-l="${n}" style="--c:var(${c})"><i></i><span>${n}</span></span>`).join('');
   $('#vOver').textContent=(pos>=0?(pos+1)+' of '+m.length:'not in this set')+' · played by '+S.playedBy;
   $('#vBig').textContent=cur;
+  { const b=$('#vBigStar'), on=V.favs.includes(cur), saved=PRESETS.some(p=>p.name===cur); b.hidden=!saved; b.textContent=on?'★':'☆'; b.classList.toggle('on',on);
+    b.setAttribute('aria-pressed',on); b.setAttribute('aria-label',(on?'Remove ':'Add ')+cur+(on?' from':' to')+' favourites'); }
   $('#vSrc').textContent=isReed()?S.source+' · reed model'+(S.mpe?' · a reed per note':''):'Wavetable · '+(state.wt.name||'Harmonic Stack')+(S.mpe?' · poly, per-note expression':'');
   $('#vChips').innerHTML=`<span class="vchip">Tuning · ${escH(S.tuning)}</span><span class="vchip" id="vBendChip">Bend · ${S.mpe?'per note':'from the controller'}</span>
     <span class="vchip">${S.room}</span><span class="vchip warn" id="vNeedsAudio" style="visibility:hidden">needs audio in</span>`;
@@ -3205,8 +3210,10 @@ function diffText(o,S){ const d=[]; if(o.source!==S.source) d.push(o.source); if
 const LIVE_BY_SOUND=Object.assign({ 'Dio Smoothie':['Cutoff','Morph','Fold','Noise'], 'Dio Smoothie Dry':['Cutoff','Morph','Fold','Noise'],
   'Dio WindCore Reed':['WindMouth','WindAir','WindVibrato','WindBloom'] }, window.VANE_LIVE_BY_SOUND||{});
 function liveKeys(){ const declared=LIVE_BY_SOUND[curSoundName()]; const drawable=k=>RANGE[k]&&(isReed()?(modelUses().includes(k)||!/^Wind|^Wg/.test(k)):!/^Wind|^Wg/.test(k));
-  const dec=(declared||[]).filter(drawable); if(dec.length) return dec.slice(0,4);
-  const w={}; state.slots.forEach(s=>{ if(s.src>0&&s.on){ const k=DEST_KEY[DESTS[s.dst]]; if(k&&drawable(k)) w[k]=(w[k]||0)+Math.abs(s.amt); } });
+  // A declared control shows only while a route moves it: at 0 with nothing routed, it is not part of playing.
+  const moved=k=>routesTo(k).some(x=>Math.abs(x.amt)>0.01);
+  const dec=(declared||[]).filter(k=>drawable(k)&&moved(k)); if(dec.length) return dec.slice(0,4);
+  const w={}; state.slots.forEach(s=>{ if(s.src>0&&s.on&&Math.abs(s.amt)>0.01){ const k=DEST_KEY[DESTS[s.dst]]; if(k&&drawable(k)) w[k]=(w[k]||0)+Math.abs(s.amt); } });
   // Only what playing moves: a value set in the Sound stays in Design.
   return Object.keys(w).sort((a,b)=>w[b]-w[a]).slice(0,4); }
 let _liveKeys=[];
@@ -3476,13 +3483,17 @@ function vPaintTakes(){ const n=$('#vTakeN'); if(n) n.textContent=V.takes.length
 function vOpenTakes(){ V.takesOpen=true; if(HAS_JUCE) Bridge.send('requestTakes'); vTakesSheet(); }
 function vTakesSheet(){ const q=x=>JSON.stringify(x).replace(/"/g,'&quot;');
   vSheet('Takes',(V.takes.length?`<div class="vrows">${V.takes.map(t=>{ const d=new Date(t.when); const when=isNaN(d)?'':d.toLocaleString([], {dateStyle:'medium',timeStyle:'short'});
-    return `<div class="vrow"><div class="t"><b>${escH(t.sound||'Take')}</b><span>${escH(when)} · ${(+t.seconds||0).toFixed(1)} s · ${t.notes||0} notes</span></div>
+    const ss=Array.isArray(t.sounds)?t.sounds:[], mss=x=>{ const s=Math.floor(+x||0); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); };
+    const names=[...new Set(ss.map(x=>x.name).filter(Boolean))];
+    const title=names.length>1?names.join(' → '):(t.sound||'Take');
+    return `<div class="vrow vtake"><div class="t"><b>${escH(title)}</b><span>${escH(when)} · ${(+t.seconds||0).toFixed(1)} s · ${t.notes||0} notes${ss.length>1?' · '+ss.length+' Sounds':''}</span></div>
       <button class="vb" onclick="vOpenTake(${q(t.path)})">Open in Design</button>
-      <button class="vb quiet" onclick="Bridge.send('revealTake',{path:${q(t.path)}})">Show in Finder</button></div>`; }).join('')}</div>`
+      <button class="vb quiet" onclick="Bridge.send('revealTake',{path:${q(t.path)}})">Show in Finder</button>
+      ${ss.length>1?`<div class="vtakesounds">${ss.map(x=>`<button class="vb quiet" onclick="vOpenTake(${q(t.path)},${q(x.file)})"><span class="n">${mss(x.at)}</span> ${escH(x.name||'Unsaved Sound')}${x.edit?' (edited)':''}</button>`).join('')}</div>`:''}</div>`; }).join('')}</div>`
     :`<p class="dline">${HAS_JUCE?'No takes yet. Play, then press Keep.':'Takes are kept by the plugin.'}</p>`)
-    +`<p class="dline" style="margin-top:12px">Each take is a folder with take.mid (the MIDI as it arrived), take.wav (Vane's output) and take.vanepreset (the settings). Drag take.mid into your host to play it again; load take.vanepreset as a preset to get its Sound back.</p>`);
+    +`<p class="dline" style="margin-top:12px">Each take is a folder with take.mid (the MIDI as it arrived), take.wav (Vane's output) and take.vanepreset (the Sound it starts with). If you changed Sound or edited it during the take, each one is in sounds/ and marked in take.mid where it happened. Drag take.mid into your host to play it again; load take.vanepreset as a preset to get its Sound back.</p>`);
   const close=$('#vsheet .bh .vb'); if(close) close.onclick=()=>{ V.takesOpen=false; vCloseSheet(); }; }
-function vOpenTake(path){ V.takesOpen=false; vCloseSheet(); Bridge.send('openTake',{path}); vSetMode('design'); vSection('source'); showToast('The take’s Sound is loaded: edit it here, then Save.'); }
+function vOpenTake(path,file){ V.takesOpen=false; vCloseSheet(); Bridge.send('openTake',file?{path,file}:{path}); vSetMode('design'); vSection('source'); showToast('The take’s Sound is loaded: edit it here, then Save.'); }
 function vOpenSounds(){ const sets=V.sets.sets, cur=V.sets.cur, F=V.facet, cs=curSoundName(), S=soundSummary();
   const q=n=>JSON.stringify(n).replace(/"/g,'&quot;');
   const FAC=[['Kind',p=>KIND_NAME[kindOf(p)]],['Controller',p=>factCtrl(p)],['Source',p=>factSource(p)],['Tuning',p=>factTuning(p)],['Tags',p=>p.tags||[]]];
@@ -3527,7 +3538,7 @@ function factSource(p){ const f=p.facts; if(f&&typeof f==='object') return f.ree
 function factTuning(p){ const f=p.facts; if(f&&typeof f==='object'){ if(f.tuning==='off') return '12-TET'; if(f.tuning==='internal') return (TUN[f.tuningId]||{}).name||f.tuningId||'Vane tuning'; return 'Follows MTS-ESP'; }
   return (V.info[p.name]||{}).tuning||''; }
 function vNoteRecent(n){ if(!n||!PRESETS.some(p=>p.name===n)) return; V.recent=[n,...V.recent.filter(x=>x!==n)].slice(0,8); lsSet('vane.recent.v1',V.recent); }
-function vFav(n){ const i=V.favs.indexOf(n); if(i>=0) V.favs.splice(i,1); else V.favs.push(n); lsSet('vane.favs.v1',V.favs); vOpenSounds(); vRenderPlay(); }
+function vFav(n){ const i=V.favs.indexOf(n); if(i>=0) V.favs.splice(i,1); else V.favs.push(n); lsSet('vane.favs.v1',V.favs); if(document.querySelector('#vsheet.open .vfacets')) vOpenSounds(); vRenderPlay(); }
 function vSaveSets(){ lsSet('vane.sets.v1',V.sets); vRenderPlay(); }
 function vNewSet(){ vSheet('New set',`<input class="rn" id="vSetName" placeholder="Sunday session" style="width:100%;min-height:44px;font-size:16px;padding:8px 12px;border:1px solid var(--vn-line);border-radius:10px;background:var(--vn-field);color:var(--vn-text)">
   <div style="display:flex;gap:8px;margin-top:12px"><button class="vb" onclick="vOpenSounds()">Cancel</button><button class="vb on" onclick="const n=$('#vSetName').value.trim();if(n){V.sets.sets.push({name:n,items:[curSoundName()].filter(x=>PRESETS.some(p=>p.name===x))});V.sets.cur=V.sets.sets.length-1;vSaveSets();}vOpenSounds()">Create</button></div>`);
