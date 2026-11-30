@@ -651,6 +651,7 @@ input,textarea,[contenteditable]{ -webkit-user-select:text; user-select:text; -w
 .voct span{position:absolute;transform:translateX(-50%)}
 .vsetrow{display:flex;gap:10px;flex:none;align-items:stretch}
 .vsetrow .vb{min-height:52px}
+.vsetrow .vb.keep{min-width:120px;font-size:16px;background:var(--vn-text);color:var(--vn-bg);border-color:var(--vn-text)}
 .vsetrow .vb.sounds{flex:0 1 auto;justify-content:flex-start;min-width:0;max-width:36%}
 .vquick{display:flex;gap:8px;flex:1;min-width:0;overflow-x:auto}
 .vquick .vb{flex:0 0 auto;max-width:220px}.vquick .vb span{overflow:hidden;text-overflow:ellipsis}
@@ -846,8 +847,9 @@ input,textarea,[contenteditable]{ -webkit-user-select:text; user-select:text; -w
     <div class="vsetrow">
       <button class="vb sounds" onclick="vOpenSounds()"><span id="vSetBtn">Sounds</span></button>
       <div class="vquick" id="vQuick"></div>
-      <button class="vb" onclick="vLater('Keep')">Keep <span class="vlater">Phase 3</span></button>
-      <button class="vb" onclick="vLater('Takes')">Takes <span class="vlater">Phase 3</span></button>
+      <button class="vb keep" onclick="vKeep(0)" title="Keep the phrase you just played">Keep</button>
+      <button class="vb quiet" onclick="vKeepMore()" aria-label="Keep more">Keep more</button>
+      <button class="vb" onclick="vOpenTakes()">Takes <span class="n" id="vTakeN"></span></button>
     </div>
   </div>
   <div id="vdesign">
@@ -2998,6 +3000,7 @@ const CTL={
   VoiceTranspose:['Voice transpose','−36 st','+36 st','Moves your sung notes.'], VoiceVowel:['Voice vowel','off','strong','Your vowel shapes the sound.'],
   VoiceUpper:['Voice upper formants','two only','all four','Adds your third and fourth formants.'], VoiceBreath:['Voice breath follow','off','full','Your loudness is the breath.'],
   VoiceChiff:['Voice onset noise','as Chiff','strong','Extra air at each consonant.'],
+  KeepCC:['Keep CC','off','CC127','A pedal or button on this CC keeps the last phrase when it goes to 64 or more. 0 is off.'],
   PBRange:['Note bend range','±1 st','±96 st','How far a note bends at full per-note bend (MPE member channels). Match your controller; 48 is the MPE standard.'],
   PBRangeStd:['Master bend range','±1 st','±96 st','How far the master channel and standard (non-MPE) channels bend. MIDI’s default is 2.'],
 };
@@ -3076,7 +3079,8 @@ function group(label,body,hint){ return `<div class="dgroup"><span class="eyebro
 
 // ── Undo: every parameter change from the panel, one step per gesture (a drag, a tap, a key).
 // Bridge.send is the one path every control takes, so the history sits there.
-Object.assign(state.patch,{PBRange:48,PBRangeStd:2}); Object.assign(RANGE,{PBRange:[1,96,1],PBRangeStd:[1,96,1]});
+Object.assign(state.patch,{PBRange:48,PBRangeStd:2,KeepCC:0}); Object.assign(RANGE,{PBRange:[1,96,1],PBRangeStd:[1,96,1],KeepCC:[0,127,1]});
+FMT.KeepCC=v=>Math.round(v)===0?'off':'CC'+Math.round(v);
 FMT.PBRange=v=>'±'+Math.round(v)+' st'; FMT.PBRangeStd=v=>'±'+Math.round(v)+' st';
 const shadow={...state.patch}; let shadowSlots=state.slots.map(s=>({...s})); let _grp=0, _replay=false;
 document.addEventListener('pointerdown',()=>{ _grp++; },true);
@@ -3433,7 +3437,28 @@ function vCloseSheet(){ $('#vsheet').classList.remove('open'); $('#vSheetBody').
 function vInfo(key){ const i=ctlInfo(key), s=i.says||'', first=(s.match(/^[^.]*[.]/)||[s])[0], rest=s.slice(first.length).trim();
   vSheet(escH(i.label),`<p style="font-size:16px;margin:0 0 10px">${escH(first)}</p>${rest?`<details><summary class="vb quiet" style="display:inline-flex">more</summary><p class="dline" style="margin-top:8px">${escH(rest)}</p></details>`:''}
     ${i.lo?`<p class="dline">From <b>${escH(i.lo)}</b> to <b>${escH(i.hi)}</b>.</p>`:''}`); }
-function vLater(what){ showToast(what+' arrives in Phase 3: keeping the last phrase (MIDI, audio and settings).'); }
+// ── Takes: Keep saves the last phrase (or the last seconds): the MIDI as it arrived, Vane's audio and the
+// Sound's settings, in a folder per take (the plugin's Source/Takes/TakeKeeper.h). The plugin keeps two minutes.
+V.takes=[];
+function vKeep(seconds){ if(!HAS_JUCE){ showToast('Keep works in the plugin: it keeps what the plugin heard and played.'); return; }
+  Bridge.send('keep',{seconds}); }
+function vKeepMore(){ vSheet('Keep more',`<div class="vrows">${[[0,'The last phrase','since a note started after two seconds of silence'],[30,'The last 30 seconds',''],[60,'The last minute',''],[120,'The last two minutes','all Vane keeps']].map(([s,t,d])=>
+  `<div class="vrow"><button class="vpick" onclick="vCloseSheet();vKeep(${s})"><b>${t}</b><span>${d}</span></button></div>`).join('')}</div>
+  <p class="dline" style="margin-top:12px">A pedal or button can Keep too: set its CC in Settings › Keep.</p>`); }
+Bridge.on('takeKept',({take})=>{ if(!take) return; if(take.error){ showToast('Nothing kept: '+take.error); return; }
+  V.takes.unshift(take); vPaintTakes(); showToast(`Kept ${(+take.seconds).toFixed(1)} s of ${take.sound}`,'Takes',()=>vOpenTakes(),7000); });
+Bridge.on('takes',({takes})=>{ V.takes=Array.isArray(takes)?takes:[]; vPaintTakes(); if(V.takesOpen) vTakesSheet(); });
+function vPaintTakes(){ const n=$('#vTakeN'); if(n) n.textContent=V.takes.length?String(V.takes.length):''; }
+function vOpenTakes(){ V.takesOpen=true; if(HAS_JUCE) Bridge.send('requestTakes'); vTakesSheet(); }
+function vTakesSheet(){ const q=x=>JSON.stringify(x).replace(/"/g,'&quot;');
+  vSheet('Takes',(V.takes.length?`<div class="vrows">${V.takes.map(t=>{ const d=new Date(t.when); const when=isNaN(d)?'':d.toLocaleString([], {dateStyle:'medium',timeStyle:'short'});
+    return `<div class="vrow"><div class="t"><b>${escH(t.sound||'Take')}</b><span>${escH(when)} · ${(+t.seconds||0).toFixed(1)} s · ${t.notes||0} notes</span></div>
+      <button class="vb" onclick="vOpenTake(${q(t.path)})">Open in Design</button>
+      <button class="vb quiet" onclick="Bridge.send('revealTake',{path:${q(t.path)}})">Show in Finder</button></div>`; }).join('')}</div>`
+    :`<p class="dline">${HAS_JUCE?'No takes yet. Play, then press Keep.':'Takes are kept by the plugin.'}</p>`)
+    +`<p class="dline" style="margin-top:12px">Each take is a folder with take.mid (the MIDI as it arrived), take.wav (Vane's output) and take.vanepreset (the settings). Drag take.mid into your host to play it again; load take.vanepreset as a preset to get its Sound back.</p>`);
+  const close=$('#vsheet .bh .vb'); if(close) close.onclick=()=>{ V.takesOpen=false; vCloseSheet(); }; }
+function vOpenTake(path){ V.takesOpen=false; vCloseSheet(); Bridge.send('openTake',{path}); vSetMode('design'); vSection('source'); showToast('The take’s Sound is loaded: edit it here, then Save.'); }
 function vOpenSounds(){ const sets=V.sets.sets, cur=V.sets.cur, F=V.facet, cs=curSoundName(), S=soundSummary();
   const q=n=>JSON.stringify(n).replace(/"/g,'&quot;');
   const facetVals=(f)=>[...new Set(PRESETS.map(p=>f(p)).flat().filter(Boolean))];
@@ -3478,6 +3503,7 @@ function vMove(n,d){ const it=V.sets.sets[V.sets.cur].items, i=it.indexOf(n), j=
 // Settings: rare, Vane-wide. The rig is read here, not built.
 function vOpenSettings(){ const p=state.probe||{}, used=new Set(isReed()?modelUses():WAVETABLE_KEYS);
   const drawnElsewhere=new Set(['Cutoff','Reso','Vowel','VowFront','VowRound','VowelAmt','VowelBite','VowelMove','TrGain','TrDecay','TrVar','TrDyn','TrReso','TrDamp','TrMorph','RoomMix','RoomSize','RoomTone','Output','VelVCA','Glide','UniDet','UniWid','MasterTune','Detune','SbAtk','SbDec','SbSus','SbRel','VoicePitchSlew','VoicePitchBend','VoiceTranspose','VoiceVowel','VoiceUpper','VoiceBreath','VoiceChiff']);
+  drawnElsewhere.add('KeepCC'); drawnElsewhere.add('PBRange'); drawnElsewhere.add('PBRangeStd');
   const compat=Object.keys(RANGE).filter(k=>!used.has(k)&&!drawnElsewhere.has(k)&&k in state.patch);
   vSheet('Settings',`<div class="vsheet-sec"><span class="eyebrow">What Vane hears</span><dl class="dfacts">
       <dt>Controller</dt><dd>${escH(state.controller||'unknown')}${state.profileName?' · profile '+escH(state.profileName):''}</dd>
@@ -3487,6 +3513,7 @@ function vOpenSettings(){ const p=state.probe||{}, used=new Set(isReed()?modelUs
       <dt>Breath</dt><dd>on CC${state.cc.Breath} (14-bit pairs are combined when they arrive)</dd>
       <dt>Audio in</dt><dd>${now()-V.lastVoice<10000?'a voice is heard':'nothing heard on the input'}</dd></dl>
       ${state.profiles&&state.profiles.length?`<div style="display:flex;gap:6px;flex-wrap:wrap">${state.profiles.map(n=>`<button class="vb ${n===state.profileName?'on':'quiet'}" onclick="state.profileName=${JSON.stringify(n).replace(/"/g,'&quot;')};Bridge.send('loadProfile',{name:${JSON.stringify(n).replace(/"/g,'&quot;')}});vOpenSettings()">${escH(n)}</button>`).join('')}</div><p class="dline">Saved controller profiles (applying one sets Vane’s breath and expression CCs).</p>`:''}</div>
+    <div class="vsheet-sec"><span class="eyebrow">Keep</span>${vctl('KeepCC','--vn-text-2')}</div>
     <div class="vsheet-sec"><span class="eyebrow">Tuning source</span>${precSegInline()} <span class="dline">${escH(sourceName())}</span></div>
     <div class="vsheet-sec"><span class="eyebrow">Theme</span><div class="vseg"><button class="${resolvedTheme()==='light'?'active':''}" onclick="if(resolvedTheme()!=='light')toggleTheme();vOpenSettings()">Light</button><button class="${resolvedTheme()==='dark'?'active':''}" onclick="if(resolvedTheme()!=='dark')toggleTheme();vOpenSettings()">Dark</button></div></div>
     ${!HAS_JUCE?`<div class="vsheet-sec"><span class="eyebrow">Simulated input (browser version)</span><div class="vseg">${[['off','Off'],['wind','Wind phrase'],['mpe','MPE chords']].map(([k,n])=>`<button class="${V.sim===k?'active':''}" onclick="V.sim='${k}';lsSet('vane.sim','${k}');vOpenSettings();vRenderPlay()">${n}</button>`).join('')}</div></div>`:''}
@@ -3511,7 +3538,7 @@ setInterval(()=>{ if(HAS_JUCE||V.sim==='off'||now()-V.lastReal<2000) return; con
 
 // ── Start: the mode and section the player left, light theme, the current Sound described.
 vSection(lsGet('vane.section','source')); vSetMode('play');   // Play is where Vane opens
-vSoundChanged(); vRenderListen();
+vSoundChanged(); vRenderListen(); if(HAS_JUCE) Bridge.send('requestTakes');
 </script>
 <!-- Standalone-only: with no JUCE host, load the Web Audio synth (WASM voice +
      AudioWorklet, driven by Web MIDI). In the plugin (__JUCE__ present) this is
