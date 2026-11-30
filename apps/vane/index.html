@@ -1442,6 +1442,12 @@ function noteSeen(){ const m=state.meters; let changed=[];
 const REED_SAYS={
   MiniSax:'MiniSax: Vane\'s first reed and bore model. Breath blows the reed directly: dynamics, subtone and rearticulation come from the model, with no VCA routing needed.',
   WindCore:'WindCore (the default reed): a reed, cone and mouth model with character controls. Breath blows the reed directly, with no VCA routing needed.'};
+// A build with extra reed models (Vane Source/Synth/ReedModelPack.h) can run a script before this page's own
+// (its panel.js) that sets window.VANE_EXTRA: {patch, fmt, range, intKeys, says} for its models' controls,
+// plus window.VANE_MODEL_INFO, VANE_CHOICE and VANE_CTL (read where Play and Design are drawn).
+{ const X=window.VANE_EXTRA||{};
+  Object.assign(state.patch, X.patch||{}); Object.assign(FMT, X.fmt||{}); Object.assign(RANGE, X.range||{});
+  (X.intKeys||[]).forEach(k=>INT_KEYS.add(k)); Object.assign(REED_SAYS, X.says||{}); }
 // The model in use, as an index into state.reedModels; one this build lacks plays as WindCore.
 function reedModel(){ const m=Math.round(state.patch.WgModel??1); return m>=0 && m<state.reedModels.length ? m : 1; }
 function soundSource(){ return Math.round(state.patch.WaveguideOn)!==1 ? 0 : 1+reedModel(); }
