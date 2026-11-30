@@ -651,7 +651,9 @@ input,textarea,[contenteditable]{ -webkit-user-select:text; user-select:text; -w
 .voct span{position:absolute;transform:translateX(-50%)}
 .vsetrow{display:flex;gap:10px;flex:none;align-items:stretch}
 .vsetrow .vb{min-height:52px}
-.vsetrow .vb.sounds{flex:1;justify-content:flex-start;min-width:0}
+.vsetrow .vb.sounds{flex:0 1 auto;justify-content:flex-start;min-width:0;max-width:36%}
+.vquick{display:flex;gap:8px;flex:1;min-width:0;overflow-x:auto}
+.vquick .vb{flex:0 0 auto;max-width:220px}.vquick .vb span{overflow:hidden;text-overflow:ellipsis}
 .vsetrow .vb.sounds span{overflow:hidden;text-overflow:ellipsis}
 .vsetcards{display:flex;gap:8px;overflow-x:auto;flex:1;min-width:0;padding-bottom:2px}
 .vsetcard{flex:0 0 190px;text-align:left;padding:10px 12px;display:flex;flex-direction:column;gap:3px;border:1px solid var(--vn-line-soft);
@@ -709,7 +711,12 @@ input,textarea,[contenteditable]{ -webkit-user-select:text; user-select:text; -w
 .vfacet>span{width:86px;color:var(--vn-text-2)}
 .vrows{display:flex;flex-direction:column;gap:6px}
 .vrow{display:flex;align-items:center;gap:8px;padding:6px 6px 6px 12px;border:1px solid var(--vn-line-soft);border-radius:12px;background:var(--vn-panel2)}
-.vrow .t{flex:1;min-width:0}.vrow .t b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vrow .t{flex:1;min-width:0}
+.vrow .vpick{flex:1;min-width:0;min-height:52px;border:0;background:transparent;text-align:left;color:var(--vn-text);cursor:pointer;padding:4px 0;font:inherit}
+.vrow .vpick b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vrow .vpick span{font-size:12px;color:var(--vn-text-2)}
+.vrow.cur{border-color:var(--vn-text-2);background:var(--vn-panel)}
+.vstar{font-size:20px}.vstar.on{color:var(--vn-bend-ink)}.vrow .t b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .vrow .t span{font-size:12px;color:var(--vn-text-2)}
 .vsheet-sec{margin-bottom:18px}.vsheet-sec>.eyebrow{display:block;margin-bottom:8px;color:var(--vn-text-2)}
 .vwarn{background:var(--vn-warn-tint);color:var(--vn-warn-ink);border-radius:10px;padding:8px 12px;font-size:13px;margin-bottom:12px}
@@ -736,7 +743,7 @@ input,textarea,[contenteditable]{ -webkit-user-select:text; user-select:text; -w
     <div class="brand"><span class="mark">Vane</span></div>
     <div class="preset-nav" style="position:relative">
       <button onclick="Preset.step(-1)" aria-label="Previous preset">‹</button>
-      <span class="name" onclick="openPresetMenu(event)" style="cursor:pointer" title="Browse presets"><span class="unsaved" id="unsaved" title="Unsaved changes"></span><span id="presetName">Reedlike · Lyrical</span><span style="opacity:.45;font-size:11px;margin-left:3px">▾</span></span>
+      <span class="name" onclick="openPresetMenu(event)" style="cursor:pointer" title="Browse presets"><span class="unsaved" id="unsaved" title="Unsaved changes"></span><span id="presetName"></span><span style="opacity:.45;font-size:11px;margin-left:3px">▾</span></span>
       <button onclick="Preset.step(1)" aria-label="Next preset">›</button>
       <div class="menu" id="presetMenu" style="left:50%;transform:translateX(-50%);max-height:300px;overflow:auto;min-width:210px"></div>
     </div>
@@ -838,6 +845,7 @@ input,textarea,[contenteditable]{ -webkit-user-select:text; user-select:text; -w
     <div class="vcard vrange" id="vRange"></div>
     <div class="vsetrow">
       <button class="vb sounds" onclick="vOpenSounds()"><span id="vSetBtn">Sounds</span></button>
+      <div class="vquick" id="vQuick"></div>
       <button class="vb" onclick="vLater('Keep')">Keep <span class="vlater">Phase 3</span></button>
       <button class="vb" onclick="vLater('Takes')">Takes <span class="vlater">Phase 3</span></button>
     </div>
@@ -2943,7 +2951,7 @@ const NOTE=['C','D♭','D','E♭','E','F','G♭','G','A♭','A','B♭','B'];
 const noteName=m=>NOTE[((m%12)+12)%12]+(Math.floor(m/12)-1);
 const now=()=>performance.now();
 const V={ mode:'play', section:'source', playedBy:null, side:'A', sides:{A:null,B:null}, undo:{A:[],B:[]},
-  snaps:[], soundName:'', sets:lsGet('vane.sets.v1',{sets:[],cur:-1}), info:lsGet('vane.soundinfo.v1',{}),
+  snaps:[], soundName:'', sets:lsGet('vane.sets.v1',{sets:[],cur:-1}), info:lsGet('vane.soundinfo.v2',{}), favs:lsGet('vane.favs.v1',[]), recent:lsGet('vane.recent.v1',[]),
   facet:{}, sim:!HAS_JUCE && lsGet('vane.sim','wind')!=='off' ? lsGet('vane.sim','wind') : 'off',
   hist:[], plog:[], lastReal:-1e9, whatWin:null, spec:false, listenOpen:false, played:{lo:null,hi:null}, lastMpe:-1e9, lastVoice:-1e9 };
 
@@ -3119,7 +3127,7 @@ function vOpenSnaps(){ vSheet('Snapshots of '+escH(V.soundName||'this Sound'), V
   : '<p class="dline">No snapshots yet.</p>'); }
 
 // ── The current Sound, and what it is.
-function curSoundName(){ const e=$('#presetName'); return (e&&e.textContent)||'(unsaved)'; }
+function curSoundName(){ const e=$('#presetName'); return (e&&e.textContent)||'Unsaved Sound'; }
 function tuningShort(){ const t=tuningState; if(t.source==='off') return '12-TET'; if(t.source==='internal') return sourceName(); return state.mts?(t.name||'MTS-ESP'):'12-TET (no master)'; }
 function isMpeNow(){ const p=state.probe||{}; return !!(p.hostMpe||p.mpeConfigs>0) || now()-V.lastMpe<3000 || V.sim==='mpe'; }
 function ctrlKind(){ const c=typeof catEntry==='function'?catEntry(state.controller):null; if(!c) return '';
@@ -3131,7 +3139,7 @@ const PLAYED={breath:'breath',keys:'keys',mpe:'touch (MPE)',voice:'voice'};
 function soundSummary(){ const P=state.patch, pb=derivePlayedBy(); return {source:srcName(),tuning:tuningShort(),playedBy:PLAYED[pb],
   room:P.RoomMix<0.005?'Room off':'Room '+Math.round(P.RoomMix*100)+'%', mpe:pb==='mpe', controller:state.controller||''}; }
 // The controller a Sound was saved with arrives after it loads: describe the Sound again then.
-['controllerLabel','controllerState'].forEach(ev=>Bridge.on(ev,()=>{ const n=curSoundName(); if(V.info[n]&&V.soundName===n){ V.info[n]=soundSummary(); lsSet('vane.soundinfo.v1',V.info); V.playedBy=derivePlayedBy(); vRenderPlay(); } }));
+['controllerLabel','controllerState'].forEach(ev=>Bridge.on(ev,()=>{ const n=curSoundName(); if(V.info[n]&&V.soundName===n){ V.info[n]=soundSummary(); lsSet('vane.soundinfo.v2',V.info); V.playedBy=derivePlayedBy(); vRenderPlay(); } }));
 function setMembers(){ const st=V.sets.sets[V.sets.cur]; return st?st.items.filter(n=>PRESETS.some(p=>p.name===n)):PRESETS.map(p=>p.name); }
 function setName(){ const st=V.sets.sets[V.sets.cur]; return st?st.name:'All sounds'; }
 function loadSoundByName(n){ const i=PRESETS.findIndex(p=>p.name===n); if(i<0) return;
@@ -3142,7 +3150,7 @@ function vStep(d){ const m=setMembers(); if(!m.length) return; let i=m.indexOf(c
 let _settle=null;
 function vSoundChanged(){ V.undo={A:[],B:[]}; V.sides={A:null,B:null}; V.side='A'; V.snaps=[]; V.playedBy=null;
   clearTimeout(_settle); _settle=setTimeout(()=>{ V.soundName=curSoundName(); V.playedBy=derivePlayedBy();
-    V.info[V.soundName]=soundSummary(); lsSet('vane.soundinfo.v1',V.info); render(); vRenderPlay(); vPaintTop(); },700);
+    V.info[V.soundName]=soundSummary(); lsSet('vane.soundinfo.v2',V.info); vNoteRecent(V.soundName); render(); vRenderPlay(); vPaintTop(); },700);
   vPaintTop(); vRenderPlay(); }
 Bridge.on('presetList',()=>{ if(curSoundName()!==V.soundName) vSoundChanged(); else vRenderPlay(); });
 const _setSource=setSource; setSource=function(i){ _setSource(i); vRenderPlay(); };
@@ -3168,7 +3176,9 @@ function vRenderPlay(){ if(!$('#vplay')) return; const S=soundSummary(), m=setMe
   $('#vChips').innerHTML=`<span class="vchip">Tuning · ${escH(S.tuning)}</span><span class="vchip" id="vBendChip">Bend · ${S.mpe?'per note':'from the controller'}</span>
     <span class="vchip">${S.room}</span><span class="vchip warn" id="vNeedsAudio" style="visibility:hidden">needs audio in</span>`;
   vBuildLive(); vBuildPerf(); vBuildRange();
-  $('#vSetBtn').textContent=setName()+' · '+(pos>=0?(pos+1)+' of '+m.length:m.length+' Sounds')+' · choose a Sound';
+  $('#vSetBtn').textContent=setName()+' · '+(pos>=0?(pos+1)+' of '+m.length:m.length+' Sounds');
+  { const quick=(V.favs.length?V.favs:V.recent).filter(n=>n!==cur&&PRESETS.some(p=>p.name===n)).slice(0,5);
+    $('#vQuick').innerHTML=quick.map(n=>`<button class="vb quiet" onclick="loadSoundByName(${JSON.stringify(n).replace(/"/g,'&quot;')})">${V.favs.includes(n)?'★ ':''}<span>${escH(n)}</span></button>`).join(''); }
   vPaintTop(); vPaintLights(); vPaintLive(); vPaintPerf(); vPaintRange(); }   // painted once even when nothing is arriving
 function diffText(o,S){ const d=[]; if(o.source!==S.source) d.push(o.source); if(o.tuning!==S.tuning) d.push(o.tuning);
   if(!!o.mpe!==!!S.mpe) d.push(o.mpe?'per-note bend':'bend from the controller'); if(o.playedBy!==S.playedBy) d.push('by '+o.playedBy);
@@ -3424,26 +3434,38 @@ function vInfo(key){ const i=ctlInfo(key), s=i.says||'', first=(s.match(/^[^.]*[
   vSheet(escH(i.label),`<p style="font-size:16px;margin:0 0 10px">${escH(first)}</p>${rest?`<details><summary class="vb quiet" style="display:inline-flex">more</summary><p class="dline" style="margin-top:8px">${escH(rest)}</p></details>`:''}
     ${i.lo?`<p class="dline">From <b>${escH(i.lo)}</b> to <b>${escH(i.hi)}</b>.</p>`:''}`); }
 function vLater(what){ showToast(what+' arrives in Phase 3: keeping the last phrase (MIDI, audio and settings).'); }
-function vOpenSounds(){ const sets=V.sets.sets, cur=V.sets.cur, F=V.facet;
+function vOpenSounds(){ const sets=V.sets.sets, cur=V.sets.cur, F=V.facet, cs=curSoundName(), S=soundSummary();
+  const q=n=>JSON.stringify(n).replace(/"/g,'&quot;');
   const facetVals=(f)=>[...new Set(PRESETS.map(p=>f(p)).flat().filter(Boolean))];
-  const FAC=[['Played by',p=>(V.info[p.name]||{}).playedBy],['Controller',p=>(V.info[p.name]||{}).controller||p.ctrl],['Source',p=>(V.info[p.name]||{}).source],['Tuning',p=>(V.info[p.name]||{}).tuning],['Tags',p=>p.tags||[]]];
+  const FAC=[['Kind',p=>KIND_NAME[kindOf(p)]],['Controller',p=>(V.info[p.name]||{}).controller||p.ctrl],['Source',p=>(V.info[p.name]||{}).source],['Tuning',p=>(V.info[p.name]||{}).tuning],['Tags',p=>p.tags||[]]];
   const pass=p=>FAC.every(([n,f])=>!F[n]||[].concat(f(p)).includes(F[n]));
   const inSet=n=>cur>=0&&sets[cur].items.includes(n);
-  vSheet('All sounds',`<div class="vseg" style="margin-bottom:8px"><button class="${cur<0?'active':''}" onclick="V.sets.cur=-1;vSaveSets();vOpenSounds()">All sounds</button>
+  // A whole row picks the Sound; the star and the set buttons are separate targets beside it.
+  const row=p=>{ const o=V.info[p.name], on=p.name===cs, fav=V.favs.includes(p.name);
+    const line=o?escH(o.source+' · '+o.tuning+' · '+(KIND_NAME[kindOf(p)]||'')+(on?' · playing now':' · '+diffText(o,S))):'not opened on this device yet';
+    return `<div class="vrow ${on?'cur':''}"><button class="vpick" onclick="loadSoundByName(${q(p.name)});vCloseSheet()" aria-label="Choose ${escH(p.name)}"><b>${escH(p.name)}</b><span>${line}</span></button>
+      ${cur>=0?(inSet(p.name)?`<button class="vb quiet" aria-label="earlier in the set" onclick="vMove(${q(p.name)},-1)">↑</button><button class="vb quiet" aria-label="later in the set" onclick="vMove(${q(p.name)},1)">↓</button><button class="vb" onclick="vToggleInSet(${q(p.name)})">In set ✓</button>`:`<button class="vb quiet" onclick="vToggleInSet(${q(p.name)})">Add to set</button>`):''}
+      <button class="vb quiet vstar ${fav?'on':''}" aria-pressed="${fav}" aria-label="${fav?'Remove from':'Add to'} favourites" onclick="vFav(${q(p.name)})">${fav?'★':'☆'}</button></div>`; };
+  const list=(title,ps)=>ps.length?`<div class="vsheet-sec"><span class="eyebrow">${title} · ${ps.length}</span><div class="vrows">${ps.map(row).join('')}</div></div>`:'';
+  const byName=n=>PRESETS.find(p=>p.name===n);
+  const filtered=Object.values(F).some(Boolean);
+  vSheet('Sounds',`<div class="vseg" style="margin-bottom:8px"><button class="${cur<0?'active':''}" onclick="V.sets.cur=-1;vSaveSets();vOpenSounds()">All sounds</button>
       ${sets.map((s,i)=>`<button class="${cur===i?'active':''}" onclick="V.sets.cur=${i};vSaveSets();vOpenSounds()">${escH(s.name)} <span class="n">${s.items.length}</span></button>`).join('')}
       <button onclick="vNewSet()">+ New set</button></div>
     ${cur>=0?`<div style="display:flex;gap:8px;margin-bottom:8px"><button class="vb quiet" onclick="vRenameSet()">Rename set</button><button class="vb quiet" onclick="vDeleteSet()">Delete set</button></div>`:''}
-    <div class="vfacets">${FAC.map(([n,f])=>{ const vals=facetVals(f); if(!vals.length) return ''; return `<div class="vfacet"><span>${n}</span>${vals.map(v=>`<button class="vb ${F[n]===v?'on':'quiet'}" onclick="V.facet[${JSON.stringify(n).replace(/"/g,'&quot;')}]=V.facet[${JSON.stringify(n).replace(/"/g,'&quot;')}]===${JSON.stringify(v).replace(/"/g,'&quot;')}?null:${JSON.stringify(v).replace(/"/g,'&quot;')};vOpenSounds()">${escH(v)}</button>`).join('')}</div>`; }).join('')}</div>
-    ${KINDS.map(([kind,title])=>{ const rows=PRESETS.filter(pass).filter(p=>kindOf(p)===kind); if(!rows.length) return '';
-      return `<div class="vsheet-sec"><span class="eyebrow">${title} · ${rows.length}</span><div class="vrows">${rows.map(p=>{ const o=V.info[p.name], q=JSON.stringify(p.name).replace(/"/g,'&quot;'), S=soundSummary();
-      return `<div class="vrow"><div class="t"><b>${escH(p.name)}</b><span>${o?escH(o.source+' · '+o.tuning+(p.name===curSoundName()?' · playing now':' · '+diffText(o,S))):'not opened on this device yet'}</span></div>
-        ${cur>=0?(inSet(p.name)?`<button class="vb quiet" aria-label="earlier in the set" onclick="vMove(${q},-1)">↑</button><button class="vb quiet" aria-label="later in the set" onclick="vMove(${q},1)">↓</button><button class="vb" onclick="vToggleInSet(${q})">In set ✓</button>`:`<button class="vb quiet" onclick="vToggleInSet(${q})">Add to set</button>`):''}
-        <button class="vb ${p.name===curSoundName()?'on':''}" onclick="loadSoundByName(${q});vCloseSheet()">Play</button></div>`; }).join('')}</div></div>`; }).join('')||'<p class="dline">No Sound matches.</p>'}
-    <p class="dline" style="margin-top:12px">Sets are kept on this device (per host app). Sounds are described once they have been opened here.</p>`); }
+    <div class="vfacets">${FAC.map(([n,f])=>{ const vals=facetVals(f); if(!vals.length) return ''; return `<div class="vfacet"><span>${n}</span>${vals.map(v=>`<button class="vb ${F[n]===v?'on':'quiet'}" onclick="V.facet[${q(n)}]=V.facet[${q(n)}]===${q(v)}?null:${q(v)};vOpenSounds()">${escH(v)}</button>`).join('')}</div>`; }).join('')}</div>
+    ${filtered?'':list('Favourites',V.favs.map(byName).filter(Boolean))+list('Recent',V.recent.map(byName).filter(Boolean))}
+    ${KINDS.map(([kind,title])=>list(title,PRESETS.filter(pass).filter(p=>kindOf(p)===kind))).join('')||'<p class="dline">No Sound matches.</p>'}
+    <p class="dline" style="margin-top:12px">Sets, favourites and recent Sounds are kept on this device (per host app). Sounds are described once they have been opened here.</p>`); }
 // Sounds grouped by what plays them: wind (mono) apart from touch (poly, MPE). Known once opened on this device.
 const KINDS=[['wind','Wind and breath · mono'],['mpe','Touch · poly and MPE'],['keys','Keys'],['voice','Voice'],['unknown','Not opened on this device yet']];
 function kindOf(p){ const o=V.info[p.name]; if(!o){ const t=(p.tags||[]).join(' '); return /mpe/.test(t)?'mpe':/breath|expr/.test(t)?'wind':'unknown'; }
-  return o.mpe||/MPE/.test(o.playedBy)||(catEntry(o.controller||'')||{}).mpe&&!(catEntry(o.controller||'')||{}).mono&&!(catEntry(o.controller||'')||{}).breathCC?'mpe':o.playedBy==='voice'?'voice':o.playedBy==='keys'?'keys':'wind'; }
+  if(o.playedBy==='voice') return 'voice'; if(o.mpe||/MPE/.test(o.playedBy||'')) return 'mpe';
+  const c=o.controller?catEntry(o.controller):null; if(c&&c.mpe&&!c.mono&&!c.breathCC) return 'mpe';
+  return o.playedBy==='keys'?'keys':'wind'; }
+const KIND_NAME={wind:'Wind',mpe:'MPE',keys:'Keys',voice:'Voice'};
+function vNoteRecent(n){ if(!n||!PRESETS.some(p=>p.name===n)) return; V.recent=[n,...V.recent.filter(x=>x!==n)].slice(0,8); lsSet('vane.recent.v1',V.recent); }
+function vFav(n){ const i=V.favs.indexOf(n); if(i>=0) V.favs.splice(i,1); else V.favs.push(n); lsSet('vane.favs.v1',V.favs); vOpenSounds(); vRenderPlay(); }
 function vSaveSets(){ lsSet('vane.sets.v1',V.sets); vRenderPlay(); }
 function vNewSet(){ vSheet('New set',`<input class="rn" id="vSetName" placeholder="Sunday session" style="width:100%;min-height:44px;font-size:16px;padding:8px 12px;border:1px solid var(--vn-line);border-radius:10px;background:var(--vn-field);color:var(--vn-text)">
   <div style="display:flex;gap:8px;margin-top:12px"><button class="vb" onclick="vOpenSounds()">Cancel</button><button class="vb on" onclick="const n=$('#vSetName').value.trim();if(n){V.sets.sets.push({name:n,items:[curSoundName()].filter(x=>PRESETS.some(p=>p.name===x))});V.sets.cur=V.sets.sets.length-1;vSaveSets();}vOpenSounds()">Create</button></div>`);
