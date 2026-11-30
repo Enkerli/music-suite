@@ -927,7 +927,7 @@ const state = {
   patch:{ Morph:0.0,PW:0.5,Fold:0.0,Inharm:0.0,Sync:1.0,Noise:0.0,NoiseType:0,Detune:0,
           TrGain:0.0,TrDecay:200,TrChoice:0,TrTrigger:1,TrVar:0.3,TrFilt:1,TrDyn:0.75,TrReso:0.3,TrDamp:0.5,TrMorph:12,
           Cutoff:1128,Reso:0.1,Mode:0,Output:0.8,VelVCA:0.0,RoomMix:0,RoomSize:0.35,RoomTone:0.5,
-          Glide:0,GlideMode:0,GlideCurve:0,MasterTune:0,UniVox:0,UniDet:14,UniWid:0.7,UniMode:0,
+          Glide:0,GlideMode:0,GlideCurve:0,MasterTune:0,Transpose:0,UniVox:0,UniDet:14,UniWid:0.7,UniMode:0,
           VowelEn:0,VowelMode:0,Vowel:0.5,VowFront:0.5,VowRound:0,VowelAmt:1,VowelBite:0.5,VowelMove:0,
           WaveguideOn:0,WgModel:1,WgEmbouchure:0.5,WgReedStiff:0.5,WgReedAperture:0.5,WgBoreDamping:0.2,
           WgBellBright:0.7,WgConical:0.62,WgBreathNoise:0.05,WgGrowl:0.0,VoiceTongue:0,VoicePitch:0,VoiceTranspose:0,VoicePitchBend:0.4,VoicePitchSlew:40,VoiceMidiOut:0,VoiceChiff:0,VoiceVowel:0,VoiceBreath:0,VoiceUpper:0,
@@ -1298,7 +1298,7 @@ function renderPatch(){ if(typeof renderDesign==='function') renderDesign(); }
 // ════════════════════════════════════════════════════════════════════════
 //  Patch tab — sliders with drag + steppers + typed entry
 // ════════════════════════════════════════════════════════════════════════
-const FMT={ Cutoff:v=>Math.round(v)+' Hz', Detune:v=>v.toFixed(0)+' ¢', MasterTune:v=>v.toFixed(0)+' ¢',
+const FMT={ Cutoff:v=>Math.round(v)+' Hz', Detune:v=>v.toFixed(0)+' ¢', MasterTune:v=>v.toFixed(0)+' ¢', Transpose:v=>(v>0?'+':'')+Math.round(v)+' st',
   UniDet:v=>v.toFixed(0)+' ¢', UniWid:v=>Math.round(v*100)+'%',
   Glide:v=>Math.round(v)+' ms',
   // Morph is continuous; only round to a whole frame when Snap is on — otherwise
@@ -1321,7 +1321,7 @@ const FMT={ Cutoff:v=>Math.round(v)+' Hz', Detune:v=>v.toFixed(0)+' ¢', MasterT
   default:v=>v.toFixed(2) };
 const RANGE={ Morph:[0,1,.001], PW:[0.5,0.999,.001], Fold:[0,1,.01], Inharm:[0,1,.01], Sync:[1,8,.01], Noise:[0,1,.01], Detune:[-100,100,1],
               TrGain:[0,2,.01], TrDecay:[10,2000,1], TrVar:[0,1,.01], TrDyn:[0,1,.01], TrReso:[0,1,.01], TrDamp:[0,1,.01], TrMorph:[0,50,1],
-  Cutoff:[20,20000,10], Reso:[0,1,.01], Output:[0,1,.01], VelVCA:[0,1,.01], RoomMix:[0,1,.01], RoomSize:[0,1,.01], RoomTone:[0,1,.01], Glide:[0,2000,5], MasterTune:[-100,100,1],
+  Cutoff:[20,20000,10], Reso:[0,1,.01], Output:[0,1,.01], VelVCA:[0,1,.01], RoomMix:[0,1,.01], RoomSize:[0,1,.01], RoomTone:[0,1,.01], Glide:[0,2000,5], MasterTune:[-100,100,1], Transpose:[-24,24,1],
   UniDet:[0,50,1], UniWid:[0,1,.01],
   Vowel:[0,1,.01], VowFront:[0,1,.01], VowRound:[0,1,.01], VowelAmt:[0,1,.01], VowelBite:[0,1,.01], VowelMove:[0,1,.01],
   WgEmbouchure:[0,1,.01], WgReedStiff:[0,1,.01], WgReedAperture:[0,1,.01], WgBoreDamping:[0,1,.01],
@@ -1333,6 +1333,8 @@ const RANGE={ Morph:[0,1,.001], PW:[0.5,0.999,.001], Fold:[0,1,.01], Inharm:[0,1
 // breath times match the plugin's 0.4 skew on the same parameters.
 const LOGK={ Cutoff:true, TrDecay:true, SbAtk:true, SbDec:true, SbRel:true, VoicePitchSlew:true };
 function toNorm(key,v){ const [a,b]=RANGE[key]; if(LOGK[key]&&a>0&&v>0) return clamp(Math.log(v/a)/Math.log(b/a),0,1); return clamp((v-a)/(b-a),0,1); }
+// Integer-valued sliders: values snap to whole units and the ± steppers move by one.
+const INT_KEYS=new Set(['Transpose']);
 function toVal(key,n){ const [a,b]=RANGE[key]; n=clamp(n,0,1); return (LOGK[key]&&a>0)? a*Math.pow(b/a,n) : a+n*(b-a); }
 
 // WindCore character controls. Generated from Vane WindCore/character.json: labels, the name of each end,
@@ -1534,7 +1536,7 @@ function renderPatchLegacy(){   // the pre-redesign Patch tab (kept for referenc
     </div>
     ${grp('Performance')}
       ${pslider('Output','Output','--vn-pressure')}${pslider('VelVCA','Vel → VCA','--vn-pressure')}
-      ${pslider('Glide','Portamento','--vn-pressure')}${pslider('MasterTune','Master Tune','--vn-pressure')}
+      ${pslider('Glide','Portamento','--vn-pressure')}${pslider('MasterTune','Master Tune','--vn-pressure')}${pslider('Transpose','Transpose','--vn-pressure')}
       ${pslider('Detune','Fine tune','--vn-pressure')}
       <div class="row2">
         <div class="pslider"><div class="top"><span class="lbl">Portamento mode</span></div>
@@ -1576,14 +1578,17 @@ function wirePatchSlider(el){
     const txt=(FMT[key]||FMT.default)(v); val.textContent=txt;
     track.setAttribute('aria-valuenow',v); track.setAttribute('aria-valuetext',txt); };
   patchUpd[key]=fmt;   // param echo updates this slider in place (no rebuild → drag survives)
-  const setV=v=>{ v=clamp(v,a,b); if(key==='Morph'&&morphSnap)v=snapMorph(v); state.patch[key]=v; Bridge.send('setParam',{id:key,value:v}); markDirty(); };
+  const setV=v=>{ v=clamp(v,a,b); if(INT_KEYS.has(key))v=Math.round(v); if(key==='Morph'&&morphSnap)v=snapMorph(v); state.patch[key]=v; Bridge.send('setParam',{id:key,value:v}); markDirty(); };
   const doReset=()=>{ const prev=state.patch[key]; recordUndo('reset '+key, ()=>{ setV(prev); fmt(); });
     Bridge.send('resetParam',{id:key}); markDirty(); };
   attachDrag(track,{get:()=>toNorm(key,state.patch[key]),set:n=>setV(toVal(key,n)),min:0,max:1,step:0.01,fineStep:0.0025,onMove:fmt,
     reset:doReset,   // double-click handled inside attachDrag (touch-safe)
     type:()=>typeEdit(key,val,a,b,fmt),
     getRaw:()=>state.patch[key], setRaw:v=>{ setV(clamp(v,a,b)); fmt(); }});
-  el.querySelectorAll('.stepper').forEach(s=>s.onclick=()=>{ setV(toVal(key,clamp(toNorm(key,state.patch[key])+(+s.dataset.step)*0.02,0,1))); fmt(); });
+  el.querySelectorAll('.stepper').forEach(s=>s.onclick=()=>{
+    if(INT_KEYS.has(key)) setV(Math.round(state.patch[key])+(+s.dataset.step));   // whole units (semitones)
+    else setV(toVal(key,clamp(toNorm(key,state.patch[key])+(+s.dataset.step)*0.02,0,1)));
+    fmt(); });
   val.ondblclick=()=>typeEdit(key,val,a,b,fmt);
   val.onkeydown=e=>{ if(e.key==='Enter')typeEdit(key,val,a,b,fmt); };
   fmt();
@@ -2255,10 +2260,15 @@ function importExport(){
   // state via requestExport/exportData/importState.
   openModal(`<h3>Export / Import patch</h3><p>Portable text of the <b>current patch</b> — every parameter. Copy to share, or paste a patch and Import.</p>
     <textarea id="ioTxt" placeholder="requesting current patch…"></textarea>
-    <div class="actions"><button class="btn" onclick="closeModal()">Close</button><button class="btn" onclick="copyIo()">Copy</button><button class="btn primary" onclick="applyIo()">Import</button></div>`);
+    <div class="actions"><button class="btn" onclick="closeModal()">Close</button>${HAS_JUCE?'<button class="btn" onclick="importPresetFile()" title="Pick a .vanepreset file (Files, AirDrop, Finder); it is added to your presets and loaded">Import file…</button>':''}<button class="btn" onclick="copyIo()">Copy</button><button class="btn primary" onclick="applyIo()">Import</button></div>`);
   Bridge.send('requestExport');
   if(!HAS_JUCE){ const t=$('#ioTxt'); if(t)t.value='(export reflects the live patch when running inside the plugin)'; }
 }
+// Preset file import (plugin only): native picker, parented to the plugin window so it
+// also opens inside an AUv3 on iPadOS. The plugin copies the file into its presets and
+// loads it, then pushes the new state and preset list.
+function importPresetFile(){ closeModal(); Bridge.send('importPresetFile'); }
+Bridge.on('presetImportResult',({ok})=>{ if(!ok) openModal(`<h3>Import preset</h3><p>That file isn't a Vane preset (or couldn't be read).</p><div class="actions"><button class="btn primary" onclick="closeModal()">OK</button></div>`); });
 function copyIo(){ const t=$('#ioTxt'); t.select(); try{document.execCommand('copy');}catch(e){} }
 function applyIo(){ const t=$('#ioTxt').value.trim(); if(t){ Bridge.send('importState',{text:t}); state.dirty=true; closeModal(); } }
 
@@ -3011,6 +3021,7 @@ const CTL={
   Output:['Output','silent','full','Vane’s output level.'], VelVCA:['Velocity to level','none','full','How much key velocity sets loudness.'],
   Glide:['Portamento','off','slow','Time (or rate) of the slide between notes.'], UniDet:['Unison detune','in tune','wide','How far the unison voices spread.'], UniWid:['Unison width','mono','wide','How far apart they sit in stereo.'],
   MasterTune:['Master tune','−100 c','+100 c','Moves the whole instrument.'], Detune:['Fine tune','−100 c','+100 c','Fine tuning of this Sound.'],
+  Transpose:['Transpose','−24 st','+24 st','Moves every note by whole semitones before tuning. Wind controllers send written pitch: a tenor sound needs −14, an alto −9, a soprano −2.'],
   SbAtk:['Breath attack','fast','slow','How fast the keyboard breath rises.'], SbDec:['Breath decay','fast','slow','How fast it falls to sustain.'],
   SbSus:['Breath sustain','none','full','The breath a held key keeps.'], SbRel:['Breath release','fast','slow','How fast it stops after the key.'],
   VoicePitchSlew:['Voice pitch slew','quick','smooth','How smoothly the instrument follows your sung pitch.'], VoicePitchBend:['Voice pitch bend','locked','free','How much of your pitch’s wander is heard.'],
@@ -3417,7 +3428,7 @@ function secTuning(){ const t=tuningState, noMaster=t.source==='mts'&&!state.mts
     <div class="dgroup"><span class="eyebrow">Vane’s tuning source</span><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${precSegInline()}
       ${t.source==='internal'?`<select class="vb" data-stagepick>${TUN_ORDER.map(id=>`<option value="${id}" ${t.internal===id?'selected':''}>${TUN[id].name}</option>`).join('')}</select>`:''}</div>
       <div class="tune-map" style="margin-top:10px">${tuningMapSvg(dev,holes,livePcSet(),true)}</div></div>
-    <div class="dgroups">${group('Fine',vctl('MasterTune','--vn-pressure')+vctl('Detune','--vn-pressure'))}</div>`; }
+    <div class="dgroups">${group('Fine',vctl('MasterTune','--vn-pressure')+vctl('Detune','--vn-pressure')+vctl('Transpose','--vn-pressure'))}</div>`; }
 function wireTuning(el){ el.querySelectorAll('[data-prec]').forEach(b=>b.onclick=()=>{ if(b.disabled)return; tuningState.source=b.dataset.prec; Bridge.send('setTuningSource',{source:b.dataset.prec}); renderDesign(); vRenderPlay(); });
   const sel=el.querySelector('[data-stagepick]'); if(sel) sel.onchange=()=>{ tuningState.internal=sel.value; Bridge.send('setInternalTuning',{id:sel.value}); renderDesign(); vRenderPlay(); }; }
 Bridge.on('tuningStatus',()=>{ if(V.mode==='design'&&V.section==='tuning') renderDesign(); else vRenderPlay(); });
@@ -3518,6 +3529,7 @@ function vOpenSounds(){ const sets=V.sets.sets, cur=V.sets.cur, F=V.facet, cs=cu
     <div class="vfacets">${FAC.map(([n,f])=>{ const vals=facetVals(n,f); if(!vals.length) return ''; return `<div class="vfacet"><span>${n}</span>${vals.map(v=>`<button class="vb ${F[n]===v?'on':'quiet'}" onclick="V.facet[${q(n)}]=V.facet[${q(n)}]===${q(v)}?null:${q(v)};vOpenSounds()">${escH(v)}</button>`).join('')}</div>`; }).join('')}</div>
     ${filtered?'':list('Favourites',V.favs.map(byName).filter(Boolean))+list('Recent',V.recent.map(byName).filter(Boolean))}
     ${KINDS.map(([kind,title])=>list(title,PRESETS.filter(p=>pass(p)).filter(p=>kindOf(p)===kind))).join('')||'<p class="dline">No Sound matches.</p>'}
+    ${HAS_JUCE?'<div style="margin-top:12px"><button class="vb quiet" onclick="vCloseSheet();importPresetFile()">Import a preset file…</button></div>':''}
     <p class="dline" style="margin-top:12px">Sets, favourites and recent Sounds are kept on this device (per host app). Sounds are described once they have been opened here.</p>`); }
 // Sounds grouped by what plays them: wind (mono) apart from touch (poly, MPE). Known once opened on this device.
 const KINDS=[['wind','Wind and breath · mono'],['mpe','Touch · poly and MPE'],['keys','Keys'],['voice','Voice'],['unknown','Not opened on this device yet']];
@@ -3550,7 +3562,7 @@ function vToggleInSet(n){ const s=V.sets.sets[V.sets.cur]; const i=s.items.index
 function vMove(n,d){ const it=V.sets.sets[V.sets.cur].items, i=it.indexOf(n), j=i+d; if(i<0||j<0||j>=it.length) return; [it[i],it[j]]=[it[j],it[i]]; vSaveSets(); vOpenSounds(); }
 // Settings: rare, Vane-wide. The rig is read here, not built.
 function vOpenSettings(){ const p=state.probe||{}, used=new Set(isReed()?modelUses():WAVETABLE_KEYS);
-  const drawnElsewhere=new Set(['Cutoff','Reso','Vowel','VowFront','VowRound','VowelAmt','VowelBite','VowelMove','TrGain','TrDecay','TrVar','TrDyn','TrReso','TrDamp','TrMorph','RoomMix','RoomSize','RoomTone','Output','VelVCA','Glide','UniDet','UniWid','MasterTune','Detune','SbAtk','SbDec','SbSus','SbRel','VoicePitchSlew','VoicePitchBend','VoiceTranspose','VoiceVowel','VoiceUpper','VoiceBreath','VoiceChiff']);
+  const drawnElsewhere=new Set(['Cutoff','Reso','Vowel','VowFront','VowRound','VowelAmt','VowelBite','VowelMove','TrGain','TrDecay','TrVar','TrDyn','TrReso','TrDamp','TrMorph','RoomMix','RoomSize','RoomTone','Output','VelVCA','Glide','UniDet','UniWid','MasterTune','Detune','Transpose','SbAtk','SbDec','SbSus','SbRel','VoicePitchSlew','VoicePitchBend','VoiceTranspose','VoiceVowel','VoiceUpper','VoiceBreath','VoiceChiff']);
   drawnElsewhere.add('KeepCC'); drawnElsewhere.add('PBRange'); drawnElsewhere.add('PBRangeStd');
   const compat=Object.keys(RANGE).filter(k=>!used.has(k)&&!drawnElsewhere.has(k)&&k in state.patch);
   vSheet('Settings',`<div class="vsheet-sec"><span class="eyebrow">What Vane hears</span><dl class="dfacts">
