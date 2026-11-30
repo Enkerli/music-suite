@@ -620,6 +620,11 @@ input,textarea,[contenteditable]{ -webkit-user-select:text; user-select:text; -w
 .vtile .h span{font-family:var(--vn-mono);font-size:13px;color:var(--vn-text-2)}
 .vbar{height:10px;border-radius:5px;background:var(--vn-field);position:relative;overflow:hidden}
 .vbar i{position:absolute;top:0;bottom:0;left:0;border-radius:5px;background:var(--vn-muted)}
+.vscan{width:100%;height:40px;display:block}.vscan .cur{fill:var(--vn-muted);opacity:.28}
+.vlive.none{display:flex;align-items:center}.vnolive{margin:0;padding:10px 14px}
+#es-build-tag{display:none}
+@media (max-width:860px){ .vquick{display:none} }
+.vquick{scrollbar-width:none;-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent);padding-right:24px}.vquick::-webkit-scrollbar{display:none}
 .vtile .s{font-size:12px;color:var(--vn-text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .vperf{display:grid;grid-template-columns:minmax(0,1fr) 150px 210px;gap:12px;padding:12px 14px;flex:1 1 auto;min-height:150px;align-items:stretch}
 .vperf svg{width:100%;height:100%;min-height:110px;display:block}
@@ -2776,7 +2781,7 @@ function renderStrip(cols){ const svg=$('#wtStrip'); if(!svg)return;
   svg.innerHTML=p; positionStripCursor(state.patch.Morph*((state.wt.frames||1)-1)); }
 function positionStripCursor(frame){ const sc=$('#stripCursor'); if(!sc||!(state.wt.frames>1))return;
   const W=280, cw=W/Math.max(1,state.wt.stripCols||1); sc.setAttribute('x',((frame/(state.wt.frames-1))*(W-cw)).toFixed(1)); }
-Bridge.on('wavetableStrip',({cols,frames})=>{ state.wt.strip=cols; if(typeof frames==='number')state.wt.frames=frames; renderStrip(cols); });
+Bridge.on('wavetableStrip',({cols,frames})=>{ state.wt.strip=cols; if(typeof frames==='number')state.wt.frames=frames; renderStrip(cols); if(typeof vBuildLive==='function'&&V.mode==='play'){ vBuildLive(); vPaintLive(); } });
 // Live frame waveform (current morph position) → the WT display.
 Bridge.on('wavetableWave',({pts,frame,frames})=>{
   const svg=$('#wtWave'); if(!svg||!Array.isArray(pts)||!pts.length)return;
@@ -2947,7 +2952,10 @@ setInterval(()=>{
 //  wirePatchSlider, the matrix and the preset library).
 // ════════════════════════════════════════════════════════════════════════
 const lsGet=(k,d)=>{ try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch{ return d; } };
-const lsSet=(k,v)=>{ try{ localStorage.setItem(k,JSON.stringify(v)); }catch{} };
+// What the panel remembers about Sounds also goes to the plugin, which keeps it in a file (Vane/Panel.json):
+// a host may reload the page with an empty localStorage, and every host then shares one memory.
+const PSTORE={'vane.sets.v1':'sets','vane.soundinfo.v2':'info','vane.favs.v1':'favs','vane.recent.v1':'recent'};
+const lsSet=(k,v)=>{ try{ localStorage.setItem(k,JSON.stringify(v)); }catch{} if(HAS_JUCE&&PSTORE[k]) Bridge.send('panelStoreSet',{key:k,value:v}); };
 const sgn=(x,d=0)=>(x>=0?'+':'−')+Math.abs(x).toFixed(d);
 const NOTE=['C','D♭','D','E♭','E','F','G♭','G','A♭','A','B♭','B'];
 const noteName=m=>NOTE[((m%12)+12)%12]+(Math.floor(m/12)-1);
@@ -2956,6 +2964,12 @@ const V={ mode:'play', section:'source', playedBy:null, side:'A', sides:{A:null,
   snaps:[], soundName:'', sets:lsGet('vane.sets.v1',{sets:[],cur:-1}), info:lsGet('vane.soundinfo.v2',{}), favs:lsGet('vane.favs.v1',[]), recent:lsGet('vane.recent.v1',[]),
   facet:{}, sim:!HAS_JUCE && lsGet('vane.sim','wind')!=='off' ? lsGet('vane.sim','wind') : 'off',
   hist:[], plog:[], lastReal:-1e9, whatWin:null, spec:false, listenOpen:false, played:{lo:null,hi:null}, lastMpe:-1e9, lastVoice:-1e9 };
+// The plugin's copy wins; what only this page had (from before the file existed) is sent up.
+Bridge.on('panelStore',({data})=>{ data=data||{};
+  for(const [k,f] of Object.entries(PSTORE)){
+    if(data[k]!=null){ V[f]=data[k]; try{ localStorage.setItem(k,JSON.stringify(data[k])); }catch{} }
+    else if(lsGet(k,null)!=null) Bridge.send('panelStoreSet',{key:k,value:V[f]}); }
+  if(typeof vRenderPlay==='function') vRenderPlay(); });
 
 // ── Models: what each one draws, and its range. Keyed by NAME (the order differs between builds).
 // Private builds add their own models here (window.VANE_MODEL_INFO). A model this panel does not
@@ -3193,27 +3207,37 @@ const LIVE_BY_SOUND=Object.assign({ 'Dio Smoothie':['Cutoff','Morph','Fold','Noi
 function liveKeys(){ const declared=LIVE_BY_SOUND[curSoundName()]; const drawable=k=>RANGE[k]&&(isReed()?(modelUses().includes(k)||!/^Wind|^Wg/.test(k)):!/^Wind|^Wg/.test(k));
   const dec=(declared||[]).filter(drawable); if(dec.length) return dec.slice(0,4);
   const w={}; state.slots.forEach(s=>{ if(s.src>0&&s.on){ const k=DEST_KEY[DESTS[s.dst]]; if(k&&drawable(k)) w[k]=(w[k]||0)+Math.abs(s.amt); } });
-  const out=Object.keys(w).sort((a,b)=>w[b]-w[a]);
-  const fill=isReed()?((MODEL_INFO[modelName()]||{}).main||[]):['Morph','Fold','Noise','Cutoff'];
-  for(const k of fill) if(out.length<4&&!out.includes(k)&&drawable(k)) out.push(k); return out.slice(0,4); }
+  // Only what playing moves: a value set in the Sound stays in Design.
+  return Object.keys(w).sort((a,b)=>w[b]-w[a]).slice(0,4); }
 let _liveKeys=[];
-function vBuildLive(){ _liveKeys=liveKeys(); $('#vLive').innerHTML=_liveKeys.map(k=>`<div class="vtile" data-lk="${k}"><span class="h"><b>${escH(ctlInfo(k).label)}</b><span class="v">…</span></span>
-  <span class="vbar"><i></i></span><span class="s">…</span></div>`).join(''); }
+function vBuildLive(){ _liveKeys=liveKeys(); const L=$('#vLive'); L.classList.toggle('none',!_liveKeys.length);
+  L.innerHTML=_liveKeys.length?_liveKeys.map(k=>`<div class="vtile ${k==='Morph'&&scanCols()?'scan':''}" data-lk="${k}"><span class="h"><b>${escH(ctlInfo(k).label)}</b><span class="v">…</span></span>
+  ${k==='Morph'&&scanCols()?vScanSvg():'<span class="vbar"><i></i></span>'}<span class="s">…</span></div>`).join('')
+  :'<p class="dline vnolive">Nothing in this Sound moves while you play. Design › Playing routes breath, bend or touch to it.</p>'; }
+// Morph moved while playing: the table itself, with the frames being played.
+function scanCols(){ const c=state.wt&&state.wt.strip; return !isReed()&&Array.isArray(c)&&c.length>1?c:null; }
+function vScanSvg(){ const cols=scanCols(), W=280, H=40, mid=H/2, amp=H*0.42, n=cols.length, cw=W/n; let p='';
+  for(let c=0;c<n;c++){ const col=cols[c]||[]; let d=''; for(let i=0;i<col.length;i++){ const x=c*cw+(i/Math.max(1,col.length-1))*cw*0.86+cw*0.07, y=mid-clamp(col[i],-1,1)*amp; d+=(i?'L':'M')+x.toFixed(1)+','+y.toFixed(1); }
+    p+=`<path d="${d}" fill="none" stroke="var(--vn-muted)" stroke-width="1" vector-effect="non-scaling-stroke" opacity="0.8"/>`; }
+  return `<svg class="vscan" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${p}<rect class="cur" x="0" y="0" width="${cw.toFixed(1)}" height="${H}" rx="3"/></svg>`; }
+function vPaintScan(el,lo,hi,col){ const r=el.querySelector('.vscan .cur'); if(!r) return; const n=scanCols().length, W=280, cw=W/n;
+  r.setAttribute('x',(lo*(W-cw)).toFixed(1)); r.setAttribute('width',(cw+(hi-lo)*(W-cw)).toFixed(1)); r.style.fill=`var(${col})`; }
 function vPaintLive(){ const vs=(state.voices||[]).filter(v=>v.hz>16), mpe=isMpeNow()&&vs.length>0;
   document.querySelectorAll('#vLive .vtile').forEach(el=>{ const k=el.dataset.lk, base=toNorm(k,state.patch[k]), r=routesTo(k);
-    const bar=el.querySelector('.vbar i'), v=el.querySelector('.v'), s=el.querySelector('.s');
+    const bar=el.querySelector('.vbar i')||{style:{}}, v=el.querySelector('.v'), s=el.querySelector('.s');
     const perVoice=r.some(x=>x.src==='Pressure'||x.src==='Slide');
     if(mpe&&perVoice){ const vals=vs.map(vo=>clamp(base+r.reduce((a,x)=>a+x.amt*srcLevel(x.src,vo),0),0,1));
       const lo=Math.min(...vals), hi=Math.max(...vals); bar.style.left=(lo*100)+'%'; bar.style.width=Math.max(2,(hi-lo)*100)+'%';
       const src=r.find(x=>x.src==='Pressure'||x.src==='Slide').src; bar.style.background=`var(${SRC_COLOR[src]})`; el.style.borderColor=`var(${SRC_COLOR[src]})`;
-      v.textContent=lo.toFixed(2)+'–'+hi.toFixed(2); s.textContent='per voice, from '+src.toLowerCase(); s.style.color=`var(${SRC_INK[src]})`; return; }
+      v.textContent=lo.toFixed(2)+'–'+hi.toFixed(2); if(el.classList.contains('scan')) vPaintScan(el,lo,hi,SRC_COLOR[src]); s.textContent='per voice, from '+src.toLowerCase(); s.style.color=`var(${SRC_INK[src]})`; return; }
     let mod=0, top=null, topV=0;
     if(MODOUT_IDX[k]!=null&&V.gotModOut&&state.modOut.length>MODOUT_IDX[k]) mod=state.modOut[MODOUT_IDX[k]]||0;   // the engine's own sum when it reports one
     else mod=r.reduce((a,x)=>a+x.amt*srcLevel(x.src),0);
     r.forEach(x=>{ const c=Math.abs(x.amt*srcLevel(x.src)); if(c>topV){ topV=c; top=x.src; } });
     const val=clamp(base+mod,0,1), active=r.length&&Math.abs(mod)>0.02;
-    bar.style.left='0'; bar.style.width=(val*100)+'%'; v.textContent=(FMT[k]||FMT.default)(toVal(k,val));
-    const col=active&&top?SRC_COLOR[top]:'--vn-muted'; bar.style.background=`var(${col})`; el.style.borderColor=active&&top?`var(${col})`:'var(--vn-line-soft)';
+    v.textContent=(FMT[k]||FMT.default)(toVal(k,val));
+    const col=active&&top?SRC_COLOR[top]:'--vn-muted';
+    if(el.classList.contains('scan')) vPaintScan(el,val,val,col); else { bar.style.left='0'; bar.style.width=(val*100)+'%'; bar.style.background=`var(${col})`; } el.style.borderColor=active&&top?`var(${col})`:'var(--vn-line-soft)';
     s.textContent=r.length?(active?'moved by '+top+' now':'routed from '+r.map(x=>x.src).join(', ')):'set in the Sound';
     s.style.color=active&&top?`var(${SRC_INK[top]||'--vn-text-2'})`:'var(--vn-text-2)'; }); }
 // Performance strip: mono (breath trace, bend, small bars, Sounding) or MPE (a lane per voice), decided by what arrives.
@@ -3461,13 +3485,15 @@ function vTakesSheet(){ const q=x=>JSON.stringify(x).replace(/"/g,'&quot;');
 function vOpenTake(path){ V.takesOpen=false; vCloseSheet(); Bridge.send('openTake',{path}); vSetMode('design'); vSection('source'); showToast('The take’s Sound is loaded: edit it here, then Save.'); }
 function vOpenSounds(){ const sets=V.sets.sets, cur=V.sets.cur, F=V.facet, cs=curSoundName(), S=soundSummary();
   const q=n=>JSON.stringify(n).replace(/"/g,'&quot;');
-  const facetVals=(f)=>[...new Set(PRESETS.map(p=>f(p)).flat().filter(Boolean))];
-  const FAC=[['Kind',p=>KIND_NAME[kindOf(p)]],['Controller',p=>(V.info[p.name]||{}).controller||p.ctrl],['Source',p=>(V.info[p.name]||{}).source],['Tuning',p=>(V.info[p.name]||{}).tuning],['Tags',p=>p.tags||[]]];
-  const pass=p=>FAC.every(([n,f])=>!F[n]||[].concat(f(p)).includes(F[n]));
+  const FAC=[['Kind',p=>KIND_NAME[kindOf(p)]],['Controller',p=>factCtrl(p)],['Source',p=>factSource(p)],['Tuning',p=>factTuning(p)],['Tags',p=>p.tags||[]]];
+  const pass=(p,skip)=>FAC.every(([n,f])=>n===skip||!F[n]||[].concat(f(p)).includes(F[n]));
+  // A facet offers only the values left by the other facets (MPE, then the controllers of MPE Sounds).
+  const facetVals=(n,f)=>[...new Set(PRESETS.filter(p=>pass(p,n)).map(p=>f(p)).flat().filter(Boolean))].sort();
   const inSet=n=>cur>=0&&sets[cur].items.includes(n);
   // A whole row picks the Sound; the star and the set buttons are separate targets beside it.
   const row=p=>{ const o=V.info[p.name], on=p.name===cs, fav=V.favs.includes(p.name);
-    const line=o?escH(o.source+' · '+o.tuning+' · '+(KIND_NAME[kindOf(p)]||'')+(on?' · playing now':' · '+diffText(o,S))):'not opened on this device yet';
+    const src=factSource(p), tun=factTuning(p);
+    const line=(src||tun)?escH([src,tun,KIND_NAME[kindOf(p)],factCtrl(p)].filter(Boolean).join(' · ')+(on?' · playing now':o?' · '+diffText(o,S):'')):'not opened on this device yet';
     return `<div class="vrow ${on?'cur':''}"><button class="vpick" onclick="loadSoundByName(${q(p.name)});vCloseSheet()" aria-label="Choose ${escH(p.name)}"><b>${escH(p.name)}</b><span>${line}</span></button>
       ${cur>=0?(inSet(p.name)?`<button class="vb quiet" aria-label="earlier in the set" onclick="vMove(${q(p.name)},-1)">↑</button><button class="vb quiet" aria-label="later in the set" onclick="vMove(${q(p.name)},1)">↓</button><button class="vb" onclick="vToggleInSet(${q(p.name)})">In set ✓</button>`:`<button class="vb quiet" onclick="vToggleInSet(${q(p.name)})">Add to set</button>`):''}
       <button class="vb quiet vstar ${fav?'on':''}" aria-pressed="${fav}" aria-label="${fav?'Remove from':'Add to'} favourites" onclick="vFav(${q(p.name)})">${fav?'★':'☆'}</button></div>`; };
@@ -3478,17 +3504,28 @@ function vOpenSounds(){ const sets=V.sets.sets, cur=V.sets.cur, F=V.facet, cs=cu
       ${sets.map((s,i)=>`<button class="${cur===i?'active':''}" onclick="V.sets.cur=${i};vSaveSets();vOpenSounds()">${escH(s.name)} <span class="n">${s.items.length}</span></button>`).join('')}
       <button onclick="vNewSet()">+ New set</button></div>
     ${cur>=0?`<div style="display:flex;gap:8px;margin-bottom:8px"><button class="vb quiet" onclick="vRenameSet()">Rename set</button><button class="vb quiet" onclick="vDeleteSet()">Delete set</button></div>`:''}
-    <div class="vfacets">${FAC.map(([n,f])=>{ const vals=facetVals(f); if(!vals.length) return ''; return `<div class="vfacet"><span>${n}</span>${vals.map(v=>`<button class="vb ${F[n]===v?'on':'quiet'}" onclick="V.facet[${q(n)}]=V.facet[${q(n)}]===${q(v)}?null:${q(v)};vOpenSounds()">${escH(v)}</button>`).join('')}</div>`; }).join('')}</div>
+    <div class="vfacets">${FAC.map(([n,f])=>{ const vals=facetVals(n,f); if(!vals.length) return ''; return `<div class="vfacet"><span>${n}</span>${vals.map(v=>`<button class="vb ${F[n]===v?'on':'quiet'}" onclick="V.facet[${q(n)}]=V.facet[${q(n)}]===${q(v)}?null:${q(v)};vOpenSounds()">${escH(v)}</button>`).join('')}</div>`; }).join('')}</div>
     ${filtered?'':list('Favourites',V.favs.map(byName).filter(Boolean))+list('Recent',V.recent.map(byName).filter(Boolean))}
-    ${KINDS.map(([kind,title])=>list(title,PRESETS.filter(pass).filter(p=>kindOf(p)===kind))).join('')||'<p class="dline">No Sound matches.</p>'}
+    ${KINDS.map(([kind,title])=>list(title,PRESETS.filter(p=>pass(p)).filter(p=>kindOf(p)===kind))).join('')||'<p class="dline">No Sound matches.</p>'}
     <p class="dline" style="margin-top:12px">Sets, favourites and recent Sounds are kept on this device (per host app). Sounds are described once they have been opened here.</p>`); }
 // Sounds grouped by what plays them: wind (mono) apart from touch (poly, MPE). Known once opened on this device.
 const KINDS=[['wind','Wind and breath · mono'],['mpe','Touch · poly and MPE'],['keys','Keys'],['voice','Voice'],['unknown','Not opened on this device yet']];
-function kindOf(p){ const o=V.info[p.name]; if(!o){ const t=(p.tags||[]).join(' '); return /mpe/.test(t)?'mpe':/breath|expr/.test(t)?'wind':'unknown'; }
+// The plugin reads each preset file (p.facts): mono or a reed is wind unless its controller is an MPE
+// surface; poly is touch unless its controller is plain keys. Voice input wins over both.
+function kindOf(p){ const f=p.facts;
+  if(f&&typeof f==='object'){ if(f.voice) return 'voice'; const c=f.ctrl?catEntry(f.ctrl):null;
+    const mpeCtl=c&&c.mpe&&!c.mono&&!c.breathCC, keysCtl=c&&!c.mpe&&!c.mono&&!c.breathCC;
+    if(f.mono) return 'wind'; if(f.reed) return mpeCtl?'mpe':'wind'; return keysCtl?'keys':'mpe'; }
+  const o=V.info[p.name]; if(!o){ const t=(p.tags||[]).join(' '); return /mpe/.test(t)?'mpe':/breath|expr/.test(t)?'wind':'unknown'; }
   if(o.playedBy==='voice') return 'voice'; if(o.mpe||/MPE/.test(o.playedBy||'')) return 'mpe';
   const c=o.controller?catEntry(o.controller):null; if(c&&c.mpe&&!c.mono&&!c.breathCC) return 'mpe';
   return o.playedBy==='keys'?'keys':'wind'; }
 const KIND_NAME={wind:'Wind',mpe:'MPE',keys:'Keys',voice:'Voice'};
+// A Sound's controller, source and tuning: from its file when the plugin sent them, else from when it was opened here.
+function factCtrl(p){ const f=p.facts; return (f&&f.ctrl)||(V.info[p.name]||{}).controller||p.ctrl||''; }
+function factSource(p){ const f=p.facts; if(f&&typeof f==='object') return f.reed?(f.model||'Reed'):'Wavetable'; return (V.info[p.name]||{}).source||''; }
+function factTuning(p){ const f=p.facts; if(f&&typeof f==='object'){ if(f.tuning==='off') return '12-TET'; if(f.tuning==='internal') return (TUN[f.tuningId]||{}).name||f.tuningId||'Vane tuning'; return 'Follows MTS-ESP'; }
+  return (V.info[p.name]||{}).tuning||''; }
 function vNoteRecent(n){ if(!n||!PRESETS.some(p=>p.name===n)) return; V.recent=[n,...V.recent.filter(x=>x!==n)].slice(0,8); lsSet('vane.recent.v1',V.recent); }
 function vFav(n){ const i=V.favs.indexOf(n); if(i>=0) V.favs.splice(i,1); else V.favs.push(n); lsSet('vane.favs.v1',V.favs); vOpenSounds(); vRenderPlay(); }
 function vSaveSets(){ lsSet('vane.sets.v1',V.sets); vRenderPlay(); }
@@ -3518,7 +3555,8 @@ function vOpenSettings(){ const p=state.probe||{}, used=new Set(isReed()?modelUs
     <div class="vsheet-sec"><span class="eyebrow">Theme</span><div class="vseg"><button class="${resolvedTheme()==='light'?'active':''}" onclick="if(resolvedTheme()!=='light')toggleTheme();vOpenSettings()">Light</button><button class="${resolvedTheme()==='dark'?'active':''}" onclick="if(resolvedTheme()!=='dark')toggleTheme();vOpenSettings()">Dark</button></div></div>
     ${!HAS_JUCE?`<div class="vsheet-sec"><span class="eyebrow">Simulated input (browser version)</span><div class="vseg">${[['off','Off'],['wind','Wind phrase'],['mpe','MPE chords']].map(([k,n])=>`<button class="${V.sim===k?'active':''}" onclick="V.sim='${k}';lsSet('vane.sim','${k}');vOpenSettings();vRenderPlay()">${n}</button>`).join('')}</div></div>`:''}
     <div class="vsheet-sec"><span class="eyebrow">Compatibility</span><div class="vwarn">Controls this Sound’s source and model don’t use. They are kept so older Sounds load and sound the same; changing them may do nothing, or change another model.</div>
-      <div class="dgroups">${compat.map(k=>vctl(k,'--vn-muted')).join('')}</div></div>`);
+      <div class="dgroups">${compat.map(k=>vctl(k,'--vn-muted')).join('')}</div></div>
+    <p class="dline">${window.__CPP_COMPILED__?'This Vane was compiled '+escH(window.__CPP_COMPILED__)+'.':'Browser version.'}</p>`);
   const b=$('#vSheetBody'); b.querySelectorAll('.pslider[data-pk]').forEach(wirePatchSlider);
   b.querySelectorAll('[data-prec]').forEach(x=>x.onclick=()=>{ if(x.disabled)return; tuningState.source=x.dataset.prec; Bridge.send('setTuningSource',{source:x.dataset.prec}); vOpenSettings(); vRenderPlay(); }); }
 
