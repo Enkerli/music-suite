@@ -3021,6 +3021,7 @@ const CTL={
   Output:['Output','silent','full','Vane’s output level.'], VelVCA:['Velocity to level','none','full','How much key velocity sets loudness.'],
   Glide:['Portamento','off','slow','Time (or rate) of the slide between notes.'], UniDet:['Unison detune','in tune','wide','How far the unison voices spread.'], UniWid:['Unison width','mono','wide','How far apart they sit in stereo.'],
   MasterTune:['Master tune','−100 c','+100 c','Moves the whole instrument.'], Detune:['Fine tune','−100 c','+100 c','Fine tuning of this Sound.'],
+  Transpose:['Transpose','−24 st','+24 st','Moves every note by whole semitones before tuning. Wind controllers send written pitch: a tenor sound needs −14, an alto −9, a soprano −2.'],
   SbAtk:['Breath attack','fast','slow','How fast the keyboard breath rises.'], SbDec:['Breath decay','fast','slow','How fast it falls to sustain.'],
   SbSus:['Breath sustain','none','full','The breath a held key keeps.'], SbRel:['Breath release','fast','slow','How fast it stops after the key.'],
   VoicePitchSlew:['Voice pitch slew','quick','smooth','How smoothly the instrument follows your sung pitch.'], VoicePitchBend:['Voice pitch bend','locked','free','How much of your pitch’s wander is heard.'],
@@ -3427,7 +3428,7 @@ function secTuning(){ const t=tuningState, noMaster=t.source==='mts'&&!state.mts
     <div class="dgroup"><span class="eyebrow">Vane’s tuning source</span><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${precSegInline()}
       ${t.source==='internal'?`<select class="vb" data-stagepick>${TUN_ORDER.map(id=>`<option value="${id}" ${t.internal===id?'selected':''}>${TUN[id].name}</option>`).join('')}</select>`:''}</div>
       <div class="tune-map" style="margin-top:10px">${tuningMapSvg(dev,holes,livePcSet(),true)}</div></div>
-    <div class="dgroups">${group('Fine',vctl('MasterTune','--vn-pressure')+vctl('Detune','--vn-pressure'))}</div>`; }
+    <div class="dgroups">${group('Fine',vctl('MasterTune','--vn-pressure')+vctl('Detune','--vn-pressure')+vctl('Transpose','--vn-pressure'))}</div>`; }
 function wireTuning(el){ el.querySelectorAll('[data-prec]').forEach(b=>b.onclick=()=>{ if(b.disabled)return; tuningState.source=b.dataset.prec; Bridge.send('setTuningSource',{source:b.dataset.prec}); renderDesign(); vRenderPlay(); });
   const sel=el.querySelector('[data-stagepick]'); if(sel) sel.onchange=()=>{ tuningState.internal=sel.value; Bridge.send('setInternalTuning',{id:sel.value}); renderDesign(); vRenderPlay(); }; }
 Bridge.on('tuningStatus',()=>{ if(V.mode==='design'&&V.section==='tuning') renderDesign(); else vRenderPlay(); });
@@ -3528,6 +3529,7 @@ function vOpenSounds(){ const sets=V.sets.sets, cur=V.sets.cur, F=V.facet, cs=cu
     <div class="vfacets">${FAC.map(([n,f])=>{ const vals=facetVals(n,f); if(!vals.length) return ''; return `<div class="vfacet"><span>${n}</span>${vals.map(v=>`<button class="vb ${F[n]===v?'on':'quiet'}" onclick="V.facet[${q(n)}]=V.facet[${q(n)}]===${q(v)}?null:${q(v)};vOpenSounds()">${escH(v)}</button>`).join('')}</div>`; }).join('')}</div>
     ${filtered?'':list('Favourites',V.favs.map(byName).filter(Boolean))+list('Recent',V.recent.map(byName).filter(Boolean))}
     ${KINDS.map(([kind,title])=>list(title,PRESETS.filter(p=>pass(p)).filter(p=>kindOf(p)===kind))).join('')||'<p class="dline">No Sound matches.</p>'}
+    ${HAS_JUCE?'<div style="margin-top:12px"><button class="vb quiet" onclick="vCloseSheet();importPresetFile()">Import a preset file…</button></div>':''}
     <p class="dline" style="margin-top:12px">Sets, favourites and recent Sounds are kept on this device (per host app). Sounds are described once they have been opened here.</p>`); }
 // Sounds grouped by what plays them: wind (mono) apart from touch (poly, MPE). Known once opened on this device.
 const KINDS=[['wind','Wind and breath · mono'],['mpe','Touch · poly and MPE'],['keys','Keys'],['voice','Voice'],['unknown','Not opened on this device yet']];
@@ -3560,7 +3562,7 @@ function vToggleInSet(n){ const s=V.sets.sets[V.sets.cur]; const i=s.items.index
 function vMove(n,d){ const it=V.sets.sets[V.sets.cur].items, i=it.indexOf(n), j=i+d; if(i<0||j<0||j>=it.length) return; [it[i],it[j]]=[it[j],it[i]]; vSaveSets(); vOpenSounds(); }
 // Settings: rare, Vane-wide. The rig is read here, not built.
 function vOpenSettings(){ const p=state.probe||{}, used=new Set(isReed()?modelUses():WAVETABLE_KEYS);
-  const drawnElsewhere=new Set(['Cutoff','Reso','Vowel','VowFront','VowRound','VowelAmt','VowelBite','VowelMove','TrGain','TrDecay','TrVar','TrDyn','TrReso','TrDamp','TrMorph','RoomMix','RoomSize','RoomTone','Output','VelVCA','Glide','UniDet','UniWid','MasterTune','Detune','SbAtk','SbDec','SbSus','SbRel','VoicePitchSlew','VoicePitchBend','VoiceTranspose','VoiceVowel','VoiceUpper','VoiceBreath','VoiceChiff']);
+  const drawnElsewhere=new Set(['Cutoff','Reso','Vowel','VowFront','VowRound','VowelAmt','VowelBite','VowelMove','TrGain','TrDecay','TrVar','TrDyn','TrReso','TrDamp','TrMorph','RoomMix','RoomSize','RoomTone','Output','VelVCA','Glide','UniDet','UniWid','MasterTune','Detune','Transpose','SbAtk','SbDec','SbSus','SbRel','VoicePitchSlew','VoicePitchBend','VoiceTranspose','VoiceVowel','VoiceUpper','VoiceBreath','VoiceChiff']);
   drawnElsewhere.add('KeepCC'); drawnElsewhere.add('PBRange'); drawnElsewhere.add('PBRangeStd');
   const compat=Object.keys(RANGE).filter(k=>!used.has(k)&&!drawnElsewhere.has(k)&&k in state.patch);
   vSheet('Settings',`<div class="vsheet-sec"><span class="eyebrow">What Vane hears</span><dl class="dfacts">
