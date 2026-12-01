@@ -56,6 +56,30 @@ export function rotate(steps, by) {
   return steps.map((_, i) => steps[(i - r + n) % n]);
 }
 
+/**
+ * SHORT and LONG: a pattern's intervals (from each onset to the next, the last one round to the first) are short (the
+ * shortest of them) or long (the rest); give each kind a new length in steps. Aksak's re-weighting: A(2,2,3) at 3 and 4
+ * is 3 3 4, at 4 and 3 is 4 4 3 (long shorter than short). Works on any pattern; an even grid has only short ones.
+ * 0 keeps that kind as it is. The steps before the first onset stay where they are (the pattern is read from its first
+ * onset, re-spaced, then turned back by that much). Longer than 64 steps, or no onset: the pattern unchanged.
+ * Accents are per onset, so they follow. (Made for mvane yard's RHYTHM, 2026-12-01: its core/upi.c ports this.)
+ */
+export function shortLong(steps, shortLen = 0, longLen = 0) {
+  const n = steps.length;
+  const on = [];
+  for (let i = 0; i < n; i++) if (steps[i]) on.push(i);
+  if (!on.length || (!shortLen && !longLen)) return steps.slice();
+  const gaps = on.map((p, i) => (i + 1 < on.length ? on[i + 1] : on[0] + n) - p);
+  const min = Math.min(...gaps);
+  const lens = gaps.map((g) => (g === min ? (shortLen || g) : (longLen || g)));
+  const total = lens.reduce((a, b) => a + b, 0);
+  if (total > 64) return steps.slice();
+  const out = new Array(total).fill(0);
+  let at = 0;
+  for (const l of lens) { out[at] = 1; at += l; }
+  return rotate(out, on[0] % total);
+}
+
 export function invert(steps) {
   // reflect about step 0 (retrograde of the cycle)
   const n = steps.length;

@@ -21,7 +21,7 @@ export {
 
 export {
   // UPI notation + generators + transforms
-  primeFactors, euclid, polygon, randomPattern, rotate, invert, complement,
+  primeFactors, euclid, polygon, randomPattern, rotate, shortLong, invert, complement,
   quantizeSteps, parseUPI, indispensabilityWeights, barlowTransform, onsetCount,
 } from "./upi.js";
 

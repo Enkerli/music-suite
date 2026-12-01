@@ -320,3 +320,26 @@ describe("durational mask and accent mask agree", () => {
     expect(p.longs.reduce((a, b) => a + b, 0)).toBe(2);
   });
 });
+
+describe("shortLong — aksak's short and long, on any pattern", () => {
+  const s = (t) => parseUPI(t).steps.join("");
+  it("re-weights 2+2+3 to 3+3+4 and to 4+4+3", async () => {
+    const { shortLong } = await import("./index.js");
+    expect(shortLong(parseUPI("A(2,2,3)").steps, 3, 4).join("")).toBe(s("A(3,3,4)"));
+    expect(shortLong(parseUPI("A(2,2,3)").steps, 4, 3).join("")).toBe(s("A(4,4,3)"));
+  });
+  it("swaps the tresillo's long and short (3 3 2 at 2 and 3: 2 2 3)", async () => {
+    const { shortLong } = await import("./index.js");
+    expect(shortLong(TRESILLO, 3, 2).join("")).toBe(s("A(2,2,3)"));
+  });
+  it("0 keeps a kind; an even grid has only short ones; the lead-in stays", async () => {
+    const { shortLong } = await import("./index.js");
+    expect(shortLong(TRESILLO, 0, 0)).toEqual(TRESILLO);
+    expect(shortLong(parseUPI("E(4,8)").steps, 1, 5).join("")).toBe("1111");
+    expect(shortLong(rotate(TRESILLO, 1), 0, 4).join("")).toBe("0100010001");   // gaps 3 3 2: long to 4
+  });
+  it("refuses over 64 steps", async () => {
+    const { shortLong } = await import("./index.js");
+    expect(shortLong(TRESILLO, 0, 40)).toEqual(TRESILLO);
+  });
+});
