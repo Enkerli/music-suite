@@ -224,7 +224,7 @@ export interface ProgressiveDesc {
   kind: "transform" | "offset" | "lengthen";
   base: string;
   source: string;
-  /** transform only: b|w|e|d, defaulting to Barlow. */
+  /** transform only: b|w|e|d; with no letter, the base's own generator (E() e, B() b, W() w, D() d), else b. */
   type?: "b" | "w" | "e" | "d";
   /** transform only: the onset count the progression walks toward. */
   target?: number;

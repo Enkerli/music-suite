@@ -124,16 +124,17 @@ describe("poly lane %N", () => {
       expect(p.lanes[0].progressive).toMatchObject({ kind: "transform" });
       expect(p.lanes[1].progressive).toMatchObject({ kind: "transform" });
     }
-    // The transformer letter before '>' is read, defaulting to Barlow.
+    // The transformer letter before '>' is read; with none, the base's own generator (E: Euclid).
     expect(parsePolyUPI("E(7,16)E>16/E(1,17)>17").lanes[0].progressive.type).toBe("e");
-    expect(parsePolyUPI("E(7,16)>16/E(1,17)>17").lanes[0].progressive.type).toBe("b");
+    expect(parsePolyUPI("E(7,16)>16/E(1,17)>17").lanes[0].progressive.type).toBe("e");
+    expect(parsePolyUPI("E(7,16)B>16/E(1,17)>17").lanes[0].progressive.type).toBe("b");
   });
 
   it("advances a >N lane one fold per trigger", () => {
     const lane = parsePolyUPI("E(1,8)>8/E(3,7)").lanes[0];
     const bitsAt = (n) => bits(polyLaneAt(lane, n));
     // Same sequence progressive.js pins against the C++ probe for mono.
-    expect([1, 2, 3].map(bitsAt)).toEqual(["10000000", "10000001", "10001001"]);
+    expect([1, 2, 3].map(bitsAt)).toEqual(["10000000", "10001000", "10010010"]);   // (E(): by Euclid, 2026-12-02)
   });
 
   it("still rejects what is genuinely unparseable in a lane", () => {

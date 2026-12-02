@@ -25,7 +25,7 @@
  * The transform sequences are pinned against that engine's own output in
  * progressive.test.js — see the header there for how the vectors were taken.
  */
-import { barlowTransform, euclideanRhythm, euclideanComplement, bellCurveRandomSteps } from "./rhythm.js";
+import { barlowTransform, euclideanRhythm, bellCurveRandomSteps } from "./rhythm.js";
 import { rng, seedFromSteps } from "./rng.js";
 // The package's own rotate, so progressive offset turns the same way as the
 // UI's Rotate transform.
@@ -48,9 +48,9 @@ const countOnsets = (steps) => steps.reduce((a, s) => a + (s ? 1 : 0), 0);
  * Split a progressive expression into its parts, or return null when the
  * string isn't progressive (so callers can fall through to the pure parser).
  *
- *   E(1,8)>8      → { kind:"transform", base:"E(1,8)", type:"b", target:8 }
- *   E(1,8)W>8     → transformer letter sits BEFORE the '>', defaulting to
- *                   Barlow when absent — the C++ rule, not an invention here
+ *   E(1,8)>8      → { kind:"transform", base:"E(1,8)", type:"e", target:8 }
+ *   E(1,8)W>8     → transformer letter sits BEFORE the '>'; with none, the
+ *                   base's own generator (defaultTransformer: E() Euclid ...)
  *   E(3,8)%2      → { kind:"offset",   base:"E(3,8)", step:2 }
  *   E(3,8)+3      → same as %; '+' is the legacy spelling, and is only an
  *                   offset when what follows is numeric (`pat+pat` is
@@ -63,7 +63,8 @@ export function parseProgressive(input) {
 
   let m = src.match(/^(.*?)([bwed])?\s*>\s*(\d+)$/i);
   if (m && m[1].trim()) {
-    return { kind: "transform", base: m[1].trim(), type: (m[2] || "b").toLowerCase(), target: +m[3], source: src };
+    return { kind: "transform", base: m[1].trim(), type: m[2] ? m[2].toLowerCase() : defaultTransformer(m[1]),
+             target: +m[3], source: src };
   }
   m = src.match(/^(.*?)\s*%\s*(-?\d+)$/);
   if (m && m[1].trim()) return { kind: "offset", base: m[1].trim(), step: +m[2], source: src };
@@ -75,6 +76,28 @@ export function parseProgressive(input) {
   return null;
 }
 
+/**
+ * The transformer a bare `>` uses (2026-12-02, the maintainer's call, in the C++ engine the same day:
+ * UPIParser.cpp defaultTransformer): the base's own generator when the base is a single E(...), B(...), W(...) or
+ * D(...), after any {accent} prefix. So E(1,8)>8 gains an onset a trigger by Euclid and B(1,8)>8 by Barlow (they
+ * start alike and agree on twos; Barlow handles prime lengths). Any other base (digits, a polygon, a combination):
+ * Barlow, as every bare `>` was before. A letter before `>` always wins (E(1,8)B>8 is Barlow).
+ */
+export function defaultTransformer(base) {
+  let s = String(base ?? "").trim();
+  if (s.startsWith("{") && s.includes("}")) s = s.slice(s.indexOf("}") + 1).trim();
+  if (s.length < 4 || s[1] !== "(" || !s.endsWith(")")) return "b";
+  let depth = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === "(") depth++;
+    else if (c === ")") { if (--depth === 0 && i !== s.length - 1) return "b"; }
+    else if (depth === 0 && (c === "+" || c === "-")) return "b";
+  }
+  const g = s[0].toLowerCase();
+  return "ebwd".includes(g) ? g : "b";
+}
+
 /** One transform step: move the onset count ONE toward the target. */
 function transformStep(steps, type, target) {
   const cur = countOnsets(steps);
@@ -83,7 +106,10 @@ function transformStep(steps, type, target) {
   switch (type) {
     case "w": return barlowTransform(steps, next, { wolrabMode: true });
     case "e": return euclideanRhythm(next, steps.length);
-    case "d": return euclideanComplement(next, steps.length);
+    // Dilcue: the D(k,n) generator, the complement of E(n-k,n), so it lands on `next` onsets (PatternUtils.cpp
+    // generateEuclideanTransformation's antiMode). Until 2026-12-02 this was euclideanComplement (E(n-k,n) itself,
+    // not complemented), which jumped between k and n-k onsets and never reached the target: unpinned until then.
+    case "d": return euclideanRhythm(steps.length - next, steps.length).map((b) => (b ? 0 : 1));
     case "b":
     default:  return barlowTransform(steps, next);
   }

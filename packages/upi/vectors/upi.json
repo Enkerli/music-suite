@@ -1217,7 +1217,7 @@
     "input": "E(3,8)>8",
     "kind": "transform",
     "base": "E(3,8)",
-    "type": "b",
+    "type": "e",
     "target": 8,
     "step": null,
     "at": [
@@ -1228,17 +1228,17 @@
      },
      {
       "trigger": 2,
-      "steps": "10010011",
+      "steps": "10101010",
       "label": "E(3,8)>8"
      },
      {
       "trigger": 3,
-      "steps": "10011011",
+      "steps": "10110110",
       "label": "E(3,8)>8"
      },
      {
       "trigger": 5,
-      "steps": "11111011",
+      "steps": "11111110",
       "label": "E(3,8)>8"
      }
     ]
