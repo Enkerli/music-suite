@@ -73,6 +73,13 @@ Bindings · RND Companion · Bus Monitor · Bridge (CLI)
 *(PCS Pads · Voice Split · Mono Merge are the KT-item-8 additions.
 RND Companion talks to Cymaforma RND hardware over Web MIDI.)*
 
+## Firmware
+
+- **mvane yard** — a firmware for the M-VAVE FM-1 (C, on fm1-base): chords
+  from any pitch-class set, UPI rhythms for its arpeggiator, WindCore, a
+  retrospective recorder. Its own repo; what it shares with the suite:
+  [MVANE_YARD.md](MVANE_YARD.md).
+
 ## Data & foundation repos
 
 - **enkerli-juce** — the shared plugin foundation (archetypes, bridge,
@@ -89,5 +96,6 @@ CODE_CENSUS (dead code + stopped migrations, 2026-07-27) · GLOSSARY (vocabulary
 things run) · MASTER_PLAN (roadmap spine) · USE_CASES · CONTROL_PLANE ·
 WORKSPACE_PLUGIN · GLORIARP_BRIEF + GLORIARP_AUDIT · LIBRARY_SPEC +
 schemas/ · JUCE_INDEPENDENCE · A11Y_TEST_PLAN + A11Y_AUDIT + UX_AUDIT ·
-BROWSER_TEST · NOTATION_SYSTEMS · JAM · personas · site (single-source
+BROWSER_TEST · NOTATION_SYSTEMS · MVANE_YARD (the FM-1 firmware) · TUNING
+(a proposal) · JAM · personas · site (single-source
 site copy) · **HANDOFF.md** (repo root — start there).

@@ -34,6 +34,11 @@ The full list, with plugin codes and formats, is
 `npm run check-inventory`); what each name means is
 [docs/GLOSSARY.md](docs/GLOSSARY.md).
 
+One more piece is not an app: **mvane yard**, a firmware for the M-VAVE FM-1
+synth, carries the suite's pitch-class sets, UPI rhythms and WindCore onto a
+small device ([docs/MVANE_YARD.md](docs/MVANE_YARD.md)). Tuning beyond 12-TET
+is a proposal for now: [docs/TUNING.md](docs/TUNING.md).
+
 ## Packages
 
 Sixteen `@enkerli/*` packages, one line each in
