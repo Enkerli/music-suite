@@ -7,8 +7,9 @@ const QUALITIES = [[145,""],[137,"m"],[1169,"7"],[2193,"maj7"],[1161,"m7"],[73,"
 /**
  * Rosette: the core: a harmonic phase sequencer, as pure functions.
  *
- * The picture: petals turn round a centre, each at its own speed, and gates sit
- * at fixed angles. A petal passing a gate plays a note. Each petal makes a
+ * The picture: petals turn round a centre, each on its own ring at its own
+ * speed, and lines are drawn across the rings, anywhere, as Harmony Bloom
+ * draws them. A petal crossing a line plays a note. Each petal makes a
  * whole number of turns per cycle (base + i x spread), so the polyrhythm comes
  * round again every cycle; the speeds spreading outward (Harmony Bloom's speed
  * offset) is what makes the patterns bloom and close.
@@ -72,9 +73,10 @@ function defaultConfig() {
     spread: 1,          // more turns per cycle for each petal outward (negative: fewer)
     stagger: 0,         // 0..1: the petals' starting angles fanned round the circle
     cycleBeats: 16,     // the cycle: every petal is back where it started after this many beats
-    gates: [            // where notes fire: an angle (0..1 round the circle), an octave, a chance
-      { angle: 0, octave: 0, chance: 1, channel: 1 },
-      { angle: 0.5, octave: 1, chance: 0.6, channel: 1 },
+    gates: [            // the lines notes fire on: two ends (in units of the outer ring's radius, from the
+                        // centre, y down), an octave, a chance. These two: from the centre up, and down.
+      { x1: 0, y1: 0, x2: 0, y2: -1.07, octave: 0, chance: 1, channel: 1 },
+      { x1: 0, y1: 0, x2: 0, y2: 1.07, octave: 1, chance: 0.6, channel: 1 },
     ],
     density: 0.8,       // 0..1: how many of the possible notes play (the strongest first)
     loop: true,         // the same rolls every cycle (a loop to keep), or new ones each time
@@ -215,6 +217,47 @@ function nameChord(QUALITIES, notes) {
 /** Petal i's turns per cycle: base + i x spread (0 or fewer: it rests). */
 const petalTurns = (cfg, i) => cfg.base + i * cfg.spread;
 
+/** The innermost ring's radius, as a share of the outermost's. */
+const INNER = 0.2;
+
+/** Petal i's ring: its radius, in units of the outer ring's (inner petals on the small rings). */
+const ringRadius = (cfg, i) => INNER + ((1 - INNER) * (i + 0.5)) / cfg.petals;
+
+/** An angle round the circle, 0..1 clockwise from the top, as a point (y down, as the Scene draws). */
+const pointAt = (angle, r) => [r * Math.sin(angle * 2 * Math.PI), -r * Math.cos(angle * 2 * Math.PI)];
+
+/** A gate as a line: one written with an `angle` (as Rosette v0 kept them) is the line from the centre that way. */
+function gateLine(g) {
+  if (typeof g.angle === "number" && typeof g.x2 !== "number") {
+    const [x, y] = pointAt(g.angle, 1.07);
+    return { x1: 0, y1: 0, x2: x, y2: y, octave: g.octave || 0, chance: g.chance === undefined ? 1 : g.chance, channel: g.channel || 1 };
+  }
+  return g;
+}
+
+/**
+ * Where a line crosses a ring of radius r: the angles (0..1) of the points where
+ * the segment meets the circle, none, one or two. A line from the centre meets
+ * each ring it reaches once; a chord across the rosette meets a ring twice.
+ * A line that only touches a ring does not count.
+ */
+function lineHits(g, r) {
+  const dx = g.x2 - g.x1, dy = g.y2 - g.y1;
+  const a = dx * dx + dy * dy;
+  if (a < 1e-12) return [];
+  const b = 2 * (g.x1 * dx + g.y1 * dy), c = g.x1 * g.x1 + g.y1 * g.y1 - r * r;
+  const disc = b * b - 4 * a * c;
+  if (disc <= 1e-12) return [];
+  const out = [], s = Math.sqrt(disc);
+  for (const t of [(-b - s) / (2 * a), (-b + s) / (2 * a)]) {
+    if (t < 0 || t >= 1) continue;
+    const x = g.x1 + t * dx, y = g.y1 + t * dy;
+    const ang = Math.atan2(x, -y) / (2 * Math.PI);
+    out.push(ang - Math.floor(ang));
+  }
+  return out;
+}
+
 /** Petal i's angle (0..1) at a beat: where it started plus its turns so far. */
 function petalAngle(cfg, i, beat) {
   const turns = petalTurns(cfg, i);
@@ -223,10 +266,12 @@ function petalAngle(cfg, i, beat) {
 }
 
 /**
- * Every petal-passes-gate event with its beat in [b0, b1), sorted by beat.
- * Solved, not stepped: petal i is at angle g on beats (g - phase + m) x cycle /
- * turns for whole m. Each event carries m (which pass it is), so it can roll
- * the same dice every time it is found.
+ * Every petal-crosses-line event with its beat in [b0, b1), sorted by beat.
+ * Solved, not stepped: a line meets petal i's ring at angles g (lineHits), and
+ * the petal is at angle g on beats (g - phase + m) x cycle / turns for whole m.
+ * Each event carries m (which pass it is) and which of the line's crossings of
+ * that ring it is (hit), so it can roll the same dice every time it is found;
+ * and its angle, which is where on the ring it plays.
  */
 function crossings(cfg, b0, b1) {
   const out = [];
@@ -236,16 +281,20 @@ function crossings(cfg, b0, b1) {
     if (turns <= 0) continue;
     const per = cfg.cycleBeats / turns;           // beats a turn
     const phase = (cfg.stagger * i) / cfg.petals;
+    const r = ringRadius(cfg, i);
     for (let j = 0; j < cfg.gates.length; j++) {
-      const g = cfg.gates[j].angle - Math.floor(cfg.gates[j].angle);
-      const lo = Math.floor(b0 / per + phase - g) - 1, hi = Math.ceil(b1 / per + phase - g) + 1;
-      for (let m = lo; m <= hi; m++) {
-        const beat = (g - phase + m) * per;       // the one formula: an event is in exactly one window
-        if (beat >= b0 && beat < b1) out.push({ beat, petal: i, gate: j, pass: m });
+      const hits = lineHits(gateLine(cfg.gates[j]), r);
+      for (let k = 0; k < hits.length; k++) {
+        const g = hits[k];
+        const lo = Math.floor(b0 / per + phase - g) - 1, hi = Math.ceil(b1 / per + phase - g) + 1;
+        for (let m = lo; m <= hi; m++) {
+          const beat = (g - phase + m) * per;     // the one formula: an event is in exactly one window
+          if (beat >= b0 && beat < b1) out.push({ beat, petal: i, gate: j, hit: k, angle: g, pass: m });
+        }
       }
     }
   }
-  out.sort((a, b) => a.beat - b.beat || a.petal - b.petal || a.gate - b.gate);
+  out.sort((a, b) => a.beat - b.beat || a.petal - b.petal || a.gate - b.gate || a.hit - b.hit);
   return out;
 }
 
@@ -270,9 +319,10 @@ function metricWeight(beat) {
 function keeps(cfg, ev) {
   const turns = petalTurns(cfg, ev.petal);
   const pass = cfg.loop ? ((ev.pass % turns) + turns) % turns : ev.pass;
-  const chanceRoll = hash01(cfg.seed, ev.petal, ev.gate, pass * 2);
+  const die = ev.gate + 64 * (ev.hit || 0);       // a line's second crossing of a ring rolls its own dice
+  const chanceRoll = hash01(cfg.seed, ev.petal, die, pass * 2);
   if (chanceRoll >= cfg.gates[ev.gate].chance) return false;
-  const strength = (metricWeight(ev.beat) + 0.35 * hash01(cfg.seed, ev.petal, ev.gate, pass * 2 + 1)) / 1.35;
+  const strength = (metricWeight(ev.beat) + 0.35 * hash01(cfg.seed, ev.petal, die, pass * 2 + 1)) / 1.35;
   return strength > 1 - cfg.density;
 }
 
@@ -329,6 +379,7 @@ function plan(cfg, b0, b1, harmonyAt) {
       channel: cfg.gates[ev.gate].channel,
       petal: ev.petal,
       gate: ev.gate,
+      angle: ev.angle,                 // where on its ring it plays (for the picture)
     });
   }
   const pads = chordStarts(cfg, b0, b1).map((beat) => ({ beat, notes: harmonyAt(beat).pad, length: cfg.beatsPerChord }));
@@ -353,14 +404,24 @@ function plan(cfg, b0, b1, harmonyAt) {
  * and the tempo, from the moment PLAY was pressed. Either way each tick plans
  * the beats from where the last tick stopped to a little ahead, and every note
  * goes out with `at`, on its exact sample.
+ *
+ * The lines, as Harmony Bloom has them: drag on the rosette to draw one (up to
+ * MAX_LINES), drag a line to move it, drag an end to turn or stretch it,
+ * double-click (or right-click) a line to take it away. They are kept with the
+ * project. A note that plays flashes where its petal crossed the line, at the
+ * moment it sounds; a crossing that density or chance left out does not.
  */
 
 const LOOKAHEAD = 0.25;            // beats planned past the beat now
-const W = 520, H = 560, CX = 260, CY = 250, R0 = 40, R1 = 200;   // the drawing's units
-const INK = "#1d1b17", PAPER = "#f4efe4", ACCENT = "#c2410c", SOFT = "#8a8173";
+const W = 520, H = 620, CX = 260, CY = 250, R1 = 200;   // the drawing's units; R1 the outer ring
+const TOP = 8, BOTTOM = 466;       // where lines can be drawn (above the progression and the controls)
+const MAX_LINES = 8, MIN_LINE = 12;
+const INK = "#1d1b17", PAPER = "#f4efe4", ACCENT = "#c2410c", SOFT = "#8a8173", RING = "#d9cfbd";
+const KEYS = ["C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
 
 let cfg, harmony, held = [], lastNote = 60, until = null, freeStart = null, freeBpm = 100;
-let c = null, petalDots = [], gateLines = [], chordText = null, progText = null;
+let c = null, petalDots = [], lineObjs = [], chordText = null, progText = null;
+let pending = [], petalLit = [], lineLit = [], drawing = null;
 
 // ---------------------------------------------------------------- harmony
 
@@ -403,6 +464,7 @@ function onTick() {
   const k = clock();
   if (!k.running) {
     until = null;
+    pending = [];
     draw(null);
     return;
   }
@@ -412,12 +474,16 @@ function onTick() {
   if (b1 > b0) {
     const p = plan(cfg, b0, b1, harmonyAt);
     const spb = 60 / k.bpm;
-    for (const n of p.notes)
-      note(1, n.pitch, n.velocity, n.length * spb, { at: k.at(n.beat), channel: n.channel });
+    for (const n of p.notes) {
+      const at = k.at(n.beat);
+      note(1, n.pitch, n.velocity, n.length * spb, { at, channel: n.channel });
+      pending.push({ at, petal: n.petal, gate: n.gate, angle: n.angle });   // its flash, when it sounds
+    }
     for (const pad of p.pads)
       for (const n of pad.notes) note(2, n, 64, pad.length * spb * 0.97, { at: k.at(pad.beat), channel: 2 });
     until = b1;
   }
+  flashDue();
   draw(k.beat);
 }
 
@@ -435,42 +501,136 @@ function onInput(n, value) {
 
 // ---------------------------------------------------------------- the drawing
 
-const polar = (angle, r) => [CX + r * Math.sin(angle * 2 * Math.PI), CY - r * Math.cos(angle * 2 * Math.PI)];
-const ringOf = (i) => R0 + ((R1 - R0) * (i + 0.5)) / cfg.petals;
+const ringOf = (i) => R1 * ringRadius(cfg, i);
+const polar = (angle, r) => { const p = pointAt(angle, r); return [CX + p[0], CY + p[1]]; };
+const toUnits = (x, y) => [(x - CX) / R1, (y - CY) / R1];
+const toCanvas = (x, y) => [CX + x * R1, CY + y * R1];
+const clampX = (x) => Math.max(TOP, Math.min(W - TOP, x));
+const clampY = (y) => Math.max(TOP, Math.min(BOTTOM, y));
 
-/** The rings, gates and petals: made again whenever their number changes. */
+/** Everything, made again whenever what is drawn changes in number (petals, lines, the key). */
 function layout() {
   c.clear();
   c.size(W, H);
   c.background(PAPER);
   petalDots = [];
-  gateLines = [];
+  lineObjs = [];
+  petalLit = [];
+  lineLit = [];
   for (let i = 0; i < cfg.petals; i++)
-    c.circle({ x: CX, y: CY, r: ringOf(i), stroke: "#d9cfbd", strokeWidth: 1, fill: "#00000000", interactive: false });
-  for (let j = 0; j < cfg.gates.length; j++) {
-    const [x, y] = polar(cfg.gates[j].angle, R1 + 14);
-    gateLines.push(c.line({ x1: CX, y1: CY, x2: x, y2: y, stroke: SOFT, width: 2, cap: "round", interactive: false }));
-  }
-  for (let i = 0; i < cfg.petals; i++)
-    petalDots.push(c.circle({ x: CX, y: CY - ringOf(i), r: 7, fill: INK, trail: 0.35, interactive: false }));
-  chordText = c.text({ x: CX, y: CY + 6, text: "", size: 22, align: "center", fill: INK });
-  progText = c.text({ x: CX, y: 478, text: "", size: 13, align: "center", fill: SOFT, maxTextWidth: 480 });
+    c.circle({ x: CX, y: CY, r: ringOf(i), stroke: RING, strokeWidth: 1, fill: "#00000000", interactive: false });
+  chordText = c.text({ x: CX, y: CY + 6, text: "", size: 22, align: "center", fill: INK, interactive: false });
+  for (let j = 0; j < cfg.gates.length; j++) lineObjs.push(makeLine(j));
+  for (let i = 0; i < cfg.petals; i++)          // a Scene keeps at most 8 trails: the inner petals have them
+    petalDots.push(c.circle({ x: CX, y: CY - ringOf(i), r: 7, fill: INK, trail: i < 8 ? 0.3 : 0, interactive: false }));
+  progText = c.text({ x: CX, y: 482, text: harmony.map((h) => h.symbol).join("  "), size: 13, align: "center",
+    fill: SOFT, maxTextWidth: 490, interactive: false });
+  c.text({ x: CX, y: 606, size: 10, align: "center", fill: SOFT, interactive: false, maxTextWidth: 500,
+    text: "drag: draw a line  /  drag a line or an end: move it  /  double-click a line: remove it" });
   controls();
-  progText.set({ text: harmony.map((h) => h.symbol).join("  ") });
+  listen();
 }
 
-/** Where the petals are: from the beat, not from a counter. A petal near a gate lights. */
+/** Line j, its two ends to drag, and what the mouse does to them. */
+function makeLine(j) {
+  const g = cfg.gates[j];
+  const [x1, y1] = toCanvas(g.x1, g.y1), [x2, y2] = toCanvas(g.x2, g.y2);
+  const line = c.line({ x1, y1, x2, y2, stroke: SOFT, width: 2, cap: "round", hitPad: 7, cursor: "move",
+    tooltip: "drag to move, double-click to remove" });
+  const ends = [c.circle({ x: x1, y: y1, r: 4, fill: SOFT, hitPad: 6, cursor: "grab" }),
+    c.circle({ x: x2, y: y2, r: 4, fill: SOFT, hitPad: 6, cursor: "grab" })];
+  const o = { line, ends };
+  line.on("drag", (e) => {
+    const p = toCanvas(cfg.gates[j].x1, cfg.gates[j].y1), q = toCanvas(cfg.gates[j].x2, cfg.gates[j].y2);
+    const dx = Math.max(TOP - Math.min(p[0], q[0]), Math.min(W - TOP - Math.max(p[0], q[0]), e.dx));
+    const dy = Math.max(TOP - Math.min(p[1], q[1]), Math.min(BOTTOM - Math.max(p[1], q[1]), e.dy));
+    moveEnd(j, 0, p[0] + dx, p[1] + dy);
+    moveEnd(j, 1, q[0] + dx, q[1] + dy);
+    if (e.stop) e.stop();
+  });
+  const remove = (e) => {
+    if (e && e.stop) e.stop();
+    cfg.gates.splice(j, 1);
+    layout();
+  };
+  line.on("doubleclick", remove);
+  line.on("rightclick", remove);
+  for (let k = 0; k < 2; k++) {
+    ends[k].on("drag", (e) => { moveEnd(j, k, clampX(e.x), clampY(e.y)); if (e.stop) e.stop(); });
+    ends[k].on("dragstart", (e) => { if (e.stop) e.stop(); });
+  }
+  line.on("dragstart", (e) => { if (e.stop) e.stop(); });
+  return o;
+}
+
+/** One end of line j to a point of the Scene: the line, its handle and the kept line follow. */
+function moveEnd(j, k, x, y) {
+  const g = cfg.gates[j], o = lineObjs[j];
+  const [ux, uy] = toUnits(x, y);
+  if (k === 0) { g.x1 = ux; g.y1 = uy; o.line.set({ x1: x, y1: y }); }
+  else { g.x2 = ux; g.y2 = uy; o.line.set({ x2: x, y2: y }); }
+  o.ends[k].set({ x, y });
+}
+
+/**
+ * Drawing a new line: from where the drag starts on the rosette, to where it
+ * ends. Heard on the Scene, after its objects: a drag on a line or a control
+ * never gets here. Made again with the drawing (in case clear() lets them go),
+ * the ones before taken off first.
+ */
+let heard = null;
+function listen() {
+  if (heard) for (const name in heard) c.off(name, heard[name]);
+  heard = {};
+  heard.dragstart = (e) => {
+    const x = e.x - (e.totalX || 0), y = e.y - (e.totalY || 0);
+    if (y > BOTTOM || cfg.gates.length >= MAX_LINES) return;
+    const [ux, uy] = toUnits(x, y);
+    cfg.gates.push({ x1: ux, y1: uy, x2: ux, y2: uy, octave: 0, chance: 1, channel: 1 });
+    drawing = cfg.gates.length - 1;
+    lineObjs.push(makeLine(drawing));
+    moveEnd(drawing, 1, clampX(e.x), clampY(e.y));
+  };
+  heard.drag = (e) => { if (drawing !== null) moveEnd(drawing, 1, clampX(e.x), clampY(e.y)); };
+  heard.dragend = () => {
+    if (drawing === null) return;
+    const g = cfg.gates[drawing];
+    drawing = null;
+    if (Math.hypot(g.x2 - g.x1, g.y2 - g.y1) * R1 < MIN_LINE) cfg.gates.pop();
+    layout();                         // the new line's handlers, numbered with the rest
+  };
+  for (const name in heard) c.on(name, heard[name]);
+}
+
+/** The notes whose time has come: a ring of light where each crossed its line, its petal and its line lit. */
+function flashDue() {
+  if (!c) return;
+  const t = now(), keep = [];
+  for (const f of pending) {
+    if (f.at > t) { keep.push(f); continue; }
+    if (f.petal >= cfg.petals) continue;
+    const [x, y] = polar(f.angle, ringOf(f.petal));
+    const ring = c.circle({ x, y, r: 6, fill: "#00000000", stroke: ACCENT, strokeWidth: 2.5, opacity: 0.9, interactive: false });
+    ring.animate({ r: 20, opacity: 0 }, { duration: 0.45, ease: "outCubic" }, () => ring.remove());
+    petalLit[f.petal] = t + 0.12;
+    lineLit[f.gate] = t + 0.1;
+  }
+  pending = keep;
+}
+
+/** Where the petals are: from the beat, not from a counter. A petal and its line light as its note sounds. */
 function draw(beat) {
   if (!c) return;
+  const t = now();
   for (let i = 0; i < petalDots.length; i++) {
     const a = beat === null ? (cfg.stagger * i) / cfg.petals : petalAngle(cfg, i, beat);
     const [x, y] = polar(a, ringOf(i));
-    let lit = false;
-    for (const g of cfg.gates) {
-      const d = Math.abs(a - (g.angle - Math.floor(g.angle)));
-      if (Math.min(d, 1 - d) < 0.012) lit = true;
-    }
+    const lit = petalLit[i] > t;
     petalDots[i].set({ x, y, fill: lit ? ACCENT : INK, r: lit ? 10 : 7 });
+  }
+  for (let j = 0; j < lineObjs.length; j++) {
+    const lit = lineLit[j] > t;
+    lineObjs[j].line.set({ stroke: lit ? ACCENT : SOFT, width: lit ? 3 : 2 });
   }
   const h = beat === null ? harmony[0] : harmonyAt(beat);
   const name = h.symbol || "";
@@ -480,10 +640,10 @@ function draw(beat) {
   }
 }
 
-/** The controls, drawn under the rosette. Each is kept with the project under its name; `param` puts it in the DAW. */
+/** The controls, under the rosette. Each is kept with the project under its name; `param` puts it in the DAW. */
 function controls() {
-  c.theme({ accent: ACCENT, body: "#e9e1d2", edge: "#cfc4b0", track: "#d9cfbd", text: INK, label: SOFT, font: 11 });
-  const y = 520, again = () => { harmony = buildHarmony(); layout(); };
+  c.theme({ accent: ACCENT, body: "#e9e1d2", edge: "#cfc4b0", track: RING, text: INK, label: SOFT, font: 11 });
+  const y = 540, again = () => { harmony = buildHarmony(); layout(); };
   c.knob({ x: 40, y, size: 52, name: "density", label: "DENSITY", value: cfg.density, min: 0, max: 1, param: true,
     onChange: (v) => { cfg.density = v; } });
   c.knob({ x: 104, y, size: 52, name: "spread", label: "SPREAD", value: cfg.spread, min: -3, max: 3, step: 1, param: true,
@@ -493,24 +653,33 @@ function controls() {
   c.knob({ x: 232, y, size: 52, name: "stagger", label: "STAGGER", value: cfg.stagger, min: 0, max: 1, param: true,
     onChange: (v) => { cfg.stagger = v; } });
   c.knob({ x: 296, y, size: 52, name: "key", label: "KEY", value: cfg.tonic, min: 0, max: 11, step: 1,
+    format: (v) => KEYS[mod12(Math.round(v))],
     onChange: (v) => { if (Math.round(v) !== cfg.tonic) { cfg.tonic = Math.round(v); again(); } } });
-  c.button({ x: 340, y: y - 30, w: 76, h: 26, name: "new", label: "NEW",
-    onPress: () => { cfg.seed = (cfg.seed % 9973) + 1; again(); } });
-  c.toggle({ x: 340, y: y + 4, w: 76, h: 26, name: "minor", label: "MINOR", value: cfg.mode === "minor",
+  // The switches, with their names beside them (a toggle's own label would run off the Scene).
+  c.toggle({ x: 342, y: 513, w: 40, h: 22, name: "minor", label: "", value: cfg.mode === "minor",
     onChange: (v) => { const m = v ? "minor" : "major"; if (m !== cfg.mode) { cfg.mode = m; again(); } } });
-  c.toggle({ x: 428, y: y - 30, w: 76, h: 26, name: "loop", label: "LOOP", value: cfg.loop,
+  c.text({ x: 388, y: 524, text: "MINOR", size: 11, fill: SOFT, baseline: "middle", interactive: false });
+  c.toggle({ x: 342, y: 547, w: 40, h: 22, name: "loop", label: "", value: cfg.loop,
     onChange: (v) => { cfg.loop = !!v; } });
-  c.button({ x: 428, y: y + 4, w: 76, h: 26, name: "play", label: "PLAY",
-    onPress: () => { freeStart = freeStart === null ? now() : null; until = null; } });
+  c.text({ x: 388, y: 558, text: "LOOP", size: 11, fill: SOFT, baseline: "middle", interactive: false });
+  c.button({ x: 440, y: 504, w: 70, h: 26, name: "play", label: "PLAY",
+    onPress: () => { freeStart = freeStart === null ? now() : null; until = null; pending = []; } });
+  c.button({ x: 440, y: 536, w: 70, h: 26, name: "new", label: "NEW",
+    onPress: () => { cfg.seed = (cfg.seed % 9973) + 1; again(); } });
+  c.button({ x: 440, y: 568, w: 70, h: 26, name: "lines", label: "2 LINES",
+    tooltip: "back to the two lines from the centre",
+    onPress: () => { cfg.gates = defaultConfig().gates; layout(); } });
 }
 
 // ---------------------------------------------------------------- start
 
 function onStart() {
   cfg = state.cfg || defaultConfig();
+  cfg.gates = (cfg.gates || defaultConfig().gates).map(gateLine);   // lines kept by Rosette v0 as angles
   state.cfg = cfg;                      // kept with the project (the knobs keep their own values too)
   harmony = buildHarmony();
   until = null;
+  pending = [];
   c = canvas(1);
   layout();
   draw(null);
