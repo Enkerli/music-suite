@@ -30,7 +30,7 @@ class VaneProcessor extends AudioWorkletProcessor {
           this.bufPtr  = this.ex.vane_buffer();
           // Stereo: vane_buffer() is the LEFT channel (kept as-is for mono
           // consumers like the CLI); vane_buffer_r() is the right.
-          this.bufPtrR = this.ex.vane_buffer_r ? this.ex.vane_buffer_r() : 0;
+          this.bufPtrR = this.ex.vane_buffer_r ? this.ex.vane_buffer_r() : 0; this.vMem = null;
           for (const q of this.pending) this.dispatch(q);
           this.pending = [];
           this.port.postMessage({ type: 'ready' });
@@ -96,28 +96,42 @@ class VaneProcessor extends AudioWorkletProcessor {
     }
   }
 
+  /** The three views onto WASM memory, made again only when the memory grows (which detaches the old
+   *  ArrayBuffer) or the block size changes: a new Float32Array per block is garbage the audio thread
+   *  has to collect, and a collection there is a click. */
+  views(n) {
+    const mem = this.ex.memory.buffer;
+    if (this.vMem !== mem || this.vN !== n) {
+      this.vMem = mem; this.vN = n;
+      this.vIn = this.ex.vane_input_buffer ? new Float32Array(mem, this.ex.vane_input_buffer(), n) : null;
+      this.vL = new Float32Array(mem, this.bufPtr, n);
+      this.vR = this.bufPtrR ? new Float32Array(mem, this.bufPtrR, n) : null;
+    }
+  }
+
   process(inputs, outputs) {
     const out = outputs[0];
     if (!this.ex || !out || out.length === 0) return true;
     const n = out[0].length;
+    this.views(n);
     // The microphone (or any input the page connects): its channels averaged, into the engine's input buffer,
     // where the voice tracker reads it during vane_render. No input connected = no voice.
     if (this.ex.vane_input_buffer) {
       const inp = inputs && inputs[0];
       if (inp && inp.length > 0 && inp[0].length >= n) {
-        const buf = new Float32Array(this.ex.memory.buffer, this.ex.vane_input_buffer(), n);
+        const buf = this.vIn;
         if (inp.length === 1) buf.set(inp[0].subarray(0, n));
         else for (let i = 0; i < n; i++) { let s = 0; for (let c = 0; c < inp.length; c++) s += inp[c][i]; buf[i] = s / inp.length; }
         if (!this.inputOn) { this.ex.vane_set_input_active(1); this.inputOn = true; }
       } else if (this.inputOn) { this.ex.vane_set_input_active(0); this.inputOn = false; }
     }
     this.ex.vane_render(n);
-    // Re-derive the views each block: WASM memory can be detached/resized.
+    this.views(n);                                   // vane_render can grow the memory: check again
     // True stereo (unison width/chords pan sub-voices across the field);
     // channel 0 = left, channel 1 = right, extra channels mirror the right.
-    const bufL = new Float32Array(this.ex.memory.buffer, this.bufPtr, n);
+    const bufL = this.vL;
     if (out.length > 1 && this.bufPtrR) {
-      const bufR = new Float32Array(this.ex.memory.buffer, this.bufPtrR, n);
+      const bufR = this.vR;
       out[0].set(bufL);
       for (let ch = 1; ch < out.length; ch++) out[ch].set(bufR);
     } else {

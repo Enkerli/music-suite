@@ -159,12 +159,15 @@ export function clap(ctx, p = {}) {
   const burstR = decayRate(burstMs, sr), tailR = decayRate(tailMs, sr);
   // The bursts are several hands not quite together. Without them this is a
   // short snare, which is the usual way a synthesised clap goes wrong.
+  // Each burst's envelope is a running product (amp *= burstR) rather than
+  // Math.pow per sample per burst: the same curve, a multiply instead of a pow.
   let tail = 0, tailAmp = 0;
+  const amp = new Float64Array(bursts);
   for (let i = 0; i < total; i++) {
     let v = 0;
     for (let b = 0; b < bursts; b++) {
-      const start = b * gap;
-      if (i >= start) v += velocity * gain * Math.pow(burstR, i - start);
+      if (i === b * gap) amp[b] = velocity * gain;
+      v += amp[b]; amp[b] *= burstR;
     }
     if (i === gap * (bursts - 1)) tailAmp = velocity * gain * 0.55;
     tail = tailAmp; tailAmp *= tailR;
