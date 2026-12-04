@@ -41,6 +41,11 @@ each learning from your feedback, is §15.
   chosen version plays with the host's transport, a channel per part; a
   line (and its chords) can be recorded from MIDI in; the session keeps
   everything. Built and run on Linux; not yet tried in a DAW.
+- The FM-1 (§11, last): the engine in C in mvane yard (`core/arrange.c`),
+  checked against this package's own results (27 phrases: candidates,
+  paths, runners-up, versions, learning). Not on the device yet; the
+  playflow is a proposal in mvane yard's
+  [docs/ARRANGE.md](https://github.com/Enkerli/mvane-yard/blob/main/docs/ARRANGE.md).
 
 Try it:
 
@@ -353,7 +358,16 @@ After that, in this order (decided 2026-12-04):
 4. **A plugin** (the page is already the suite's plugin UI pattern: JUCE
    reads `apps/`), before the FM-1.
 5. **The FM-1:** a C port of the core, and a "playflow" firmware on the
-   Hub.
+   Hub. The port is done (mvane yard's `core/arrange.c`, without
+   counterpoint); the playflow is next.
+
+**A quirk the port keeps.** `chordFor` hears a note past the last frame
+against the first frame, and then, since `before` is negative, as an
+anticipation of the second frame whenever it is a member of that chord.
+The barbershop test line ("around the circle", 24 beats over 20) ends
+with two such notes: its D3 is heard against C, its last E3 against A7.
+The C port reproduces this so the two agree; the fix (the last frame, no
+anticipation) should land here first, then in the port and its vectors.
 
 **Representation, not notation.** The output is MIDI, and the views are
 grids: pitch by time now, and later tabs and pad-grid fingerings (the

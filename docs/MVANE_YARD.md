@@ -18,6 +18,7 @@ side.
 | **Serpe's transforms** (rotate, Barlow, short/long, progressive notation) | ROTATE, ONSETS, SHORT, LONG, ROT BY, ONS TO, and `>N`, `%N` on the device | the same vectors |
 | **WindCore**, Vane's reed and cone model | WINDCORE: five sounds, up to four horns, breath from a wind controller | a bit-exact hash and a note-by-note comparison with Vane's C++ |
 | **Takes as MIDI** | A recorder that never stops; what it keeps goes to a DAW as one clip | the page's converters, tested in both directions |
+| **The arranger** ([`@enkerli/arrange`](../packages/arrange), [ARRANGE.md](ARRANGE.md)) | `core/arrange.c`: a line in, a sax soli, barbershop quartet or SATB choir out, versions and a learned taste. Ported, not yet on the device | vectors made by the arranger itself: every note's candidates, the path, runners-up, versions, learning |
 
 ### Pitch-class sets
 
