@@ -1,7 +1,8 @@
 # Adaptive intonation: each chord a slice of one harmonic series (2026-12-04)
 
 *Status: the engine is built in `@enkerli/theory` (`intonation.ts`, 19 tests), and the Arranger page's preview
-plays with it. Not yet: the FM-1 port, MPE out, chord-scale quantization on a page. This is the "intonation"
+plays with it. On the FM-1 (mvane yard 0.22-dev): TUNING, in CHORDS mode and the arranger, MPE out included, not
+yet heard on a device. Not yet: chord-scale quantization on a page. This is the "intonation"
 level of [TUNING.md](TUNING.md), whose questions the maintainer settled here.*
 
 ## The maintainer's brief
@@ -105,9 +106,13 @@ other. In the plugin, the host still gets equal-tempered MIDI for now (the menu 
 
 ## Not yet
 
-- **On the FM-1** (next): `core/intone.c`, the same rules in C. The arranger's parts already sound on their own
-  channels (MIDI 2–6), so each gets its offset as a bend; then the CHORDS mode, and MPE out. The 48-semitone
-  internal bend range gives about 0.6 cent steps; a 2-semitone range, 0.05.
+- **On the FM-1: built, not yet heard** (mvane yard, [docs/INTONATION.md](https://github.com/Enkerli/mvane-yard/blob/main/docs/INTONATION.md)).
+  `core/intone.c` is this engine in C (single precision), checked against 2,946 steps made by this package
+  (`tools/gen_intone_vectors.mjs` there): 0 differ, the worst offset 0.0002 cent. TUNING (SEQ on the SOUND page)
+  sets the seventh rule; CHORDS mode and the arranger's parts (MIDI 2–6) are tuned, each note bent before it
+  sounds, and MPE out carries the bends in its own range. The 48-semitone internal range gives about 0.6 cent
+  steps; a 2-semitone range, 0.03. Its own choice: after 3 s with no chord, the next is read afresh. NOTES mode and
+  MIDI in are not tuned yet, and nothing has been timed on the device.
 - **Chord-scale quantization while playing**: the function is there; a page or the FM-1 has to use it, with the
   chord from a leadsheet, CHORDS mode or detection.
 - **Gliding a held note** that has to give way (two held notes that disagree): today it keeps its pitch.
