@@ -8,3 +8,4 @@ export * from "./search.js";
 export * from "./arrange.js";
 export * from "./preference.js";
 export * from "./ingest.js";
+export * from "./counterpoint.js";

@@ -38,6 +38,7 @@ import { parsePolyUPI, identify, longShort, durations, dynamicDurations, parseNa
 import { createSMF, readSmfNotes } from "@enkerli/midi";
 import {
   arrange, arrangeVersions, arrangementSmf, framesFromLeadsheet, SECTIONS, type MelodyNote,
+  counterpoint, counterVersions, counterpointSmf, defaultCounterWeights, type CounterLineSpec,
   defaultWeights as arrangeDefaultWeights, createPreferenceModel, parsePreferenceModel, serializePreferenceModel,
   recordChoice, effectiveWeights, lineAndChords, type PreferenceModel,
 } from "@enkerli/arrange";
@@ -112,6 +113,13 @@ const USAGE = `msuite <command> …\n  --version                      which buil
                                         r for a rest
   arrange --choose K --versions-file stem.versions.json --model taste.json
                                         learn from your pick: the model leans toward version K
+  counter --chords "<bars>" (--melody line.mid | --line "A4:1 F4:1 …") [-o duo.mid] [--explain]
+          [--lines below|above|above,below] [--grid 1|0.5] [--range E2:B3[,F4:A5]] [--bpm N]
+          [--model counter-taste.json] [--versions N [--seed N]]
+                                        counterpoint (docs/ARRANGE.md §17): independent lines
+                                        against the melody, each with its own rhythm; the melody
+                                        and each line get a track
+  counter --choose K --versions-file stem.versions.json --model counter-taste.json
   melody [--chords "<bars>"] [-o line.mid] [--seed N] [--range D4:G5] [--density 3.5] [--form aaba|abab|sentence|abac]
          [--chromatic 0..1] [--model melody-taste.json] [--versions N]
          [--arrange soli.mid [--arrange-model taste.json] [--section sax-soli|barbershop]]
@@ -209,6 +217,33 @@ function parseArgs(argv: string[]): Args {
 }
 
 const one = (a: Args, n: string): string | undefined => a.flags.get(n)?.[0];
+
+/** A melody from --melody file.mid or --line "Eb5:1 D5:1 r:1 …" (note:beats, r for a rest). */
+function readLineArg(args: Args, cmd: string, tpb: number): MelodyNote[] {
+  let melody: MelodyNote[];
+  const melodyFile = one(args, "melody");
+  const inline = one(args, "line");
+  if (melodyFile) {
+    const r = readSmfNotes(new Uint8Array(readFileSync(melodyFile)));
+    const k = tpb / r.ticksPerBeat;
+    melody = r.notes.map((n) => ({
+      pitch: n.pitch, startTick: Math.round(n.startTick * k), durationTicks: Math.round(n.durationTicks * k),
+      ...(n.velocity !== undefined && { velocity: n.velocity }),
+    }));
+  } else if (inline) {
+    melody = [];
+    let t = 0;
+    for (const tok of inline.trim().split(/\s+/)) {
+      const [name, beats = "1"] = tok.split(":");
+      const ticks = Math.round(Number(beats) * tpb);
+      if (!(ticks > 0)) throw new Error(`${cmd}: bad length in "${tok}" (note:beats, e.g. Eb5:1)`);
+      if (name !== "r") melody.push({ pitch: noteNameToMidi(name!), startTick: t, durationTicks: ticks });
+      t += ticks;
+    }
+  } else throw new Error(`${cmd}: give a line with --melody line.mid or --line "Eb5:1 D5:1 …"`);
+  if (!melody.length) throw new Error(`${cmd}: the melody has no notes`);
+  return melody;
+}
 
 /** Read all of stdin. Async (not readFileSync(0)): a pipe from a slow writer
  *  is non-blocking and readFileSync can throw EAGAIN before data arrives. */
@@ -1026,28 +1061,7 @@ async function main(): Promise<number> {
       const chords = one(args, "chords") ?? one(args, "progression");
       if (!chords) throw new Error('arrange: --chords "<bars>" required, e.g. --chords "Cm7 | F7 | Bbmaj7"');
       const tpb = 480;
-      let melody: MelodyNote[];
-      const melodyFile = one(args, "melody");
-      const inline = one(args, "line");
-      if (melodyFile) {
-        const r = readSmfNotes(new Uint8Array(readFileSync(melodyFile)));
-        const k = tpb / r.ticksPerBeat;
-        melody = r.notes.map((n) => ({
-          pitch: n.pitch, startTick: Math.round(n.startTick * k), durationTicks: Math.round(n.durationTicks * k),
-          ...(n.velocity !== undefined && { velocity: n.velocity }),
-        }));
-      } else if (inline) {
-        melody = [];
-        let t = 0;
-        for (const tok of inline.trim().split(/\s+/)) {
-          const [name, beats = "1"] = tok.split(":");
-          const ticks = Math.round(Number(beats) * tpb);
-          if (!(ticks > 0)) throw new Error(`arrange: bad length in "${tok}" (note:beats, e.g. Eb5:1)`);
-          if (name !== "r") melody.push({ pitch: noteNameToMidi(name!), startTick: t, durationTicks: ticks });
-          t += ticks;
-        }
-      } else throw new Error('arrange: give a line with --melody line.mid or --line "Eb5:1 D5:1 …"');
-      if (!melody.length) throw new Error("arrange: the melody has no notes");
+      const melody = readLineArg(args, "arrange", tpb);
       const sectionId = one(args, "section") ?? "sax-soli";
       const section = SECTIONS[sectionId];
       if (!section) throw new Error(`arrange: unknown section "${sectionId}" (known: ${Object.keys(SECTIONS).join(", ")})`);
@@ -1102,6 +1116,80 @@ async function main(): Promise<number> {
       const s = r.trace.summary;
       console.log(`arrange: ${s.notes} notes · ${Object.entries(s.techniques).map(([k, v]) => `${k} ${v}`).join(", ")} · cost ${s.cost}`);
       if (!out && !traceOut && !args.flags.has("explain")) console.log("(add -o soli.mid, --trace trace.json or --explain)");
+      return 0;
+    }
+    case "counter": {
+      // docs/ARRANGE.md §17: independent lines against a melody.
+      const modelPath = one(args, "model");
+      const loadModel = () => (modelPath && existsSync(modelPath)
+        ? parsePreferenceModel(readFileSync(modelPath, "utf8"), "counter")
+        : createPreferenceModel("counter"));
+      const choose = one(args, "choose");
+      if (choose !== undefined) {
+        const vf = one(args, "versions-file");
+        if (!vf || !modelPath) throw new Error("counter: --choose K needs --versions-file <file> and --model <taste.json>");
+        const saved = JSON.parse(readFileSync(vf, "utf8")) as { versions: { index: number; lean: string; features: Record<string, number> }[] };
+        const pick = saved.versions.find((v) => v.index === Number(choose));
+        if (!pick) throw new Error(`counter: no version ${choose} in ${vf} (there are ${saved.versions.map((v) => v.index).join(", ")})`);
+        const model = recordChoice(loadModel(), pick.features,
+          saved.versions.filter((v) => v !== pick).map((v) => v.features), { base: defaultCounterWeights() });
+        writeFileSync(modelPath, serializePreferenceModel(model));
+        console.log(`counter: learned from your pick (version ${pick.index}, ${pick.lean}); ${model.choices} choice${model.choices === 1 ? "" : "s"} so far → ${modelPath}`);
+        return 0;
+      }
+      const chords = one(args, "chords") ?? one(args, "progression");
+      if (!chords) throw new Error('counter: --chords "<bars>" required, e.g. --chords "Dm7 | G7 | Cmaj7"');
+      const tpb = 480;
+      const melody = readLineArg(args, "counter", tpb);
+      const frames = framesFromLeadsheet(chords, { ticksPerBeat: tpb });
+      const positions = (one(args, "lines") ?? "below").split(",").map((x) => x.trim());
+      const ranges = (one(args, "range") ?? "").split(",").filter(Boolean);
+      const lines: CounterLineSpec[] = positions.map((pos, i) => {
+        if (pos !== "below" && pos !== "above") throw new Error(`counter: --lines takes below and above, not "${pos}"`);
+        const r = ranges[i];
+        if (!r) return { position: pos };
+        const [a, b] = r.split(":");
+        return { position: pos, range: [noteNameToMidi(a!), noteNameToMidi(b!)] as [number, number] };
+      });
+      const grid = Number(one(args, "grid") ?? 1);
+      if (!(grid > 0)) throw new Error("counter: --grid is in beats (1 or 0.5)");
+      const weights = effectiveWeights(modelPath ? loadModel() : undefined, defaultCounterWeights());
+      if (modelPath && existsSync(modelPath)) console.log(`counter: with the taste in ${modelPath} (${loadModel().choices} choices)`);
+      const copts = { ticksPerBeat: tpb, lines, grid, weights };
+      const smfOpts = { ticksPerBeat: tpb, ...(one(args, "bpm") !== undefined && { bpm: Number(one(args, "bpm")) }) };
+      const nVersions = Number(one(args, "versions") ?? 1);
+      if (nVersions > 1) {
+        const out = one(args, "out") ?? "duo.mid";
+        const stem = out.replace(/\.midi?$/i, "");
+        const vs = counterVersions(melody, frames, { ...copts, count: nVersions, seed: Number(one(args, "seed") ?? 1) });
+        for (const v of vs) {
+          writeFileSync(`${stem}.v${v.index}.mid`, counterpointSmf(v.result, frames, smfOpts));
+          console.log(`wrote ${stem}.v${v.index}.mid  (${v.lean}: ${v.result.trace.summary.notes} notes)`);
+        }
+        const vf = `${stem}.versions.json`;
+        writeFileSync(vf, JSON.stringify({
+          chords, versions: vs.map((v) => ({ index: v.index, lean: v.lean, features: v.result.features })),
+        }, null, 1) + "\n");
+        console.log(`wrote ${vf}`);
+        if (vs.length < nVersions) console.log(`(only ${vs.length} versions differ enough on this line)`);
+        console.log(`listen, then: msuite counter --choose <n> --versions-file ${vf} --model ${modelPath ?? "counter-taste.json"}`);
+        return 0;
+      }
+      const r = counterpoint(melody, frames, copts);
+      const out = one(args, "out");
+      if (out) {
+        writeFileSync(out, counterpointSmf(r, frames, smfOpts));
+        console.log(`wrote ${out}: ${r.parts.length} tracks (${r.parts.map((p) => p.part.name).join(", ")})`);
+      }
+      const nm = (n: number | null) => (n === null ? "--" : `${pcToName(n % 12)}${Math.floor(n / 12) - 1}`);
+      if (args.flags.has("explain")) {
+        for (const t of r.trace.notes) {
+          console.log(`${t.chord.padEnd(8)} beat ${String(t.tick / tpb + 1).padEnd(5)} ${t.notes.map(nm).join(" ").padEnd(14)} ${t.why}`);
+        }
+      }
+      for (const p of r.parts.slice(1)) console.log(`${p.part.name}: ${p.notes.map((n) => `${nm(n.pitch)}:${n.durationTicks / tpb}`).join(" ")}`);
+      const s = r.trace.summary;
+      console.log(`counter: ${s.notes} notes · ${Object.entries(s.techniques).map(([k, v]) => `${k} ${v}`).join(", ")} · cost ${s.cost}`);
       return 0;
     }
     case "melody": {

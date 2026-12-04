@@ -23,7 +23,7 @@ Thirteen webapps, each at `https://enkerli.github.io/music-suite/apps/<slug>/`:
 | Twirl | `twirl` | Draw a gesture, hear it, and it keeps looping on its own clock |
 | PickPCS | `pickpcs` | Explore sets of notes on a ring |
 | Chord Dictionary | `chord-dictionary` | Look chords up; see them on a ring or a pad grid |
-| Arranger | `arranger` | Chords, a melody, a sax section or a barbershop quartet: pick versions, and the picks teach it your taste |
+| Arranger | `arranger` | Chords, a melody, then a sax section, a barbershop quartet or counterlines: pick versions, and the picks teach it your taste |
 | Exquisite Fingerings | `exquisite` | Chords and scales on square and hex pad grids |
 | Style Gallery | `style-gallery` | The "paper & ink" design system, live |
 
@@ -53,7 +53,7 @@ The ones the rest stand on:
 | [`@enkerli/upi`](packages/upi) | Serpe's UPI rhythm engine: notation parser, generators, transforms, analysis. Powers `msuite upi`. |
 | [`@enkerli/proggen`](packages/proggen) | ProgGenie's progression engine over corpus statistics. Ships the derived tables, never the corpus. |
 | [`@enkerli/control`](packages/control) | The binding layer: keyboard / MIDI → control-plane params and commands, against tool manifests. |
-| [`@enkerli/cli`](packages/cli) | `msuite`, the headless tools (18 commands; INVENTORY lists them). |
+| [`@enkerli/cli`](packages/cli) | `msuite`, the headless tools (19 commands; INVENTORY lists them). |
 
 ## Conventions
 

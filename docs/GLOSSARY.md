@@ -58,9 +58,9 @@ naming a sender/target in the protocol.
 - **ProgGenie** (progression-studio) — chord-progression generator/editor;
   the deepest adopter of `@enkerli/ui`. (App id: `proggenie`.)
 - **Chord Dictionary** — the 167-quality chord reference.
-- **Arranger** — chords, then a melody, then a sax soli or a barbershop
-  quartet, each step offering versions; your picks teach a taste kept on
-  the device (docs/ARRANGE.md).
+- **Arranger** — chords, then a melody, then a sax soli, a barbershop
+  quartet or counterlines, each step offering versions; your picks teach a
+  taste kept on the device (docs/ARRANGE.md).
   Engines: `@enkerli/melody`, `@enkerli/arrange`.
 - **exquisite-fingerings** — fingering builder for isomorphic grid
   instruments (Exquis / Launchpad-style). (App id: `exquisite-fingerings`.)

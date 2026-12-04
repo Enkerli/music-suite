@@ -30,6 +30,9 @@ each learning from your feedback, is §15.
 - Barbershop (§16): a second section, `--section barbershop` and a
   "Section" menu on the page. The melody goes to the lead, under the
   tenor; a "ring" measure scores closeness to one fundamental's harmonics.
+- Counterpoint (§17): `counterpoint.ts`, `msuite counter`, and three
+  "lines against it" choices on the page. One or two lines with their own
+  rhythm, against the melody and each other.
 
 Try it:
 
@@ -38,6 +41,9 @@ msuite arrange --chords "Cm7 | F7 | Bbmaj7" \
   --line "Eb5:1 D5:1 C5:1 Bb4:1 A4:1 C5:1 Eb5:1 E5:1 F5:4" --explain -o soli.mid
 msuite arrange --section barbershop --chords "C | A7 | D7 | G7 | C" \
   --line "G4:2 E4:2 A4:2 G4:2 Gb4:3 E4:1 Gb4:2 A4:2 G4:2 F4:1 E4:1 D4:2 C4:2" --explain -o quartet.mid
+msuite counter --chords "Dm7 | G7 | Cmaj7 | A7 | Dm7 | G7 | Cmaj7 | Cmaj7" \
+  --line "A4:1 F4:1 D4:1 E4:1 F4:3 G4:1 E4:2 D4:1 C4:1 B3:2 E4:2 Db4:1 E4:1 G4:2 F4:1 E4:1 D4:1 A4:1 G4:1 F4:1 E4:1 D4:1 B3:1 G3:1 C4:8" \
+  --lines above,below --explain -o trio.mid
 ```
 
 The whole chain, from a generated progression:
@@ -346,7 +352,8 @@ suite's Exquisite Fingerings) for teaching a line without a staff.
 
 ## 12. Out of scope for now
 
-- Counterpoint and independent lines (SATB comes later).
+- Counterpoint inside a section (a sax line moving against the soli):
+  §17 writes lines against the melody, not yet against a voiced section.
 - Reharmonization: the chords you give are the chords it uses.
 - Staff notation and transposed parts: not a goal. Lines are shown on
   grids, and later as tabs or pad-grid fingerings.
@@ -525,4 +532,57 @@ The page keeps one voicing taste for both sections.
 - Tags, swipes and post-cadence embellishments, the style's set pieces.
 - Key choice for the quartet: the octave shift fits the line, but
   transposing to a better key is left to you.
+
+## 17. Counterpoint
+
+Built 2026-12-04, after barbershop (§11). The block techniques move every
+part with the lead; counterpoint writes **independent lines**, each with
+its own rhythm and contour, against the melody and against each other.
+Code: `packages/arrange/src/counterpoint.ts`; CLI: `msuite counter`; page:
+the "Write lines against it" choices in step 3.
+
+**How a line is written.** The line is a series of slots (a beat each, or
+half a beat with `--grid 0.5`, "busier" on the page). At each slot it can
+start a note, hold the one it has (up to a bar), or rest. A beam search
+keeps the best partial lines, one per musical state (last pitch, how long
+it's been held, the direction of the last leap, whether a dissonance is
+waiting to resolve). Every choice adds named features times weights, as
+in §7, so the learner of §9 adjusts them from your picks. Several lines
+are written one after the other; each later line treats the melody and
+the earlier lines as fixed.
+
+**What it weighs** (`defaultCounterWeights`; features are costs, a
+negative weight is a reward):
+
+| Concern | Features |
+|---|---|
+| Harmony | `strongNCT` (a non-chord tone starting on a downbeat or chord change; chord-scale tensions count as fitting), `unresolved` (a non-chord tone not approached and left by step; a suspension not resolving down by step), `suspension` (a held note that no longer fits after a chord change), `chromatic`, `clash` (a minor second, major seventh or minor ninth against a fixed line) |
+| Against the other lines | `similar`, `parallel` (fifths, octaves, unisons), `hidden` (similar motion into a fifth or octave), `parallelRun` (a third parallel third or sixth in a row), `unison`, `octave`, `close`, `far`, `cross` |
+| The line itself | `leap`, `bigLeap`, `tritone`, `leapRecovery` (a leap of more than a major third not followed by a step back), `repeat`, `trill`, `cycle` (the last four moves repeating the four before), `revisit` (circling among the same few pitches), `climax` (the high point coming back), `range` |
+| Rhythm | `together` (starting with a fixed line off the strong beats), `idle` (a beat where no line starts a note), `longHold`, `rest`. Together, `together` and `idle` make the line move while the melody holds and hold while it moves. After the melody's last note starts, holding is free: the line can settle |
+| Imitation | `echo`: three intervals in a row that are one of the melody's figures (with a leap in it), or its inversion. A small reward, spaced so echoes don't overlap |
+| Ending | `ending` (the last note not the root or third of the last chord), `endStep` |
+
+**Versions** lean toward more motion, smoother lines, more contrary
+motion, echoes, suspensions, chromaticism, or a sparser line. In a test,
+a listener who always picks the busiest version moves the default line
+from 18 notes to 23 in six picks.
+
+**The trace** gives, for each note a line starts, its role over the chord
+(chord tone, tension, passing, neighbour, chromatic, suspension), its
+interval against the melody, and its motion (contrary, similar,
+parallel, oblique, or "moves while the melody holds").
+
+**Ranges.** By default a line below sits from three semitones under the
+melody's middle down a twelfth and a bit; a line above, from three over it
+up about a tenth. `--range E2:B3,F4:A5` sets them per line.
+
+**Not yet:**
+- Species exercises (cantus firmus, first to fifth species) as a teaching
+  mode: the rules are here, the strict settings and the step-by-step
+  feedback are not.
+- Lines against a voiced section (a countermelody for the saxes while the
+  soli plays the melody), and lines handed to named instruments.
+- Canon and strict imitation at a fixed delay; `echo` is the loose version.
+- A grid or tab view of each line for learning it on an instrument (§11).
 

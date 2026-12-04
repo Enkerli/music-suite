@@ -1,8 +1,9 @@
 /**
- * Arranger: chords, then a melody, then a sax soli or a barbershop quartet
- * (docs/ARRANGE.md §15, §16). One voicing taste serves both sections: their
- * techniques have separate weights, and the shared ones (motion, crowding)
- * mean the same thing in either.
+ * Arranger: chords, then a melody, then a sax soli, a barbershop quartet or
+ * counterlines (docs/ARRANGE.md §15-17). One voicing taste serves both
+ * sections: their techniques have separate weights, and the shared ones
+ * (motion, crowding) mean the same thing in either. Counterpoint has a
+ * taste of its own: its features are about lines, not chords.
  *
  * Each step offers versions. Picking one teaches a taste (melody, voicing),
  * kept on this device and exportable as the same JSON files `msuite melody`
@@ -21,6 +22,7 @@ import { createSMF, readSmfNotes } from "@enkerli/midi";
 import {
   framesFromLeadsheet, arrangeVersions, learnFromChoice, arrangementSmf, defaultWeights, monophonic, lineAndChords,
   createPreferenceModel, parsePreferenceModel, serializePreferenceModel, effectiveWeights, SECTIONS,
+  counterVersions, learnCounterChoice, counterpointSmf, defaultCounterWeights,
 } from "@enkerli/arrange";
 import { melodyVersions, learnMelodyChoice, learnFromExample, defaultMelodyWeights } from "@enkerli/melody";
 import Grid, { Legend, noteName } from "./Grid.jsx";
@@ -29,13 +31,21 @@ import { play, padNotes } from "./audio.js";
 const TPB = 480;
 const TONICS = ["C", "D♭", "D", "E♭", "E", "F", "G♭", "G", "A♭", "A", "B♭", "B"];
 const ASCII_TONIC = (t) => t.replace("♭", "b");
-const STORE = { melody: "arranger.melody-taste", arrange: "arranger.arrange-taste" };
-const SECTION_LABELS = { "sax-soli": "Five saxes", barbershop: "Barbershop quartet" };
-const SECTION_NOTES = {
-  "sax-soli": "The melody on top, in the first alto.",
-  barbershop: "The melody in the lead, under the tenor; the baritone fills in above or below it, the bass on roots and fifths.",
+const STORE = { melody: "arranger.melody-taste", arrange: "arranger.arrange-taste", counter: "arranger.counter-taste" };
+// What step 3 can do with the melody: voice it for a section, or write lines against it.
+const TEXTURES = {
+  "sax-soli": { label: "Five saxes", file: "soli.mid", names: SECTIONS["sax-soli"].map((p) => p.name),
+    note: "The melody on top, in the first alto." },
+  barbershop: { label: "Barbershop quartet", file: "quartet.mid", names: SECTIONS.barbershop.map((p) => p.name),
+    note: "The melody in the lead, under the tenor; the baritone fills in above or below it, the bass on roots and fifths." },
+  "counter-below": { label: "A countermelody below", file: "duo.mid", lines: [{ position: "below" }], names: ["Melody", "Counterline"],
+    note: "A second line under the melody with its own rhythm: it tends to move while the melody holds." },
+  "counter-above": { label: "A descant above", file: "duo.mid", lines: [{ position: "above" }], names: ["Melody", "Counterline"],
+    note: "A second line over the melody, with its own rhythm." },
+  "counter-two": { label: "Two countermelodies", file: "trio.mid", lines: [{ position: "above" }, { position: "below" }],
+    names: ["Melody", "Counterline 1", "Counterline 2"],
+    note: "A descant and a lower line, each written against the melody and the other." },
 };
-const SECTION_FILES = { "sax-soli": "soli.mid", barbershop: "quartet.mid" };
 
 // Taste models live in localStorage: a per-device convenience, exportable as files.
 function loadModel(kind) {
@@ -71,6 +81,8 @@ export default function App() {
   const [chords, setChords] = useState("Dm7 | G7 | Cmaj7 | A7 | Dm7 | G7 | Cmaj7 | Cmaj7");
   const [bpm, setBpm] = useState(132);
   const [sectionId, setSectionId] = useState("sax-soli");
+  const [busy, setBusy] = useState(false);
+  const [counterModel, setCounterModel] = useState(() => loadModel("counter"));
   const [withPad, setWithPad] = useState(true);
   const [progSeed, setProgSeed] = useState(1);
   const [seed, setSeed] = useState(1);
@@ -129,10 +141,17 @@ export default function App() {
     setMessage("");
   }
 
-  function voice(notes, s = seed, id = sectionId) {
-    const vs = arrangeVersions(notes, frames, {
-      count: 3, seed: s, ticksPerBeat: TPB, section: SECTIONS[id], weights: effectiveWeights(arrangeModel, defaultWeights()),
-    });
+  const texture = TEXTURES[sectionId];
+  function voice(notes, s = seed, id = sectionId, eighths = busy) {
+    const tx = TEXTURES[id];
+    const vs = tx.lines
+      ? counterVersions(notes, frames, {
+        count: 3, seed: s, ticksPerBeat: TPB, lines: tx.lines, grid: eighths ? 0.5 : 1,
+        weights: effectiveWeights(counterModel, defaultCounterWeights()),
+      })
+      : arrangeVersions(notes, frames, {
+        count: 3, seed: s, ticksPerBeat: TPB, section: SECTIONS[id], weights: effectiveWeights(arrangeModel, defaultWeights()),
+      });
     setAVersions(vs); setAPick(null); setALearned(false); setNote(null);
   }
 
@@ -147,8 +166,14 @@ export default function App() {
 
   function pickArrangement(i) {
     if (!aLearned && aVersions.length > 1) {
-      const m = learnFromChoice(arrangeModel, aVersions, i);
-      setArrangeModel(m); saveModel("arrange", m); setALearned(true);
+      if (texture.lines) {
+        const m = learnCounterChoice(counterModel, aVersions, i);
+        setCounterModel(m); saveModel("counter", m);
+      } else {
+        const m = learnFromChoice(arrangeModel, aVersions, i);
+        setArrangeModel(m); saveModel("arrange", m);
+      }
+      setALearned(true);
     }
     setAPick(i);
   }
@@ -178,7 +203,7 @@ export default function App() {
   async function importTaste(kind, file) {
     try {
       const m = parsePreferenceModel(await file.text(), kind);
-      if (kind === "melody") setMelodyModel(m); else setArrangeModel(m);
+      if (kind === "melody") setMelodyModel(m); else if (kind === "counter") setCounterModel(m); else setArrangeModel(m);
       saveModel(kind, m);
       setMessage(`Loaded the ${kind} taste from ${file.name} (${m.choices} choices).`);
     } catch (e) { setMessage(`${file.name}: ${e.message}`); }
@@ -186,10 +211,11 @@ export default function App() {
 
   function resetTastes() {
     if (!armedReset) { setArmedReset(true); setTimeout(() => setArmedReset(false), 4000); return; }
-    const m = createPreferenceModel("melody"), a = createPreferenceModel("arrange");
-    setMelodyModel(m); setArrangeModel(a); saveModel("melody", m); saveModel("arrange", a);
+    const m = createPreferenceModel("melody"), a = createPreferenceModel("arrange"), c = createPreferenceModel("counter");
+    setMelodyModel(m); setArrangeModel(a); setCounterModel(c);
+    saveModel("melody", m); saveModel("arrange", a); saveModel("counter", c);
     setArmedReset(false);
-    setMessage("Both tastes are back to their defaults.");
+    setMessage("All three tastes are back to their defaults.");
   }
 
   const trace = arrangement?.trace.notes ?? [];
@@ -204,7 +230,7 @@ export default function App() {
         <div>
           <p className="es-eyebrow">Music suite</p>
           <h2 className="ar-title">Arranger</h2>
-          <p className="ar-sub">Chords, then a melody, then a sax section or a barbershop quartet. Pick the version you like at each step: the picks teach it your taste.</p>
+          <p className="ar-sub">Chords, then a melody, then a sax section, a barbershop quartet or lines against it. Pick the version you like at each step: the picks teach it your taste.</p>
         </div>
         <Cluster densityTarget={appRef} />
       </header>
@@ -269,19 +295,28 @@ export default function App() {
       </section>
 
       <section className="es-panel ar-step" aria-labelledby="s3">
-        <h3 id="s3" className="es-eyebrow">3 · Voicing</h3>
+        <h3 id="s3" className="es-eyebrow">3 · Arrange</h3>
         <div className="ar-row">
           <label className="ar-field">
-            <span>Section</span>
+            <span>With the melody</span>
             <select className="es-control" value={sectionId}
               onChange={(e) => { const id = e.target.value; setSectionId(id); if (melody) voice(melody, seed, id); }}>
-              {Object.keys(SECTIONS).map((id) => <option key={id} value={id}>{SECTION_LABELS[id] ?? id}</option>)}
+              <optgroup label="Voice it for a section">
+                {["sax-soli", "barbershop"].map((id) => <option key={id} value={id}>{TEXTURES[id].label}</option>)}
+              </optgroup>
+              <optgroup label="Write lines against it">
+                {["counter-below", "counter-above", "counter-two"].map((id) => <option key={id} value={id}>{TEXTURES[id].label}</option>)}
+              </optgroup>
             </select>
           </label>
-          {melody && <button className="es-btn" onClick={() => { const s = seed + 1; setSeed(s); voice(melody, s); }}>Three more voicings</button>}
-          <Legend names={SECTIONS[sectionId].map((p) => p.name)} />
+          {texture.lines && (
+            <label className="ar-check"><input type="checkbox" checked={busy}
+              onChange={(e) => { setBusy(e.target.checked); if (melody) voice(melody, seed, sectionId, e.target.checked); }} /> busier (eighths)</label>
+          )}
+          {melody && <button className="es-btn" onClick={() => { const s = seed + 1; setSeed(s); voice(melody, s); }}>Three more versions</button>}
+          <Legend names={texture.names} />
         </div>
-        <p className="ar-note">{SECTION_NOTES[sectionId]}</p>
+        <p className="ar-note">{texture.note}</p>
         {!melody && <p className="ar-note">Choose a melody first.</p>}
         {melody && aVersions[0]?.result.trace.header.options.leadShift
           ? <p className="ar-note">The melody moved {Math.abs(aVersions[0].result.trace.header.options.leadShift) / 12} octave{Math.abs(aVersions[0].result.trace.header.options.leadShift) === 12 ? "" : "s"} {aVersions[0].result.trace.header.options.leadShift < 0 ? "down" : "up"} to sit in the lead's range.</p>
@@ -308,12 +343,12 @@ export default function App() {
             </ol>
             {arrangement && (
               <details className="ar-why" open>
-                <summary>Why each chord sounds the way it does</summary>
+                <summary>{texture.lines ? "Why each note of the lines is where it is" : "Why each chord sounds the way it does"}</summary>
                 <p className="ar-note">Click a note in the chosen version to jump to it.</p>
                 <ol className="ar-trace">
                   {trace.map((t) => (
                     <li key={t.index} className={current === t ? "ar-current" : ""} onClick={() => setNote(t.tick)}>
-                      <span className="ar-mono">{t.chord} · {noteName(t.lead)}</span>
+                      <span className="ar-mono">{t.chord} · {t.lead >= 0 ? noteName(t.lead) : "rest"}</span>
                       <strong>{t.technique}</strong>
                       <span className="ar-mono">{t.notes.map((n) => (n === null ? "rest" : noteName(n))).join(" ")}</span>
                       <span>{t.why}{t.runnerUp ? `; chosen over ${t.runnerUp.technique} because it ${t.runnerUp.decidedBy}` : ""}</span>
@@ -334,23 +369,26 @@ export default function App() {
             Melody (MIDI)
           </button>
           <button className="es-btn" disabled={!arrangement}
-            onClick={() => download(SECTION_FILES[sectionId] ?? "section.mid", arrangementSmf(arrangement, frames, { ticksPerBeat: TPB, bpm }), "audio/midi")}>
-            Section (MIDI, a track per part)
+            onClick={() => download(texture.file, (texture.lines ? counterpointSmf : arrangementSmf)(arrangement, frames, { ticksPerBeat: TPB, bpm }), "audio/midi")}>
+            {texture.lines ? "Lines" : "Section"} (MIDI, a track per part)
           </button>
         </div>
         <h4 className="es-eyebrow">Your taste</h4>
         <p className="ar-note">
-          Melody: {melodyModel.choices} lesson{melodyModel.choices === 1 ? "" : "s"} · Voicing: {arrangeModel.choices} lesson{arrangeModel.choices === 1 ? "" : "s"}.
-          Kept on this device. The files work with <code>msuite melody --model</code> and <code>msuite arrange --model</code>.
+          Melody: {melodyModel.choices} lesson{melodyModel.choices === 1 ? "" : "s"} · Voicing: {arrangeModel.choices} lesson{arrangeModel.choices === 1 ? "" : "s"}
+          {" "}· Counterpoint: {counterModel.choices} lesson{counterModel.choices === 1 ? "" : "s"}.
+          Kept on this device. The files work with <code>msuite melody</code>, <code>msuite arrange</code> and <code>msuite counter</code> (<code>--model</code>).
         </p>
         <div className="ar-row">
           <button className="es-btn" onClick={() => download("melody-taste.json", serializePreferenceModel(melodyModel), "application/json")}>Export melody taste</button>
           <button className="es-btn" onClick={() => download("arrange-taste.json", serializePreferenceModel(arrangeModel), "application/json")}>Export voicing taste</button>
+          <button className="es-btn" onClick={() => download("counter-taste.json", serializePreferenceModel(counterModel), "application/json")}>Export counterpoint taste</button>
           <label className="es-btn ar-file">Import a taste
             <input type="file" accept=".json,application/json" onChange={async (e) => {
               const f = e.target.files?.[0];
               if (!f) return;
-              const kind = (JSON.parse(await f.text()).kind === "arrange") ? "arrange" : "melody";
+              const k = JSON.parse(await f.text()).kind;
+              const kind = k === "arrange" || k === "counter" ? k : "melody";
               importTaste(kind, f);
             }} />
           </label>
@@ -358,7 +396,7 @@ export default function App() {
             <input type="file" accept=".mid,.midi,audio/midi" onChange={(e) => e.target.files?.[0] && learnFromTune(e.target.files[0])} />
           </label>
           <button className={`es-btn${armedReset ? " ar-armed" : ""}`} onClick={resetTastes}>
-            {armedReset ? "Tap again to reset both tastes" : "Reset tastes"}
+            {armedReset ? "Tap again to reset all three tastes" : "Reset tastes"}
           </button>
         </div>
         {message && <p className="ar-note" role="status">{message}</p>}
