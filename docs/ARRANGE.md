@@ -16,12 +16,24 @@ each learning from your feedback, is §15.
   tones, the whole-phrase search with runner-ups, and autodivisi as costs.
   It comes with `msuite arrange` and a format-1 MIDI writer in
   `@enkerli/midi`.
+- Slice 5: versions and learning from your choices (`preference.ts`,
+  generic so the melody generator shares it). One pick nudges the taste;
+  a few consistent picks reproduce what you chose.
 
 Try it:
 
 ```
 msuite arrange --chords "Cm7 | F7 | Bbmaj7" \
   --line "Eb5:1 D5:1 C5:1 Bb4:1 A4:1 C5:1 Eb5:1 E5:1 F5:4" --explain -o soli.mid
+```
+
+Versions and learning:
+
+```
+msuite arrange --chords "Cm7 | F7 | Bbmaj7" --line "…" --versions 3 -o soli.mid --model taste.json
+#   writes soli.v0.mid, soli.v1.mid, soli.v2.mid and soli.versions.json; listen, then:
+msuite arrange --choose 2 --versions-file soli.versions.json --model taste.json
+#   every later run with --model taste.json starts from what you picked
 ```
 
 ---

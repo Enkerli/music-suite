@@ -6,7 +6,8 @@
 
 import { parseLeadsheet, realizeLeadsheet, intervalsAbove, mod12 } from "@enkerli/theory";
 import { createMultiTrackSMF, type MidiNote } from "@enkerli/midi";
-import { candidatesFor, categorize, type Candidate, type CandidateOptions, type Chord, type NoteContext } from "./candidates.js";
+import { candidatesFor, categorize, TECHNIQUES, type Candidate, type CandidateOptions, type Chord, type NoteContext } from "./candidates.js";
+import { jitter, recordChoice, rng, type PreferenceModel } from "./preference.js";
 import { SAX_SOLI, type Part } from "./section.js";
 import { defaultWeights, search, pathFeatures, transitionFeatures, dot, addInto, type Weights } from "./search.js";
 
@@ -233,4 +234,52 @@ export function arrangementSmf(
 /** Cost of a path under some weights (used by model.ts to compare versions). */
 export function costUnder(w: Weights, features: Record<string, number>): number {
   return dot(w, features);
+}
+
+// ─── Versions to choose from (docs/ARRANGE.md §9) ────────────────────────────
+
+export interface ArrangeVersion {
+  /** 0 is what the current weights choose; the others explore around it. */
+  index: number;
+  /** What this version leaned toward, in words. */
+  lean: string;
+  result: ArrangeResult;
+}
+
+/**
+ * Several distinct arrangements of one line: the first with the given
+ * weights, the others with the weights jittered and one technique favoured,
+ * kept only when at least a fifth of the notes differ from every earlier
+ * version. Seeded, so the same call gives the same versions.
+ */
+export function arrangeVersions(
+  melody: readonly MelodyNote[], frames: readonly Frame[],
+  opts: ArrangeOptions & { count?: number; seed?: number } = {},
+): ArrangeVersion[] {
+  const count = Math.max(1, opts.count ?? 3);
+  const base = { ...defaultWeights(), ...(opts.weights ?? {}) };
+  const rand = rng(opts.seed ?? 1);
+  const versions: ArrangeVersion[] = [{ index: 0, lean: "the current taste", result: arrange(melody, frames, { ...opts, weights: base }) }];
+  const differs = (r: ArrangeResult) => versions.every((v) => {
+    const a = v.result.trace.notes, b = r.trace.notes;
+    const diff = a.filter((t, i) => t.notes.join() !== b[i]!.notes.join()).length;
+    return diff >= Math.max(1, Math.ceil(a.length / 5));
+  });
+  const leanable = TECHNIQUES.filter((t) => !t.startsWith("approach-") && t !== "unison");
+  for (let tries = 0; versions.length < count && tries < 24; tries++) {
+    const w = jitter(base, rand);
+    const t = leanable[Math.floor(rand() * leanable.length)]!;
+    for (const b of ["short", "mid", "long"]) w[`tech:${t}@${b}`] = (w[`tech:${t}@${b}`] ?? 0) - 1.5;
+    const r = arrange(melody, frames, { ...opts, weights: w });
+    if (differs(r)) versions.push({ index: versions.length, lean: `leaning toward ${t}`, result: r });
+  }
+  return versions;
+}
+
+/** Learn from a pick among versions: `chosen` (an index) over all the others. */
+export function learnFromChoice(model: PreferenceModel, versions: readonly ArrangeVersion[], chosen: number): PreferenceModel {
+  const c = versions.find((v) => v.index === chosen);
+  if (!c) throw new Error(`arrange: no version ${chosen}`);
+  return recordChoice(model, c.result.features, versions.filter((v) => v !== c).map((v) => v.result.features),
+    { base: defaultWeights() });
 }

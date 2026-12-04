@@ -36,7 +36,11 @@ import { RND_USAGE, runRndPure, readSysexStream, writeRawMidi, describeStatus } 
 import { applyMessage, decodeSysex, emptyStatus, encodeSeed, formatSeed, hasManufacturerTag, parseSeed, summarize } from "@enkerli/rnd";
 import { parsePolyUPI, identify, longShort, durations, dynamicDurations, parseNamedPatterns, describeNamedPattern, parseLongShortSuffix, parseUPI, microtiming, timingScales, parseProgressive, progressiveAt, interOnsetSteps } from "@enkerli/upi";
 import { createSMF, readSmfNotes } from "@enkerli/midi";
-import { arrange, arrangementSmf, framesFromLeadsheet, SECTIONS, type MelodyNote } from "@enkerli/arrange";
+import {
+  arrange, arrangeVersions, arrangementSmf, framesFromLeadsheet, SECTIONS, type MelodyNote,
+  defaultWeights as arrangeDefaultWeights, createPreferenceModel, parsePreferenceModel, serializePreferenceModel,
+  recordChoice, effectiveWeights,
+} from "@enkerli/arrange";
 import { pcToName } from "@enkerli/theory";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -98,6 +102,9 @@ const USAGE = `msuite <command> …\n  --version                      which buil
                                         See docs/COMPING_STYLES.md
   arrange --chords "<bars>" (--melody line.mid | --line "Eb5:1 D5:1 r:1 …") [-o soli.mid]
           [--trace trace.json] [--explain] [--bpm N] [--section sax-soli] [--min-hz 30]
+          [--model taste.json] [--versions N [--seed N]]   N versions to hear (-o stem.vK.mid each)
+  arrange --choose K --versions-file stem.versions.json --model taste.json
+                                        learn from your pick: the model leans toward version K
                                         one line in, a section out (docs/ARRANGE.md): five saxes,
                                         a track each; --line is note:beats, r for a rest
   accompany [--progression "<bars>"] [-o bass.mid] [--role bass] [--bars N]
@@ -983,6 +990,25 @@ async function main(): Promise<number> {
       return 0;
     }
     case "arrange": {
+      // Learning (docs/ARRANGE.md §9): --choose K reads the versions file a
+      // previous --versions run wrote, and moves the model toward version K.
+      const modelPath = one(args, "model");
+      const loadModel = () => (modelPath && existsSync(modelPath)
+        ? parsePreferenceModel(readFileSync(modelPath, "utf8"), "arrange")
+        : createPreferenceModel("arrange"));
+      const choose = one(args, "choose");
+      if (choose !== undefined) {
+        const vf = one(args, "versions-file");
+        if (!vf || !modelPath) throw new Error("arrange: --choose K needs --versions-file <file> and --model <taste.json>");
+        const saved = JSON.parse(readFileSync(vf, "utf8")) as { versions: { index: number; lean: string; features: Record<string, number> }[] };
+        const pick = saved.versions.find((v) => v.index === Number(choose));
+        if (!pick) throw new Error(`arrange: no version ${choose} in ${vf} (there are ${saved.versions.map((v) => v.index).join(", ")})`);
+        const model = recordChoice(loadModel(), pick.features,
+          saved.versions.filter((v) => v !== pick).map((v) => v.features), { base: arrangeDefaultWeights() });
+        writeFileSync(modelPath, serializePreferenceModel(model));
+        console.log(`arrange: learned from your pick (version ${pick.index}, ${pick.lean}); ${model.choices} choice${model.choices === 1 ? "" : "s"} so far → ${modelPath}`);
+        return 0;
+      }
       const chords = one(args, "chords") ?? one(args, "progression");
       if (!chords) throw new Error('arrange: --chords "<bars>" required, e.g. --chords "Cm7 | F7 | Bbmaj7"');
       const tpb = 480;
@@ -1013,15 +1039,37 @@ async function main(): Promise<number> {
       if (!section) throw new Error(`arrange: unknown section "${sectionId}" (known: ${Object.keys(SECTIONS).join(", ")})`);
       const frames = framesFromLeadsheet(chords, { ticksPerBeat: tpb });
       const minHz = one(args, "min-hz");
-      const r = arrange(melody, frames, {
-        section, ticksPerBeat: tpb,
+      const weights = effectiveWeights(modelPath ? loadModel() : undefined, arrangeDefaultWeights());
+      const aopts = {
+        section, ticksPerBeat: tpb, weights,
         ...(minHz !== undefined && { candidates: { minHz: Number(minHz) } }),
-      });
+      };
+      const smfOpts = { ticksPerBeat: tpb, ...(one(args, "bpm") !== undefined && { bpm: Number(one(args, "bpm")) }) };
+      if (modelPath && existsSync(modelPath)) console.log(`arrange: with the taste in ${modelPath} (${loadModel().choices} choices)`);
+      const nVersions = Number(one(args, "versions") ?? 1);
+      if (nVersions > 1) {
+        // Versions to listen to and choose from; the pick teaches the model.
+        const out = one(args, "out") ?? "soli.mid";
+        const stem = out.replace(/\.midi?$/i, "");
+        const vs = arrangeVersions(melody, frames, { ...aopts, count: nVersions, seed: Number(one(args, "seed") ?? 1) });
+        for (const v of vs) {
+          writeFileSync(`${stem}.v${v.index}.mid`, arrangementSmf(v.result, frames, smfOpts));
+          const tech = Object.entries(v.result.trace.summary.techniques).map(([k, n]) => `${k} ${n}`).join(", ");
+          console.log(`wrote ${stem}.v${v.index}.mid  (${v.lean}: ${tech})`);
+        }
+        const vf = `${stem}.versions.json`;
+        writeFileSync(vf, JSON.stringify({
+          chords, versions: vs.map((v) => ({ index: v.index, lean: v.lean, features: v.result.features })),
+        }, null, 1) + "\n");
+        console.log(`wrote ${vf}`);
+        if (vs.length < nVersions) console.log(`(only ${vs.length} versions differ enough on this line)`);
+        console.log(`listen, then: msuite arrange --choose <n> --versions-file ${vf} --model ${modelPath ?? "taste.json"}`);
+        return 0;
+      }
+      const r = arrange(melody, frames, aopts);
       const out = one(args, "out");
       if (out) {
-        writeFileSync(out, arrangementSmf(r, frames, {
-          ticksPerBeat: tpb, ...(one(args, "bpm") !== undefined && { bpm: Number(one(args, "bpm")) }),
-        }));
+        writeFileSync(out, arrangementSmf(r, frames, smfOpts));
         console.log(`wrote ${out}: ${section.length} tracks, ${r.parts.reduce((s, p) => s + p.notes.length, 0)} notes`);
       }
       const traceOut = one(args, "trace");
