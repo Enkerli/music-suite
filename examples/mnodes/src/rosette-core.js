@@ -1,8 +1,9 @@
 /**
  * Rosette: the core: a harmonic phase sequencer, as pure functions.
  *
- * The picture: petals turn round a centre, each at its own speed, and gates sit
- * at fixed angles. A petal passing a gate plays a note. Each petal makes a
+ * The picture: petals turn round a centre, each on its own ring at its own
+ * speed, and lines are drawn across the rings, anywhere, as Harmony Bloom
+ * draws them. A petal crossing a line plays a note. Each petal makes a
  * whole number of turns per cycle (base + i x spread), so the polyrhythm comes
  * round again every cycle; the speeds spreading outward (Harmony Bloom's speed
  * offset) is what makes the patterns bloom and close.
@@ -66,9 +67,10 @@ export function defaultConfig() {
     spread: 1,          // more turns per cycle for each petal outward (negative: fewer)
     stagger: 0,         // 0..1: the petals' starting angles fanned round the circle
     cycleBeats: 16,     // the cycle: every petal is back where it started after this many beats
-    gates: [            // where notes fire: an angle (0..1 round the circle), an octave, a chance
-      { angle: 0, octave: 0, chance: 1, channel: 1 },
-      { angle: 0.5, octave: 1, chance: 0.6, channel: 1 },
+    gates: [            // the lines notes fire on: two ends (in units of the outer ring's radius, from the
+                        // centre, y down), an octave, a chance. These two: from the centre up, and down.
+      { x1: 0, y1: 0, x2: 0, y2: -1.07, octave: 0, chance: 1, channel: 1 },
+      { x1: 0, y1: 0, x2: 0, y2: 1.07, octave: 1, chance: 0.6, channel: 1 },
     ],
     density: 0.8,       // 0..1: how many of the possible notes play (the strongest first)
     loop: true,         // the same rolls every cycle (a loop to keep), or new ones each time
@@ -209,6 +211,47 @@ export function nameChord(QUALITIES, notes) {
 /** Petal i's turns per cycle: base + i x spread (0 or fewer: it rests). */
 export const petalTurns = (cfg, i) => cfg.base + i * cfg.spread;
 
+/** The innermost ring's radius, as a share of the outermost's. */
+export const INNER = 0.2;
+
+/** Petal i's ring: its radius, in units of the outer ring's (inner petals on the small rings). */
+export const ringRadius = (cfg, i) => INNER + ((1 - INNER) * (i + 0.5)) / cfg.petals;
+
+/** An angle round the circle, 0..1 clockwise from the top, as a point (y down, as the Scene draws). */
+export const pointAt = (angle, r) => [r * Math.sin(angle * 2 * Math.PI), -r * Math.cos(angle * 2 * Math.PI)];
+
+/** A gate as a line: one written with an `angle` (as Rosette v0 kept them) is the line from the centre that way. */
+export function gateLine(g) {
+  if (typeof g.angle === "number" && typeof g.x2 !== "number") {
+    const [x, y] = pointAt(g.angle, 1.07);
+    return { x1: 0, y1: 0, x2: x, y2: y, octave: g.octave || 0, chance: g.chance === undefined ? 1 : g.chance, channel: g.channel || 1 };
+  }
+  return g;
+}
+
+/**
+ * Where a line crosses a ring of radius r: the angles (0..1) of the points where
+ * the segment meets the circle, none, one or two. A line from the centre meets
+ * each ring it reaches once; a chord across the rosette meets a ring twice.
+ * A line that only touches a ring does not count.
+ */
+export function lineHits(g, r) {
+  const dx = g.x2 - g.x1, dy = g.y2 - g.y1;
+  const a = dx * dx + dy * dy;
+  if (a < 1e-12) return [];
+  const b = 2 * (g.x1 * dx + g.y1 * dy), c = g.x1 * g.x1 + g.y1 * g.y1 - r * r;
+  const disc = b * b - 4 * a * c;
+  if (disc <= 1e-12) return [];
+  const out = [], s = Math.sqrt(disc);
+  for (const t of [(-b - s) / (2 * a), (-b + s) / (2 * a)]) {
+    if (t < 0 || t >= 1) continue;
+    const x = g.x1 + t * dx, y = g.y1 + t * dy;
+    const ang = Math.atan2(x, -y) / (2 * Math.PI);
+    out.push(ang - Math.floor(ang));
+  }
+  return out;
+}
+
 /** Petal i's angle (0..1) at a beat: where it started plus its turns so far. */
 export function petalAngle(cfg, i, beat) {
   const turns = petalTurns(cfg, i);
@@ -217,10 +260,12 @@ export function petalAngle(cfg, i, beat) {
 }
 
 /**
- * Every petal-passes-gate event with its beat in [b0, b1), sorted by beat.
- * Solved, not stepped: petal i is at angle g on beats (g - phase + m) x cycle /
- * turns for whole m. Each event carries m (which pass it is), so it can roll
- * the same dice every time it is found.
+ * Every petal-crosses-line event with its beat in [b0, b1), sorted by beat.
+ * Solved, not stepped: a line meets petal i's ring at angles g (lineHits), and
+ * the petal is at angle g on beats (g - phase + m) x cycle / turns for whole m.
+ * Each event carries m (which pass it is) and which of the line's crossings of
+ * that ring it is (hit), so it can roll the same dice every time it is found;
+ * and its angle, which is where on the ring it plays.
  */
 export function crossings(cfg, b0, b1) {
   const out = [];
@@ -230,16 +275,20 @@ export function crossings(cfg, b0, b1) {
     if (turns <= 0) continue;
     const per = cfg.cycleBeats / turns;           // beats a turn
     const phase = (cfg.stagger * i) / cfg.petals;
+    const r = ringRadius(cfg, i);
     for (let j = 0; j < cfg.gates.length; j++) {
-      const g = cfg.gates[j].angle - Math.floor(cfg.gates[j].angle);
-      const lo = Math.floor(b0 / per + phase - g) - 1, hi = Math.ceil(b1 / per + phase - g) + 1;
-      for (let m = lo; m <= hi; m++) {
-        const beat = (g - phase + m) * per;       // the one formula: an event is in exactly one window
-        if (beat >= b0 && beat < b1) out.push({ beat, petal: i, gate: j, pass: m });
+      const hits = lineHits(gateLine(cfg.gates[j]), r);
+      for (let k = 0; k < hits.length; k++) {
+        const g = hits[k];
+        const lo = Math.floor(b0 / per + phase - g) - 1, hi = Math.ceil(b1 / per + phase - g) + 1;
+        for (let m = lo; m <= hi; m++) {
+          const beat = (g - phase + m) * per;     // the one formula: an event is in exactly one window
+          if (beat >= b0 && beat < b1) out.push({ beat, petal: i, gate: j, hit: k, angle: g, pass: m });
+        }
       }
     }
   }
-  out.sort((a, b) => a.beat - b.beat || a.petal - b.petal || a.gate - b.gate);
+  out.sort((a, b) => a.beat - b.beat || a.petal - b.petal || a.gate - b.gate || a.hit - b.hit);
   return out;
 }
 
@@ -264,9 +313,10 @@ export function metricWeight(beat) {
 export function keeps(cfg, ev) {
   const turns = petalTurns(cfg, ev.petal);
   const pass = cfg.loop ? ((ev.pass % turns) + turns) % turns : ev.pass;
-  const chanceRoll = hash01(cfg.seed, ev.petal, ev.gate, pass * 2);
+  const die = ev.gate + 64 * (ev.hit || 0);       // a line's second crossing of a ring rolls its own dice
+  const chanceRoll = hash01(cfg.seed, ev.petal, die, pass * 2);
   if (chanceRoll >= cfg.gates[ev.gate].chance) return false;
-  const strength = (metricWeight(ev.beat) + 0.35 * hash01(cfg.seed, ev.petal, ev.gate, pass * 2 + 1)) / 1.35;
+  const strength = (metricWeight(ev.beat) + 0.35 * hash01(cfg.seed, ev.petal, die, pass * 2 + 1)) / 1.35;
   return strength > 1 - cfg.density;
 }
 
@@ -323,6 +373,7 @@ export function plan(cfg, b0, b1, harmonyAt) {
       channel: cfg.gates[ev.gate].channel,
       petal: ev.petal,
       gate: ev.gate,
+      angle: ev.angle,                 // where on its ring it plays (for the picture)
     });
   }
   const pads = chordStarts(cfg, b0, b1).map((beat) => ({ beat, notes: harmonyAt(beat).pad, length: cfg.beatsPerChord }));
