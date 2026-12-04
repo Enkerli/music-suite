@@ -5,9 +5,10 @@ soli**: one melody plus its chords in, five saxophone parts out. Barbershop
 and SATB come later and reuse the same parts. `PLAN_2026-12.md` lists this
 as a big bet; this page is its spec.*
 
-**Status:** a draft for discussion. The sections marked **To decide** need
-your answers, ideally after you've played with Filament or one of the
-orchestrators. Nothing is built yet.
+**Status:** the questions in the first draft are answered (§14), and the
+longer chain this belongs to, progression then melody then arrangement,
+each learning from your feedback, is §15. Slice 1 (voicing primitives in
+`@enkerli/theory`) is built.
 
 ---
 
@@ -56,13 +57,18 @@ Personas follow `docs/personas.md`:
 Concert pitch throughout: the MIDI is concert, as a DAW expects. Written
 pitch is a display concern, for a later notation output (§12).
 
-| Part | Instrument | Sounds | Full range (concert, MIDI) | Comfortable soli range (concert) |
+Every saxophone has the same fingerings, so the comfortable range is one
+**written** range for all of them, written low C to the C two octaves above
+(C4–C6, MIDI 60–84), moved by each instrument's transposition. The sounds
+will mostly be softsynths, so ranges are soft limits (costs), not rules.
+
+| Part | Instrument | Sounds | Full range (concert, MIDI) | Comfortable (concert, MIDI) |
 |---|---|---|---|---|
-| 1 | Alto 1 (lead) | a major 6th below written | D♭3–A♭5 (49–80) | **To decide**; a starting guess is F3–E♭5 |
-| 2 | Alto 2 | same | 49–80 | the same guess |
-| 3 | Tenor 1 | a major 9th below written | A♭2–E♭5 (44–75) | **To decide**; a starting guess is B♭2–B♭4 |
-| 4 | Tenor 2 | same | 44–75 | the same guess |
-| 5 | Baritone | an octave and a major 6th below written | C2–A♭4 (36–68, with low A) | **To decide**; a starting guess is D♭2–E♭4 |
+| 1 | Alto 1 (lead) | a major 6th below written | D♭3–A♭5 (49–80) | E♭3–E♭5 (51–75) |
+| 2 | Alto 2 | same | 49–80 | 51–75 |
+| 3 | Tenor 1 | a major 9th below written | A♭2–E♭5 (44–75) | B♭2–B♭4 (46–70) |
+| 4 | Tenor 2 | same | 44–75 | 46–70 |
+| 5 | Baritone | an octave and a major 6th below written | C2–A♭4 (36–68, with low A) | E♭2–E♭4 (39–63) |
 
 The section is data, not code: `{ id, name, transposition, range, comfortable }`
 per part. The same engine can then voice a trombone section, four saxes, or
@@ -104,7 +110,11 @@ voicings. A search then picks among the candidates (§7).
 | **Drop 3** | The third voice dropped | An alternative to drop 2 |
 | **Five-part with a tension** | Five different notes: one note is replaced by a tension (9 for the root, 13 for the 5th, 11 for the 3rd on minor chords), with the baritone on the root or 5th | Long notes, ends of phrases, rich chords |
 | **Spread** | Root or 5th in the baritone, the guide tones (3rd and 7th) in the middle, tensions on top | Long final notes; a low lead with room above the baritone |
+| **Quartal** | Fourths stacked down from the lead within the chord scale (perfect, or a diatonic augmented fourth), the baritone on the root | Modal passages, open sounds; a contrast with tertian blocks |
 | **Unison / octaves** | Every horn on the lead, in one or two octaves | Lines too low or too fast to voice; a deliberate contrast |
+
+**The baritone takes the root by default** (§14). Doubling the lead is an
+option, not the habit.
 
 **The chord's notes** come from theory's `chordScaleFor`: chord tones,
 usable tensions and avoid notes. Which tensions are allowed is an option,
@@ -142,10 +152,12 @@ dropped, and the trace says which.
 
 1. **Ranges:** each part inside its full range, and penalized outside its
    comfortable range.
-2. **Low-interval limits:** no interval between two adjacent voices below
-   its limit. For example, a minor third shouldn't sit below about C3, and a
-   major third below about B♭2. The table is data, from a commonly taught
-   set of limits; **To decide** which source we follow.
+2. **Spectral crowding instead of a low-interval table:** two notes closer
+   than about 30 Hz crowd each other (theory's `crowding`). Low down, that
+   rules out thirds (C3 and E♭3 are 25 Hz apart); high up, even a minor
+   second or a microtonal step is fine. One number replaces the table, lands
+   close to the usual limits, and works in any tuning. It's a cost that grows
+   as the gap shrinks, with an optional hard floor.
 3. **No minor 9th between voices**, except the ♭9 of a dominant chord
    against its root.
 4. **The lead is always on top**, and every other part stays below the one
@@ -167,7 +179,7 @@ Viterbi-style pass. It picks the path with the lowest total cost.
 - distance from comfortable ranges;
 - how close the voicing comes to the low-interval limits;
 - tension use against the preference settings;
-- muddiness: too many notes below about C3.
+- spectral crowding (rule 2, as a cost).
 
 **Cost per transition:**
 - inner-voice motion, measured as each voice's absolute movement;
@@ -205,26 +217,32 @@ These are costs in the same search (§7), with thresholds as options. They are
 not a separate pass. That way the search can't narrow to unison on one note
 and open back up on the next.
 
-**To decide:** should parts drop out and come back mid-phrase, or only
-change at phrase boundaries (a rest of a set length, a bar line, or a
-marker)? Both are possible. Filament's behaviour is a useful reference here.
+Parts **may drop out and come back mid-phrase** (§14); a cost on each
+change keeps it from flickering.
 
-## 9. Learning from your arrangements
+## 9. Learning from your choices
 
-This follows the same pattern as GloriArp's `StyleModel`. GloriArp's
-`createStyleModel` and `addTake` learn comping from takes; this learns
-voicing preferences from **example soli**: a five-track MIDI file plus chords.
+You don't have example arrangements to feed it, and analysing them can spoil
+the enjoyment (§14). So the main way it learns is from **what you prefer
+when you listen**: it offers two or three versions of the same phrase, you
+pick one (or rate them), and the model moves its cost weights toward the
+features of what you picked. Over time it finds out what satisfies you,
+which neither of us knows in advance. Example soli (a five-track MIDI file
+plus chords) can still be added, on GloriArp's `addTake` pattern, but they
+are optional.
 
-From each example, the model records:
+The features it weighs:
 - **Technique** chosen, by lead register, note length, metric position and
   melody-note category.
 - **Tensions** used, by chord family.
 - **Baritone** choice (root, 5th or lead doubled).
 - **How often the technique changes** within a phrase.
 
-These become the cost weights in §7. The model is a versioned JSON file
-(`ARRANGE_MODEL_V`), validated, and built up one example at a time like
-`addTake`. You keep it; nothing is sent anywhere.
+These are the cost weights in §7. A choice between versions is a pairwise
+preference, and the update is a small step of a logistic (Bradley–Terry)
+model over the features: plain arithmetic, no network, fast enough for the
+FM-1. The model is a versioned JSON file (`ARRANGE_MODEL_V`), validated, and
+built up one choice at a time. You keep it; nothing is sent anywhere.
 
 Learning starts *after* the deterministic engine works. A model can only
 change the costs, never the hard rules in §6.3.
@@ -240,10 +258,9 @@ change the costs, never the hard rules in §6.3.
 | A page to play with it | `apps/` (later) | After the engine works |
 
 **New vectors:**
-- `packages/theory/vectors/voicing.json`: for each input chord and lead
-  note, the voicing every technique should produce.
-- `packages/theory/vectors/low-interval-limits.json`: the limits table and
-  checks against it.
+- `packages/theory/vectors/voicing.json`: four-part members, tension
+  substitution, close, drop, bass, spread and quartal voicings, minor
+  ninths and spectral crowding.
 
 ## 11. Slices
 
@@ -258,7 +275,7 @@ Each slice ends with tests passing and something you can run.
 3. **Approach tones** (§6.2), using accompaniment's categories.
 4. **The search** (§7) and **autodivisi** (§8), replacing "one technique at
    a time". Traces at full detail.
-5. **Learning** (§9) from example soli.
+5. **Learning** (§9) from your choices between versions.
 6. **A page** in `apps/` (or a Workspace panel): play a line, hear the
    section, read the trace.
 
@@ -324,20 +341,68 @@ It checks:
   voiced with the chord it sounds over, or as an approach to the next one?
 - **At eighth-note speed**, does consistency of technique hold up?
 
-## 14. To decide (your answers shape slice 1 and 2)
+## 14. Decisions (2026-12-04)
 
-1. **Comfortable ranges** (§4): do the starting guesses suit the sound
-   you want, or is your section a lighter or a heavier one?
-2. **Baritone default:** should it double the lead an octave below (a
-   brighter, more unified sound) or take the root (a fuller bass)? Or should
-   that depend on the lead's register?
-3. **Low-interval limits** (§6.3): which source should the table follow?
-4. **Autodivisi** (§8): may parts drop out mid-phrase, or only at phrase
-   boundaries?
-5. **Tensions:** do you have default tensions you like per chord family, for
-   instance always the 9th on minor chords, or ♭9 or 13 on dominant chords?
-6. **Input:** for the first slices, is a leadsheet string plus a melody MIDI
-   file enough, or should chord detection from a chord track come first?
-7. **Reference material:** which arrangements (yours, or ones you admire)
-   should become the first examples for learning (§9)? Only their MIDI and
-   chords are needed, and they stay local.
+1. **Ranges:** one written range for every saxophone, low C to the C two
+   octaves above, as soft limits (§4). The output is for softsynths, not
+   for parts handed to players.
+2. **Baritone:** mostly the root. Not a fan of doubling.
+3. **Low intervals:** by the spectrum, not a table: narrow intervals are
+   avoided low down, and almost anything goes high up, microtuning included
+   (§6.3, rule 2).
+4. **Autodivisi:** parts may drop out mid-phrase.
+5. **Tensions:** no favourites, so the chord-scale's tensions are the
+   default. Quartal harmony (stacked fourths, so 11ths) is a favourite
+   sound: a technique of its own (§6.1).
+6. **Input:** a leadsheet plus a melody MIDI file is enough.
+7. **Examples:** none to give, on purpose: part of the point is finding out
+   what satisfies. So learning comes from choices between versions (§9).
+   Listening references, as context rather than data: Thad Jones's
+   "American Express" (Thad Jones / Mel Lewis, *Live at the Village
+   Vanguard*); the Buddy Rich band's "Ya Gotta Try", "Time Out", "Time
+   Check"; contemporary approaches like Adam Neely's, where the surprise
+   often comes from reharmonization with "spicy" chords as much as from the
+   voicing. Reharmonization is out of scope here (§12) but is a natural
+   later option: a "surprise" setting.
+
+## 15. The longer chain: progression, melody, arrangement
+
+Writing melodies is the hard part for you, and it's the missing link: the
+suite already generates progressions (ProgGenie, `@enkerli/proggen`), and
+this spec arranges a melody. In between sits a **melody generator** that
+writes a line over a progression and gets better from your feedback. Then
+the chain is: generate a progression, a melody that fits it, and a full
+arrangement, with each step offering versions and learning from your picks.
+
+**What makes a melody compelling** is mostly not the choice of notes but
+its shape and its development. So the generator works in two layers:
+
+1. **A motive and its development.** A short idea (two to five notes with a
+   rhythm, from Serpe's UPI patterns or played in) is developed across the
+   phrase: repeated, sequenced to fit the next chord, inverted, displaced,
+   fragmented, extended. Phrases follow common shapes (2 + 2 + 4 bars,
+   question and answer), and the last phrase lands.
+2. **Notes over the chords.** Chord tones on strong beats, scale and
+   approach tones between them, using the categories `accompaniment`
+   already has (passing, neighbour, chromatic approach, anticipation,
+   suspension). A leap is usually followed by a step back (gap fill); one
+   high point per phrase; a range that suits the lead instrument.
+
+**What it learns from you**, with the same mechanism as §9 (choose between
+versions, a logistic update over features, a local JSON model):
+- how much repetition versus novelty;
+- leap size and how often;
+- chord tones versus tensions and approaches on strong beats;
+- syncopation and note density;
+- contour (arches, waves, climbs);
+- how much surprise (a note outside the chord-scale, a displaced motive).
+
+**Where it lives:** `@enkerli/melody`, headless, beside `arrange`, with
+`msuite melody` writing MIDI. Its output is exactly the input the arranger
+takes, so `msuite melody | msuite arrange` (or one command) gives the whole
+chain.
+
+**Order:** the arranger's slices 2 to 4 first, since they make a played or
+generated line sound full straight away; then the melody generator, built
+with the arranger's feedback loop; then one page that runs the chain and
+asks for your picks.

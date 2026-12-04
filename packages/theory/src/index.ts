@@ -14,3 +14,4 @@ export * from "./modulation.js";
 export * from "./keyAreas.js";
 export * from "./motion.js";
 export * from "./leadsheet.js";
+export * from "./voicing.js";
