@@ -17,6 +17,7 @@ export const TECHNIQUES = [
   "close", "drop2", "drop3", "drop24", "five", "spread", "quartal", "four", "trio", "unison",
   "approach-chromatic", "approach-diatonic", "approach-dominant", "approach-diminished",
   "bb-root", "bb-fifth", "bb-passing", "bb-dominant",
+  "satb-root", "satb-inv1", "satb-inv2", "satb-inv3", "satb-passing",
 ] as const;
 export type Technique = (typeof TECHNIQUES)[number];
 
@@ -46,6 +47,8 @@ export interface Candidate {
   features: Record<string, number>;
   /** Short reason, for the trace. */
   why: string;
+  /** The chord this candidate voices (SATB: voice leading checks resolutions against it). */
+  chord?: Chord;
 }
 
 export interface CandidateOptions {
@@ -57,8 +60,8 @@ export interface CandidateOptions {
   quartalDiatonic?: boolean;
   /** Score how well the upper voices sit on the bass's harmonics (barbershop's ring). */
   ring?: boolean;
-  /** Which voicing generator: block soli (the default) or barbershop. */
-  style?: "soli" | "barbershop";
+  /** Which voicing generator: block soli (the default), barbershop or SATB. */
+  style?: "soli" | "barbershop" | "satb";
 }
 
 /** The odd harmonics up to the 15th, in cents above the fundamental's pitch class. */
@@ -113,6 +116,8 @@ function assign(voicing: number[], parts: readonly Part[]): (number | null)[] {
 function finish(
   technique: Technique, notes: (number | null)[], why: string,
   ctx: NoteContext, parts: readonly Part[], opts: CandidateOptions, chordForChecks: Chord,
+  /** Count minor ninths as a cost ("clash") instead of rejecting (a melody's passing tone). */
+  softMinor9 = false,
 ): Candidate | null {
   const sounding = notes.filter((n): n is number => n !== null);
   const li = leadIndex(parts);
@@ -140,9 +145,10 @@ function finish(
     if (parts[i]?.crossing && n != null && bottom != null && n < bottom) return null;
   }
   // Hard: no minor ninths, except a dominant's own b9.
-  let flat9 = 0;
+  let flat9 = 0, clash = 0;
   for (const [lo, hi] of minorNinths(sounding)) {
     if (isDominantFlat9(chordForChecks.rootPc, chordForChecks.pcs, lo, hi)) flat9++;
+    else if (softMinor9) clash++;
     else return null;
   }
   const crowd = crowding(sounding, { ...(opts.minHz !== undefined && { minHz: opts.minHz }) });
@@ -156,6 +162,7 @@ function finish(
     flat9,
   };
   if (opts.ring) features.ring = ringCost(sounding);
+  if (clash) features.clash = clash;
   return { technique, notes, features, why };
 }
 
@@ -325,6 +332,107 @@ function barbershopVoicings(
   return out;
 }
 
+// ─── SATB (docs/ARRANGE.md §18) ─────────────────────────────────────────────
+
+/** A chord's members by role, as pitch classes. Triads have no seventh. */
+export interface ChordRoles { root: number; third: number; fifth: number; seventh: number | null }
+
+export function chordRoles(chord: Chord): ChordRoles {
+  const r = mod12(chord.rootPc);
+  const iv = intervalsAbove(r, chord.pcs);
+  const has = (i: number) => iv.includes(i);
+  const third = has(4) ? 4 : has(3) ? 3 : has(5) ? 5 : has(2) ? 2 : 4;
+  const fifth = has(7) ? 7 : has(6) ? 6 : has(8) ? 8 : 7;
+  const seventh = has(10) ? 10 : has(11) ? 11 : fifth === 6 && third === 3 && has(9) ? 9 : null;
+  return { root: r, third: mod12(r + third), fifth: mod12(r + fifth), seventh: seventh === null ? null : mod12(r + seventh) };
+}
+
+/** Does this chord's third lead up to the next chord's root (a dominant, applied or not)? */
+export function leadingTonePc(chord: Chord, next?: Chord): number | null {
+  const roles = chordRoles(chord);
+  if (mod12(roles.third - roles.root) !== 4) return null;
+  const dominant7 = roles.seventh !== null && mod12(roles.seventh - roles.root) === 10;
+  const resolves = next !== undefined && mod12(next.rootPc - roles.root) === 5;
+  return dominant7 || resolves ? roles.third : null;
+}
+
+const INVERSION: Record<string, Technique> = { root: "satb-root", third: "satb-inv1", fifth: "satb-inv2", seventh: "satb-inv3" };
+const INVERSION_WORDS: Record<string, string> = {
+  root: "root position", third: "first inversion", fifth: "second inversion", seventh: "third inversion (the seventh in the bass)",
+};
+
+/**
+ * Four-part chorale voicings under a soprano note: alto, tenor and bass on
+ * chord members, each in its range, no crossing, at most an octave between
+ * soprano and alto and between alto and tenor, at most a twelfth between
+ * tenor and bass. Every chord is complete except that a fifth may go; the
+ * leading tone and the seventh are never doubled. A soprano outside the
+ * chord is a passing note over the chord (technique satb-passing).
+ */
+function satbCandidates(ctx: NoteContext, parts: readonly Part[], opts: CandidateOptions): Candidate[] {
+  if (parts.length !== 4) return [];
+  const s = ctx.lead;
+  const sp = mod12(s);
+  let chord = ctx.chord;
+  let roles = chordRoles(chord);
+  let sixth = "";
+  // The root on top of a major seventh chord: the seventh would sit a half step
+  // under it (or a minor ninth below). The sixth takes its place, as in the soli.
+  if (roles.seventh !== null && mod12(roles.seventh - roles.root) === 11 && sp === roles.root) {
+    const six = mod12(roles.root + 9);
+    chord = { ...chord, pcs: [...chord.pcs.map(mod12).filter((pc) => pc !== roles.seventh), six] };
+    roles = { ...roles, seventh: six };
+    sixth = "the sixth for the major seventh under a root on top";
+  }
+  const members = [roles.root, roles.third, roles.fifth, ...(roles.seventh === null ? [] : [roles.seventh])];
+  const sopranoMember = members.includes(sp);
+  const lt = leadingTonePc(chord, ctx.next?.chord);
+  const [, altoP, tenorP, bassP] = parts as [Part, Part, Part, Part];
+  const roleOf = (pc: number) => (pc === roles.root ? "root" : pc === roles.third ? "third" : pc === roles.fifth ? "fifth" : pc === roles.seventh ? "seventh" : null);
+  const out: Candidate[] = [];
+  for (const bpc of members) {
+    for (const bass of pitchesOf(bpc, bassP.range[0], Math.min(bassP.range[1], s - 1))) {
+      for (const tpc of members) {
+        for (const tenor of pitchesOf(tpc, Math.max(tenorP.range[0], bass + 1), Math.min(tenorP.range[1], bass + 19, s - 1))) {
+          for (const apc of members) {
+            for (const alto of pitchesOf(apc, Math.max(altoP.range[0], tenor + 1, s - 12, tenor), Math.min(altoP.range[1], s - 1, tenor + 12))) {
+              const voiced = sopranoMember ? [s, alto, tenor, bass] : [alto, tenor, bass];
+              const count = new Map<number, number>();
+              for (const n of voiced) count.set(mod12(n), (count.get(mod12(n)) ?? 0) + 1);
+              const c = (pc: number | null) => (pc === null ? 0 : count.get(pc) ?? 0);
+              // Complete: root and third always, the seventh when there is one; the fifth may go.
+              if (!c(roles.root) || !c(roles.third) || (roles.seventh !== null && !c(roles.seventh))) continue;
+              if (c(roles.seventh) > 1) continue;
+              if (lt !== null && c(lt) > 1) continue;
+              const bassRole = roleOf(bpc)!;
+              const features: Record<string, number> = {};
+              if (!c(roles.fifth)) features.omit5 = 1;
+              if (c(roles.third) > 1) features.double3 = 1;
+              if (c(roles.fifth) > 1) features.double5 = 1;
+              if (s - alto === 1) features.topSecond = 1; // a minor second right under the melody
+              // A soprano off the chord (a tension or not) is a melodic note over the chord: chorales pass over it.
+              const tech: Technique = sopranoMember ? INVERSION[bassRole]! : "satb-passing";
+              const why = [
+                INVERSION_WORDS[bassRole],
+                c(roles.root) > 1 ? "root doubled" : c(roles.third) > 1 ? "third doubled" : c(roles.fifth) > 1 ? "fifth doubled" : "",
+                features.omit5 ? "no fifth" : "",
+                sixth,
+                !sopranoMember ? (ctx.category === "tension" ? "the soprano on a tension" : "the soprano passes over the chord") : "",
+              ].filter(Boolean).join(", ");
+              const cand = finish(tech, [s, alto, tenor, bass], why, ctx, parts, opts, chord, !sopranoMember);
+              if (!cand) continue;
+              Object.assign(cand.features, features);
+              cand.chord = chord;
+              out.push(cand);
+            }
+          }
+        }
+      }
+    }
+  }
+  return out;
+}
+
 /** All barbershop candidates for one note. */
 function barbershopCandidates(ctx: NoteContext, parts: readonly Part[], opts: CandidateOptions): Candidate[] {
   const out = barbershopVoicings(ctx.lead, ctx.chord, ctx, parts, opts);
@@ -418,11 +526,13 @@ function approachCandidates(ctx: NoteContext, parts: readonly Part[], opts: Cand
 export function candidatesFor(ctx: NoteContext, parts: readonly Part[], opts: CandidateOptions = {}): Candidate[] {
   const out = opts.style === "barbershop"
     ? barbershopCandidates(ctx, parts, opts)
+    : opts.style === "satb"
+      ? satbCandidates(ctx, parts, opts)
     : ctx.category === "approach"
       ? approachCandidates(ctx, parts, opts)
       : blockCandidates(ctx.lead, ctx.chord, ctx, parts, opts);
   // Unison is always on offer to the soli; barbershop keeps it for when no chord fits.
-  if (opts.style !== "barbershop" || !out.length) {
+  if ((opts.style !== "barbershop" && opts.style !== "satb") || !out.length) {
     const u = finish("unison", unison(ctx.lead, parts), "every part on the lead, in octaves", ctx, parts, opts, ctx.chord);
     if (u) out.push(u);
   }

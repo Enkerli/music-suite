@@ -10,7 +10,7 @@
  */
 
 import type { Candidate, Technique } from "./candidates.js";
-import { TECHNIQUES } from "./candidates.js";
+import { TECHNIQUES, chordRoles, leadingTonePc } from "./candidates.js";
 
 export type Weights = Record<string, number>;
 
@@ -34,6 +34,11 @@ const TECH_COST: Record<Technique, [number, number, number]> = {
   "bb-fifth": [0.3, 0.3, 0.4],
   "bb-passing": [0.1, 0.5, 1.5],
   "bb-dominant": [0.4, 0.4, 0.5],
+  "satb-root": [0, 0, 0],
+  "satb-inv1": [0.3, 0.3, 0.3],
+  "satb-inv2": [1.2, 1.5, 1.8],
+  "satb-inv3": [0.6, 0.6, 0.6],
+  "satb-passing": [0.1, 0.5, 1.5],
 };
 
 /** The starting weights: a plain, sensible soli. Your choices move them (model.ts). */
@@ -52,6 +57,20 @@ export function defaultWeights(): Weights {
     double5: 0.4,    // barbershop: a triad doubling its fifth instead of its root
     bariAbove: 0.1,  // barbershop: the baritone over the lead
     gap: 0.3,        // barbershop: semitones of spacing wider than the style's usual
+    clash: 1,        // a minor ninth against a melody note that passes over the chord
+    omit5: 0.5,      // SATB: a chord without its fifth
+    double3: 0.6,    // SATB: the third doubled
+    topSecond: 1,    // SATB: the alto a half step under the soprano
+    par58: 5,        // SATB: parallel fifths or octaves between any two voices
+    hidden58: 1,     // SATB: the outer voices moving the same way into a fifth or octave, the soprano leaping
+    overlap: 1.5,    // SATB: a voice moving past where the voice next to it just was
+    leadingTone: 2,  // SATB: a leading tone not rising to the next root (half as much in an inner voice)
+    seventhRes: 2,   // SATB: a chordal seventh not falling by step
+    innerLeap: 0.5,  // SATB: an inner voice leaping more than a fourth
+    awkward: 1,      // SATB: a tritone or augmented second leap in one voice
+    bassMotion: 0.03,// SATB: per semitone the bass moves
+    outerSimilar: 0.2, // SATB: soprano and bass moving the same way
+    moveOnPassing: 0.4, // SATB: a lower voice moving under a soprano passing note (it moves with the chord tones)
   };
   for (const t of TECHNIQUES) {
     const [s, m, l] = TECH_COST[t];
@@ -113,8 +132,66 @@ export interface SearchResult {
   through: number[][];
 }
 
+/** Features of moving from one SATB chord to the next: chorale voice leading. */
+export function satbTransition(a: Candidate, b: Candidate): Record<string, number> {
+  const f: Record<string, number> = { motion: 0, par58: 0, hidden58: 0, overlap: 0, leadingTone: 0, seventhRes: 0, innerLeap: 0, awkward: 0, bassMotion: 0, outerSimilar: 0 };
+  const n = a.notes.length;
+  const x = a.notes as number[], y = b.notes as number[];
+  if (x.some((v) => v == null) || y.some((v) => v == null)) return f;
+  for (let i = 0; i < n; i++) {
+    const d = y[i]! - x[i]!;
+    if (i === n - 1) f.bassMotion! += Math.abs(d);
+    else if (i > 0) f.motion! += Math.abs(d);
+    if (i > 0 && i < n - 1 && Math.abs(d) > 5) f.innerLeap!++;
+    if (i > 0 && (Math.abs(d) === 6 || (Math.abs(d) === 3 && augmentedSecond(x[i]!, y[i]!, a, b)))) f.awkward!++;
+    // Overlap: moving above where the voice above just was, or below the voice below.
+    if (i > 0 && y[i]! > x[i - 1]!) f.overlap!++;
+    if (i < n - 1 && y[i]! < x[i + 1]!) f.overlap!++;
+  }
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 1; j < n; j++) {
+      const di = y[i]! - x[i]!, dj = y[j]! - x[j]!;
+      if (di === 0 || dj === 0 || Math.sign(di) !== Math.sign(dj)) continue;
+      const before = (((x[i]! - x[j]!) % 12) + 12) % 12, after = (((y[i]! - y[j]!) % 12) + 12) % 12;
+      if ((after === 0 || after === 7) && before === after) f.par58!++;
+      else if (i === 0 && j === n - 1 && (after === 0 || after === 7) && Math.abs(di) > 2) f.hidden58!++;
+    }
+  }
+  if (b.technique === "satb-passing") for (let i = 1; i < n; i++) if (y[i] !== x[i]) f.moveOnPassing = (f.moveOnPassing ?? 0) + 1;
+  const ds = y[0]! - x[0]!, db = y[n - 1]! - x[n - 1]!;
+  if (ds !== 0 && db !== 0 && Math.sign(ds) === Math.sign(db)) f.outerSimilar!++;
+  // Resolutions, when the chord changes.
+  if (a.chord && b.chord && (a.chord.rootPc !== b.chord.rootPc || a.chord.symbol !== b.chord.symbol)) {
+    const lt = leadingTonePc(a.chord, b.chord);
+    const sev = chordRoles(a.chord).seventh;
+    const nextPcs = b.chord.pcs.map((p) => ((p % 12) + 12) % 12);
+    for (let i = 1; i < n; i++) { // the soprano is the melody: it goes where it goes
+      const pc = ((x[i]! % 12) + 12) % 12, d = y[i]! - x[i]!;
+      if (lt !== null && pc === lt && (((b.chord.rootPc - lt) % 12) + 12) % 12 === 1 && d !== 1) {
+        f.leadingTone! += i === n - 1 ? 1 : 0.5;
+      }
+      if (sev !== null && pc === sev && !(d === -1 || d === -2) && !(d === 0 && nextPcs.includes(pc))) f.seventhRes!++;
+    }
+  }
+  return f;
+}
+
+/** A three-semitone move between two scale steps a second apart (an augmented second), judged by note names' letters. */
+function augmentedSecond(from: number, to: number, a: Candidate, b: Candidate): boolean {
+  // Without spelled notes, flag the classic case: the raised leading tone and the sixth below it in minor.
+  const chordsMinorish = [a.chord, b.chord].some((c) => c && (((chordRoles(c).third - chordRoles(c).root) % 12) + 12) % 12 === 3);
+  const lo = Math.min(from, to), hi = Math.max(from, to);
+  return chordsMinorish && [a.chord, b.chord].some((c) => {
+    if (!c) return false;
+    const lt = leadingTonePc(c);
+    return lt !== null && ((hi % 12) + 12) % 12 === lt && hi - lo === 3;
+  });
+}
+
+export type Transition = (a: Candidate, b: Candidate, lead: number) => Record<string, number>;
+
 /** Viterbi over the candidates of every note. */
-export function search(cands: Candidate[][], w: Weights, lead = 0): SearchResult {
+export function search(cands: Candidate[][], w: Weights, lead = 0, trans: Transition = transitionFeatures): SearchResult {
   const N = cands.length;
   if (!N) return { path: [], cost: 0, through: [] };
   const node = cands.map((cs) => cs.map((c) => dot(w, c.features)));
@@ -125,7 +202,7 @@ export function search(cands: Candidate[][], w: Weights, lead = 0): SearchResult
     cands[i]!.forEach((b, bi) => {
       let best = Infinity, arg = 0;
       cands[i - 1]!.forEach((a, ai) => {
-        const v = alpha[i - 1]![ai]! + dot(w, transitionFeatures(a, b, lead));
+        const v = alpha[i - 1]![ai]! + dot(w, trans(a, b, lead));
         if (v < best) { best = v; arg = ai; }
       });
       row.push(best + node[i]![bi]!);
@@ -140,7 +217,7 @@ export function search(cands: Candidate[][], w: Weights, lead = 0): SearchResult
     beta[i] = cands[i]!.map((a) => {
       let best = Infinity;
       cands[i + 1]!.forEach((b, bi) => {
-        const v = dot(w, transitionFeatures(a, b, lead)) + node[i + 1]![bi]! + beta[i + 1]![bi]!;
+        const v = dot(w, trans(a, b, lead)) + node[i + 1]![bi]! + beta[i + 1]![bi]!;
         if (v < best) best = v;
       });
       return best;
@@ -157,12 +234,12 @@ export function search(cands: Candidate[][], w: Weights, lead = 0): SearchResult
 }
 
 /** Feature totals of a whole path: what a learner compares between versions. */
-export function pathFeatures(cands: Candidate[][], path: number[], lead = 0): Record<string, number> {
+export function pathFeatures(cands: Candidate[][], path: number[], lead = 0, trans: Transition = transitionFeatures): Record<string, number> {
   const acc: Record<string, number> = {};
   path.forEach((ci, i) => {
     const c = cands[i]![ci]!;
     addInto(acc, c.features);
-    if (i > 0) addInto(acc, transitionFeatures(cands[i - 1]![path[i - 1]!]!, c, lead));
+    if (i > 0) addInto(acc, trans(cands[i - 1]![path[i - 1]!]!, c, lead));
   });
   return acc;
 }

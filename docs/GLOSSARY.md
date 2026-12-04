@@ -59,7 +59,7 @@ naming a sender/target in the protocol.
   the deepest adopter of `@enkerli/ui`. (App id: `proggenie`.)
 - **Chord Dictionary** — the 167-quality chord reference.
 - **Arranger** — chords, then a melody, then a sax soli, a barbershop
-  quartet or counterlines, each step offering versions; your picks teach a
+  quartet, a choir (SATB) or counterlines, each step offering versions; your picks teach a
   taste kept on the device (docs/ARRANGE.md).
   Engines: `@enkerli/melody`, `@enkerli/arrange`.
 - **exquisite-fingerings** — fingering builder for isomorphic grid

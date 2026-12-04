@@ -38,6 +38,8 @@ const TEXTURES = {
     note: "The melody on top, in the first alto." },
   barbershop: { label: "Barbershop quartet", file: "quartet.mid", names: SECTIONS.barbershop.map((p) => p.name),
     note: "The melody in the lead, under the tenor; the baritone fills in above or below it, the bass on roots and fifths." },
+  satb: { label: "Choir (SATB)", file: "choir.mid", names: SECTIONS.satb.map((p) => p.name),
+    note: "The melody in the soprano; chorale voice leading: complete chords, leading tones up, sevenths down, no parallel fifths or octaves, voices held under passing notes." },
   "counter-below": { label: "A countermelody below", file: "duo.mid", lines: [{ position: "below" }], names: ["Melody", "Counterline"],
     note: "A second line under the melody with its own rhythm: it tends to move while the melody holds." },
   "counter-above": { label: "A descant above", file: "duo.mid", lines: [{ position: "above" }], names: ["Melody", "Counterline"],
@@ -230,7 +232,7 @@ export default function App() {
         <div>
           <p className="es-eyebrow">Music suite</p>
           <h2 className="ar-title">Arranger</h2>
-          <p className="ar-sub">Chords, then a melody, then a sax section, a barbershop quartet or lines against it. Pick the version you like at each step: the picks teach it your taste.</p>
+          <p className="ar-sub">Chords, then a melody, then saxes, a barbershop quartet, a choir, or lines against it. Pick the version you like at each step: the picks teach it your taste.</p>
         </div>
         <Cluster densityTarget={appRef} />
       </header>
@@ -302,7 +304,7 @@ export default function App() {
             <select className="es-control" value={sectionId}
               onChange={(e) => { const id = e.target.value; setSectionId(id); if (melody) voice(melody, seed, id); }}>
               <optgroup label="Voice it for a section">
-                {["sax-soli", "barbershop"].map((id) => <option key={id} value={id}>{TEXTURES[id].label}</option>)}
+                {["sax-soli", "barbershop", "satb"].map((id) => <option key={id} value={id}>{TEXTURES[id].label}</option>)}
               </optgroup>
               <optgroup label="Write lines against it">
                 {["counter-below", "counter-above", "counter-two"].map((id) => <option key={id} value={id}>{TEXTURES[id].label}</option>)}

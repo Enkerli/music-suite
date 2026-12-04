@@ -1,9 +1,9 @@
 # Arranging: one line in, an ensemble out
 
 *Spec, first draft (2026-12-04). It covers the first target, a **saxophone
-soli**: one melody plus its chords in, five saxophone parts out. Barbershop
-and SATB come later and reuse the same parts. `PLAN_2026-12.md` lists this
-as a big bet; this page is its spec.*
+soli**: one melody plus its chords in, five saxophone parts out. Barbershop,
+counterpoint and SATB followed (§16-18) on the same engine.
+`PLAN_2026-12.md` lists this as a big bet; this page is its spec.*
 
 **Status:** the questions in the first draft are answered (§14), and the
 longer chain this belongs to, progression then melody then arrangement,
@@ -33,6 +33,10 @@ each learning from your feedback, is §15.
 - Counterpoint (§17): `counterpoint.ts`, `msuite counter`, and three
   "lines against it" choices on the page. One or two lines with their own
   rhythm, against the melody and each other.
+- SATB (§18): a choir section (`--section satb`, "Choir (SATB)" on the
+  page) with chorale voice leading: complete chords, inversions, leading
+  tones up, sevenths down, no parallel fifths or octaves, ties for held
+  voices.
 
 Try it:
 
@@ -44,6 +48,7 @@ msuite arrange --section barbershop --chords "C | A7 | D7 | G7 | C" \
 msuite counter --chords "Dm7 | G7 | Cmaj7 | A7 | Dm7 | G7 | Cmaj7 | Cmaj7" \
   --line "A4:1 F4:1 D4:1 E4:1 F4:3 G4:1 E4:2 D4:1 C4:1 B3:2 E4:2 Db4:1 E4:1 G4:2 F4:1 E4:1 D4:1 A4:1 G4:1 F4:1 E4:1 D4:1 B3:1 G3:1 C4:8" \
   --lines above,below --explain -o trio.mid
+msuite melody --chords "Dm7 | G7 | Cmaj7 | A7 | Dm7 | G7 | Cmaj7 | Cmaj7" -o line.mid --arrange choir.mid --section satb
 ```
 
 The whole chain, from a generated progression:
@@ -585,4 +590,60 @@ up about a tenth. `--range E2:B3,F4:A5` sets them per line.
   soli plays the melody), and lines handed to named instruments.
 - Canon and strict imitation at a fixed delay; `echo` is the loose version.
 - A grid or tab view of each line for learning it on an instrument (§11).
+
+## 18. SATB
+
+Built 2026-12-04, after counterpoint (§11). A choir section, `SATB` in
+`section.ts`: soprano (the melody), alto, tenor, bass, sounding pitch,
+with the usual chorale ranges. It uses the arranger's search (§7) with a
+voicing generator and a voice-leading measure of its own; the soli and
+barbershop are untouched (`sectionStyle` picks the style from the parts).
+
+**Voicings** (`satbCandidates`), under each soprano note:
+- alto, tenor and bass on chord members, each in range, no crossing;
+- at most an octave between soprano and alto and between alto and tenor,
+  at most a twelfth between tenor and bass;
+- complete chords: root and third always, the seventh when there is one;
+  the fifth may go (`omit5`); the third doubled costs (`double3`); the
+  seventh and the leading tone are never doubled;
+- the inversion is the technique: `satb-root`, `satb-inv1`, `satb-inv2`
+  (second inversion, the most expensive), `satb-inv3` (the seventh in the
+  bass);
+- a soprano note outside the chord (a passing note, or a tension) is
+  `satb-passing`: the others voice the chord under it, and a minor ninth
+  against it is a cost (`clash`) rather than a rejection;
+- the root on top of a major seventh chord takes the sixth instead of the
+  seventh, as in the soli; the alto a half step under the soprano costs
+  (`topSecond`).
+
+**Voice leading** (`satbTransition`), between consecutive chords:
+- `par58`: parallel fifths or octaves between any two voices, the bass
+  included (the soli leaves the bass out; a chorale doesn't);
+- `hidden58`: soprano and bass moving the same way into a fifth or
+  octave with the soprano leaping;
+- `leadingTone`: a leading tone that doesn't rise to the next root (half
+  the cost in an inner voice, where tradition lets it fall to the fifth).
+  A leading tone is the third of a dominant seventh, or of a major triad
+  whose next chord is a fourth up, so applied dominants count too;
+- `seventhRes`: a chordal seventh that doesn't fall by step (holding it
+  as a common tone is fine);
+- `overlap`, `innerLeap`, `awkward` (tritone and augmented-second leaps),
+  `motion` for the inner voices, `bassMotion`, `outerSimilar`;
+- `moveOnPassing`: lower voices moving under a soprano passing note.
+  They move with the chord tones instead.
+
+**Output.** A voice that stays on a pitch is tied, not struck again (the
+soprano keeps the melody's own notes), so the inner voices read as
+sustained lines.
+
+**Not yet:**
+- Key awareness beyond the local chord pair: cadential six-four, passing
+  six-four, and the "raised sixth" in melodic minor are judged chord by
+  chord, without a key.
+- Non-chord tones in the lower voices (passing tones in the alto, a bass
+  walking between inversions). The lower voices change only when the
+  soprano does.
+- Spelled notes: augmented seconds are detected around a minor-key
+  leading tone only.
+- Text and vowels for synthesized voices (shared with §16).
 

@@ -8,8 +8,8 @@ import { parseLeadsheet, realizeLeadsheet, intervalsAbove, mod12 } from "@enkerl
 import { createMultiTrackSMF, type MidiNote } from "@enkerli/midi";
 import { candidatesFor, categorize, TECHNIQUES, type Candidate, type CandidateOptions, type Chord, type NoteContext } from "./candidates.js";
 import { jitter, recordChoice, rng, type PreferenceModel } from "./preference.js";
-import { BARBERSHOP, SAX_SOLI, leadIndex, type Part } from "./section.js";
-import { defaultWeights, search, pathFeatures, transitionFeatures, dot, addInto, type Weights } from "./search.js";
+import { SAX_SOLI, leadIndex, sectionStyle, type Part } from "./section.js";
+import { defaultWeights, search, pathFeatures, transitionFeatures, satbTransition, dot, addInto, type Weights, type Transition } from "./search.js";
 
 export const ENGINE = "arrange";
 export const ENGINE_VERSION = "0.1.0";
@@ -146,6 +146,20 @@ const WORDS: Record<string, string> = {
   double5: "doubles the root rather than the fifth",
   bariAbove: "keeps the baritone under the lead",
   gap: "keeps the voices close together",
+  clash: "avoids a minor ninth against the melody",
+  omit5: "keeps the chord complete",
+  double3: "doubles something other than the third",
+  topSecond: "keeps a half step away from just under the melody",
+  par58: "avoids parallel fifths and octaves",
+  hidden58: "avoids hidden fifths and octaves in the outer voices",
+  overlap: "keeps the voices from overlapping",
+  leadingTone: "the leading tone rises to the next root",
+  seventhRes: "the seventh falls by step",
+  innerLeap: "fewer leaps in the inner voices",
+  awkward: "no tritone or augmented-second leaps",
+  bassMotion: "a smoother bass",
+  outerSimilar: "more contrary motion between soprano and bass",
+  moveOnPassing: "the lower voices hold under a passing note",
 };
 function explain(feature: string): string {
   if (feature.startsWith("tech:")) {
@@ -164,10 +178,13 @@ export function arrange(melodyIn: readonly MelodyNote[], frames: readonly Frame[
   const line = monophonic(melodyIn);
   const shift = opts.fitLead === false ? 0 : octaveFit(line, parts[li]!);
   const melody = shift ? line.map((n) => ({ ...n, pitch: n.pitch + shift })) : line;
+  const style = opts.candidates?.style ?? sectionStyle(parts);
   const copts: CandidateOptions = {
-    ...(li > 0 || parts === BARBERSHOP ? { style: "barbershop" as const, ring: true } : {}),
+    style,
+    ...(style === "barbershop" ? { ring: true } : {}),
     ...(opts.candidates ?? {}),
   };
+  const trans: Transition = style === "satb" ? satbTransition : transitionFeatures;
 
   const chords = melody.map((n) => chordFor(n, frames, tpb, opts.anticipation ?? true));
   const ctxs: NoteContext[] = melody.map((n, i) => ({
@@ -178,7 +195,7 @@ export function arrange(melodyIn: readonly MelodyNote[], frames: readonly Frame[
     ...(melody[i + 1] && { next: { lead: melody[i + 1]!.pitch, chord: chords[i + 1]! } }),
   }));
   const cands = ctxs.map((c) => candidatesFor(c, parts, copts));
-  const { path, cost, through } = search(cands, w, li);
+  const { path, cost, through } = search(cands, w, li, trans);
 
   const notes: TraceNote[] = melody.map((n, i) => {
     const ci = path[i]!;
@@ -194,8 +211,8 @@ export function arrange(melodyIn: readonly MelodyNote[], frames: readonly Frame[
       const r = cands[i]![ri]!;
       const local = (x: Candidate) => {
         const f: Record<string, number> = { ...x.features };
-        if (i > 0) addInto(f, transitionFeatures(cands[i - 1]![path[i - 1]!]!, x, li));
-        if (i < melody.length - 1) addInto(f, transitionFeatures(x, cands[i + 1]![path[i + 1]!]!, li));
+        if (i > 0) addInto(f, trans(cands[i - 1]![path[i - 1]!]!, x, li));
+        if (i < melody.length - 1) addInto(f, trans(x, cands[i + 1]![path[i + 1]!]!, li));
         return f;
       };
       const fc = local(c), fr = local(r);
@@ -213,16 +230,22 @@ export function arrange(melodyIn: readonly MelodyNote[], frames: readonly Frame[
     return t;
   });
 
-  const outParts = parts.map((part, pi) => ({
-    part,
-    notes: melody.flatMap((n, i) => {
+  // In SATB a voice that stays on a pitch is tied, not struck again (the melody keeps its own notes).
+  const tie = style === "satb";
+  const outParts = parts.map((part, pi) => {
+    const out: MidiNote[] = [];
+    melody.forEach((n, i) => {
       const pitch = cands[i]![path[i]!]!.notes[pi];
-      return pitch == null ? [] : [{
-        pitch, startTick: n.startTick, durationTicks: n.durationTicks,
-        velocity: n.velocity ?? 96, channel: part.channel,
-      }];
-    }),
-  }));
+      if (pitch == null) return;
+      const prev = out[out.length - 1];
+      if (tie && pi !== li && prev && prev.pitch === pitch && prev.startTick + prev.durationTicks === n.startTick) {
+        prev.durationTicks += n.durationTicks;
+        return;
+      }
+      out.push({ pitch, startTick: n.startTick, durationTicks: n.durationTicks, velocity: n.velocity ?? 96, channel: part.channel });
+    });
+    return { part, notes: out };
+  });
   const techniques: Record<string, number> = {};
   for (const t of notes) techniques[t.technique] = (techniques[t.technique] ?? 0) + 1;
   const trace: ArrangeTrace = {
@@ -238,7 +261,7 @@ export function arrange(melodyIn: readonly MelodyNote[], frames: readonly Frame[
       cost: Math.round(cost * 1000) / 1000,
     },
   };
-  return { parts: outParts, trace, features: pathFeatures(cands, path, li), cost, candidates: cands, path };
+  return { parts: outParts, trace, features: pathFeatures(cands, path, li, trans), cost, candidates: cands, path };
 }
 
 /** The arrangement as a format-1 SMF: one named track per part, chord symbols as markers. */

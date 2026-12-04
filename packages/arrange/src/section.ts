@@ -58,7 +58,25 @@ export const BARBERSHOP: readonly Part[] = [
   { id: "bass", name: "Bass", transposition: 0, range: [36, 57], comfortable: [40, 55], channel: 3 },
 ];
 
+/** A mixed choir, sounding pitch: soprano (the melody), alto, tenor, bass.
+ *  The ranges are the usual chorale ones; outside the comfortable part costs. */
+export const SATB: readonly Part[] = [
+  { id: "soprano", name: "Soprano", transposition: 0, range: [60, 81], comfortable: [62, 77], channel: 0, lead: true },
+  { id: "alto", name: "Alto", transposition: 0, range: [53, 74], comfortable: [55, 72], channel: 1 },
+  { id: "tenor", name: "Tenor", transposition: 0, range: [47, 69], comfortable: [48, 65], channel: 2 },
+  { id: "bass", name: "Bass", transposition: 0, range: [38, 62], comfortable: [40, 60], channel: 3 },
+];
+
 export const SECTIONS: Record<string, readonly Part[]> = {
   "sax-soli": SAX_SOLI,
   barbershop: BARBERSHOP,
+  satb: SATB,
 };
+
+/** Which voicing style a section takes, from its parts' ids. */
+export function sectionStyle(parts: readonly Part[]): "soli" | "barbershop" | "satb" {
+  const ids = parts.map((p) => p.id).join(",");
+  if (ids === "tenor,lead,bari,bass") return "barbershop";
+  if (ids === "soprano,alto,tenor,bass") return "satb";
+  return leadIndex(parts) > 0 ? "barbershop" : "soli";
+}
