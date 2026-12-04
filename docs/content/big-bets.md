@@ -256,12 +256,12 @@ a looping take doesn't drift. SAVE keeps the bends with the notes.
 
 ## 3. Cushion: a warm room for a section
 
-In the Vane repository, on its `claude/zen-mccarthy-8p1e85` branch until merged:
-- [Cushion/README.md](https://github.com/Enkerli/vane/blob/claude/zen-mccarthy-8p1e85/Cushion/README.md): the
+In the [Vane repository](https://github.com/Enkerli/vane/tree/main/Cushion), as `Cushion/`:
+- [Cushion/README.md](https://github.com/Enkerli/vane/blob/main/Cushion/README.md): the
   knobs, the build, the panel;
-- [docs/DESIGN.md](https://github.com/Enkerli/vane/blob/claude/zen-mccarthy-8p1e85/Cushion/docs/DESIGN.md): the
+- [docs/DESIGN.md](https://github.com/Enkerli/vane/blob/main/Cushion/docs/DESIGN.md): the
   goals, the signal path, the measurements, the listening plan;
-- [docs/LITERATURE.md](https://github.com/Enkerli/vane/blob/claude/zen-mccarthy-8p1e85/Cushion/docs/LITERATURE.md):
+- [docs/LITERATURE.md](https://github.com/Enkerli/vane/blob/main/Cushion/docs/LITERATURE.md):
   what the research says.
 
 ![Cushion's panel: the knobs in four groups and Mix, the decay across frequency against the knobs' aims, and the early reflections](assets/big-bets/cushion-panel.png)
