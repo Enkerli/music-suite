@@ -1,13 +1,13 @@
 # The big bets of December 2026: arranging, tuning, a warm room
 
-*Written 2026-12-04. This page gathers three pieces of work started from
+Written 2026-12-04. This page gathers three pieces of work started from
 [PLAN_2026-12.md](PLAN_2026-12.md)'s big bets:
 - **arranging**: one line in, a section out;
 - **adaptive intonation**: each chord a slice of one harmonic series;
 - **Cushion**: a warm room reverb for wind and voice sections.
 
 For each, it gives how it works, what you can tweak and where, and the playflows (the step-by-step ways to use it).
-The detailed specs stay where they were; this page links them.*
+The detailed specs stay where they were; this page links them.
 
 The three are meant to stack, like a section in a room:
 - a line becomes a section;
@@ -80,7 +80,8 @@ same kind of named costs.
 
 ### What you can tweak
 
-**On the Arranger page** (`apps/arranger`, or the Arranger plugin, which is the same page):
+**On the [Arranger page](https://enkerli.github.io/music-suite/apps/arranger/)** (`apps/arranger`, or the Arranger
+plugin, which is the same page):
 
 | Step | Controls |
 | --- | --- |
@@ -262,6 +263,8 @@ In the Vane repository, on its `claude/zen-mccarthy-8p1e85` branch until merged:
   goals, the signal path, the measurements, the listening plan;
 - [docs/LITERATURE.md](https://github.com/Enkerli/vane/blob/claude/zen-mccarthy-8p1e85/Cushion/docs/LITERATURE.md):
   what the research says.
+
+![Cushion's panel: the knobs in four groups and Mix, the decay across frequency against the knobs' aims, and the early reflections](assets/big-bets/cushion-panel.png)
 
 ### How it works
 

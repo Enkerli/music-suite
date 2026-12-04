@@ -77,13 +77,17 @@ An expressive wavetable synth with support for breath, pressure, and slide.
 Serpe
 Explore rhythmic patterns and morph them.
 
+<!-- card arranger link=apps/arranger/ docs=big-bets -->
+Arranger
+Chords, then a melody, then five saxes, a barbershop quartet, a choir, or lines against it. Pick the version you like at each step, and your picks teach it your taste. Each voicing says why it sounds the way it does.
+
 <!-- card twirl link=apps/twirl/ docs=twirl-guide -->
 Twirl
 Draw a gesture and hear it. It keeps looping, drifting and spinning; loops touch, trade, have children and change over time. Works with a finger or a pencil on iPad, too.
 
 <!-- docs -->
 Documentation
-Start with the suite story; the deeper docs cover ProgGenie.
+Start with the suite story; the deeper docs cover ProgGenie, Twirl, and the big bets (arranging, tuning, a room reverb).
 
 <!-- doclink suite-guide page=suite-guide -->
 Start Here — A Guide to the Suite
@@ -112,6 +116,10 @@ The code: data model, theory modules, the three runtimes.
 <!-- doclink twirl-guide page=twirl-guide -->
 Twirl — Guide
 Draw, hear, and play with loops that have a life of their own: every gesture, setting and key.
+
+<!-- doclink big-bets page=big-bets -->
+The Big Bets: Arranging, Tuning, a Warm Room
+One line in, a section out; each chord tuned as one harmonic series; a reverb for wind and voice. How they work, what to tweak, and how to play with them.
 
 <!-- doclink history page=history -->
 History & Roadmap
@@ -1322,6 +1330,9 @@ The plugin runs a **validation ladder** on every change (from the plugin repo):
 > The iOS rung periodically fails at **provisioning** ("No Accounts…") when the
 > Xcode signing account lapses — not a code regression. Fix it by re-adding the
 > Apple developer account in Xcode → Accounts.
+
+<!-- page big-bets src=BIG_BETS.md -->
+(This page's body is docs/BIG_BETS.md, read by build-site: edit that file, not this block.)
 
 <!-- page history -->
 

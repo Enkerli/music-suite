@@ -25,7 +25,7 @@ Puis glissez une boucle ailleurs et écoutez ce qui change.
 C’est tout ce que Twirl demande. Tout le reste est là quand vous le voulez :
 les commandes (☰) s’ouvrent à **Simple** (Lecture, volume, sons, feuilles et
 jouets); **Tout** ajoute des sections nommées en dessous (Dessin, Temps,
-Hauteur, Boucles ensemble, Harmonie, Son et ambiance, Affichage), chacune
+Hauteur, Boucles ensemble, Harmonie, Son et ambiance, Sol, Affichage), chacune
 repliable, et rien de Simple ne bouge. **Recommencer**, dans les commandes,
 ramène cette première visite (deux touchers; pendant dix secondes, le même
 bouton ramène ce que vous aviez).
@@ -249,6 +249,32 @@ immobile, dériver (au départ), être **binaural** (gauche et droite à
 quelques hertz d’écart, pour qu’on entende un battement lent au casque) ou
 **tourner** comme un haut-parleur Leslie.
 
+Un **sol** (Tout → Sol; aucun sur une feuille neuve) s’étend sous la
+feuille, sombre ici et clair là, et chaque note le lit là où elle sonne :
+étouffée, plus douce et plus courte sur un sol sombre (jusqu’à deux fois
+moins longue), ouverte et plus longue sur un sol clair (jusqu’à deux fois
+plus), dans tous les ensembles de sons; le MIDI envoyé est plus doux sur le
+sombre.
+Jamais une autre hauteur ni un autre moment. Choisissez son type
+(**dunes**, larges et douces; **îlots**; **dégradé**, du sombre au clair
+d’un bord à l’autre), **Nouveau sol** pour un autre du même type, et
+**Sol** pour dire combien on l’entend (0 : il s’affiche, à peine, mais ne
+fait rien). Ce sont les boucles qui bougent qui le font entendre : Morph,
+des carillons qui dérivent, des têtards. `?template=ground` ouvre une
+feuille faite pour en écouter un. Le sol reçoit aussi des **marques** :
+**Peindre sombre**, **Peindre clair** et **Effacer** (Tout → Sol) font
+peindre au lieu de dessiner quand on touche la feuille (appuyez de nouveau
+sur le même bouton pour dessiner), et **Effacer les marques** les retire.
+Les **Traces** d’une boucle (ses réglages : assombrit ou éclaircit) marquent
+le sol là où passe sa tête de lecture, et s’estompent en une minute ou deux :
+l’histoire récente de la feuille, entendue par toutes les boucles qui la
+traversent. Il s’enregistre avec la feuille, dans les scènes, les codes, les
+prises et les fichiers (les prises gardent la peinture; les traces
+reviennent de leurs boucles), et sonne pareil dans le plugiciel. Tout → Affichage → **Calques** affiche ou masque les
+**indications** (l’accord, l’Arc, les numéros, les repères de pulsation),
+les **lignes** du papier et le **sol**; en masquer un ne change jamais ce
+qu’on entend.
+
 ## Jouets, scènes, prises, fichiers et codes
 
 - **Coffre à jouets** : des formes toutes faites (spirale, anneau, rosace,
@@ -273,7 +299,7 @@ quelques hertz d’écart, pour qu’on entende un battement lent au casque) ou
   B, C ou D; Boucles ensemble a le niveau et la sourdine de chaque groupe
   (enfoncé = en sourdine), pour mettre certaines boucles en avant et d’autres
   en retrait. Les enfants et les fusions gardent le groupe de leur parent.
-  Dans le plugiciel, ce sont des paramètres d’hôte.
+  Dans le plugiciel, un bouton de l’hôte peut les bouger.
 - **Scènes** : six cases pour des feuilles entières; votre dernière feuille
   revient d’elle-même. Dans le plugiciel, ce sont des fichiers que
   partagent tous les plugiciels Twirl (`~/.local/share/twirl/scenes`); le
@@ -371,8 +397,17 @@ fait ce que fait son plugiciel :
 - **Suivre l’horloge MIDI** prend le tempo, Start, Stop et la position
   reçus, comme le plugiciel suit son hôte.
 - **Apprentissage MIDI** : touchez une commande, puis bougez un bouton ou
-  un curseur; Supprimer l’oublie. Ce sont les commandes qu’un hôte peut
-  automatiser dans le plugiciel.
+  un curseur; Supprimer l’oublie. Les commandes : les douze qu’un hôte
+  automatise dans le plugiciel, et celles que ses boutons peuvent atteindre.
+
+**Dans le plugiciel**, l’hôte automatise douze commandes de Twirl : Volume,
+Tempo, Swing, Chaleur, Aération, Accents, Sol, le Bourdon (son niveau; 0 l’éteint),
+la Marche (éteinte, ou sa façon), Sons, Gamme et Tonique. Viennent ensuite
+huit **boutons** : dans Tout → Son et ambiance, pointez chacun vers une autre
+commande (Verrou, Variation, la disposition du Bourdon, le niveau ou la
+sourdine d’un groupe…), et l’hôte la bouge sur toute son étendue. Ils
+s’enregistrent avec le projet, comme Suivre le transport de l’hôte et MIDI
+entrant seulement (des réglages, pas des paramètres).
 
 Les scènes, Mes jouets et les réglages peuvent aussi se trouver dans un
 **dossier** (Scènes → Utiliser un dossier, dans Chrome et Edge) : les

@@ -118,7 +118,18 @@ const doclinks = all("doclink").map((b) => {
 
 const note = first("note").text;
 const footer = first("footer").text;
-const pages = all("page").map((b) => ({ slug: b.attrs.id, body: b.text }));
+// A page's body is its block's text, or, with `src=FILE.md`, a file in docs/ (so a page kept in the repo
+// for maintainers is the site's page too, with one copy to keep up). Relative links in such a file point at
+// other repo files, which the site serves only as raw text: they go to GitHub instead, which renders them.
+const REPO_DOCS = "https://github.com/Enkerli/music-suite/blob/main/docs/";
+const siteLinks = (md) =>
+  md.replace(/\]\(([^)\s]+)\)/g, (m, href) =>
+    /^(https?:|mailto:|#|doc\.html|assets\/)/.test(href) ? m : `](${new URL(href, REPO_DOCS).href})`);
+// (assets/ stays relative: the site serves docs/assets/, and doc.html sits beside it, as the .md files do)
+const pages = all("page").map((b) => ({
+  slug: b.attrs.id,
+  body: b.attrs.src ? siteLinks(readFileSync(join(HERE, b.attrs.src), "utf8")) : b.text,
+}));
 
 // ── Render index.html ──
 const cardHtml = (c) => {

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <rect x="16" y="16" width="992" height="992" rx="208" fill="#f5f2eb"></rect>
+  <rect x="16" y="16" width="992" height="992" rx="208" fill="none" stroke="#ddd6ca" stroke-width="12"></rect>
+  <!-- one line in (left), a section out (right): the line fans into five parts -->
+  <line x1="190" y1="512" x2="420" y2="512" stroke="#2d2b27" stroke-width="34" stroke-linecap="round"></line>
+  <g fill="none" stroke-width="30" stroke-linecap="round">
+    <path d="M420 512 C520 512 520 292 620 292 L834 292" stroke="#4a86c8"></path>
+    <path d="M420 512 C520 512 520 402 620 402 L834 402" stroke="#2a9d8f"></path>
+    <path d="M420 512 L834 512" stroke="#d9822b"></path>
+    <path d="M420 512 C520 512 520 622 620 622 L834 622" stroke="#9b59b6"></path>
+    <path d="M420 512 C520 512 520 732 620 732 L834 732" stroke="#c79a2a"></path>
+  </g>
+  <circle cx="420" cy="512" r="34" fill="#2d2b27"></circle>
+</svg>
