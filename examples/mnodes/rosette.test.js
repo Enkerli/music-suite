@@ -2,7 +2,7 @@
 import { describe, it, expect } from "vitest";
 import vm from "node:vm";
 import {
-  defaultConfig, crossings, petalAngle, petalTurns, keeps, metricWeight, generateProgression, realize,
+  defaultConfig, crossings, petalAngle, petalTurns, keeps, lineHits, gateLine, ringRadius, pointAt, metricWeight, generateProgression, realize,
   voiceLead, nameChord, toneLadder, pitchFor, plan, chordIndexAt, chordStarts, hash01, symbolOf,
 } from "./src/rosette-core.js";
 import { rosetteCode, rosetteProject, pruneMode, qualities } from "./build.mjs";
@@ -16,12 +16,39 @@ const H = { major: pruneMode(TABLE.major, "major"), minor: pruneMode(TABLE.minor
 const Q = qualities();
 
 describe("the rosette: events solved from the petals' phase", () => {
-  it("a petal is at a gate's angle on each event's beat", () => {
-    const cfg = { ...defaultConfig(), stagger: 0.37 };
-    for (const ev of crossings(cfg, 0, cfg.cycleBeats)) {
-      const a = petalAngle(cfg, ev.petal, ev.beat), g = cfg.gates[ev.gate].angle;
-      expect(Math.min(Math.abs(a - g), 1 - Math.abs(a - g))).toBeLessThan(1e-9);
+  it("a petal is on its line on each event's beat", () => {
+    const cfg = { ...defaultConfig(), stagger: 0.37,
+      gates: [...defaultConfig().gates, { x1: -1, y1: -0.3, x2: 0.9, y2: 0.5, octave: 0, chance: 1, channel: 1 }] };
+    const evs = crossings(cfg, 0, cfg.cycleBeats);
+    expect(evs.some((e) => e.gate === 2)).toBe(true);
+    for (const ev of evs) {
+      const a = petalAngle(cfg, ev.petal, ev.beat);
+      expect(Math.min(Math.abs(a - ev.angle), 1 - Math.abs(a - ev.angle))).toBeLessThan(1e-9);
+      const [x, y] = pointAt(a, ringRadius(cfg, ev.petal)), g = cfg.gates[ev.gate];
+      const cross = (g.x2 - g.x1) * (y - g.y1) - (g.y2 - g.y1) * (x - g.x1);   // the point is on the line
+      expect(Math.abs(cross)).toBeLessThan(1e-9);
     }
+  });
+
+  it("lines: one from the centre meets each ring once, one across meets a ring twice, one beside it never", () => {
+    const radial = { x1: 0, y1: 0, x2: 0.7, y2: 0.7 };
+    expect(lineHits(radial, 0.5)).toHaveLength(1);
+    expect(lineHits(radial, 0.5)[0]).toBeCloseTo(0.375, 9);             // down and right: 3/8 of a turn
+    expect(lineHits({ x1: -1.1, y1: 0.2, x2: 1.1, y2: 0.2 }, 0.5)).toHaveLength(2);
+    expect(lineHits({ x1: -1.1, y1: 0.2, x2: 1.1, y2: 0.2 }, 0.1)).toHaveLength(0);
+    expect(lineHits({ x1: 0, y1: 0, x2: 0, y2: 0 }, 0.5)).toHaveLength(0);
+  });
+
+  it("Rosette v0's gates (an angle each) become the same lines from the centre, with the same notes", () => {
+    const v0 = { ...defaultConfig(), gates: [
+      { angle: 0, octave: 0, chance: 1, channel: 1 }, { angle: 0.5, octave: 1, chance: 0.6, channel: 1 }] };
+    const now = defaultConfig();
+    const key = (c) => crossings(c, 0, 32).filter((e) => keeps(c, e)).map((e) => `${e.petal}/${e.gate}/${e.beat.toFixed(9)}`);
+    expect(key(v0)).toEqual(key(now));
+    const g = gateLine({ angle: 0.25, octave: 1, chance: 0.5, channel: 1 });
+    expect(g.x2).toBeCloseTo(1.07, 9);
+    expect(g.y2).toBeCloseTo(0, 9);
+    expect(g.octave).toBe(1);
   });
 
   it("each petal passes each gate once per turn: turns x gates events a cycle", () => {
@@ -164,14 +191,21 @@ function mnodes() {
   const sent = { notes: [], outs: [] };
   let clockNow = 10, tr = { playing: false, bpm: 120, beat: 0, beatInBar: 0, beatsPerBar: 4 };
   const objects = [];
+  const listeners = {};
   const obj = (kind, props) => {
-    const o = { kind, props: { ...props }, set(p) { Object.assign(this.props, p); }, get(k) { return this.props[k]; } };
+    const o = {
+      kind, props: { ...props }, handlers: {}, removed: false,
+      set(p) { Object.assign(this.props, p); }, get(k) { return this.props[k]; },
+      on(ev, fn) { this.handlers[ev] = fn; }, remove() { this.removed = true; },
+      animate(p, opt, then) { Object.assign(this.props, p); this.animated = true; },
+    };
     objects.push(o);
     return o;
   };
   const controls = {};
   const canvasApi = {
     size() {}, background() {}, clear() { objects.length = 0; }, theme() {},
+    on: (ev, fn) => { listeners[ev] = fn; }, off: (ev, fn) => { if (listeners[ev] === fn) delete listeners[ev]; },
     circle: (p) => obj("circle", p), line: (p) => obj("line", p), text: (p) => obj("text", p),
     knob: (p) => (controls[p.name] = obj("knob", p)), button: (p) => (controls[p.name] = obj("button", p)),
     toggle: (p) => (controls[p.name] = obj("toggle", p)),
@@ -188,7 +222,7 @@ function mnodes() {
   vm.createContext(ctx);
   vm.runInContext(rosetteCode(), ctx);
   return {
-    ctx, sent, controls, objects,
+    ctx, sent, controls, objects, listeners,
     play(bpm = 120) { tr = { ...tr, playing: true, bpm }; },
     stop() { tr = { ...tr, playing: false }; },
     advance(seconds) { clockNow += seconds; if (tr.playing) tr = { ...tr, beat: tr.beat + (seconds * tr.bpm) / 60 }; },
@@ -276,6 +310,72 @@ describe("the built Script, against a stand-in for MNodes' Script API", () => {
     m.play(120);
     for (let k = 0; k < 240; k++) { m.ctx.onTick(1 / 60); m.advance(1 / 60); }
     expect(m.sent.notes.filter((n) => n.n === 1).length).toBe(0);
+  });
+});
+
+describe("the lines, drawn and moved with the mouse", () => {
+  const drag = (m, x0, y0, x1, y1) => {
+    m.listeners.dragstart({ x: x0, y: y0, totalX: 0, totalY: 0 });
+    m.listeners.drag({ x: (x0 + x1) / 2, y: (y0 + y1) / 2 });
+    m.listeners.drag({ x: x1, y: y1 });
+    m.listeners.dragend({ x: x1, y: y1 });
+  };
+  const lines = (m) => m.objects.filter((o) => o.kind === "line");
+
+  it("a drag on the rosette draws a line, kept with the project, and its petals play on it", () => {
+    const m = mnodes();
+    m.ctx.onStart();
+    drag(m, 60, 250, 460, 250);                                  // straight across the middle
+    const cfg = m.ctx.state.cfg;
+    expect(cfg.gates).toHaveLength(3);
+    expect(cfg.gates[2].x1).toBeCloseTo(-1, 9);
+    expect(cfg.gates[2].x2).toBeCloseTo(1, 9);
+    expect(lines(m)).toHaveLength(3);
+    expect(crossings(cfg, 0, 16).filter((e) => e.gate === 2).length).toBeGreaterThan(0);
+  });
+
+  it("a click is not a line; nor is a drag on the controls; and there are at most eight", () => {
+    const m = mnodes();
+    m.ctx.onStart();
+    drag(m, 100, 100, 104, 103);
+    drag(m, 100, 540, 300, 540);
+    expect(m.ctx.state.cfg.gates).toHaveLength(2);
+    for (let k = 0; k < 10; k++) drag(m, 60, 60 + 30 * k, 460, 80 + 30 * k);
+    expect(m.ctx.state.cfg.gates).toHaveLength(8);
+  });
+
+  it("a line's end follows the mouse; a double-click takes the line away; 2 LINES brings the two back", () => {
+    const m = mnodes();
+    m.ctx.onStart();
+    const end = m.objects.find((o) => o.kind === "circle" && o.handlers.drag && o.props.y < 60);   // line 0's outer end
+    end.handlers.drag({ x: 400, y: 120, stop() {} });
+    const g = m.ctx.state.cfg.gates[0];
+    expect(g.x2).toBeCloseTo(0.7, 9);
+    expect(g.y2).toBeCloseTo(-0.65, 9);
+    lines(m)[1].handlers.doubleclick({ stop() {} });
+    expect(m.ctx.state.cfg.gates).toHaveLength(1);
+    m.controls.lines.props.onPress();
+    expect(m.ctx.state.cfg.gates).toHaveLength(2);
+  });
+
+  it("a note that plays flashes where it crossed, when it sounds; none flash before", () => {
+    const m = mnodes();
+    m.ctx.onStart();
+    m.play(120);
+    const flashes = () => m.objects.filter((o) => o.animated);
+    let ahead = 0;
+    for (let k = 0; k < 240; k++) {                              // 4 s: each tick, a flash for each note sounded
+      m.ctx.onTick(1 / 60);
+      ahead = Math.max(ahead, m.sent.notes.filter((n) => n.n === 1 && n.at > m.ctx.now()).length);
+      const sounded = m.sent.notes.filter((n) => n.n === 1 && n.at <= m.ctx.now()).length;
+      expect(flashes().length).toBe(sounded);
+      m.advance(1 / 60);
+    }
+    expect(ahead).toBeGreaterThan(0);                            // notes sent ahead had not flashed yet
+    expect(flashes().length).toBeGreaterThan(5);
+    for (const f of flashes()) {   // on a line from the centre straight up or down, where the default lines are
+      expect(Math.abs(f.props.x - 260)).toBeLessThan(1e-6);
+    }
   });
 });
 

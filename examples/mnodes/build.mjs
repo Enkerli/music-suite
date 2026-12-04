@@ -94,7 +94,8 @@ export function rosetteProject(code) {
     name: "Rosette",
     type: "Instrument",
     category: "Sequencer",
-    description: "A harmonic phase sequencer: petals turn at speeds that spread outward and play as they pass the gates; " +
+    description: "A harmonic phase sequencer: petals turn at speeds that spread outward and play as they cross lines " +
+      "you draw across the rosette, as Harmony Bloom has them; " +
       "the notes are tones of a corpus-driven progression (ProgGenie), thinned by density as MIDIcurator varies a clip. " +
       "Hold two or more notes to play over your own chord. From the Enkerli music suite.",
     tags: "sequencer, generative, polyrhythm, harmony, progression",
@@ -171,7 +172,7 @@ export function rosetteProject(code) {
       "room.L -> audio_out.Out 1",
       "room.R -> audio_out.Out 2",
     ],
-    panel: { width: 520, height: 560, background: "#f4efe4", items: [{ node: "scene", x: 0, y: 0, w: 520, h: 560 }] },
+    panel: { width: 520, height: 620, background: "#f4efe4", items: [{ node: "scene", x: 0, y: 0, w: 520, h: 620 }] },
   };
 }
 
