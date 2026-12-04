@@ -361,13 +361,14 @@ After that, in this order (decided 2026-12-04):
    Hub. The port is done (mvane yard's `core/arrange.c`, without
    counterpoint); the playflow is next.
 
-**A quirk the port keeps.** `chordFor` hears a note past the last frame
-against the first frame, and then, since `before` is negative, as an
-anticipation of the second frame whenever it is a member of that chord.
-The barbershop test line ("around the circle", 24 beats over 20) ends
-with two such notes: its D3 is heard against C, its last E3 against A7.
-The C port reproduces this so the two agree; the fix (the last frame, no
-anticipation) should land here first, then in the port and its vectors.
+**Notes past the last chord (fixed 2026-12-04).** `chordFor` used to hear
+a note past the last frame against the first frame, and then, since its
+`before` was negative, as an anticipation of the second frame whenever it
+was a member of that chord. The barbershop test line ("around the
+circle", 24 beats over 20) ended over C and A7 instead of its last C. A
+note now takes the frame in force at its onset (the last one starting at
+or before it: past the end, the last frame), and only a note that starts
+before a change can anticipate it. The C port and its vectors followed.
 
 **Representation, not notation.** The output is MIDI, and the views are
 grids: pitch by time now, and later tabs and pad-grid fingerings (the

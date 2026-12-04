@@ -94,6 +94,17 @@ describe("arrange: behaviour", () => {
     const note = { pitch: m("A4"), startTick: 1680, durationTicks: 720 };
     expect(chordFor(note, frames, 480).symbol).toBe(frames[1]!.chord.symbol);
   });
+  it("a note past the last frame keeps the last chord, and anticipates nothing", () => {
+    const frames = framesFromLeadsheet("C | A7 | F");   // bars 0-2: 0-1920, 1920-3840, 3840-5760
+    // E4: a member of A7 (the second frame), not of F. Once taken for an anticipation of it.
+    const late = { pitch: m("E4"), startTick: 6720, durationTicks: 960 };
+    expect(chordFor(late, frames, 480).symbol).toBe(frames[2]!.chord.symbol);
+    // Starting on the last frame's very end: the last chord too.
+    expect(chordFor({ ...late, startTick: 5760 }, frames, 480).symbol).toBe(frames[2]!.chord.symbol);
+    // A note before the first frame takes the first.
+    const shifted = frames.map((f) => ({ ...f, start: f.start + 960, end: f.end + 960 }));
+    expect(chordFor({ pitch: m("G4"), startTick: 0, durationTicks: 480 }, shifted, 480).symbol).toBe(frames[0]!.chord.symbol);
+  });
   it("monophonic keeps the top note and cuts overlaps", () => {
     const l = monophonic([
       { pitch: 60, startTick: 0, durationTicks: 960 }, { pitch: 64, startTick: 0, durationTicks: 960 },

@@ -64,15 +64,26 @@ export function monophonic(notes: readonly MelodyNote[]): MelodyNote[] {
   });
 }
 
+/** The frame a note starts in: the one in force at its onset (the last that
+ *  starts at or before it), so a note past the last frame keeps the last
+ *  chord and one in a gap keeps the chord before it; a note before the
+ *  first frame takes the first. */
+function frameAt(tick: number, frames: readonly Frame[]): number {
+  let i = 0;
+  for (let k = 0; k < frames.length; k++) if (frames[k]!.start <= tick) i = k;
+  return i;
+}
+
 /** The chord a note is heard against. An anticipation (a note that starts
  *  just before a change and holds across it) takes the next chord. */
 export function chordFor(note: MelodyNote, frames: readonly Frame[], ticksPerBeat: number, anticipation = true): Chord {
-  const i = Math.max(0, frames.findIndex((f) => note.startTick >= f.start && note.startTick < f.end));
-  const f = frames[i] ?? frames[frames.length - 1]!;
+  const i = frameAt(note.startTick, frames);
+  const f = frames[i]!;
   const next = frames[i + 1];
   if (anticipation && next && note.startTick + note.durationTicks > f.end) {
     const before = f.end - note.startTick;
-    if (before <= Math.min(note.durationTicks / 2, ticksPerBeat / 2)) {
+    // before > 0: the note starts before the change (one already past it can't anticipate it).
+    if (before > 0 && before <= Math.min(note.durationTicks / 2, ticksPerBeat / 2)) {
       const iv = intervalsAbove(next.chord.rootPc, next.chord.pcs);
       if (iv.includes(mod12(note.pitch - next.chord.rootPc))) return next.chord;
     }
