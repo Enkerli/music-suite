@@ -105,12 +105,12 @@ const USAGE = `msuite <command> …\n  --version                      which buil
                                         degrees, so it can be realized over any other chord.
                                         See docs/COMPING_STYLES.md
   arrange --chords "<bars>" (--melody line.mid | --line "Eb5:1 D5:1 r:1 …") [-o soli.mid]
-          [--trace trace.json] [--explain] [--bpm N] [--section sax-soli|barbershop] [--min-hz 30]
+          [--trace trace.json] [--explain] [--bpm N] [--section sax-soli|barbershop|satb] [--min-hz 30]
           [--model taste.json] [--versions N [--seed N]]   N versions to hear (-o stem.vK.mid each)
                                         one line in, a section out (docs/ARRANGE.md): five saxes
-                                        (the line on top) or a barbershop quartet (the line in the
-                                        lead, under the tenor), a track each; --line is note:beats,
-                                        r for a rest
+                                        (the line on top), a barbershop quartet (the line in the
+                                        lead, under the tenor) or a choir (SATB, the line in the
+                                        soprano), a track each; --line is note:beats, r for a rest
   arrange --choose K --versions-file stem.versions.json --model taste.json
                                         learn from your pick: the model leans toward version K
   counter --chords "<bars>" (--melody line.mid | --line "A4:1 F4:1 …") [-o duo.mid] [--explain]
@@ -122,7 +122,7 @@ const USAGE = `msuite <command> …\n  --version                      which buil
   counter --choose K --versions-file stem.versions.json --model counter-taste.json
   melody [--chords "<bars>"] [-o line.mid] [--seed N] [--range D4:G5] [--density 3.5] [--form aaba|abab|sentence|abac]
          [--chromatic 0..1] [--model melody-taste.json] [--versions N]
-         [--arrange soli.mid [--arrange-model taste.json] [--section sax-soli|barbershop]]
+         [--arrange soli.mid [--arrange-model taste.json] [--section sax-soli|barbershop|satb]]
                                         a melody over the chords (or bar notation piped in, e.g. from
                                         'msuite generate'); --arrange voices it for the section too
   melody --choose K --versions-file stem.versions.json --model melody-taste.json
