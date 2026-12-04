@@ -22,7 +22,7 @@ They are built separately, though. Where they don't join yet, this page says so.
 | --- | --- | --- | --- |
 | **Arranging** | Engine (`@enkerli/arrange`, `@enkerli/melody`), CLI, the Arranger page, the Arranger plugin (Linux), the FM-1 port and playflow (mvane yard 0.21-dev) | Tests in each package; the C port matches the suite on 27 phrases (279 notes, 2,856 candidates) | The page plays it in a browser; **not yet in a DAW, nor on an FM-1** |
 | **Tuning** | Engine (`@enkerli/theory`'s `intonation.ts`), the Arranger page's preview, the FM-1's TUNING in CHORDS mode and the arranger (mvane yard 0.22-dev) | 19 tests; the C port matches on 2,946 steps (worst 0.0002 cent) | The page's preview; **not yet on an FM-1**; the plugin still sends equal temperament |
-| **Cushion** | DSP core, measurements, a plugin (VST3 and LV2 on Linux) with its own panel (0.2.0) | Decay on target, smooth tail, no ringing, in tune, against Vane's Room, Schroeder and noise | **Not yet judged by ear** |
+| **Cushion** | DSP core, measurements, a plugin with its own panel, light or dark (0.3.0): VST3 and LV2 on Linux, AU and VST3 on macOS (auval passes), AUv3 on iPadOS (built unsigned) | Decay on target, smooth tail, no ringing, in tune, against Vane's Room, Schroeder and noise | **Not yet judged by ear** |
 
 **One question runs through all three:** can you answer "why did it do that?" Each one has a place that answers it:
 - the arranger's **trace**: for every note, the technique, the runner-up and what decided between them;
