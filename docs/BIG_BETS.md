@@ -266,6 +266,8 @@ In the [Vane repository](https://github.com/Enkerli/vane/tree/main/Cushion), as 
 
 ![Cushion's panel: the knobs in four groups and Mix, the decay across frequency against the knobs' aims, and the early reflections](assets/big-bets/cushion-panel.png)
 
+*Paper and ink, like the suite's pages. **Look** (top right) switches to the warm dark, or follows the system.*
+
 ### How it works
 
 The brief: a small woody rehearsal room with carpet and fabric panels. Warm, not dry, lingering, its highs dying
