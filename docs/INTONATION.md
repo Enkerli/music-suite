@@ -111,7 +111,7 @@ other. In the plugin, the host still gets equal-tempered MIDI for now (the menu 
   (`tools/gen_intone_vectors.mjs` there): 0 differ, the worst offset 0.0002 cent. TUNING (SEQ on the SOUND page)
   sets the seventh rule; CHORDS mode and the arranger's parts (MIDI 2–6) are tuned, each note bent before it
   sounds, and MPE out carries the bends in its own range. The 48-semitone internal range gives about 0.6 cent
-  steps; a 2-semitone range, 0.03. Its own choice: after 3 s with no chord, the next is read afresh. NOTES mode and
+  steps; a 2-semitone range, 0.02. Its own choice: after 3 s with no chord, the next is read afresh. NOTES mode and
   MIDI in are not tuned yet, and nothing has been timed on the device.
 - **Chord-scale quantization while playing**: the function is there; a page or the FM-1 has to use it, with the
   chord from a leadsheet, CHORDS mode or detection.
