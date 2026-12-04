@@ -43,8 +43,13 @@ each learning from your feedback, is §15.
   everything. Built and run on Linux; not yet tried in a DAW.
 - The FM-1 (§11, last): the engine in C in mvane yard (`core/arrange.c`),
   checked against this package's own results (27 phrases: candidates,
-  paths, runners-up, versions, learning). Not on the device yet; the
-  playflow is a proposal in mvane yard's
+  paths, runners-up, versions, learning), and the playflow built on it
+  (mvane yard 0.21-dev): a recording's line and chords split (this
+  repo's `detectChordFromPcs` and dictionary, in C), arranged on the
+  RECORDINGS layer (K3 SECTION, K4 VERSION), saved as notes, the taste
+  learned from the pick. Checked on the desktop and in mvane yard's host
+  simulator; the firmware builds and fits; not yet run on a device. See
+  mvane yard's
   [docs/ARRANGE.md](https://github.com/Enkerli/mvane-yard/blob/main/docs/ARRANGE.md).
 
 Try it:
@@ -359,7 +364,8 @@ After that, in this order (decided 2026-12-04):
    reads `apps/`), before the FM-1.
 5. **The FM-1:** a C port of the core, and a "playflow" firmware on the
    Hub. The port is done (mvane yard's `core/arrange.c`, without
-   counterpoint); the playflow is next.
+   counterpoint); the playflow is built (0.21-dev), not yet run on a
+   device.
 
 **Notes past the last chord (fixed 2026-12-04).** `chordFor` used to hear
 a note past the last frame against the first frame, and then, since its
