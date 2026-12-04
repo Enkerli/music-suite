@@ -1,0 +1,8 @@
+/**
+ * @enkerli/arrange: one line in, an ensemble out (docs/ARRANGE.md).
+ * Headless: no DOM, no WebMIDI, no storage.
+ */
+export * from "./section.js";
+export * from "./candidates.js";
+export * from "./search.js";
+export * from "./arrange.js";

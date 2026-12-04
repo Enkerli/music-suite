@@ -35,7 +35,9 @@ import { VoiceSplitter } from "@enkerli/voice-routing";
 import { RND_USAGE, runRndPure, readSysexStream, writeRawMidi, describeStatus } from "./rnd.js";
 import { applyMessage, decodeSysex, emptyStatus, encodeSeed, formatSeed, hasManufacturerTag, parseSeed, summarize } from "@enkerli/rnd";
 import { parsePolyUPI, identify, longShort, durations, dynamicDurations, parseNamedPatterns, describeNamedPattern, parseLongShortSuffix, parseUPI, microtiming, timingScales, parseProgressive, progressiveAt, interOnsetSteps } from "@enkerli/upi";
-import { createSMF } from "@enkerli/midi";
+import { createSMF, readSmfNotes } from "@enkerli/midi";
+import { arrange, arrangementSmf, framesFromLeadsheet, SECTIONS, type MelodyNote } from "@enkerli/arrange";
+import { pcToName } from "@enkerli/theory";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
@@ -94,6 +96,10 @@ const USAGE = `msuite <command> …\n  --version                      which buil
                                         since the loops state none. The model also keeps chord
                                         degrees, so it can be realized over any other chord.
                                         See docs/COMPING_STYLES.md
+  arrange --chords "<bars>" (--melody line.mid | --line "Eb5:1 D5:1 r:1 …") [-o soli.mid]
+          [--trace trace.json] [--explain] [--bpm N] [--section sax-soli] [--min-hz 30]
+                                        one line in, a section out (docs/ARRANGE.md): five saxes,
+                                        a track each; --line is note:beats, r for a rest
   accompany [--progression "<bars>"] [-o bass.mid] [--role bass] [--bars N]
             [--source walking-bass|funk-ghost|bossa|two-feel|phrase.json] [--rhythm "<UPI>"] [--seed N]
             [--gate staccato|tenuto|legato|mixed|0..1+] [--dynamics 0..1] [--rests 0..1] [--anticipation 0..1]
@@ -974,6 +980,66 @@ async function main(): Promise<number> {
       }
       if (!out && !traceOut && !phraseOut && !args.flags.has("explain"))
         log("(add -o bass.mid, --trace trace.json, --phrase-out phrase.json, --play, or --explain)");
+      return 0;
+    }
+    case "arrange": {
+      const chords = one(args, "chords") ?? one(args, "progression");
+      if (!chords) throw new Error('arrange: --chords "<bars>" required, e.g. --chords "Cm7 | F7 | Bbmaj7"');
+      const tpb = 480;
+      let melody: MelodyNote[];
+      const melodyFile = one(args, "melody");
+      const inline = one(args, "line");
+      if (melodyFile) {
+        const r = readSmfNotes(new Uint8Array(readFileSync(melodyFile)));
+        const k = tpb / r.ticksPerBeat;
+        melody = r.notes.map((n) => ({
+          pitch: n.pitch, startTick: Math.round(n.startTick * k), durationTicks: Math.round(n.durationTicks * k),
+          ...(n.velocity !== undefined && { velocity: n.velocity }),
+        }));
+      } else if (inline) {
+        melody = [];
+        let t = 0;
+        for (const tok of inline.trim().split(/\s+/)) {
+          const [name, beats = "1"] = tok.split(":");
+          const ticks = Math.round(Number(beats) * tpb);
+          if (!(ticks > 0)) throw new Error(`arrange: bad length in "${tok}" (note:beats, e.g. Eb5:1)`);
+          if (name !== "r") melody.push({ pitch: noteNameToMidi(name!), startTick: t, durationTicks: ticks });
+          t += ticks;
+        }
+      } else throw new Error('arrange: give a line with --melody line.mid or --line "Eb5:1 D5:1 …"');
+      if (!melody.length) throw new Error("arrange: the melody has no notes");
+      const sectionId = one(args, "section") ?? "sax-soli";
+      const section = SECTIONS[sectionId];
+      if (!section) throw new Error(`arrange: unknown section "${sectionId}" (known: ${Object.keys(SECTIONS).join(", ")})`);
+      const frames = framesFromLeadsheet(chords, { ticksPerBeat: tpb });
+      const minHz = one(args, "min-hz");
+      const r = arrange(melody, frames, {
+        section, ticksPerBeat: tpb,
+        ...(minHz !== undefined && { candidates: { minHz: Number(minHz) } }),
+      });
+      const out = one(args, "out");
+      if (out) {
+        writeFileSync(out, arrangementSmf(r, frames, {
+          ticksPerBeat: tpb, ...(one(args, "bpm") !== undefined && { bpm: Number(one(args, "bpm")) }),
+        }));
+        console.log(`wrote ${out}: ${section.length} tracks, ${r.parts.reduce((s, p) => s + p.notes.length, 0)} notes`);
+      }
+      const traceOut = one(args, "trace");
+      if (traceOut) {
+        writeFileSync(traceOut, JSON.stringify(r.trace, null, 2) + "\n");
+        console.log(`wrote ${traceOut}`);
+      }
+      if (args.flags.has("explain")) {
+        const nm = (n: number | null) => (n === null ? "--" : `${pcToName(n % 12)}${Math.floor(n / 12) - 1}`);
+        for (const t of r.trace.notes) {
+          console.log(`${t.chord.padEnd(8)} ${nm(t.lead).padEnd(4)} ${t.technique.padEnd(20)} ${t.notes.map(nm).join(" ")}`);
+          console.log(`         ${t.why}`
+            + (t.runnerUp ? `; over ${t.runnerUp.technique} (+${t.runnerUp.margin}): ${t.runnerUp.decidedBy}` : ""));
+        }
+      }
+      const s = r.trace.summary;
+      console.log(`arrange: ${s.notes} notes · ${Object.entries(s.techniques).map(([k, v]) => `${k} ${v}`).join(", ")} · cost ${s.cost}`);
+      if (!out && !traceOut && !args.flags.has("explain")) console.log("(add -o soli.mid, --trace trace.json or --explain)");
       return 0;
     }
     case "render": {

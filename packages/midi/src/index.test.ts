@@ -5,6 +5,7 @@ import {
   encodeTextMeta,
   encodeVariableLength,
   readSmfNotes,
+  createMultiTrackSMF,
 } from "./index.js";
 
 describe("variable-length quantities (SMF spec)", () => {
@@ -86,5 +87,22 @@ describe("readSmfNotes (the ingestion half of the codec)", () => {
 
   it("tolerates garbage without throwing", () => {
     expect(readSmfNotes(new Uint8Array([1, 2, 3])).notes).toEqual([]);
+  });
+});
+
+describe("createMultiTrackSMF (format 1, a lane per part)", () => {
+  it("writes a conductor track plus one named track per part, and reads back every note", () => {
+    const bytes = createMultiTrackSMF([
+      { name: "Alto 1", notes: [{ pitch: 75, startTick: 0, durationTicks: 480, channel: 0 }] },
+      { name: "Baritone", notes: [{ pitch: 48, startTick: 0, durationTicks: 480, channel: 4 }] },
+    ], { ticksPerBeat: 480 });
+    expect(bytes[9]).toBe(1);   // format 1
+    expect(bytes[11]).toBe(3);  // conductor + 2 tracks
+    const back = readSmfNotes(bytes);
+    // readSmfNotes reports channels 1-based
+    expect(back.notes.map((n) => [n.pitch, n.channel])).toEqual([[48, 5], [75, 1]]);
+    const text = new TextDecoder().decode(bytes);
+    expect(text).toContain("Alto 1");
+    expect(text).toContain("Baritone");
   });
 });

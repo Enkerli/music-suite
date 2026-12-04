@@ -7,8 +7,22 @@ as a big bet; this page is its spec.*
 
 **Status:** the questions in the first draft are answered (§14), and the
 longer chain this belongs to, progression then melody then arrangement,
-each learning from your feedback, is §15. Slice 1 (voicing primitives in
-`@enkerli/theory`) is built.
+each learning from your feedback, is §15.
+
+**Built so far:**
+- Slice 1: voicing primitives in `@enkerli/theory` (`voicing.ts`, `vectors/voicing.json`).
+- Slices 2 to 4 together: `@enkerli/arrange`, which has candidates for
+  every technique in §6 plus a three-part "trio" for low lines, approach
+  tones, the whole-phrase search with runner-ups, and autodivisi as costs.
+  It comes with `msuite arrange` and a format-1 MIDI writer in
+  `@enkerli/midi`.
+
+Try it:
+
+```
+msuite arrange --chords "Cm7 | F7 | Bbmaj7" \
+  --line "Eb5:1 D5:1 C5:1 Bb4:1 A4:1 C5:1 Eb5:1 E5:1 F5:4" --explain -o soli.mid
+```
 
 ---
 

@@ -155,6 +155,62 @@ export function createSMF(notes: MidiNote[], options: SmfOptions = {}): Uint8Arr
   ]);
 }
 
+// ── Writing several tracks (format 1) ────────────────────────────────────
+
+export interface SmfTrack {
+  /** Track name (meta 0x03): what a DAW shows on the lane. */
+  name: string;
+  notes: MidiNote[];
+}
+
+/** One MTrk chunk from absolute-tick events (sorted by tick, then order). */
+function trackChunk(events: Array<{ tick: number; order: number; data: number[] }>): number[] {
+  events.sort((a, b) => a.tick - b.tick || a.order - b.order);
+  const data: number[] = [];
+  let t = 0;
+  for (const e of events) {
+    data.push(...encodeVariableLength(e.tick - t), ...e.data);
+    t = e.tick;
+  }
+  data.push(...encodeVariableLength(0), 0xff, 0x2f, 0x00);
+  const n = data.length;
+  return [0x4d, 0x54, 0x72, 0x6b, (n >> 24) & 0xff, (n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff, ...data];
+}
+
+/**
+ * A format-1 Standard MIDI File: a conductor track (tempo, markers) and one
+ * named track per part, so a DAW opens each part on its own lane (an
+ * arrangement's horns, docs/ARRANGE.md). Notes keep their own channels.
+ */
+export function createMultiTrackSMF(
+  tracks: SmfTrack[], options: { bpm?: number; ticksPerBeat?: number; markers?: MidiMarker[] } = {},
+): Uint8Array {
+  const { bpm = 120, ticksPerBeat = 480, markers = [] } = options;
+  const us = Math.round(60000000 / bpm);
+  const conductor = [
+    { tick: 0, order: 0, data: [0xff, 0x51, 0x03, (us >> 16) & 0xff, (us >> 8) & 0xff, us & 0xff] },
+    ...markers.map((m) => ({ tick: m.tick, order: 2, data: encodeTextMeta(0x06, m.text) })),
+  ];
+  const chunks = [trackChunk(conductor)];
+  for (const tr of tracks) {
+    const ev: Array<{ tick: number; order: number; data: number[] }> = [
+      { tick: 0, order: 1, data: encodeTextMeta(0x03, tr.name) },
+    ];
+    for (const n of tr.notes) {
+      const ch = (n.channel ?? 0) & 0x0f;
+      ev.push({ tick: n.startTick, order: 4, data: [0x90 | ch, n.pitch & 0x7f, (n.velocity ?? 96) & 0x7f] });
+      ev.push({ tick: n.startTick + n.durationTicks, order: 3, data: [0x80 | ch, n.pitch & 0x7f, 0] });
+    }
+    chunks.push(trackChunk(ev));
+  }
+  const count = chunks.length;
+  const header = [
+    0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 1,
+    (count >> 8) & 0xff, count & 0xff, (ticksPerBeat >> 8) & 0xff, ticksPerBeat & 0xff,
+  ];
+  return new Uint8Array([...header, ...chunks.flat()]);
+}
+
 // ── Reading: extract text-family meta events (for embedded payloads) ─────
 
 /** A text-family meta event recovered from an SMF. */

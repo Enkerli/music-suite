@@ -258,8 +258,11 @@ export function isDominantFlat9(rootPc: number, chordPcs: readonly number[], low
  * minor third only from E3, a little stricter than their C3), from one
  * number instead of a table, and it works for any tuning.
  *
+ * Exact unisons don't count: two instruments on one pitch reinforce it
+ * rather than crowd it.
+ *
  * `cost` sums (1 − Δf / minHz) over the crowded pairs: 0 when nothing
- * crowds, about 1 per pair in unison-like closeness.
+ * crowds, close to 1 for a pair almost in unison.
  */
 export function crowding(
   notes: readonly number[], opts: { minHz?: number; a4?: number } = {},
@@ -270,6 +273,7 @@ export function crowding(
   let cost = 0;
   for (let i = 0; i < s.length; i++)
     for (let j = i + 1; j < s.length; j++) {
+      if (s[j] === s[i]) continue;
       const hz = midiToHz(s[j]!, opts.a4) - midiToHz(s[i]!, opts.a4);
       if (hz < minHz) { pairs.push({ low: s[i]!, high: s[j]!, hz }); cost += 1 - hz / minHz; }
     }

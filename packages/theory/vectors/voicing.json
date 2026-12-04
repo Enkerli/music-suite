@@ -58,6 +58,7 @@
       "pairs": [{ "low": 43, "high": 46, "hz": 18.542081 }, { "low": 50, "high": 53, "hz": 27.781732 }], "cost": 0.455873 },
     { "name": "minor third at C3", "notes": [51, 48], "minHz": 30, "pairs": [{ "low": 48, "high": 51, "hz": 24.750709 }], "cost": 0.174976 },
     { "name": "major third at Bb2 is just clear", "notes": [50, 46], "minHz": 30, "pairs": [], "cost": 0 },
-    { "name": "minor second at C6 is clear", "notes": [85, 84], "minHz": 30, "pairs": [], "cost": 0 }
+    { "name": "minor second at C6 is clear", "notes": [85, 84], "minHz": 30, "pairs": [], "cost": 0 },
+    { "name": "unisons reinforce, they don't crowd", "notes": [57, 57, 57, 45], "minHz": 30, "pairs": [], "cost": 0 }
   ]
 }

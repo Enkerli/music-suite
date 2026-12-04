@@ -19,6 +19,9 @@
     },
     {
       "path": "../rnd"
+    },
+    {
+      "path": "../arrange"
     }
   ],
   "include": [
