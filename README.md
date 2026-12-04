@@ -9,7 +9,7 @@ there, in a browser, with nothing to install.
 
 ## Apps
 
-Twelve webapps, each at `https://enkerli.github.io/music-suite/apps/<slug>/`:
+Thirteen webapps, each at `https://enkerli.github.io/music-suite/apps/<slug>/`:
 
 | App | Slug | What it's for |
 |---|---|---|
@@ -23,6 +23,7 @@ Twelve webapps, each at `https://enkerli.github.io/music-suite/apps/<slug>/`:
 | Twirl | `twirl` | Draw a gesture, hear it, and it keeps looping on its own clock |
 | PickPCS | `pickpcs` | Explore sets of notes on a ring |
 | Chord Dictionary | `chord-dictionary` | Look chords up; see them on a ring or a pad grid |
+| Arranger | `arranger` | Chords, a melody, a sax section: pick versions, and the picks teach it your taste |
 | Exquisite Fingerings | `exquisite` | Chords and scales on square and hex pad grids |
 | Style Gallery | `style-gallery` | The "paper & ink" design system, live |
 

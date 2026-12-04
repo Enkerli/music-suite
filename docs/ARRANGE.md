@@ -23,6 +23,10 @@ each learning from your feedback, is §15.
   versions, picks, learning from example tunes (local files or URLs; the
   chords are detected under the tune's top line), and `--arrange` to voice
   the result straight away.
+- Slice 6: the page, `apps/arranger` (Arranger on the showcase): chords
+  (typed or generated), three melodies, three voicings, play them, pick
+  one at each step, and see why each chord sounds as it does. Tastes are
+  kept on the device and exported as the same files the CLI reads.
 
 Try it:
 
@@ -317,16 +321,30 @@ Each slice ends with tests passing and something you can run.
 6. **A page** in `apps/` (or a Workspace panel): play a line, hear the
    section, read the trace.
 
-After that, open in any order: barbershop (lead in the second voice;
-dominant sevenths as the core sound) and SATB (independent lines, so real
-voice leading, where theory's `minimalVoiceLeading` comes in). Then a C port
-of the core for the FM-1, and MusicXML output for written parts.
+After that, in this order (decided 2026-12-04):
+1. **Barbershop:** the lead in the second voice, tenor above, bass on
+   roots and fifths, baritone filling in. Dominant sevenths are the core
+   sound, and voicings are chosen for ringing overtones (spacing that
+   reinforces the harmonic series, and later matched vowels when voices
+   are synthesized).
+2. **Counterpoint:** independent lines against the melody. This is real
+   voice leading, where theory's `minimalVoiceLeading` comes in.
+3. **SATB.**
+4. **A plugin** (the page is already the suite's plugin UI pattern: JUCE
+   reads `apps/`), before the FM-1.
+5. **The FM-1:** a C port of the core, and a "playflow" firmware on the
+   Hub.
+
+**Representation, not notation.** The output is MIDI, and the views are
+grids: pitch by time now, and later tabs and pad-grid fingerings (the
+suite's Exquisite Fingerings) for teaching a line without a staff.
 
 ## 12. Out of scope for now
 
 - Counterpoint and independent lines (SATB comes later).
 - Reharmonization: the chords you give are the chords it uses.
-- Notation and transposed written parts (MusicXML is a later slice).
+- Staff notation and transposed parts: not a goal. Lines are shown on
+  grids, and later as tabs or pad-grid fingerings.
 - Sound: it writes MIDI, and the sounds are up to you (Vane, a sampler,
   the FM-1).
 - Real-time use; it works on whole phrases first.
