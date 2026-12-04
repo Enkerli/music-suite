@@ -11,11 +11,12 @@ import {
   blockMembers, closeBelow, drop, noteBelow, spread, quartal,
   minorNinths, isDominantFlat9, crowding, outside, chordScaleFor, intervalsAbove, mod12,
 } from "@enkerli/theory";
-import type { Part } from "./section.js";
+import { leadIndex, type Part } from "./section.js";
 
 export const TECHNIQUES = [
   "close", "drop2", "drop3", "drop24", "five", "spread", "quartal", "four", "trio", "unison",
   "approach-chromatic", "approach-diatonic", "approach-dominant", "approach-diminished",
+  "bb-root", "bb-fifth", "bb-passing", "bb-dominant",
 ] as const;
 export type Technique = (typeof TECHNIQUES)[number];
 
@@ -54,6 +55,40 @@ export interface CandidateOptions {
   exclude?: readonly Technique[];
   /** Allow quartal voicings with diatonic (augmented) fourths. */
   quartalDiatonic?: boolean;
+  /** Score how well the upper voices sit on the bass's harmonics (barbershop's ring). */
+  ring?: boolean;
+  /** Which voicing generator: block soli (the default) or barbershop. */
+  style?: "soli" | "barbershop";
+}
+
+/** The odd harmonics up to the 15th, in cents above the fundamental's pitch class. */
+const HARMONIC_CENTS = [1, 3, 5, 7, 9, 11, 13, 15].map((h) => (1200 * Math.log2(h)) % 1200);
+
+/**
+ * Ring: how far the notes sit, by pitch class, from the odd harmonics (1-15)
+ * of a common fundamental, in units of 50 cents, capped at 1 per note
+ * (0 = on a harmonic). Each sounding pitch class is tried as the
+ * fundamental and the best is kept, so a dominant seventh with its fifth
+ * in the bass still rings from its root. A major triad scores about 0.3,
+ * the barbershop seventh (4:5:6:7) about 0.9, a minor triad 1 or more: in
+ * equal temperament the major third is 14 cents from the 5th harmonic, the
+ * minor seventh 31 cents from the 7th, the minor third far from any.
+ * Spacing is crowding's job, not this one's.
+ */
+export function ringCost(notes: readonly number[]): number {
+  if (notes.length < 2) return 0;
+  const pcs = [...new Set(notes.map((n) => ((n % 12) + 12) % 12))];
+  let best = Infinity;
+  for (const f of pcs) {
+    let c = 0;
+    for (const pc of pcs) {
+      const cents = (((pc - f) * 100) % 1200 + 1200) % 1200;
+      const d = Math.min(...HARMONIC_CENTS.map((h) => Math.min(Math.abs(cents - h), 1200 - Math.abs(cents - h))));
+      c += Math.min(1, d / 50);
+    }
+    best = Math.min(best, c);
+  }
+  return best;
 }
 
 /** Note-length bucket, so technique preferences can depend on it. */
@@ -80,19 +115,29 @@ function finish(
   ctx: NoteContext, parts: readonly Part[], opts: CandidateOptions, chordForChecks: Chord,
 ): Candidate | null {
   const sounding = notes.filter((n): n is number => n !== null);
+  const li = leadIndex(parts);
   // Hard: every sounding note inside its part's full range; parts ordered.
   let outsideComfort = 0;
   for (let i = 0; i < parts.length; i++) {
     const n = notes[i];
     if (n === null || n === undefined) continue;
     const p = parts[i]!;
-    if (i === 0) continue; // the lead is given: every candidate shares it
+    if (i === li) continue; // the lead is given: every candidate shares it
     if (n < p.range[0] || n > p.range[1]) return null;
     outsideComfort += outside(n, p.comfortable[0], p.comfortable[1]);
   }
-  for (let i = 1; i < notes.length; i++) {
-    const a = notes[i - 1], b = notes[i];
-    if (a != null && b != null && b > a) return null;
+  // Parts that don't cross stay in order; a crossing part stays above the bottom part.
+  let prev: number | null = null;
+  for (let i = 0; i < notes.length; i++) {
+    const n = notes[i];
+    if (n == null || parts[i]?.crossing) continue;
+    if (prev !== null && n > prev) return null;
+    prev = n;
+  }
+  const bottom = notes[notes.length - 1];
+  for (let i = 0; i < notes.length - 1; i++) {
+    const n = notes[i];
+    if (parts[i]?.crossing && n != null && bottom != null && n < bottom) return null;
   }
   // Hard: no minor ninths, except a dominant's own b9.
   let flat9 = 0;
@@ -110,6 +155,7 @@ function finish(
     rests,
     flat9,
   };
+  if (opts.ring) features.ring = ringCost(sounding);
   return { technique, notes, features, why };
 }
 
@@ -175,14 +221,140 @@ function blockCandidates(
   return out;
 }
 
-/** Every part on the lead, by octaves, as near its comfortable range as it goes. */
+/** Every part on the lead, by octaves, as near its comfortable range as it goes:
+ *  parts below the lead only go down, parts above it only go up. */
 function unison(lead: number, parts: readonly Part[]): number[] {
-  return parts.map((p, i) => {
+  const li = leadIndex(parts);
+  const out = parts.map((p, i) => {
     let n = lead;
-    if (i === 0) return n; // the lead stays where it is
-    while (n > p.comfortable[1] && n - 12 >= p.range[0]) n -= 12;
+    if (i < li) while (n < p.comfortable[0] && n + 12 <= p.range[1]) n += 12;
+    if (i > li) while (n > p.comfortable[1] && n - 12 >= p.range[0]) n -= 12;
     return n;
-  }).map((n, i, a) => (i > 0 && n > a[i - 1]! ? a[i - 1]! : n));
+  });
+  for (let i = li + 1; i < out.length; i++) if (out[i]! > out[i - 1]!) out[i] = out[i - 1]!;
+  for (let i = li - 1; i >= 0; i--) if (out[i]! < out[i + 1]!) out[i] = out[i + 1]!;
+  return out;
+}
+
+// ─── Barbershop (docs/ARRANGE.md §16) ───────────────────────────────────────
+
+/** The chord members a barbershop voicing must cover, and the lead's place among them.
+ *  A seventh chord needs all four; a triad needs three, one doubled (root or fifth,
+ *  never the third). A lead on a tension replaces the fifth (an 11th replaces the
+ *  third), so the bass keeps the root. Null: the lead is outside the chord. */
+export function barbershopMembers(chord: Chord, leadPc: number): { pcs: number[]; triad: boolean; reason: string } | null {
+  const r = mod12(chord.rootPc);
+  const iv = intervalsAbove(r, chord.pcs);
+  const has = (i: number) => iv.includes(i);
+  const third = has(4) ? 4 : has(3) ? 3 : has(5) ? 5 : has(2) ? 2 : 4;
+  const fifth = has(7) ? 7 : has(6) ? 6 : has(8) ? 8 : 7;
+  const seventh = has(10) ? 10 : has(11) ? 11 : fifth === 6 && has(9) ? 9 : null;
+  const members = [0, third, fifth, ...(seventh === null ? [] : [seventh])];
+  if (seventh === null && has(9)) members.push(9); // a sixth chord keeps its sixth
+  const lead = mod12(leadPc - r);
+  const abs = (ivs: number[]) => ivs.map((i) => mod12(i + r));
+  if (members.includes(lead)) return { pcs: abs(members), triad: members.length === 3, reason: "chord member" };
+  const scale = chordScaleFor(r, [...chord.pcs]);
+  const tension = has(lead) || (scale?.tensions.includes(mod12(leadPc)) ?? false);
+  if (!tension) return null;
+  const replaces = lead === 5 ? third : fifth;
+  const m = members.map((x) => (x === replaces ? lead : x));
+  return { pcs: abs(m), triad: m.length === 3, reason: `tension ${lead} replaces ${replaces === fifth ? "the fifth" : "the third"}` };
+}
+
+/** Pitches of a pitch class inside [lo, hi]. */
+function pitchesOf(pc: number, lo: number, hi: number): number[] {
+  const out: number[] = [];
+  for (let n = lo + mod12(pc - lo); n <= hi; n += 12) out.push(n);
+  return out;
+}
+
+/**
+ * Barbershop voicings under one lead note: the bass on the root or the
+ * fifth, the tenor above the lead (within an octave), the baritone on
+ * whatever completes the chord, above or below the lead. Every candidate
+ * covers the chord; a triad doubles its root (or, at a cost, its fifth).
+ */
+function barbershopVoicings(
+  lead: number, chord: Chord, ctx: NoteContext, parts: readonly Part[], opts: CandidateOptions,
+  label?: Technique, keepLead = true,
+): Candidate[] {
+  const li = leadIndex(parts);
+  if (parts.length !== 4 || li !== 1) return [];
+  const m = barbershopMembers(chord, lead);
+  const members = m ? m.pcs : null;
+  if (!members) return [];
+  const [tenorP, , bariP, bassP] = parts as [Part, Part, Part, Part];
+  const root = mod12(chord.rootPc);
+  const fifthPc = members.find((pc) => [6, 7, 8].includes(mod12(pc - root)));
+  const out: Candidate[] = [];
+  for (const bassPc of [root, fifthPc]) {
+    if (bassPc === undefined || !members.includes(bassPc)) continue;
+    for (const bass of pitchesOf(bassPc, bassP.range[0], Math.min(bassP.range[1], lead - 1))) {
+      for (const tpc of members) {
+        for (const tenor of pitchesOf(tpc, Math.max(tenorP.range[0], lead + 1), Math.min(tenorP.range[1], lead + 12))) {
+          for (const bpc of members) {
+            for (const bari of pitchesOf(bpc, Math.max(bariP.range[0], bass + 1), bariP.range[1])) {
+              if (bari === lead || bari === tenor) continue;
+              const pcs = [tenor, lead, bari, bass].map(mod12);
+              if (!members.every((pc) => pcs.includes(pc))) continue;
+              const counts = new Map<number, number>();
+              for (const pc of pcs) counts.set(pc, (counts.get(pc) ?? 0) + 1);
+              const third = members[1]!;
+              if ((counts.get(third) ?? 0) > 1) continue; // never double the third
+              const double5 = fifthPc !== undefined && (counts.get(fifthPc) ?? 0) > 1 ? 1 : 0;
+              const tech: Technique = label ?? (bassPc === root ? "bb-root" : "bb-fifth");
+              const where = bari > lead ? "baritone above the lead" : "baritone under the lead";
+              const c = finish(tech, [tenor, keepLead ? lead : ctx.lead, bari, bass],
+                `${bassPc === root ? "root" : "fifth"} in the bass, ${where}${m!.reason === "chord member" ? "" : `, ${m!.reason}`}`,
+                ctx, parts, { ...opts, ring: opts.ring ?? true }, chord);
+              if (!c) continue;
+              c.features.double5 = double5;
+              // Barbershop sits close: upper voices within an octave of each other,
+              // the bass within an octave and a fifth of the voice above it.
+              const s = [tenor, ctx.lead, bari, bass].sort((x, y) => y - x);
+              c.features.gap = Math.max(0, s[0]! - s[1]! - 12) + Math.max(0, s[1]! - s[2]! - 12) + Math.max(0, s[2]! - s[3]! - 19);
+              c.features.bariAbove = bari > lead ? 1 : 0;
+              out.push(c);
+            }
+          }
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/** All barbershop candidates for one note. */
+function barbershopCandidates(ctx: NoteContext, parts: readonly Part[], opts: CandidateOptions): Candidate[] {
+  const out = barbershopVoicings(ctx.lead, ctx.chord, ctx, parts, opts);
+  if (ctx.category !== "approach") return out;
+  // Passing: the other three hold the chord while the lead moves through.
+  // Built as voicings of the chord under a chord-tone neighbour, with the lead swapped in.
+  const pcs = intervalsAbove(ctx.chord.rootPc, ctx.chord.pcs).map((i) => mod12(ctx.chord.rootPc + i));
+  const seen = new Set<string>();
+  for (const d of [-2, -1, 1, 2]) {
+    const nb = ctx.lead + d;
+    if (!pcs.includes(mod12(nb))) continue;
+    for (const c of barbershopVoicings(nb, ctx.chord, ctx, parts, opts, "bb-passing", false)) {
+      const k = c.notes.join();
+      if (seen.has(k) || c.notes[0]! <= ctx.lead) continue;
+      seen.add(k);
+      c.why = `the lead passes; the others hold ${ctx.chord.symbol || "the chord"} (${c.why})`;
+      out.push(c);
+    }
+  }
+  // Dominant: the lead as a member of the next chord's dominant seventh,
+  // the secondary dominants barbershop leans on.
+  if (ctx.next) {
+    const domRoot = mod12(ctx.next.chord.rootPc + 7);
+    const dom: Chord = { symbol: "V7", rootPc: domRoot, pcs: [0, 4, 7, 10].map((i) => mod12(domRoot + i)) };
+    for (const c of barbershopVoicings(ctx.lead, dom, ctx, parts, opts, "bb-dominant")) {
+      c.why = `as the next chord's dominant seventh: ${c.why}`;
+      out.push(c);
+    }
+  }
+  return out;
 }
 
 /** Approach techniques for a lead outside the chord (§6.2). */
@@ -244,14 +416,20 @@ function approachCandidates(ctx: NoteContext, parts: readonly Part[], opts: Cand
 
 /** All candidates for one note: block techniques, approaches, and unison (always there). */
 export function candidatesFor(ctx: NoteContext, parts: readonly Part[], opts: CandidateOptions = {}): Candidate[] {
-  const out = ctx.category === "approach"
-    ? approachCandidates(ctx, parts, opts)
-    : blockCandidates(ctx.lead, ctx.chord, ctx, parts, opts);
-  const u = finish("unison", unison(ctx.lead, parts), "every part on the lead, in octaves", ctx, parts, opts, ctx.chord);
-  if (u) out.push(u);
+  const out = opts.style === "barbershop"
+    ? barbershopCandidates(ctx, parts, opts)
+    : ctx.category === "approach"
+      ? approachCandidates(ctx, parts, opts)
+      : blockCandidates(ctx.lead, ctx.chord, ctx, parts, opts);
+  // Unison is always on offer to the soli; barbershop keeps it for when no chord fits.
+  if (opts.style !== "barbershop" || !out.length) {
+    const u = finish("unison", unison(ctx.lead, parts), "every part on the lead, in octaves", ctx, parts, opts, ctx.chord);
+    if (u) out.push(u);
+  }
   if (!out.length) {
     // Nothing fits (a lead outside the section's ranges): the lead alone.
-    const notes = parts.map((_, i) => (i === 0 ? ctx.lead : null));
+    const li = leadIndex(parts);
+    const notes = parts.map((_, i) => (i === li ? ctx.lead : null));
     out.push({
       technique: "unison", notes, why: "the lead alone: no voicing fits these ranges",
       features: { [`tech:unison@${lengthBucket(ctx.beats)}`]: 1, rests: parts.length - 1, range: 0, crowd: 0, flat9: 0 },

@@ -104,20 +104,23 @@ const USAGE = `msuite <command> …\n  --version                      which buil
                                         degrees, so it can be realized over any other chord.
                                         See docs/COMPING_STYLES.md
   arrange --chords "<bars>" (--melody line.mid | --line "Eb5:1 D5:1 r:1 …") [-o soli.mid]
-          [--trace trace.json] [--explain] [--bpm N] [--section sax-soli] [--min-hz 30]
+          [--trace trace.json] [--explain] [--bpm N] [--section sax-soli|barbershop] [--min-hz 30]
           [--model taste.json] [--versions N [--seed N]]   N versions to hear (-o stem.vK.mid each)
+                                        one line in, a section out (docs/ARRANGE.md): five saxes
+                                        (the line on top) or a barbershop quartet (the line in the
+                                        lead, under the tenor), a track each; --line is note:beats,
+                                        r for a rest
   arrange --choose K --versions-file stem.versions.json --model taste.json
                                         learn from your pick: the model leans toward version K
   melody [--chords "<bars>"] [-o line.mid] [--seed N] [--range D4:G5] [--density 3.5] [--form aaba|abab|sentence|abac]
-         [--chromatic 0..1] [--model melody-taste.json] [--versions N] [--arrange soli.mid [--arrange-model taste.json]]
+         [--chromatic 0..1] [--model melody-taste.json] [--versions N]
+         [--arrange soli.mid [--arrange-model taste.json] [--section sax-soli|barbershop]]
                                         a melody over the chords (or bar notation piped in, e.g. from
                                         'msuite generate'); --arrange voices it for the section too
   melody --choose K --versions-file stem.versions.json --model melody-taste.json
   melody --learn-from <file.mid|https://…> [...] --model melody-taste.json [--chords "<bars>"]
                                         learn from tunes you like: the top line against the chords
                                         detected under it (or --chords); only features are kept
-                                        one line in, a section out (docs/ARRANGE.md): five saxes,
-                                        a track each; --line is note:beats, r for a rest
   accompany [--progression "<bars>"] [-o bass.mid] [--role bass] [--bars N]
             [--source walking-bass|funk-ghost|bossa|two-feel|phrase.json] [--rhythm "<UPI>"] [--seed N]
             [--gate staccato|tenuto|legato|mixed|0..1+] [--dynamics 0..1] [--rests 0..1] [--anticipation 0..1]
@@ -1200,7 +1203,10 @@ async function main(): Promise<number> {
       if (arrOut) {
         const amPath = one(args, "arrange-model");
         const aw = effectiveWeights(amPath && existsSync(amPath) ? parsePreferenceModel(readFileSync(amPath, "utf8"), "arrange") : undefined, arrangeDefaultWeights());
-        const r = arrange(m.notes, frames, { ticksPerBeat: tpb, weights: aw });
+        const sectionId = one(args, "section") ?? "sax-soli";
+        const section = SECTIONS[sectionId];
+        if (!section) throw new Error(`melody: unknown section "${sectionId}" (known: ${Object.keys(SECTIONS).join(", ")})`);
+        const r = arrange(m.notes, frames, { ticksPerBeat: tpb, weights: aw, section });
         writeFileSync(arrOut, arrangementSmf(r, frames, { ticksPerBeat: tpb, bpm }));
         console.log(`wrote ${arrOut}: ${Object.entries(r.trace.summary.techniques).map(([k, n]) => `${k} ${n}`).join(", ")}`);
       }

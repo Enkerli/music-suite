@@ -15,6 +15,16 @@ export interface Part {
   comfortable: [number, number];
   /** MIDI channel (0-15) in the output. */
   channel: number;
+  /** This part sings or plays the melody (default: the first part). */
+  lead?: boolean;
+  /** This part may cross the parts next to it (a barbershop baritone). */
+  crossing?: boolean;
+}
+
+/** Which part carries the melody. */
+export function leadIndex(parts: readonly Part[]): number {
+  const i = parts.findIndex((p) => p.lead);
+  return i < 0 ? 0 : i;
 }
 
 /** Every saxophone fingers the same, so one written range serves them all:
@@ -38,6 +48,17 @@ export const SAX_SOLI: readonly Part[] = [
   sax("bari", "Baritone", 21, [57, 89], 4),
 ];
 
+/** A men's barbershop quartet, sounding pitch, top to bottom: tenor above
+ *  the lead, the lead on the melody, the baritone filling in (above or
+ *  below the lead), the bass on roots and fifths. */
+export const BARBERSHOP: readonly Part[] = [
+  { id: "tenor", name: "Tenor", transposition: 0, range: [53, 77], comfortable: [57, 72], channel: 0 },
+  { id: "lead", name: "Lead", transposition: 0, range: [48, 69], comfortable: [48, 62], channel: 1, lead: true },
+  { id: "bari", name: "Baritone", transposition: 0, range: [45, 65], comfortable: [48, 62], channel: 2, crossing: true },
+  { id: "bass", name: "Bass", transposition: 0, range: [36, 57], comfortable: [40, 55], channel: 3 },
+];
+
 export const SECTIONS: Record<string, readonly Part[]> = {
   "sax-soli": SAX_SOLI,
+  barbershop: BARBERSHOP,
 };

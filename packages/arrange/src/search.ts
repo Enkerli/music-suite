@@ -30,6 +30,10 @@ const TECH_COST: Record<Technique, [number, number, number]> = {
   "approach-diatonic": [0.3, 0.4, 1.0],
   "approach-dominant": [0.5, 0.4, 0.6],
   "approach-diminished": [0.4, 0.5, 0.8],
+  "bb-root": [0, 0, 0],
+  "bb-fifth": [0.3, 0.3, 0.4],
+  "bb-passing": [0.1, 0.5, 1.5],
+  "bb-dominant": [0.4, 0.4, 0.5],
 };
 
 /** The starting weights: a plain, sensible soli. Your choices move them (model.ts). */
@@ -44,6 +48,10 @@ export function defaultWeights(): Weights {
     switch: 0.6,     // changing block technique from one note to the next
     divisi: 0.4,     // per part entering or leaving
     parallel: 0.5,   // per pair of upper parts in moving parallel octaves
+    ring: 1.2,       // barbershop: distance of the upper notes from the bass's harmonics
+    double5: 0.4,    // barbershop: a triad doubling its fifth instead of its root
+    bariAbove: 0.1,  // barbershop: the baritone over the lead
+    gap: 0.3,        // barbershop: semitones of spacing wider than the style's usual
   };
   for (const t of TECHNIQUES) {
     const [s, m, l] = TECH_COST[t];
@@ -54,13 +62,15 @@ export function defaultWeights(): Weights {
   return w;
 }
 
-const family = (t: Technique) => (t.startsWith("approach-") ? "approach" : t);
+const family = (t: Technique) =>
+  t.startsWith("approach-") || t === "bb-passing" || t === "bb-dominant" ? "approach" : t.startsWith("bb-") ? "bb" : t;
 
-/** Features of moving from one candidate to the next. */
-export function transitionFeatures(a: Candidate, b: Candidate): Record<string, number> {
+/** Features of moving from one candidate to the next. `lead` is the melody part's index. */
+export function transitionFeatures(a: Candidate, b: Candidate, lead = 0): Record<string, number> {
   let motion = 0, leap = 0, divisi = 0, parallel = 0;
   const n = a.notes.length;
-  for (let i = 1; i < n; i++) {
+  for (let i = 0; i < n; i++) {
+    if (i === lead) continue;
     const x = a.notes[i], y = b.notes[i];
     if ((x === null) !== (y === null)) divisi++;
     if (x != null && y != null) {
@@ -104,7 +114,7 @@ export interface SearchResult {
 }
 
 /** Viterbi over the candidates of every note. */
-export function search(cands: Candidate[][], w: Weights): SearchResult {
+export function search(cands: Candidate[][], w: Weights, lead = 0): SearchResult {
   const N = cands.length;
   if (!N) return { path: [], cost: 0, through: [] };
   const node = cands.map((cs) => cs.map((c) => dot(w, c.features)));
@@ -115,7 +125,7 @@ export function search(cands: Candidate[][], w: Weights): SearchResult {
     cands[i]!.forEach((b, bi) => {
       let best = Infinity, arg = 0;
       cands[i - 1]!.forEach((a, ai) => {
-        const v = alpha[i - 1]![ai]! + dot(w, transitionFeatures(a, b));
+        const v = alpha[i - 1]![ai]! + dot(w, transitionFeatures(a, b, lead));
         if (v < best) { best = v; arg = ai; }
       });
       row.push(best + node[i]![bi]!);
@@ -130,7 +140,7 @@ export function search(cands: Candidate[][], w: Weights): SearchResult {
     beta[i] = cands[i]!.map((a) => {
       let best = Infinity;
       cands[i + 1]!.forEach((b, bi) => {
-        const v = dot(w, transitionFeatures(a, b)) + node[i + 1]![bi]! + beta[i + 1]![bi]!;
+        const v = dot(w, transitionFeatures(a, b, lead)) + node[i + 1]![bi]! + beta[i + 1]![bi]!;
         if (v < best) best = v;
       });
       return best;
@@ -147,12 +157,12 @@ export function search(cands: Candidate[][], w: Weights): SearchResult {
 }
 
 /** Feature totals of a whole path: what a learner compares between versions. */
-export function pathFeatures(cands: Candidate[][], path: number[]): Record<string, number> {
+export function pathFeatures(cands: Candidate[][], path: number[], lead = 0): Record<string, number> {
   const acc: Record<string, number> = {};
   path.forEach((ci, i) => {
     const c = cands[i]![ci]!;
     addInto(acc, c.features);
-    if (i > 0) addInto(acc, transitionFeatures(cands[i - 1]![path[i - 1]!]!, c));
+    if (i > 0) addInto(acc, transitionFeatures(cands[i - 1]![path[i - 1]!]!, c, lead));
   });
   return acc;
 }

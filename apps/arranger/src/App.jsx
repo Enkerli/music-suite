@@ -1,5 +1,8 @@
 /**
- * Arranger: chords, then a melody, then a sax soli (docs/ARRANGE.md §15).
+ * Arranger: chords, then a melody, then a sax soli or a barbershop quartet
+ * (docs/ARRANGE.md §15, §16). One voicing taste serves both sections: their
+ * techniques have separate weights, and the shared ones (motion, crowding)
+ * mean the same thing in either.
  *
  * Each step offers versions. Picking one teaches a taste (melody, voicing),
  * kept on this device and exportable as the same JSON files `msuite melody`
@@ -17,7 +20,7 @@ import { generateLabels, realizeLabel } from "@enkerli/proggen";
 import { createSMF, readSmfNotes } from "@enkerli/midi";
 import {
   framesFromLeadsheet, arrangeVersions, learnFromChoice, arrangementSmf, defaultWeights, monophonic, lineAndChords,
-  createPreferenceModel, parsePreferenceModel, serializePreferenceModel, effectiveWeights, SAX_SOLI,
+  createPreferenceModel, parsePreferenceModel, serializePreferenceModel, effectiveWeights, SECTIONS,
 } from "@enkerli/arrange";
 import { melodyVersions, learnMelodyChoice, learnFromExample, defaultMelodyWeights } from "@enkerli/melody";
 import Grid, { Legend, noteName } from "./Grid.jsx";
@@ -27,6 +30,12 @@ const TPB = 480;
 const TONICS = ["C", "D♭", "D", "E♭", "E", "F", "G♭", "G", "A♭", "A", "B♭", "B"];
 const ASCII_TONIC = (t) => t.replace("♭", "b");
 const STORE = { melody: "arranger.melody-taste", arrange: "arranger.arrange-taste" };
+const SECTION_LABELS = { "sax-soli": "Five saxes", barbershop: "Barbershop quartet" };
+const SECTION_NOTES = {
+  "sax-soli": "The melody on top, in the first alto.",
+  barbershop: "The melody in the lead, under the tenor; the baritone fills in above or below it, the bass on roots and fifths.",
+};
+const SECTION_FILES = { "sax-soli": "soli.mid", barbershop: "quartet.mid" };
 
 // Taste models live in localStorage: a per-device convenience, exportable as files.
 function loadModel(kind) {
@@ -61,6 +70,7 @@ export default function App() {
   const [mode, setMode] = useState("major");
   const [chords, setChords] = useState("Dm7 | G7 | Cmaj7 | A7 | Dm7 | G7 | Cmaj7 | Cmaj7");
   const [bpm, setBpm] = useState(132);
+  const [sectionId, setSectionId] = useState("sax-soli");
   const [withPad, setWithPad] = useState(true);
   const [progSeed, setProgSeed] = useState(1);
   const [seed, setSeed] = useState(1);
@@ -119,8 +129,10 @@ export default function App() {
     setMessage("");
   }
 
-  function voice(notes, s = seed) {
-    const vs = arrangeVersions(notes, frames, { count: 3, seed: s, ticksPerBeat: TPB, weights: effectiveWeights(arrangeModel, defaultWeights()) });
+  function voice(notes, s = seed, id = sectionId) {
+    const vs = arrangeVersions(notes, frames, {
+      count: 3, seed: s, ticksPerBeat: TPB, section: SECTIONS[id], weights: effectiveWeights(arrangeModel, defaultWeights()),
+    });
     setAVersions(vs); setAPick(null); setALearned(false); setNote(null);
   }
 
@@ -184,7 +196,7 @@ export default function App() {
   const current = note !== null ? trace.find((t) => t.tick === note) : null;
   const melodyAsPart = (notes) => [{ name: "Melody", notes }];
   const partsOf = (r) => r.parts.map((p) => ({ name: p.part.name, notes: p.notes }));
-  const allNotes = (r) => r.parts.flatMap((p, i) => p.notes.map((n) => ({ ...n, pan: (i - 2) * 0.3 })));
+  const allNotes = (r) => r.parts.flatMap((p, i) => p.notes.map((n) => ({ ...n, pan: (i - (r.parts.length - 1) / 2) * 0.3 })));
 
   return (
     <div className="es-app ar-app" ref={appRef}>
@@ -192,7 +204,7 @@ export default function App() {
         <div>
           <p className="es-eyebrow">Music suite</p>
           <h2 className="ar-title">Arranger</h2>
-          <p className="ar-sub">Chords, then a melody, then a sax section. Pick the version you like at each step: the picks teach it your taste.</p>
+          <p className="ar-sub">Chords, then a melody, then a sax section or a barbershop quartet. Pick the version you like at each step: the picks teach it your taste.</p>
         </div>
         <Cluster densityTarget={appRef} />
       </header>
@@ -257,14 +269,25 @@ export default function App() {
       </section>
 
       <section className="es-panel ar-step" aria-labelledby="s3">
-        <h3 id="s3" className="es-eyebrow">3 · Saxes</h3>
+        <h3 id="s3" className="es-eyebrow">3 · Voicing</h3>
+        <div className="ar-row">
+          <label className="ar-field">
+            <span>Section</span>
+            <select className="es-control" value={sectionId}
+              onChange={(e) => { const id = e.target.value; setSectionId(id); if (melody) voice(melody, seed, id); }}>
+              {Object.keys(SECTIONS).map((id) => <option key={id} value={id}>{SECTION_LABELS[id] ?? id}</option>)}
+            </select>
+          </label>
+          {melody && <button className="es-btn" onClick={() => { const s = seed + 1; setSeed(s); voice(melody, s); }}>Three more voicings</button>}
+          <Legend names={SECTIONS[sectionId].map((p) => p.name)} />
+        </div>
+        <p className="ar-note">{SECTION_NOTES[sectionId]}</p>
         {!melody && <p className="ar-note">Choose a melody first.</p>}
+        {melody && aVersions[0]?.result.trace.header.options.leadShift
+          ? <p className="ar-note">The melody moved {Math.abs(aVersions[0].result.trace.header.options.leadShift) / 12} octave{Math.abs(aVersions[0].result.trace.header.options.leadShift) === 12 ? "" : "s"} {aVersions[0].result.trace.header.options.leadShift < 0 ? "down" : "up"} to sit in the lead's range.</p>
+          : null}
         {melody && (
           <>
-            <div className="ar-row">
-              <button className="es-btn" onClick={() => { const s = seed + 1; setSeed(s); voice(melody, s); }}>Three more voicings</button>
-              <Legend names={SAX_SOLI.map((p) => p.name)} />
-            </div>
             <ol className="ar-versions">
               {aVersions.map((v, i) => (
                 <li key={i} className={`ar-version${aPick === i ? " ar-picked" : ""}`}>
@@ -311,8 +334,8 @@ export default function App() {
             Melody (MIDI)
           </button>
           <button className="es-btn" disabled={!arrangement}
-            onClick={() => download("soli.mid", arrangementSmf(arrangement, frames, { ticksPerBeat: TPB, bpm }), "audio/midi")}>
-            Saxes (MIDI, a track per horn)
+            onClick={() => download(SECTION_FILES[sectionId] ?? "section.mid", arrangementSmf(arrangement, frames, { ticksPerBeat: TPB, bpm }), "audio/midi")}>
+            Section (MIDI, a track per part)
           </button>
         </div>
         <h4 className="es-eyebrow">Your taste</h4>

@@ -27,12 +27,17 @@ each learning from your feedback, is §15.
   (typed or generated), three melodies, three voicings, play them, pick
   one at each step, and see why each chord sounds as it does. Tastes are
   kept on the device and exported as the same files the CLI reads.
+- Barbershop (§16): a second section, `--section barbershop` and a
+  "Section" menu on the page. The melody goes to the lead, under the
+  tenor; a "ring" measure scores closeness to one fundamental's harmonics.
 
 Try it:
 
 ```
 msuite arrange --chords "Cm7 | F7 | Bbmaj7" \
   --line "Eb5:1 D5:1 C5:1 Bb4:1 A4:1 C5:1 Eb5:1 E5:1 F5:4" --explain -o soli.mid
+msuite arrange --section barbershop --chords "C | A7 | D7 | G7 | C" \
+  --line "G4:2 E4:2 A4:2 G4:2 Gb4:3 E4:1 Gb4:2 A4:2 G4:2 F4:1 E4:1 D4:2 C4:2" --explain -o quartet.mid
 ```
 
 The whole chain, from a generated progression:
@@ -462,3 +467,62 @@ chain.
 generated line sound full straight away; then the melody generator, built
 with the arranger's feedback loop; then one page that runs the chain and
 asks for your picks.
+
+## 16. Barbershop
+
+Built 2026-12-04, the first step after the page (§11). Same engine, a
+second section, a voicing generator of its own.
+
+**The section** (`BARBERSHOP` in `section.ts`, sounding pitch, top to
+bottom): tenor, lead, baritone, bass. The lead carries the melody
+(`lead: true`), so the engine no longer assumes the melody is the top part:
+range costs, motion and leaps skip whichever part is the lead. The
+baritone may cross the lead (`crossing: true`); the other parts stay in
+order, and the baritone stays above the bass. A line that doesn't fit the
+lead's full range moves by octaves toward the middle of its comfortable
+range (`octaveFit`; the trace records `leadShift`). A sax line that already
+fits stays put.
+
+**Voicings** (`barbershopVoicings`), for each melody note:
+- the bass on the root or the fifth, below the lead;
+- the tenor on a chord member above the lead, within an octave;
+- the baritone on whatever completes the chord, above or below the lead;
+- every candidate covers the chord. A seventh chord needs all four
+  members, so a lead on the root of a seventh chord puts the fifth in the
+  bass: there is no room to double. A triad doubles the root (doubling the
+  fifth costs `double5`), and the third is never doubled;
+- a lead on a tension replaces the fifth (an 11th replaces the third), so
+  the bass keeps the root.
+
+Lead notes outside the chord get two treatments:
+- **passing** (`bb-passing`): the other three hold the chord while the
+  lead moves through;
+- **dominant** (`bb-dominant`): the lead as a member of the next chord's
+  dominant seventh, the secondary dominants barbershop leans on.
+
+Unison is kept for notes where no chord fits.
+
+**Ring.** `ringCost` measures how far the notes sit, by pitch class, from
+the odd harmonics (1 to 15) of a common fundamental, trying each sounding
+pitch class as that fundamental. In equal temperament a major triad scores
+about 0.3, the barbershop seventh (4:5:6:7) about 0.9, and a minor triad 1
+or more, which matches the style's preference for major and dominant
+sounds. Spacing is left to crowding (the 30 Hz rule) and to `gap`, a cost
+for voices further apart than the style usually puts them: more than an
+octave between upper voices, or more than a twelfth above the bass.
+
+**Learning** works as for the saxes. The barbershop techniques have their
+own weights, and versions lean only toward techniques the line can use.
+The page keeps one voicing taste for both sections.
+
+**Not yet:**
+- Vowels and synthesized voices (matched vowels reinforce the same
+  harmonics; a formant synth would let the ring be heard, not only
+  scored).
+- Just-intonation playback: the ring measure already knows which harmonic
+  each note is near, so a pitch-bend offset per voice (via MPE) is the next
+  step for hearing it.
+- Tags, swipes and post-cadence embellishments, the style's set pieces.
+- Key choice for the quartet: the octave shift fits the line, but
+  transposing to a better key is left to you.
+

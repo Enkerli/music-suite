@@ -8,7 +8,7 @@ import { parseLeadsheet, realizeLeadsheet, intervalsAbove, mod12 } from "@enkerl
 import { createMultiTrackSMF, type MidiNote } from "@enkerli/midi";
 import { candidatesFor, categorize, TECHNIQUES, type Candidate, type CandidateOptions, type Chord, type NoteContext } from "./candidates.js";
 import { jitter, recordChoice, rng, type PreferenceModel } from "./preference.js";
-import { SAX_SOLI, type Part } from "./section.js";
+import { BARBERSHOP, SAX_SOLI, leadIndex, type Part } from "./section.js";
 import { defaultWeights, search, pathFeatures, transitionFeatures, dot, addInto, type Weights } from "./search.js";
 
 export const ENGINE = "arrange";
@@ -86,6 +86,19 @@ export interface ArrangeOptions {
   weights?: Weights;
   candidates?: CandidateOptions;
   anticipation?: boolean;
+  /** Move the melody by octaves into the lead part's comfortable range (default true). */
+  fitLead?: boolean;
+}
+
+/** Octaves (in semitones) to move a line that doesn't fit a part's full range:
+ *  the shift that brings its middle nearest the comfortable range's middle.
+ *  A line that already fits stays where it is. */
+export function octaveFit(melody: readonly MelodyNote[], part: Part): number {
+  if (!melody.length) return 0;
+  const lo = Math.min(...melody.map((n) => n.pitch)), hi = Math.max(...melody.map((n) => n.pitch));
+  if (lo >= part.range[0] && hi <= part.range[1]) return 0;
+  const [cl, ch] = part.comfortable;
+  return Math.round(((cl + ch) / 2 - (lo + hi) / 2) / 12) * 12;
 }
 
 export interface TraceNote {
@@ -129,6 +142,10 @@ const WORDS: Record<string, string> = {
   switch: "stays with the same technique",
   divisi: "fewer parts entering or leaving",
   parallel: "avoids parallel octaves",
+  ring: "rings: the upper notes sit closer to the bass's harmonics",
+  double5: "doubles the root rather than the fifth",
+  bariAbove: "keeps the baritone under the lead",
+  gap: "keeps the voices close together",
 };
 function explain(feature: string): string {
   if (feature.startsWith("tech:")) {
@@ -141,9 +158,16 @@ function explain(feature: string): string {
 /** Voice a melody over its frames for a section. */
 export function arrange(melodyIn: readonly MelodyNote[], frames: readonly Frame[], opts: ArrangeOptions = {}): ArrangeResult {
   const parts = opts.section ?? SAX_SOLI;
+  const li = leadIndex(parts);
   const tpb = opts.ticksPerBeat ?? 480;
   const w = { ...defaultWeights(), ...(opts.weights ?? {}) };
-  const melody = monophonic(melodyIn);
+  const line = monophonic(melodyIn);
+  const shift = opts.fitLead === false ? 0 : octaveFit(line, parts[li]!);
+  const melody = shift ? line.map((n) => ({ ...n, pitch: n.pitch + shift })) : line;
+  const copts: CandidateOptions = {
+    ...(li > 0 || parts === BARBERSHOP ? { style: "barbershop" as const, ring: true } : {}),
+    ...(opts.candidates ?? {}),
+  };
 
   const chords = melody.map((n) => chordFor(n, frames, tpb, opts.anticipation ?? true));
   const ctxs: NoteContext[] = melody.map((n, i) => ({
@@ -153,8 +177,8 @@ export function arrange(melodyIn: readonly MelodyNote[], frames: readonly Frame[
     category: categorize(n.pitch, chords[i]!),
     ...(melody[i + 1] && { next: { lead: melody[i + 1]!.pitch, chord: chords[i + 1]! } }),
   }));
-  const cands = ctxs.map((c) => candidatesFor(c, parts, opts.candidates ?? {}));
-  const { path, cost, through } = search(cands, w);
+  const cands = ctxs.map((c) => candidatesFor(c, parts, copts));
+  const { path, cost, through } = search(cands, w, li);
 
   const notes: TraceNote[] = melody.map((n, i) => {
     const ci = path[i]!;
@@ -170,8 +194,8 @@ export function arrange(melodyIn: readonly MelodyNote[], frames: readonly Frame[
       const r = cands[i]![ri]!;
       const local = (x: Candidate) => {
         const f: Record<string, number> = { ...x.features };
-        if (i > 0) addInto(f, transitionFeatures(cands[i - 1]![path[i - 1]!]!, x));
-        if (i < melody.length - 1) addInto(f, transitionFeatures(x, cands[i + 1]![path[i + 1]!]!));
+        if (i > 0) addInto(f, transitionFeatures(cands[i - 1]![path[i - 1]!]!, x, li));
+        if (i < melody.length - 1) addInto(f, transitionFeatures(x, cands[i + 1]![path[i + 1]!]!, li));
         return f;
       };
       const fc = local(c), fr = local(r);
@@ -205,7 +229,7 @@ export function arrange(melodyIn: readonly MelodyNote[], frames: readonly Frame[
     header: {
       engine: ENGINE, engineVersion: ENGINE_VERSION, section: parts.map((p) => p.name),
       frames: frames.map((f) => f.chord.symbol),
-      options: { ticksPerBeat: tpb, anticipation: opts.anticipation ?? true, ...(opts.candidates ?? {}) },
+      options: { ticksPerBeat: tpb, anticipation: opts.anticipation ?? true, ...(shift && { leadShift: shift }), ...copts },
     },
     notes,
     summary: {
@@ -214,7 +238,7 @@ export function arrange(melodyIn: readonly MelodyNote[], frames: readonly Frame[
       cost: Math.round(cost * 1000) / 1000,
     },
   };
-  return { parts: outParts, trace, features: pathFeatures(cands, path), cost, candidates: cands, path };
+  return { parts: outParts, trace, features: pathFeatures(cands, path, li), cost, candidates: cands, path };
 }
 
 /** The arrangement as a format-1 SMF: one named track per part, chord symbols as markers. */
@@ -265,7 +289,9 @@ export function arrangeVersions(
     const diff = a.filter((t, i) => t.notes.join() !== b[i]!.notes.join()).length;
     return diff >= Math.max(1, Math.ceil(a.length / 5));
   });
-  const leanable = TECHNIQUES.filter((t) => !t.startsWith("approach-") && t !== "unison");
+  // Lean only toward techniques this line can actually use.
+  const used = new Set(versions[0]!.result.candidates.flat().map((c) => c.technique));
+  const leanable = TECHNIQUES.filter((t) => used.has(t) && !t.startsWith("approach-") && t !== "unison" && t !== "bb-passing");
   for (let tries = 0; versions.length < count && tries < 24; tries++) {
     const w = jitter(base, rand);
     const t = leanable[Math.floor(rand() * leanable.length)]!;

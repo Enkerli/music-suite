@@ -7,7 +7,8 @@ body { margin: 0; background: var(--es-bg); }
 .ar-step { display: grid; gap: var(--es-space-3); }
 .ar-step h3, .ar-step h4 { margin: 0; }
 .ar-row { display: flex; flex-wrap: wrap; gap: var(--es-space-2); align-items: flex-end; }
-.ar-field { display: grid; gap: var(--es-space-1); font-size: var(--es-text-sm); color: var(--es-fg-2); }
+.ar-field { min-width: 0; max-width: 100%; display: grid; gap: var(--es-space-1); font-size: var(--es-text-sm); color: var(--es-fg-2); }
+.ar-field select { max-width: 100%; }
 .ar-grow { flex: 1 1 22rem; }
 .ar-grow input { width: 100%; box-sizing: border-box; }
 .ar-narrow input { width: 5.5rem; }
