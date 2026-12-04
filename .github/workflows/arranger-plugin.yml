@@ -1,0 +1,21 @@
+# The Arranger plugin (plugins/arranger), built for every platform it declares, by the shared enkerli-juce
+# workflow that Vane and the other plugins use: macOS AU/VST3/CLAP + Standalone, an unsigned iPadOS AUv3, Linux
+# LV2/VST3/CLAP + Standalone, Windows VST3/CLAP + Standalone. Each leg uploads what it built (music-suite-macOS,
+# music-suite-iOS, ...), so a Mac build can be tried without building it (plugins/arranger/README.md).
+#
+# Its page (WebUI/index.html) is committed, built from apps/arranger, so no node step is needed; the shared
+# workflow still installs this repo's packages, as it does for plugins whose page is bundled by CMake.
+name: arranger-plugin
+on:
+  push:
+    paths: [ "plugins/arranger/**", ".github/workflows/arranger-plugin.yml" ]
+  pull_request:
+    paths: [ "plugins/arranger/**", ".github/workflows/arranger-plugin.yml" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    uses: Enkerli/enkerli-juce/.github/workflows/build-plugin.yml@main
+    with:
+      music-suite-ref: ${{ github.sha }}
+      cmake-args: -S plugins/arranger -DENKERLI_INSTALL_PLUGINS=OFF

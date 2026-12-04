@@ -18,7 +18,7 @@ that adds or removes a deliverable. Vocabulary lives in
 | ProgGenie | `aumi Prst` | AU·VST3·Standalone·AUv3 | Chord-progression generator/editor over corpus statistics |
 | MIDIcurator | `aumi Mcur` | AU·VST3·Standalone·AUv3 | Clip library and curation; host-synced auditioning; file-backed library |
 | Suite Workspace | `aumi Wksp` | AU·VST3·Standalone·AUv3; LV2·VST3·CLAP·Standalone on Linux | The workspace webapp in a DAW: bus notes out as host MIDI, host MIDI in to bindings |
-| Arranger | `aumi Arrg` | AU·VST3·CLAP·Standalone·AUv3; LV2·VST3·CLAP·Standalone on Linux (in this repo, `plugins/arranger`; not yet in `suite-build`) | The Arranger page in a DAW: the chosen version plays with the host, a MIDI channel per part; records a line from MIDI in |
+| Arranger | `aumi Arrg` | AU·VST3·CLAP·Standalone·AUv3; LV2·VST3·CLAP·Standalone on Linux (in this repo, `plugins/arranger`; built for every platform by `arranger-plugin.yml`, not yet in `suite-build`) | The Arranger page in a DAW: the chosen version plays with the host, a MIDI channel per part; records a line from MIDI in |
 | RND Companion | `aumi Rndc` | AUv3·AU·VST3·CLAP·LV2·Standalone (its repo's CMake; not yet in `suite-build`) | Capture, send and curate patch seeds on a Cymaforma RND Synth, over SysEx |
 
 Planned, not built: a Twirl plugin (an aumi MIDI effect on the Workspace

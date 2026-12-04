@@ -62,6 +62,38 @@ needs `libwebkit2gtk-4.1-dev` (and `libgtk-3-dev`).
 `-DENKERLI_INSTALL_PLUGINS=OFF` keeps a branch build out of the shared
 plug-in folders.
 
+### Trying it without building
+
+Each push that touches `plugins/arranger` builds it for every platform
+(`.github/workflows/arranger-plugin.yml`, through enkerli-juce's shared
+workflow). On the workflow's run page on GitHub, each platform's build is a
+download: `music-suite-macOS` holds `Arranger.component` (AU),
+`Arranger.vst3`, `Arranger.clap` and `Arranger.app`.
+
+On a Mac, put the AU in `~/Library/Audio/Plug-Ins/Components/`, the VST3 in
+`~/Library/Audio/Plug-Ins/VST3/` and the CLAP in
+`~/Library/Audio/Plug-Ins/CLAP/`. Two things the download loses must be put
+back, or the host won't load them: GitHub's downloads drop the executable
+bit, and macOS quarantines unnotarized files.
+
+```bash
+cd ~/Library/Audio/Plug-Ins
+chmod +x Components/Arranger.component/Contents/MacOS/* VST3/Arranger.vst3/Contents/MacOS/* CLAP/Arranger.clap/Contents/MacOS/*
+xattr -dr com.apple.quarantine Components/Arranger.component VST3/Arranger.vst3 CLAP/Arranger.clap
+```
+
+**In Bitwig Studio**, the CLAP is a note effect: put it on an instrument
+track before the instrument. It sends each part on its own channel (the
+saxes on 1 to 5), so one instrument hears them all at once; for a sound per
+part, give each part a track that receives the Arranger's notes and keeps
+only that part's channel. (Not yet tried in Bitwig.)
+
+The iPadOS build (`music-suite-iOS`) is unsigned: it proves the AUv3
+builds, but an iPad won't install it. To put it on an iPad, generate an
+Xcode project on a Mac (`cmake -S . -B build-ios -G Xcode
+-DCMAKE_SYSTEM_NAME=iOS`), choose your team for the Standalone and AUv3
+targets, and run the Standalone on the iPad.
+
 ### The web UI
 
 `WebUI/index.html` is the page, built into one file and committed, so the
@@ -112,9 +144,10 @@ The saved state is JSON: `{ "v": 1, "ui": <the page's state>, "clip": <the kept 
 
 ## What hasn't been tried
 
-It has been built and run on Linux only (Debug, under a virtual display):
-the page loads in JUCE's web view, a melody chosen there reaches the
-processor's saved clip, and the standalone restores it on relaunch. It has
-not been run in a DAW, built for macOS or iPadOS, or put through auval or
-pluginval. Recording from MIDI in has been tested with simulated events in
+It has been run on Linux only (Debug, under a virtual display): the page
+loads in JUCE's web view, a melody chosen there reaches the processor's
+saved clip, and the standalone restores it on relaunch. CI now builds it for
+macOS, iPadOS and Windows, which shows that it compiles there, nothing more.
+It has not been run in a DAW (Bitwig's CLAP included), or put through auval
+or pluginval. Recording from MIDI in has been tested with simulated events in
 the page and with the processor tests, not with a played instrument.
