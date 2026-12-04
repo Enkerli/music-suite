@@ -19,12 +19,24 @@ each learning from your feedback, is §15.
 - Slice 5: versions and learning from your choices (`preference.ts`,
   generic so the melody generator shares it). One pick nudges the taste;
   a few consistent picks reproduce what you chose.
+- The melody generator (§15): `@enkerli/melody` and `msuite melody`, with
+  versions, picks, learning from example tunes (local files or URLs; the
+  chords are detected under the tune's top line), and `--arrange` to voice
+  the result straight away.
 
 Try it:
 
 ```
 msuite arrange --chords "Cm7 | F7 | Bbmaj7" \
   --line "Eb5:1 D5:1 C5:1 Bb4:1 A4:1 C5:1 Eb5:1 E5:1 F5:4" --explain -o soli.mid
+```
+
+The whole chain, from a generated progression:
+
+```
+msuite generate --length 8 --bars-only | msuite melody -o line.mid --arrange soli.mid
+msuite melody --chords "…" --versions 3 -o line.mid --model melody-taste.json   # then --choose K
+msuite melody --learn-from tune.mid --learn-from https://…/other.mid --model melody-taste.json
 ```
 
 Versions and learning:

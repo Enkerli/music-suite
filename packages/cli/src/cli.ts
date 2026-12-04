@@ -39,8 +39,11 @@ import { createSMF, readSmfNotes } from "@enkerli/midi";
 import {
   arrange, arrangeVersions, arrangementSmf, framesFromLeadsheet, SECTIONS, type MelodyNote,
   defaultWeights as arrangeDefaultWeights, createPreferenceModel, parsePreferenceModel, serializePreferenceModel,
-  recordChoice, effectiveWeights,
+  recordChoice, effectiveWeights, lineAndChords, type PreferenceModel,
 } from "@enkerli/arrange";
+import {
+  generateMelody, melodyVersions, learnFromExample, defaultMelodyWeights, FORMS, type FormName,
+} from "@enkerli/melody";
 import { pcToName } from "@enkerli/theory";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -105,6 +108,14 @@ const USAGE = `msuite <command> …\n  --version                      which buil
           [--model taste.json] [--versions N [--seed N]]   N versions to hear (-o stem.vK.mid each)
   arrange --choose K --versions-file stem.versions.json --model taste.json
                                         learn from your pick: the model leans toward version K
+  melody [--chords "<bars>"] [-o line.mid] [--seed N] [--range D4:G5] [--density 3.5] [--form aaba|abab|sentence|abac]
+         [--chromatic 0..1] [--model melody-taste.json] [--versions N] [--arrange soli.mid [--arrange-model taste.json]]
+                                        a melody over the chords (or bar notation piped in, e.g. from
+                                        'msuite generate'); --arrange voices it for the section too
+  melody --choose K --versions-file stem.versions.json --model melody-taste.json
+  melody --learn-from <file.mid|https://…> [...] --model melody-taste.json [--chords "<bars>"]
+                                        learn from tunes you like: the top line against the chords
+                                        detected under it (or --chords); only features are kept
                                         one line in, a section out (docs/ARRANGE.md): five saxes,
                                         a track each; --line is note:beats, r for a rest
   accompany [--progression "<bars>"] [-o bass.mid] [--role bass] [--bars N]
@@ -1088,6 +1099,111 @@ async function main(): Promise<number> {
       const s = r.trace.summary;
       console.log(`arrange: ${s.notes} notes · ${Object.entries(s.techniques).map(([k, v]) => `${k} ${v}`).join(", ")} · cost ${s.cost}`);
       if (!out && !traceOut && !args.flags.has("explain")) console.log("(add -o soli.mid, --trace trace.json or --explain)");
+      return 0;
+    }
+    case "melody": {
+      // docs/ARRANGE.md §15: a line over a progression, a taste learned from
+      // your picks and from tunes you point it to.
+      const tpb = 480;
+      const modelPath = one(args, "model");
+      const loadModel = () => (modelPath && existsSync(modelPath)
+        ? parsePreferenceModel(readFileSync(modelPath, "utf8"), "melody")
+        : createPreferenceModel("melody"));
+      const save = (m: PreferenceModel) => { if (modelPath) writeFileSync(modelPath, serializePreferenceModel(m)); };
+      const choose = one(args, "choose");
+      if (choose !== undefined) {
+        const vf = one(args, "versions-file");
+        if (!vf || !modelPath) throw new Error("melody: --choose K needs --versions-file <file> and --model <melody-taste.json>");
+        const saved = JSON.parse(readFileSync(vf, "utf8")) as { versions: { index: number; lean: string; features: Record<string, number> }[] };
+        const pick = saved.versions.find((v) => v.index === Number(choose));
+        if (!pick) throw new Error(`melody: no version ${choose} in ${vf}`);
+        const model = recordChoice(loadModel(), pick.features, saved.versions.filter((v) => v !== pick).map((v) => v.features),
+          { base: defaultMelodyWeights(), rate: 0.4 });
+        save(model);
+        console.log(`melody: learned from your pick (version ${pick.index}); ${model.choices} choices so far → ${modelPath}`);
+        return 0;
+      }
+      const sources = args.flags.get("learn-from") ?? [];
+      if (sources.length) {
+        if (!modelPath) throw new Error("melody: --learn-from needs --model <melody-taste.json> to learn into");
+        let model = loadModel();
+        for (const src of sources) {
+          const bytes = /^https?:\/\//.test(src)
+            ? new Uint8Array(await (await fetch(src)).arrayBuffer())
+            : new Uint8Array(readFileSync(src));
+          const smf = readSmfNotes(bytes);
+          const k = tpb / smf.ticksPerBeat;
+          const notes = smf.notes.map((n) => ({ pitch: n.pitch, startTick: Math.round(n.startTick * k), durationTicks: Math.round(n.durationTicks * k) }));
+          const given = one(args, "chords");
+          const { line, frames: found } = lineAndChords(notes, { ticksPerBeat: tpb });
+          const frames = given ? framesFromLeadsheet(given, { ticksPerBeat: tpb }) : found;
+          if (!frames) { console.log(`melody: ${src}: no chords under the line to detect; give --chords`); continue; }
+          model = learnFromExample(model, line, frames, { ticksPerBeat: tpb });
+          console.log(`melody: learned from ${src} (${line.length} notes over ${frames.map((f) => f.chord.symbol).join(" ")})`);
+        }
+        save(model);
+        console.log(`→ ${modelPath} (${model.choices} lessons so far)`);
+        return 0;
+      }
+      let chords = one(args, "chords") ?? one(args, "progression");
+      if (!chords && !process.stdin.isTTY)
+        chords = (await readStdin()).split("\n").map((l) => l.trim()).filter(Boolean).join(" | ");
+      if (!chords) throw new Error('melody: --chords "<bars>" required (or pipe bar notation in, e.g. from msuite generate)');
+      const mode = one(args, "mode");
+      if (mode !== undefined && mode !== "major" && mode !== "minor") throw new Error("melody: --mode must be major or minor");
+      const frames = framesFromLeadsheet(chords, {
+        ticksPerBeat: tpb, ...(one(args, "tonic") !== undefined && { tonic: one(args, "tonic")! }), ...(mode !== undefined && { mode }),
+      });
+      const rangeSpec = one(args, "range");
+      let range: [number, number] | undefined;
+      if (rangeSpec) {
+        const [lo, hi] = rangeSpec.split(":");
+        if (!lo || !hi) throw new Error("melody: --range wants low:high, e.g. D4:G5");
+        range = [noteNameToMidi(lo), noteNameToMidi(hi)];
+      }
+      const form = one(args, "form");
+      if (form !== undefined && !(form in FORMS)) throw new Error(`melody: --form is one of ${Object.keys(FORMS).join(", ")}`);
+      const mopts = {
+        ticksPerBeat: tpb, seed: Number(one(args, "seed") ?? 1),
+        weights: effectiveWeights(modelPath ? loadModel() : undefined, defaultMelodyWeights()),
+        ...(range && { range }),
+        ...(form !== undefined && { form: form as FormName }),
+        ...(one(args, "density") !== undefined && { density: Number(one(args, "density")) }),
+        ...(one(args, "chromatic") !== undefined && { chromatic: Number(one(args, "chromatic")) }),
+      };
+      const bpm = one(args, "bpm") !== undefined ? Number(one(args, "bpm")) : 120;
+      const markers = frames.map((f) => ({ tick: f.start, text: f.chord.symbol }));
+      const nm = (n: number) => `${pcToName(n % 12)}${Math.floor(n / 12) - 1}`;
+      const show = (notes: MelodyNote[]) => notes.map((n) => `${nm(n.pitch)}:${+(n.durationTicks / tpb).toFixed(2)}`).join(" ");
+      const nVersions = Number(one(args, "versions") ?? 1);
+      if (nVersions > 1) {
+        const stem = (one(args, "out") ?? "line.mid").replace(/\.midi?$/i, "");
+        const vs = melodyVersions(frames, { ...mopts, count: nVersions });
+        for (const v of vs) {
+          writeFileSync(`${stem}.v${v.index}.mid`, createSMF(v.melody.notes, { ticksPerBeat: tpb, bpm, trackName: "Melody", markers }));
+          console.log(`wrote ${stem}.v${v.index}.mid  (${v.lean}; ${v.melody.form}, ${v.melody.notes.length} notes)`);
+        }
+        const vf = `${stem}.versions.json`;
+        writeFileSync(vf, JSON.stringify({ chords, versions: vs.map((v) => ({ index: v.index, lean: v.lean, features: v.melody.features })) }, null, 1) + "\n");
+        console.log(`wrote ${vf}\nlisten, then: msuite melody --choose <n> --versions-file ${vf} --model ${modelPath ?? "melody-taste.json"}`);
+        return 0;
+      }
+      const m = generateMelody(frames, mopts);
+      const out = one(args, "out");
+      if (out) {
+        writeFileSync(out, createSMF(m.notes, { ticksPerBeat: tpb, bpm, trackName: "Melody", markers }));
+        console.log(`wrote ${out}`);
+      }
+      console.log(`melody: ${m.form} (${m.roles.join(" ")}), ${m.notes.length} notes over ${frames.map((f) => f.chord.symbol).join(" | ")}`);
+      if (!out || args.flags.has("explain")) console.log(`  ${show(m.notes)}`);
+      const arrOut = one(args, "arrange");
+      if (arrOut) {
+        const amPath = one(args, "arrange-model");
+        const aw = effectiveWeights(amPath && existsSync(amPath) ? parsePreferenceModel(readFileSync(amPath, "utf8"), "arrange") : undefined, arrangeDefaultWeights());
+        const r = arrange(m.notes, frames, { ticksPerBeat: tpb, weights: aw });
+        writeFileSync(arrOut, arrangementSmf(r, frames, { ticksPerBeat: tpb, bpm }));
+        console.log(`wrote ${arrOut}: ${Object.entries(r.trace.summary.techniques).map(([k, n]) => `${k} ${n}`).join(", ")}`);
+      }
       return 0;
     }
     case "render": {

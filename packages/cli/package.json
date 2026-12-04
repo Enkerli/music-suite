@@ -24,6 +24,7 @@
     "@enkerli/voice-routing": "*",
     "@enkerli/drumsynth": "*",
     "@enkerli/rnd": "*",
-    "@enkerli/arrange": "*"
+    "@enkerli/arrange": "*",
+    "@enkerli/melody": "*"
   }
 }

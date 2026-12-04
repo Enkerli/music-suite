@@ -41,7 +41,7 @@ is a proposal for now: [docs/TUNING.md](docs/TUNING.md).
 
 ## Packages
 
-Seventeen `@enkerli/*` packages, one line each in
+Eighteen `@enkerli/*` packages, one line each in
 [docs/INVENTORY.md](docs/INVENTORY.md#packages-16-enkerli-typescriptjs).
 The ones the rest stand on:
 
@@ -52,7 +52,7 @@ The ones the rest stand on:
 | [`@enkerli/upi`](packages/upi) | Serpe's UPI rhythm engine: notation parser, generators, transforms, analysis. Powers `msuite upi`. |
 | [`@enkerli/proggen`](packages/proggen) | ProgGenie's progression engine over corpus statistics. Ships the derived tables, never the corpus. |
 | [`@enkerli/control`](packages/control) | The binding layer: keyboard / MIDI → control-plane params and commands, against tool manifests. |
-| [`@enkerli/cli`](packages/cli) | `msuite`, the headless tools (17 commands; INVENTORY lists them). |
+| [`@enkerli/cli`](packages/cli) | `msuite`, the headless tools (18 commands; INVENTORY lists them). |
 
 ## Conventions
 

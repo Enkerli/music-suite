@@ -35,7 +35,7 @@ directory, `apps/rnd-companion`, is the RND Companion plugin's UI and is not
 on Pages. The slugs above are checked against `scripts/sync-apps.mjs`'s
 `MANIFEST` by `npm run check-inventory`.
 
-## Packages (17, `@enkerli/*`, TypeScript/JS)
+## Packages (18, `@enkerli/*`, TypeScript/JS)
 
 | Package | One line (from its manifest) |
 |---|---|
@@ -47,6 +47,7 @@ on Pages. The slugs above are checked against `scripts/sync-apps.mjs`'s
 | proggen | ProgGenie's progression engine: Markov/trigram generation, curation, voicing |
 | accompaniment | GloriArp's engine: curated phrases reharmonized across a progression, seeded |
 | arrange | One line in, an ensemble out: a melody voiced for a section (sax soli first), whole-phrase search, traced ([ARRANGE.md](ARRANGE.md)) |
+| melody | Melodies over a progression: a motive developed through a form, ranked by a taste learned from your choices ([ARRANGE.md](ARRANGE.md) §15) |
 | control | Binding layer: keyboard / MIDI-CC / MIDI-note → param/command via tool manifests |
 | drumsynth | A small synthesised drum kit — x0x-style voices, no samples, ten sounds on ten distinct pitch classes. Renders hits for `msuite upi --wav`, the examples and the Workspace |
 | voice-routing | Voice routing primitives: round-robin Voice Split + priority note-stealing Mono Merge (extracted from PitchFold, KT item 8) |
@@ -57,10 +58,10 @@ on Pages. The slugs above are checked against `scripts/sync-apps.mjs`'s
 | rnd | Cymaforma RND Synth wire codec: 32-bit seeds over SysEx, status frames, CC/note map. Twin of the C++ in the rnd-companion repo, pinned to it by shared vectors |
 | cli | `msuite` — the headless tools (below) |
 
-## `msuite` CLI (17 commands)
+## `msuite` CLI (18 commands)
 
 `accompany` · `arrange` · `bind` · `bridge` · `chord` · `describe` · `drums` ·
-`generate` · `pattern` · `play` · `recv` · `render` · `rnd` · `send` ·
+`generate` · `melody` · `pattern` · `play` · `recv` · `render` · `rnd` · `send` ·
 `smf` · `style` ·
 `upi` — matrix of what runs where: [HEADLESS.md](HEADLESS.md).
 

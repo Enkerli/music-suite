@@ -22,6 +22,9 @@
     },
     {
       "path": "../arrange"
+    },
+    {
+      "path": "../melody"
     }
   ],
   "include": [

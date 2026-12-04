@@ -1,0 +1,462 @@
+/**
+ * Melodies over a progression (docs/ARRANGE.md §15).
+ *
+ * What makes a line hang together is mostly its shape and how an idea comes
+ * back, so generation works in two layers:
+ *
+ * 1. **Form and motive.** A phrase is cut into units (two bars each, one bar
+ *    for short progressions) laid out by a form: AABA-like, ABAB, a sentence
+ *    (idea, idea again, fragments, cadence) or ABAC. One short **cell** (a
+ *    bar's rhythm and its contour in scale steps) is the idea; each unit
+ *    states it, sequences it to the new chord, contrasts with a new cell,
+ *    fragments it, or brings it back to land.
+ * 2. **Notes over the chords.** The contour moves through each chord's
+ *    chord-scale (theory's chordScaleFor); notes on strong beats settle on
+ *    chord tones; a weak note before a strong one may become a chromatic
+ *    approach; the last note lands on the root (or third) of the last chord.
+ *
+ * Many candidates are generated from a seed and **ranked by named features**
+ * (leaps, gap fill, chord tones on strong beats, density, syncopation, span,
+ * where the high point falls, the cadence, the form…). The weights are a
+ * taste: defaults to start, then learned from your choices with the same
+ * preference model the arranger uses.
+ */
+
+import { chordScaleFor, intervalsAbove, mod12, barlowIndispensabilityTable, barlowSyncopation } from "@enkerli/theory";
+import { rng, jitter, recordChoice, type PreferenceModel, type Frame, type MelodyNote, type Chord } from "@enkerli/arrange";
+
+export const FORMS = {
+  aaba: ["a", "a2", "b", "cad"],
+  abab: ["a", "b", "a2", "bcad"],
+  sentence: ["a", "a2", "frag", "cad"],
+  abac: ["a", "b", "a2", "ccad"],
+} as const;
+export type FormName = keyof typeof FORMS;
+type Role = "a" | "a2" | "b" | "frag" | "cad" | "bcad" | "ccad";
+
+export interface MelodyOptions {
+  ticksPerBeat?: number;
+  beatsPerBar?: number;
+  /** Concert MIDI range for the line (default D4-G5, an alto lead's upper half). */
+  range?: [number, number];
+  seed?: number;
+  /** Candidates generated and ranked (default 64). */
+  tries?: number;
+  weights?: Record<string, number>;
+  /** Fix the form instead of letting the ranking choose. */
+  form?: FormName;
+  /** Target notes per bar (default 3.5). */
+  density?: number;
+  /** Chance a weak note before a strong one becomes a chromatic approach (default 0.25). */
+  chromatic?: number;
+}
+
+/** One bar's idea: onset slots (eighths) and the contour in scale steps between them. */
+export interface Cell {
+  onsets: number[];
+  steps: number[];
+}
+
+export interface GeneratedMelody {
+  notes: MelodyNote[];
+  form: FormName;
+  cell: Cell;
+  roles: string[];
+  features: Record<string, number>;
+  cost: number;
+}
+
+// ─── Default taste ──────────────────────────────────────────────────────────
+
+/** Starting weights (costs: lower is preferred). Bucketed features let a
+ *  taste prefer the middle of a range, or an end, without a target number. */
+export function defaultMelodyWeights(): Record<string, number> {
+  const w: Record<string, number> = {
+    leaps: 1.5,          // share of intervals larger than a major third
+    bigLeaps: 0.8,       // count of leaps larger than a major sixth
+    unfilled: 0.6,       // leaps not followed by a step back the other way
+    strongNonChord: 0.7, // strong-beat notes that aren't chord tones
+    strongTension: 0.1,  // strong-beat tensions (a learnable colour)
+    chromatic: 0.3,      // notes outside the chord-scale
+    surprise: 0.8,       // of those, ones on strong beats
+    repeats: 0.25,       // immediately repeated pitches
+    outOfRange: 3,       // notes outside the range
+    climaxRepeated: 0.4, // the highest note heard again
+    perBar: 0,           // notes per bar: neutral until a taste pushes it either way
+  };
+  const buckets: Record<string, number> = {
+    "steps@few": 1, "steps@some": 0, "steps@most": 0.3,
+    "density@sparse": 0.4, "density@medium": 0, "density@busy": 0.5,
+    "sync@none": 0.4, "sync@some": 0, "sync@lots": 0.6,
+    "span@narrow": 0.8, "span@middle": 0, "span@wide": 0.4,
+    "climax@early": 0.6, "climax@golden": 0, "climax@end": 0.4,
+    "cadence@root": 0, "cadence@third": 0.1, "cadence@fifth": 0.4, "cadence@other": 1,
+    "form@aaba": 0, "form@abab": 0, "form@sentence": 0, "form@abac": 0.1,
+    "contour@arch": 0, "contour@rising": 0.2, "contour@falling": 0.2, "contour@valley": 0.3, "contour@flat": 0.6,
+  };
+  return { ...w, ...buckets };
+}
+
+// ─── Helpers ────────────────────────────────────────────────────────────────
+
+function chordAt(frames: readonly Frame[], tick: number): Chord {
+  const f = frames.find((x) => tick >= x.start && tick < x.end) ?? frames[frames.length - 1]!;
+  return f.chord;
+}
+
+const scaleCache = new Map<string, number[]>();
+function scaleOf(c: Chord): number[] {
+  const k = `${c.rootPc}:${[...c.pcs].sort().join(",")}`;
+  let s = scaleCache.get(k);
+  if (!s) {
+    s = chordScaleFor(c.rootPc, c.pcs)?.scalePcs ?? c.pcs.map(mod12);
+    scaleCache.set(k, s);
+  }
+  return s;
+}
+
+const isChordTone = (p: number, c: Chord) => intervalsAbove(c.rootPc, c.pcs).includes(mod12(p - c.rootPc));
+
+/** Move by `steps` scale steps through `scale` (a pitch off the scale first snaps in the move's direction). */
+function moveSteps(p: number, steps: number, scale: readonly number[]): number {
+  const dir = steps >= 0 ? 1 : -1;
+  let x = p;
+  if (!scale.includes(mod12(x))) do x += dir; while (!scale.includes(mod12(x)));
+  for (let i = 0; i < Math.abs(steps); i++) do x += dir; while (!scale.includes(mod12(x)));
+  return x;
+}
+
+/** Nearest chord tone, ties going in `prefer` direction. */
+function nearestChordTone(p: number, c: Chord, prefer: number): number {
+  for (let d = 0; d <= 6; d++) {
+    const order = prefer >= 0 ? [p + d, p - d] : [p - d, p + d];
+    for (const q of order) if (isChordTone(q, c)) return q;
+  }
+  return p;
+}
+
+function fold(p: number, lo: number, hi: number): number {
+  let x = p;
+  while (x > hi) x -= 12;
+  while (x < lo) x += 12;
+  return x > hi ? x - 12 : x;
+}
+
+function weightedPick(rand: () => number, weights: number[]): number {
+  const sum = weights.reduce((a, b) => a + b, 0);
+  let r = rand() * sum;
+  for (let i = 0; i < weights.length; i++) { r -= weights[i]!; if (r <= 0) return i; }
+  return weights.length - 1;
+}
+
+// ─── Generation ─────────────────────────────────────────────────────────────
+
+/** A one-bar cell: onsets favour strong slots (Barlow indispensability), the contour mostly steps. */
+export function makeCell(rand: () => number, slotsPerBar: number, density: number): Cell {
+  const k = Math.max(2, Math.min(slotsPerBar - 1, Math.round(density + (rand() - 0.5) * 2)));
+  const ind = barlowIndispensabilityTable(slotsPerBar);
+  const max = Math.max(...ind);
+  const pool = ind.map((v, i) => ({ i, w: 0.25 + v / max }));
+  const onsets: number[] = [rand() < 0.8 ? 0 : 1];
+  const rest = pool.filter((x) => x.i !== onsets[0]);
+  while (onsets.length < k && rest.length) {
+    const j = weightedPick(rand, rest.map((x) => x.w));
+    onsets.push(rest[j]!.i);
+    rest.splice(j, 1);
+  }
+  onsets.sort((a, b) => a - b);
+  const steps: number[] = [];
+  let prev = 0;
+  for (let i = 1; i < onsets.length; i++) {
+    const r = rand();
+    const size = r < 0.55 ? 1 : r < 0.8 ? 2 : r < 0.92 ? 3 : 4;
+    const dir = Math.abs(prev) >= 2 && rand() < 0.8 ? -Math.sign(prev) : rand() < 0.5 ? 1 : -1;
+    prev = size * dir;
+    steps.push(prev);
+  }
+  return { onsets, steps };
+}
+
+function rolesFor(form: FormName, units: number): Role[] {
+  const pat = FORMS[form] as readonly Role[];
+  if (units <= 1) return ["cad"];
+  if (units === 2) return ["a", pat[3]!];
+  if (units === 3) return ["a", pat[1]!, pat[3]!];
+  const body = (r: Role): Role => (r === "cad" ? "a2" : r === "bcad" || r === "ccad" ? "b" : r);
+  const out: Role[] = [];
+  for (let i = 0; i < units - 1; i++) out.push(i < 3 ? pat[i]! : body(pat[i % 4]!));
+  out.push(pat[3]!);
+  return out;
+}
+
+interface Ctx {
+  frames: readonly Frame[];
+  tpb: number;
+  slotTicks: number;
+  slotsPerBar: number;
+  unitBars: number;
+  lo: number;
+  hi: number;
+  chromatic: number;
+  rand: () => number;
+}
+
+/** Rhythm (absolute slots) and steps for one unit, from a cell and a role. */
+function unitPlan(cell: Cell, role: Role, u: number, c: Ctx, contrast: Cell): { slots: number[]; steps: number[] } {
+  const base = u * c.unitBars * c.slotsPerBar;
+  const src = role === "b" || role === "bcad" || role === "ccad" ? contrast : cell;
+  if (c.unitBars === 1) return { slots: src.onsets.map((s) => base + s), steps: [...src.steps] };
+  if (role === "frag") {
+    const h = Math.max(2, Math.ceil(src.onsets.length / 2));
+    const on = src.onsets.slice(0, h), st = src.steps.slice(0, h - 1);
+    return {
+      slots: [...on.map((s) => base + s), ...on.map((s) => base + c.slotsPerBar + s)],
+      steps: [...st, 1, ...st],
+    };
+  }
+  const m = Math.max(1, Math.ceil(src.onsets.length / 2));
+  const ending = src.onsets.slice(0, m);
+  const steps = [...src.steps, c.rand() < 0.5 ? 1 : -1, ...src.steps.slice(0, m - 1)];
+  if (role === "a2" && steps.length) steps[steps.length - 1] = -steps[steps.length - 1]!; // the answer turns the ending around
+  return { slots: [...src.onsets.map((s) => base + s), ...ending.map((s) => base + c.slotsPerBar + s)], steps };
+}
+
+function realizeUnit(
+  plan: { slots: number[]; steps: number[] }, start: number, c: Ctx,
+): number[] {
+  const pitches: number[] = [];
+  plan.slots.forEach((slot, j) => {
+    const tick = slot * c.slotTicks;
+    const chord = chordAt(c.frames, tick);
+    const strong = slot % 4 === 0;
+    let p: number;
+    if (j === 0) p = nearestChordTone(start, chord, 0);
+    else {
+      const s = plan.steps[j - 1] ?? 0;
+      p = moveSteps(pitches[j - 1]!, s, scaleOf(chord));
+      if (strong) p = nearestChordTone(p, chord, Math.sign(s));
+    }
+    pitches.push(fold(p, c.lo, c.hi));
+  });
+  // Chromatic approaches: a weak note a step from a strong next note slides to a half step from it.
+  for (let j = 0; j < pitches.length - 1; j++) {
+    const weak = plan.slots[j]! % 4 !== 0, nextStrong = plan.slots[j + 1]! % 4 === 0;
+    const d = pitches[j + 1]! - pitches[j]!;
+    if (weak && nextStrong && Math.abs(d) <= 2 && d !== 0 && c.rand() < c.chromatic) pitches[j] = pitches[j + 1]! - Math.sign(d);
+  }
+  return pitches;
+}
+
+/** One candidate melody from a seed. */
+export function generateOne(frames: readonly Frame[], opts: MelodyOptions, seed: number): GeneratedMelody {
+  const tpb = opts.ticksPerBeat ?? 480;
+  const bpb = opts.beatsPerBar ?? 4;
+  const rand = rng(seed);
+  const [lo, hi] = opts.range ?? [62, 79];
+  const slotTicks = tpb / 2, slotsPerBar = bpb * 2, barTicks = bpb * tpb;
+  const totalBars = Math.max(1, Math.round(frames[frames.length - 1]!.end / barTicks));
+  const unitBars = totalBars >= 4 ? 2 : 1;
+  const units = Math.ceil(totalBars / unitBars);
+  const forms = Object.keys(FORMS) as FormName[];
+  const form = opts.form ?? forms[Math.floor(rand() * forms.length)]!;
+  const density = opts.density ?? 3.5;
+  const c: Ctx = { frames, tpb, slotTicks, slotsPerBar, unitBars, lo, hi, chromatic: opts.chromatic ?? 0.25, rand };
+  const cell = makeCell(rand, slotsPerBar, density + (rand() - 0.5));
+  const contrast = makeCell(rand, slotsPerBar, density + (rand() < 0.5 ? -1.2 : 1.2));
+  const roles = rolesFor(form, units);
+
+  const notes: MelodyNote[] = [];
+  let aStart = Math.round(lo + (hi - lo) * 0.4);
+  let aRoot = chordAt(frames, 0).rootPc;
+  let last = aStart;
+  roles.forEach((role, u) => {
+    const plan = unitPlan(cell, role, u, c, contrast);
+    if (!plan.slots.length) return;
+    const firstChord = chordAt(frames, plan.slots[0]! * slotTicks);
+    let start: number;
+    if (role === "a") { start = aStart; aRoot = firstChord.rootPc; }
+    else if (role === "a2" || role === "cad") {
+      const d = mod12(firstChord.rootPc - aRoot);
+      start = aStart + (d > 6 ? d - 12 : d); // sequence: the idea moved with the harmony
+    } else if (role === "frag") start = last + (rand() < 0.5 ? 2 : -2);
+    else start = Math.round(lo + (hi - lo) * 0.65); // contrast sits higher: the climax region
+    const pitches = realizeUnit(plan, start, c);
+    if (u === 0) aStart = pitches[0]!;
+    const unitEnd = ((u + 1) * unitBars * slotsPerBar) * slotTicks;
+    const final = u === roles.length - 1;
+    plan.slots.forEach((slot, j) => {
+      const startTick = slot * slotTicks;
+      const nextTick = j + 1 < plan.slots.length ? plan.slots[j + 1]! * slotTicks : final ? unitEnd : unitEnd - slotTicks;
+      let pitch = pitches[j]!;
+      if (final && j === plan.slots.length - 1) {
+        // Land: the root (sometimes the third) of the last chord, near the line.
+        const ch = chordAt(frames, startTick);
+        const iv = intervalsAbove(ch.rootPc, ch.pcs);
+        const tpc = mod12(ch.rootPc + (rand() < 0.3 && iv.includes(4) ? 4 : rand() < 0.3 && iv.includes(3) ? 3 : 0));
+        let best = pitch, bd = 99;
+        for (let q = lo; q <= hi; q++) if (mod12(q) === tpc && Math.abs(q - pitch) < bd) { bd = Math.abs(q - pitch); best = q; }
+        pitch = best;
+      }
+      notes.push({ pitch, startTick, durationTicks: Math.max(slotTicks, nextTick - startTick), velocity: slot % 4 === 0 ? 100 : 88 });
+    });
+    last = pitches[pitches.length - 1]!;
+  });
+  const features = melodyFeatures(notes, frames, { ticksPerBeat: tpb, beatsPerBar: bpb, range: [lo, hi] });
+  features[`form@${form}`] = 1;
+  return { notes, form, cell, roles, features, cost: 0 };
+}
+
+// ─── Features (of any line: generated, played or downloaded) ────────────────
+
+/** Named features of a melody over its chords. Works on any line, so a line
+ *  you play or one from elsewhere can be compared with generated ones. */
+export function melodyFeatures(
+  notes: readonly MelodyNote[], frames: readonly Frame[],
+  opts: { ticksPerBeat?: number; beatsPerBar?: number; range?: [number, number] } = {},
+): Record<string, number> {
+  const tpb = opts.ticksPerBeat ?? 480;
+  const bpb = opts.beatsPerBar ?? 4;
+  const [lo, hi] = opts.range ?? [0, 127];
+  const f: Record<string, number> = {
+    leaps: 0, bigLeaps: 0, unfilled: 0, strongNonChord: 0, strongTension: 0,
+    chromatic: 0, surprise: 0, repeats: 0, outOfRange: 0, climaxRepeated: 0,
+  };
+  if (!notes.length) return f;
+  const n = notes.length;
+  let steps = 0, leaps = 0;
+  for (let i = 0; i < n; i++) {
+    const nt = notes[i]!;
+    const chord = chordAt(frames, nt.startTick);
+    const strong = nt.startTick % (2 * tpb) === 0 || (nt.startTick % tpb === 0 && nt.durationTicks >= tpb);
+    const inScale = scaleOf(chord).includes(mod12(nt.pitch));
+    if (strong && !isChordTone(nt.pitch, chord)) {
+      f.strongNonChord!++;
+      if (inScale) f.strongTension!++;
+    }
+    if (!inScale) { f.chromatic!++; if (strong) f.surprise!++; }
+    if (nt.pitch < lo || nt.pitch > hi) f.outOfRange!++;
+    if (i > 0) {
+      const d = nt.pitch - notes[i - 1]!.pitch;
+      if (d === 0) f.repeats!++;
+      if (Math.abs(d) <= 2) steps++;
+      if (Math.abs(d) > 4) {
+        leaps++;
+        if (Math.abs(d) > 9) f.bigLeaps!++;
+        const nx = notes[i + 1];
+        if (nx) {
+          const e = nx.pitch - nt.pitch;
+          if (!(Math.sign(e) === -Math.sign(d) && Math.abs(e) <= 2)) f.unfilled!++;
+        }
+      }
+    }
+  }
+  f.leaps = leaps / Math.max(1, n - 1);
+  const stepShare = steps / Math.max(1, n - 1);
+  f[stepShare < 0.5 ? "steps@few" : stepShare <= 0.8 ? "steps@some" : "steps@most"] = 1;
+  const bars = Math.max(1, Math.round((notes[n - 1]!.startTick + notes[n - 1]!.durationTicks) / (bpb * tpb)));
+  const perBar = n / bars;
+  f.perBar = perBar;
+  f[perBar < 2.5 ? "density@sparse" : perBar <= 4.5 ? "density@medium" : "density@busy"] = 1;
+  const slots = bpb * 2;
+  const sync = barlowSyncopation(notes.map((x) => Math.round(x.startTick / (tpb / 2)) % slots), slots);
+  f[sync < 0.25 ? "sync@none" : sync < 0.5 ? "sync@some" : "sync@lots"] = 1;
+  const ps = notes.map((x) => x.pitch);
+  const top = Math.max(...ps), span = top - Math.min(...ps);
+  f[span < 8 ? "span@narrow" : span <= 14 ? "span@middle" : "span@wide"] = 1;
+  f.climaxRepeated = ps.filter((p) => p === top).length - 1;
+  const at = ps.indexOf(top) / Math.max(1, n - 1);
+  f[at < 0.4 ? "climax@early" : at <= 0.85 ? "climax@golden" : "climax@end"] = 1;
+  const lastN = notes[n - 1]!, lastC = chordAt(frames, lastN.startTick);
+  const li = mod12(lastN.pitch - lastC.rootPc);
+  f[li === 0 ? "cadence@root" : li === 3 || li === 4 ? "cadence@third" : li === 7 ? "cadence@fifth" : "cadence@other"] = 1;
+  const third = Math.max(1, Math.floor(n / 3));
+  const mean = (a: number[]) => a.reduce((s, x) => s + x, 0) / a.length;
+  const [m1, m2, m3] = [mean(ps.slice(0, third)), mean(ps.slice(third, n - third)), mean(ps.slice(n - third))];
+  const contour = Math.abs(m3 - m1) < 2 && Math.abs(m2 - m1) < 2 ? "flat"
+    : m2 > m1 + 1 && m2 > m3 + 1 ? "arch" : m2 < m1 - 1 && m2 < m3 - 1 ? "valley" : m3 > m1 ? "rising" : "falling";
+  f[`contour@${contour}`] = 1;
+  return f;
+}
+
+// ─── Choosing ───────────────────────────────────────────────────────────────
+
+/** Learning rate for melody picks: a line's features shift by small amounts
+ *  between versions (a few notes, a bucket), so each pick moves further than
+ *  in the arranger, where whole techniques flip. */
+const MELODY_RATE = 0.4;
+
+function score(w: Record<string, number>, f: Record<string, number>): number {
+  let s = 0;
+  for (const k in f) s += (w[k] ?? 0) * f[k]!;
+  return s;
+}
+
+function candidates(frames: readonly Frame[], opts: MelodyOptions): GeneratedMelody[] {
+  const tries = Math.max(1, opts.tries ?? 64);
+  const seed = opts.seed ?? 1;
+  const out: GeneratedMelody[] = [];
+  for (let i = 0; i < tries; i++) out.push(generateOne(frames, opts, seed * 1000 + i));
+  return out;
+}
+
+/** The best melody under the weights, from `tries` seeded candidates. */
+export function generateMelody(frames: readonly Frame[], opts: MelodyOptions = {}): GeneratedMelody {
+  const w = { ...defaultMelodyWeights(), ...(opts.weights ?? {}) };
+  let best: GeneratedMelody | undefined;
+  for (const m of candidates(frames, opts)) {
+    m.cost = score(w, m.features);
+    if (!best || m.cost < best.cost) best = m;
+  }
+  return best!;
+}
+
+export interface MelodyVersion { index: number; lean: string; melody: GeneratedMelody }
+
+const shape = (m: GeneratedMelody) => m.notes.map((n) => `${n.startTick}:${n.pitch}`);
+
+/** Distinct melodies to choose from: the best under the weights, then the best
+ *  under jittered weights, each differing from the earlier ones in at least a
+ *  third of its notes. */
+export function melodyVersions(frames: readonly Frame[], opts: MelodyOptions & { count?: number } = {}): MelodyVersion[] {
+  const count = Math.max(1, opts.count ?? 3);
+  const w = { ...defaultMelodyWeights(), ...(opts.weights ?? {}) };
+  const pool = candidates(frames, opts);
+  const rand = rng((opts.seed ?? 1) + 7919);
+  const versions: MelodyVersion[] = [];
+  const differs = (m: GeneratedMelody) => versions.every((v) => {
+    const a = shape(v.melody), b = new Set(shape(m));
+    const same = a.filter((x) => b.has(x)).length;
+    return same <= Math.max(a.length, b.size) * (2 / 3);
+  });
+  for (let k = 0; versions.length < count && k < 30; k++) {
+    const wk = k === 0 ? w : jitter(w, rand, 0.8);
+    const ranked = pool.map((m) => ({ m, c: score(wk, m.features) })).sort((a, b) => a.c - b.c);
+    const pick = ranked.find((r) => differs(r.m));
+    if (!pick) continue;
+    const melody = { ...pick.m, cost: score(w, pick.m.features) };
+    versions.push({ index: versions.length, lean: k === 0 ? "the current taste" : `${melody.form}, a different taste`, melody });
+  }
+  return versions;
+}
+
+/** Learn from a pick among melody versions. */
+export function learnMelodyChoice(model: PreferenceModel, versions: readonly MelodyVersion[], chosen: number): PreferenceModel {
+  const c = versions.find((v) => v.index === chosen);
+  if (!c) throw new Error(`melody: no version ${chosen}`);
+  return recordChoice(model, c.melody.features, versions.filter((v) => v !== c).map((v) => v.melody.features),
+    { base: defaultMelodyWeights(), rate: MELODY_RATE });
+}
+
+/** Learn from an example line (yours, or one from elsewhere): it is preferred over
+ *  what the generator makes on the same chords. Only its features are kept. */
+export function learnFromExample(
+  model: PreferenceModel, example: readonly MelodyNote[], frames: readonly Frame[], opts: MelodyOptions = {},
+): PreferenceModel {
+  const ex = melodyFeatures(example, frames, { ...(opts.ticksPerBeat !== undefined && { ticksPerBeat: opts.ticksPerBeat }), ...(opts.beatsPerBar !== undefined && { beatsPerBar: opts.beatsPerBar }) });
+  const ours = melodyVersions(frames, { ...opts, count: 3, weights: { ...defaultMelodyWeights(), ...model.weights } });
+  return recordChoice(model, ex, ours.map((v) => {
+    const f = { ...v.melody.features };
+    for (const k of Object.keys(f)) if (k.startsWith("form@")) delete f[k]; // an example has no known form
+    return f;
+  }), { base: defaultMelodyWeights(), rate: MELODY_RATE });
+}
