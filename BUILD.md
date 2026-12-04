@@ -385,6 +385,20 @@ What the build tools expect, and how to bend it:
     | head -1 | xargs ls -lT
   ```
 
+### 4.0b The plugin in this repo
+
+The Arranger's plugin lives here, in `plugins/arranger`, until it has a
+repo of its own. It finds enkerli-juce as a sibling of music-suite (the
+layout above) and JUCE the usual way, and isn't in `suite-build` yet:
+
+```bash
+cmake -S music-suite/plugins/arranger -B build/arranger -DCMAKE_BUILD_TYPE=Release
+cmake --build build/arranger
+```
+
+Its README has the rest (the web UI regeneration, headless tests, Linux
+display note).
+
 ### 4.1 Build flags
 
 `suite-build <repo[,repo…]|all> [flags]` (full text: `suite-build --help`):

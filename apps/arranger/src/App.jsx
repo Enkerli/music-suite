@@ -27,6 +27,18 @@ import {
 import { melodyVersions, learnMelodyChoice, learnFromExample, defaultMelodyWeights } from "@enkerli/melody";
 import Grid, { Legend, noteName } from "./Grid.jsx";
 import { play, padNotes } from "./audio.js";
+import { createBridge } from "./bridge.js";
+
+// One page, two homes. In a browser it plays through Web Audio and downloads
+// files. Inside the Arranger plugin (plugins/arranger) the same page plays
+// through the host instead: the chosen version loops with the DAW's
+// transport, a MIDI channel per part; files go through native dialogs; a line
+// (and chords) can be recorded from the plugin's MIDI input; and the whole
+// state is kept in the DAW session.
+const bridge = createBridge();
+const inPlugin = bridge.kind === "juce";
+const PAD_CHANNEL = 15; // 0-based: the chords under it go out on MIDI channel 16
+let pendingOpen = null; // the handler waiting for a native file dialog's answer
 
 const TPB = 480;
 const TONICS = ["C", "D♭", "D", "E♭", "E", "F", "G♭", "G", "A♭", "A", "B♭", "B"];
@@ -66,6 +78,66 @@ function download(name, data, type) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+// Saving: a native dialog in the plugin (a blob download would kill the
+// plugin's WebView), a download in a browser.
+function save(name, data, type) {
+  const bytes = typeof data === "string" ? new TextEncoder().encode(data) : data;
+  if (!bridge.saveFile(name, bytes)) download(name, bytes, type);
+}
+
+/** A file picker: an <input type=file> in a browser, the host's native dialog in the plugin. */
+function FileButton({ label, accept, patterns, onFile }) {
+  if (!inPlugin) {
+    return (
+      <label className="es-btn ar-file">{label}
+        <input type="file" accept={accept} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) onFile(f); }} />
+      </label>
+    );
+  }
+  return <button className="es-btn" onClick={() => { pendingOpen = onFile; bridge.openFile(patterns); }}>{label}</button>;
+}
+
+/** Notes in ticks (channels 0-15) as a host clip: beats, channels 1-16. */
+function toClip(notes, frames) {
+  const end = Math.max(frames[frames.length - 1]?.end ?? 0, ...notes.map((n) => n.startTick + n.durationTicks));
+  return {
+    lengthBeats: end / TPB,
+    notes: notes.map((n) => ({
+      startBeat: n.startTick / TPB, lengthBeats: Math.max(1 / 32, n.durationTicks / TPB),
+      pitch: n.pitch, velocity: Math.round(n.velocity ?? 96), channel: (n.channel ?? 0) + 1,
+    })),
+  };
+}
+
+/**
+ * Note events from the plugin's MIDI input ({ beat, note, velocity, on }) as
+ * notes in beats. A note-on for a note already sounding closes it first; a
+ * note still held at the end closes on the last event.
+ */
+function pairNotes(events) {
+  const open = new Map(), out = [];
+  const last = events.reduce((m, e) => Math.max(m, e.beat), 0);
+  for (const e of events) {
+    const held = open.get(e.note);
+    if (held) { out.push({ ...held, endBeat: e.beat }); open.delete(e.note); }
+    if (e.on) open.set(e.note, { pitch: e.note, startBeat: e.beat, velocity: e.velocity });
+  }
+  for (const held of open.values()) out.push({ ...held, endBeat: Math.max(last, held.startBeat + 0.25) });
+  return out.sort((a, b) => a.startBeat - b.startBeat);
+}
+
+/** Detected chord frames as leadsheet bars: a chord per half bar, merged when they agree. */
+function framesToBars(found, beatsPerBar = 4) {
+  const bar = beatsPerBar * TPB, half = bar / 2;
+  const end = found[found.length - 1].end;
+  const at = (t) => (found.find((f) => t >= f.start && t < f.end) ?? found[found.length - 1]).chord.symbol;
+  const bars = [];
+  for (let t = 0; t < end; t += bar) {
+    const a = at(t), b = at(t + half);
+    bars.push(a === b ? a : `${a} ${b}`);
+  }
+  return bars.join(" | ");
+}
 
 function Cluster({ densityTarget }) {
   const host = useRef(null);
@@ -101,6 +173,13 @@ export default function App() {
   const [message, setMessage] = useState("");
   const [armedReset, setArmedReset] = useState(false);
   const player = useRef(null);
+  // Plugin only: the host's transport, whether the session state has arrived,
+  // and a recording from MIDI in.
+  const [host, setHost] = useState(null);
+  const [hydrated, setHydrated] = useState(!inPlugin);
+  const [recording, setRecording] = useState(false);
+  const [heard, setHeard] = useState(0);
+  const rec = useRef(null);
 
   const parsed = useMemo(() => {
     try { return { frames: framesFromLeadsheet(chords, { ticksPerBeat: TPB, tonic: ASCII_TONIC(tonic), mode }) }; }
@@ -111,9 +190,27 @@ export default function App() {
   const melody = mPick !== null ? mVersions[mPick]?.melody.notes : null;
   const arrangement = aPick !== null ? aVersions[aPick]?.result : null;
 
-  const stop = () => { player.current?.stop(); player.current = null; setPlaying(null); };
+  const pad = () => (withPad ? padNotes(frames).map((n) => ({ ...n, channel: PAD_CHANNEL })) : []);
+  /** Plugin: hand notes to the host. `keep` marks the chosen version, which the session remembers. */
+  function sendClip(notes, keep) {
+    const all = [...notes, ...pad()];
+    if (!all.length) { bridge.send("enkerliClearClip", {}); return; }
+    bridge.send("enkerliSetClip", { ...toClip(all, frames), loop: true, keep });
+  }
+
+  const stop = () => {
+    if (inPlugin) { bridge.send("arrangerFreeRun", { on: false }); setPlaying(null); return; } // the chosen version comes back (effect below)
+    player.current?.stop(); player.current = null; setPlaying(null);
+  };
   const start = (id, notes) => {
     stop();
+    if (inPlugin) {
+      // Audition through the host: in time with it when it plays, on the page's tempo when it doesn't.
+      sendClip(notes, false);
+      if (!host?.playing) bridge.send("arrangerFreeRun", { on: true, bpm });
+      setPlaying(id);
+      return;
+    }
     const h = play([...notes, ...(withPad ? padNotes(frames) : [])], { bpm, ticksPerBeat: TPB });
     player.current = h;
     setPlaying(id);
@@ -144,14 +241,14 @@ export default function App() {
   }
 
   const texture = TEXTURES[sectionId];
-  function voice(notes, s = seed, id = sectionId, eighths = busy) {
+  function voice(notes, s = seed, id = sectionId, eighths = busy, fr = frames) {
     const tx = TEXTURES[id];
     const vs = tx.lines
-      ? counterVersions(notes, frames, {
+      ? counterVersions(notes, fr, {
         count: 3, seed: s, ticksPerBeat: TPB, lines: tx.lines, grid: eighths ? 0.5 : 1,
         weights: effectiveWeights(counterModel, defaultCounterWeights()),
       })
-      : arrangeVersions(notes, frames, {
+      : arrangeVersions(notes, fr, {
         count: 3, seed: s, ticksPerBeat: TPB, section: SECTIONS[id], weights: effectiveWeights(arrangeModel, defaultWeights()),
       });
     setAVersions(vs); setAPick(null); setALearned(false); setNote(null);
@@ -185,10 +282,64 @@ export default function App() {
     const k = TPB / smf.ticksPerBeat;
     const notes = monophonic(smf.notes.map((n) => ({ pitch: n.pitch, startTick: Math.round(n.startTick * k), durationTicks: Math.round(n.durationTicks * k) })));
     if (!notes.length) { setMessage(`${file.name} has no notes.`); return; }
-    setMVersions([{ index: 0, lean: `your line (${file.name})`, melody: { notes, form: "yours", roles: [], features: {}, cost: 0 } }]);
-    setMPick(0); setMLearned(true);
-    voice(notes);
+    takeLine(notes, `your line (${file.name})`);
     setMessage(`Using the top line of ${file.name}.`);
+  }
+
+  function takeLine(notes, lean, fr = frames) {
+    setMVersions([{ index: 0, lean, melody: { notes, form: "yours", roles: [], features: {}, cost: 0 } }]);
+    setMPick(0); setMLearned(true);
+    voice(notes, seed, sectionId, busy, fr);
+  }
+
+  // ── Plugin: record a line (and, if you play them, its chords) from MIDI in ──
+  function startRecording() {
+    stop();
+    const under = withPad && frames.length;
+    rec.current = { events: [], hostPlaying: !!host?.playing, passBeats: under ? frames[frames.length - 1].end / TPB : 0 };
+    setHeard(0);
+    bridge.send("arrangerRecord", { on: true, bpm });
+    if (under) {
+      // The chords loop under you while you play; one pass is kept.
+      bridge.send("enkerliSetClip", { ...toClip(pad(), frames), loop: true, keep: false });
+      if (!host?.playing) bridge.send("arrangerFreeRun", { on: true, bpm });
+    }
+    setRecording(true);
+  }
+
+  function stopRecording() {
+    bridge.send("arrangerRecord", { on: false });
+    bridge.send("arrangerFreeRun", { on: false });
+    setRecording(false);
+    const r = rec.current;
+    rec.current = null;
+    const played = pairNotes(r?.events ?? []);
+    if (!played.length) { setMessage("Nothing came in on the plugin's MIDI input. Check that the track sends MIDI to it."); return; }
+    // Where the take starts: the pass of the chords it began in, else the
+    // host's bar, else the beat of its first note (a little early counts).
+    const first = played[0].startBeat + 1 / 8;
+    const span = r.passBeats || (r.hostPlaying ? 4 : 1);
+    const origin = Math.floor(first / span) * span;
+    const q = TPB / 4; // sixteenths
+    let notes = played.map((n) => {
+      const startTick = Math.round(((n.startBeat - origin) * TPB) / q) * q;
+      return { pitch: n.pitch, velocity: n.velocity, startTick, durationTicks: Math.max(q, Math.round(((n.endBeat - n.startBeat) * TPB) / q) * q) };
+    }).filter((n) => n.startTick >= 0);
+    if (r.passBeats) notes = notes.filter((n) => n.startTick < r.passBeats * TPB);
+    const { line, frames: found } = lineAndChords(notes, { ticksPerBeat: TPB });
+    let fr = frames, chordsNote = "";
+    if (found && !r.passBeats) {
+      // You played chords with the line: offer them as the progression.
+      const text = framesToBars(found);
+      try {
+        fr = framesFromLeadsheet(text, { ticksPerBeat: TPB, tonic: ASCII_TONIC(tonic), mode });
+        setChords(text);
+        chordsNote = ` and ${found.length} chord${found.length === 1 ? "" : "s"} under it (now in step 1)`;
+      } catch { chordsNote = "; the chords under it didn't read as a progression, so step 1 is unchanged"; }
+    }
+    if (!fr.length) { setMessage("Recorded a line, but there are no chords to arrange it over. Type some in step 1 or play them with the line."); return; }
+    takeLine(line, "your line (MIDI in)", fr);
+    setMessage(`Recorded ${line.length} notes${chordsNote}.`);
   }
 
   async function learnFromTune(file) {
@@ -224,7 +375,79 @@ export default function App() {
   const current = note !== null ? trace.find((t) => t.tick === note) : null;
   const melodyAsPart = (notes) => [{ name: "Melody", notes }];
   const partsOf = (r) => r.parts.map((p) => ({ name: p.part.name, notes: p.notes }));
-  const allNotes = (r) => r.parts.flatMap((p, i) => p.notes.map((n) => ({ ...n, pan: (i - (r.parts.length - 1) / 2) * 0.3 })));
+  const allNotes = (r) => r.parts.flatMap((p, i) => p.notes.map((n) => ({ ...n, channel: n.channel ?? p.part.channel, pan: (i - (r.parts.length - 1) / 2) * 0.3 })));
+  const chosen = arrangement ? allNotes(arrangement) : melody;
+
+  // ── Plugin wiring ──
+  useEffect(() => {
+    if (!inPlugin) return undefined;
+    const offs = [
+      // The session's state (null in a new instance): restore, then start sending.
+      bridge.on("state", (s) => { if (s && s.v === 1) restore(s); setHydrated(true); }),
+      bridge.on("transport", (t) => setHost((h) => (h && h.bpm === t.bpm && h.playing === t.playing ? h : { bpm: t.bpm, playing: !!t.playing }))),
+      bridge.on("arrangerCapture", (d) => {
+        if (!rec.current) return;
+        rec.current.events.push(...(d?.events ?? []));
+        setHeard(rec.current.events.filter((e) => e.on).length);
+      }),
+      bridge.on("fileOpened", ({ name, b64 }) => {
+        const bin = atob(b64), bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        const f = pendingOpen;
+        pendingOpen = null;
+        f?.(new File([bytes], name));
+      }),
+    ];
+    bridge.ready();
+    return () => offs.forEach((off) => off());
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- wires once; restore uses setters only
+
+  function restore(s) {
+    if (typeof s.chords === "string") setChords(s.chords);
+    if (TONICS.includes(s.tonic)) setTonic(s.tonic);
+    if (s.mode === "major" || s.mode === "minor") setMode(s.mode);
+    if (Number(s.bpm) > 0) setBpm(Number(s.bpm));
+    if (TEXTURES[s.sectionId]) setSectionId(s.sectionId);
+    setBusy(!!s.busy);
+    setWithPad(s.withPad !== false);
+    // The session's tastes win: they are what this song was arranged with.
+    const set = { melody: setMelodyModel, arrange: setArrangeModel, counter: setCounterModel };
+    for (const kind of Object.keys(set)) {
+      try {
+        if (s.tastes?.[kind]) { const m = parsePreferenceModel(s.tastes[kind], kind); set[kind](m); saveModel(kind, m); }
+      } catch { /* a damaged taste: keep this device's */ }
+    }
+    if (Array.isArray(s.melody) && s.melody.length) {
+      setMVersions([{ index: 0, lean: "the line kept with this session", melody: { notes: s.melody, form: "yours", roles: [], features: {}, cost: 0 } }]);
+      setMPick(0); setMLearned(true);
+    }
+    if (s.arrangement?.result) { setAVersions([s.arrangement]); setAPick(0); setALearned(true); }
+  }
+
+  // The chosen version is what the host plays (and what the session keeps),
+  // except while auditioning or recording.
+  useEffect(() => {
+    if (!inPlugin || !hydrated || playing || recording) return;
+    if (chosen?.length) sendClip(chosen, true);
+    else bridge.send("enkerliClearClip", {});
+  }, [hydrated, playing, recording, melody, arrangement, withPad, frames]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // While the host plays, its tempo is the tempo.
+  useEffect(() => {
+    if (host?.playing && host.bpm > 0 && Math.round(host.bpm) !== bpm) setBpm(Math.round(host.bpm));
+  }, [host]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Everything the session should bring back, sent after edits settle.
+  useEffect(() => {
+    if (!inPlugin || !hydrated) return undefined;
+    const t = setTimeout(() => bridge.send("enkerliState", {
+      v: 1, chords, tonic, mode, bpm, sectionId, busy, withPad,
+      tastes: { melody: serializePreferenceModel(melodyModel), arrange: serializePreferenceModel(arrangeModel), counter: serializePreferenceModel(counterModel) },
+      melody: melody ?? null,
+      arrangement: aPick !== null ? aVersions[aPick] ?? null : null,
+    }), 400);
+    return () => clearTimeout(t);
+  }, [hydrated, chords, tonic, mode, bpm, sectionId, busy, withPad, melodyModel, arrangeModel, counterModel, melody, aPick, aVersions]);
 
   return (
     <div className="es-app ar-app" ref={appRef}>
@@ -233,6 +456,14 @@ export default function App() {
           <p className="es-eyebrow">Music suite</p>
           <h2 className="ar-title">Arranger</h2>
           <p className="ar-sub">Chords, then a melody, then saxes, a barbershop quartet, a choir, or lines against it. Pick the version you like at each step: the picks teach it your taste.</p>
+          {inPlugin && (
+            <p className="ar-note" role="status">
+              {host && host.bpm > 0 ? `Host: ${Math.round(host.bpm)} BPM, ${host.playing ? "playing" : "stopped"}. ` : host ? "No host transport here: Play uses the tempo below. " : ""}
+              {chosen?.length
+                ? `The chosen ${arrangement ? "arrangement" : "melody"} loops with the host's transport: ${arrangement ? arrangement.parts.map((p) => `${p.part.name} on channel ${p.part.channel + 1}`).join(", ") : "channel 1"}${withPad ? ", the chords on 16" : ""}.`
+                : "Choose a melody or an arrangement and it loops with the host's transport, a MIDI channel per part."}
+            </p>
+          )}
         </div>
         <Cluster densityTarget={appRef} />
       </header>
@@ -268,14 +499,24 @@ export default function App() {
           <button className="es-btn es-primary" onClick={writeMelodies} disabled={!frames.length}>
             {mVersions.length ? "Three more" : "Write three melodies"}
           </button>
-          <label className="es-btn ar-file">Bring your own line (MIDI)
-            <input type="file" accept=".mid,.midi,audio/midi" onChange={(e) => e.target.files?.[0] && bringLine(e.target.files[0])} />
-          </label>
+          <FileButton label="Bring your own line (MIDI)" accept=".mid,.midi,audio/midi" patterns="*.mid;*.midi" onFile={bringLine} />
+          {inPlugin && (
+            <button className={`es-btn${recording ? " ar-armed" : ""}`} aria-pressed={recording}
+              onClick={recording ? stopRecording : startRecording}>
+              {recording ? `Stop recording (${heard} note${heard === 1 ? "" : "s"})` : "Record from MIDI in"}
+            </button>
+          )}
           <label className="ar-check"><input type="checkbox" checked={withPad} onChange={(e) => setWithPad(e.target.checked)} /> chords under it</label>
           <label className="ar-field ar-narrow"><span>Tempo</span>
             <input className="es-control es-num" type="number" min="40" max="260" value={bpm} onChange={(e) => setBpm(Number(e.target.value) || 120)} />
           </label>
         </div>
+        {recording && (
+          <p className="ar-note" role="status">
+            Play a line into the plugin's MIDI input{withPad && frames.length ? ": the chords loop under you, and the pass you start in is kept" : ", with chords under it if you like: they become step 1"}.
+            Stop when you're done; notes snap to sixteenths.
+          </p>
+        )}
         <ol className="ar-versions">
           {mVersions.map((v, i) => (
             <li key={i} className={`ar-version${mPick === i ? " ar-picked" : ""}`}>
@@ -315,7 +556,7 @@ export default function App() {
             <label className="ar-check"><input type="checkbox" checked={busy}
               onChange={(e) => { setBusy(e.target.checked); if (melody) voice(melody, seed, sectionId, e.target.checked); }} /> busier (eighths)</label>
           )}
-          {melody && <button className="es-btn" onClick={() => { const s = seed + 1; setSeed(s); voice(melody, s); }}>Three more versions</button>}
+          {melody && <button className="es-btn" onClick={() => { const s = seed + 1; setSeed(s); voice(melody, s); }}>{aVersions.length ? "Three more versions" : "Three versions"}</button>}
           <Legend names={texture.names} />
         </div>
         <p className="ar-note">{texture.note}</p>
@@ -367,11 +608,11 @@ export default function App() {
         <h3 id="s4" className="es-eyebrow">4 · Take it with you</h3>
         <div className="ar-row">
           <button className="es-btn" disabled={!melody}
-            onClick={() => download("line.mid", createSMF(melody, { ticksPerBeat: TPB, bpm, trackName: "Melody", markers: frames.map((f) => ({ tick: f.start, text: f.chord.symbol })) }), "audio/midi")}>
+            onClick={() => save("line.mid", createSMF(melody, { ticksPerBeat: TPB, bpm, trackName: "Melody", markers: frames.map((f) => ({ tick: f.start, text: f.chord.symbol })) }), "audio/midi")}>
             Melody (MIDI)
           </button>
           <button className="es-btn" disabled={!arrangement}
-            onClick={() => download(texture.file, (texture.lines ? counterpointSmf : arrangementSmf)(arrangement, frames, { ticksPerBeat: TPB, bpm }), "audio/midi")}>
+            onClick={() => save(texture.file, (texture.lines ? counterpointSmf : arrangementSmf)(arrangement, frames, { ticksPerBeat: TPB, bpm }), "audio/midi")}>
             {texture.lines ? "Lines" : "Section"} (MIDI, a track per part)
           </button>
         </div>
@@ -382,21 +623,15 @@ export default function App() {
           Kept on this device. The files work with <code>msuite melody</code>, <code>msuite arrange</code> and <code>msuite counter</code> (<code>--model</code>).
         </p>
         <div className="ar-row">
-          <button className="es-btn" onClick={() => download("melody-taste.json", serializePreferenceModel(melodyModel), "application/json")}>Export melody taste</button>
-          <button className="es-btn" onClick={() => download("arrange-taste.json", serializePreferenceModel(arrangeModel), "application/json")}>Export voicing taste</button>
-          <button className="es-btn" onClick={() => download("counter-taste.json", serializePreferenceModel(counterModel), "application/json")}>Export counterpoint taste</button>
-          <label className="es-btn ar-file">Import a taste
-            <input type="file" accept=".json,application/json" onChange={async (e) => {
-              const f = e.target.files?.[0];
-              if (!f) return;
-              const k = JSON.parse(await f.text()).kind;
-              const kind = k === "arrange" || k === "counter" ? k : "melody";
-              importTaste(kind, f);
-            }} />
-          </label>
-          <label className="es-btn ar-file">Learn from a tune (MIDI with its chords)
-            <input type="file" accept=".mid,.midi,audio/midi" onChange={(e) => e.target.files?.[0] && learnFromTune(e.target.files[0])} />
-          </label>
+          <button className="es-btn" onClick={() => save("melody-taste.json", serializePreferenceModel(melodyModel), "application/json")}>Export melody taste</button>
+          <button className="es-btn" onClick={() => save("arrange-taste.json", serializePreferenceModel(arrangeModel), "application/json")}>Export voicing taste</button>
+          <button className="es-btn" onClick={() => save("counter-taste.json", serializePreferenceModel(counterModel), "application/json")}>Export counterpoint taste</button>
+          <FileButton label="Import a taste" accept=".json,application/json" patterns="*.json" onFile={async (f) => {
+            let k;
+            try { k = JSON.parse(await f.text()).kind; } catch { setMessage(`${f.name} isn't a taste file (not JSON).`); return; }
+            importTaste(k === "arrange" || k === "counter" ? k : "melody", f);
+          }} />
+          <FileButton label="Learn from a tune (MIDI with its chords)" accept=".mid,.midi,audio/midi" patterns="*.mid;*.midi" onFile={learnFromTune} />
           <button className={`es-btn${armedReset ? " ar-armed" : ""}`} onClick={resetTastes}>
             {armedReset ? "Tap again to reset all three tastes" : "Reset tastes"}
           </button>

@@ -28,7 +28,9 @@ Thirteen webapps, each at `https://enkerli.github.io/music-suite/apps/<slug>/`:
 | Style Gallery | `style-gallery` | The "paper & ink" design system, live |
 
 Most of them are also plugins and standalones for macOS, iPadOS and Linux,
-built from separate repos that read their UI from `apps/` here. A thirteenth
+built from separate repos that read their UI from `apps/` here (the
+Arranger's plugin is the exception, in [plugins/arranger](plugins/arranger)
+for now). A thirteenth
 app directory, `apps/rnd-companion`, is the UI of the RND Companion plugin.
 The full list, with plugin codes and formats, is
 [docs/INVENTORY.md](docs/INVENTORY.md) (checked against the tree by

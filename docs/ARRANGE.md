@@ -37,6 +37,10 @@ each learning from your feedback, is §15.
   page) with chorale voice leading: complete chords, inversions, leading
   tones up, sevenths down, no parallel fifths or octaves, ties for held
   voices.
+- The plugin (§19): `plugins/arranger`, the page as a MIDI effect. The
+  chosen version plays with the host's transport, a channel per part; a
+  line (and its chords) can be recorded from MIDI in; the session keeps
+  everything. Built and run on Linux; not yet tried in a DAW.
 
 Try it:
 
@@ -646,4 +650,39 @@ sustained lines.
 - Spelled notes: augmented seconds are detected around a minor-key
   leading tone only.
 - Text and vowels for synthesized voices (shared with §16).
+
+## 19. The plugin
+
+`plugins/arranger` puts the page in a DAW as a MIDI effect (code `Arrg`),
+on the same pattern as the suite's other plugins (enkerli-juce, a
+WebView, the page built into one file). It came before the FM-1 port
+because a DAW gives the arrangement real instruments: each part goes out
+on its own MIDI channel.
+
+What it does that the page can't:
+
+- **Plays with the host.** The chosen version loops with the transport.
+  Auditions go through the host too, and run on their own clock when the
+  host is stopped.
+- **Records from MIDI in.** Play a line over the looping chords, or play
+  the line and its chords together and the chords become step 1. This is
+  the start of the wind-controller path in §3: play a line, hear a
+  section.
+- **Keeps the session.** The chords, the chosen line and arrangement, the
+  tastes and the clip are saved with the song, and the clip plays with the
+  editor closed.
+
+The music stays in the page: the plugin's C++ schedules notes, captures
+notes and saves state, nothing more. So the CLI, the page and the plugin
+always arrange the same way. Details, the bridge events and how to build
+are in [plugins/arranger/README.md](../plugins/arranger/README.md).
+
+**Not yet:**
+- Run in a DAW, built on macOS or iPadOS, or validated (auval,
+  pluginval). It has been built and run on Linux only.
+- A count-in for recording with the host stopped, and recording more than
+  one pass over the chords.
+- Following the host's time signature (the page assumes 4/4 bars).
+- Its own repo. It's laid out to move into one (with enkerli-juce as a
+  submodule) once that repo exists, and to join `suite-build` then.
 
