@@ -40,7 +40,8 @@ The full list, with plugin codes and formats, is
 One more piece is not an app: **mvane yard**, a firmware for the M-VAVE FM-1
 synth, carries the suite's pitch-class sets, UPI rhythms and WindCore onto a
 small device ([docs/MVANE_YARD.md](docs/MVANE_YARD.md)). Tuning beyond 12-TET
-is a proposal for now: [docs/TUNING.md](docs/TUNING.md).
+is a proposal for now ([docs/TUNING.md](docs/TUNING.md)); adaptive intonation by chord, each chord a slice of one
+harmonic series, is built in `@enkerli/theory` and heard on the Arranger page ([docs/INTONATION.md](docs/INTONATION.md)).
 
 ## Packages
 

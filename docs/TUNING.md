@@ -1,6 +1,8 @@
 # Tuning and intonation: a deliberate approach (a proposal, 2026-12-03)
 
-*Status: a proposal. Nothing here is built yet beyond what "What exists" lists. It is written so the decisions can be
+*Status: a proposal. Its chord-aware intonation is built (2026-12-04): [INTONATION.md](INTONATION.md), with the
+maintainer's answers (harmony first, each chord a slice of one harmonic series, 7/4 sevenths, common tones kept,
+drift free). Nothing else here is built yet beyond what "What exists" lists. It is written so the decisions can be
 made once for the whole suite, rather than tool by tool.*
 
 ## Why this needs its own approach

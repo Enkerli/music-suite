@@ -26,7 +26,7 @@ import {
 } from "@enkerli/arrange";
 import { melodyVersions, learnMelodyChoice, learnFromExample, defaultMelodyWeights } from "@enkerli/melody";
 import Grid, { Legend, noteName } from "./Grid.jsx";
-import { play, padNotes } from "./audio.js";
+import { play, padNotes, tuned, TUNINGS } from "./audio.js";
 import { createBridge } from "./bridge.js";
 
 // One page, two homes. In a browser it plays through Web Audio and downloads
@@ -158,6 +158,7 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [counterModel, setCounterModel] = useState(() => loadModel("counter"));
   const [withPad, setWithPad] = useState(true);
+  const [tuning, setTuning] = useState("equal");
   const [progSeed, setProgSeed] = useState(1);
   const [seed, setSeed] = useState(1);
   const [melodyModel, setMelodyModel] = useState(() => loadModel("melody"));
@@ -211,7 +212,7 @@ export default function App() {
       setPlaying(id);
       return;
     }
-    const h = play([...notes, ...(withPad ? padNotes(frames) : [])], { bpm, ticksPerBeat: TPB });
+    const h = play(tuned([...notes, ...(withPad ? padNotes(frames) : [])], frames, tuning).notes, { bpm, ticksPerBeat: TPB });
     player.current = h;
     setPlaying(id);
     h.done.then(() => { if (player.current === h) { player.current = null; setPlaying(null); } });
@@ -410,6 +411,7 @@ export default function App() {
     if (TEXTURES[s.sectionId]) setSectionId(s.sectionId);
     setBusy(!!s.busy);
     setWithPad(s.withPad !== false);
+    if (TUNINGS[s.tuning]) setTuning(s.tuning);
     // The session's tastes win: they are what this song was arranged with.
     const set = { melody: setMelodyModel, arrange: setArrangeModel, counter: setCounterModel };
     for (const kind of Object.keys(set)) {
@@ -441,13 +443,13 @@ export default function App() {
   useEffect(() => {
     if (!inPlugin || !hydrated) return undefined;
     const t = setTimeout(() => bridge.send("enkerliState", {
-      v: 1, chords, tonic, mode, bpm, sectionId, busy, withPad,
+      v: 1, chords, tonic, mode, bpm, sectionId, busy, withPad, tuning,
       tastes: { melody: serializePreferenceModel(melodyModel), arrange: serializePreferenceModel(arrangeModel), counter: serializePreferenceModel(counterModel) },
       melody: melody ?? null,
       arrangement: aPick !== null ? aVersions[aPick] ?? null : null,
     }), 400);
     return () => clearTimeout(t);
-  }, [hydrated, chords, tonic, mode, bpm, sectionId, busy, withPad, melodyModel, arrangeModel, counterModel, melody, aPick, aVersions]);
+  }, [hydrated, chords, tonic, mode, bpm, sectionId, busy, withPad, tuning, melodyModel, arrangeModel, counterModel, melody, aPick, aVersions]);
 
   return (
     <div className="es-app ar-app" ref={appRef}>
@@ -491,6 +493,7 @@ export default function App() {
         </div>
         {parsed.error && <p className="ar-error" role="alert">{parsed.error}</p>}
         {!parsed.error && <p className="ar-note ar-mono">{frames.map((f) => f.chord.symbol).join("  ·  ")}</p>}
+        {!parsed.error && tuning !== "equal" && <Readings frames={frames} tuning={tuning} />}
       </section>
 
       <section className="es-panel ar-step" aria-labelledby="s2">
@@ -507,6 +510,12 @@ export default function App() {
             </button>
           )}
           <label className="ar-check"><input type="checkbox" checked={withPad} onChange={(e) => setWithPad(e.target.checked)} /> chords under it</label>
+          <label className="ar-field"><span>Tuning</span>
+            <select className="es-control" value={tuning} onChange={(e) => setTuning(e.target.value)}
+              title={inPlugin ? "Heard in the page's preview; the host still gets equal-tempered MIDI" : "Each chord a slice of one harmonic series"}>
+              {Object.entries(TUNINGS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+            </select>
+          </label>
           <label className="ar-field ar-narrow"><span>Tempo</span>
             <input className="es-control es-num" type="number" min="40" max="260" value={bpm} onChange={(e) => setBpm(Number(e.target.value) || 120)} />
           </label>
@@ -639,5 +648,25 @@ export default function App() {
         {message && <p className="ar-note" role="status">{message}</p>}
       </section>
     </div>
+  );
+}
+
+const PC_NAMES = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
+const signed = (c) => `${c >= 0 ? "+" : "\u2212"}${Math.abs(c).toFixed(0)}`;
+/**
+ * Each chord as the preview tunes it: its root's offset from equal temperament (the pitch level, which drifts
+ * freely), and, on hover, every note's offset and harmonic of the chord's fundamental.
+ */
+function Readings({ frames, tuning }) {
+  const { readings } = tuned([], frames, tuning);
+  if (!readings.length) return null;
+  return (
+    <p className="ar-note ar-mono" title="Cents from equal temperament: each chord read as harmonics of one fundamental, its common tones kept from the chord before">
+      {readings.map((r, i) => (
+        <span key={i} title={`over ${PC_NAMES[r.fundamentalPc]}: ${r.pcs.map((pc) => `${PC_NAMES[pc]} ${signed(r.offsets[pc])} (${r.harmonics[pc]})`).join(", ")}`}>
+          {i ? "  \u00b7  " : ""}{frames[i].chord.symbol} {signed(r.offsets[r.rootPc])}
+        </span>
+      ))}
+    </p>
   );
 }

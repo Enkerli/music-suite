@@ -75,4 +75,5 @@ For the notation itself: [NOTATION_SYSTEMS.md §1](NOTATION_SYSTEMS.md#1-rhythm-
   version of it that walks the set in order, spreads one UPI rhythm over them. The firmware has no drum sounds yet,
   so this would start by sending MIDI to a drum machine or a DAW.
 - **ProgGenie's progressions on the device** (the firmware's roadmap, M3), voiced for the whole loop.
-- **Tuning** beyond 12-TET: see [TUNING.md](TUNING.md).
+- **Tuning** beyond 12-TET: see [TUNING.md](TUNING.md). Adaptive intonation by chord is built in the suite
+  ([INTONATION.md](INTONATION.md)); its C port for the arranger's parts, CHORDS mode and MPE out is next.

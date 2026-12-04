@@ -4,6 +4,8 @@
  * the MIDI files (or later the plugin); this is only for choosing versions.
  */
 
+import { tuneNotes } from "@enkerli/theory";
+
 let ctx = null;
 
 function audio() {
@@ -13,7 +15,30 @@ function audio() {
 }
 
 /**
- * Play notes: [{ pitch, startTick, durationTicks, velocity?, pan?, level? }].
+ * Tunings for the preview (docs/INTONATION.md): equal temperament, or adaptive just intonation, each chord a
+ * slice of one harmonic series, with the three settings of its seventh rule.
+ */
+export const TUNINGS = {
+  equal: "Equal temperament",
+  all: "Just: minor sevenths 7/4",
+  dominant: "Just: dominant sevenths 7/4",
+  none: "Just: sevenths free (9/5 in m7)",
+};
+
+/**
+ * Notes (parts and pad together, so they tune to one another) with each one's offset from equal
+ * temperament in cents, over the frames' chords. Equal temperament: the notes as they are.
+ */
+export function tuned(notes, frames, tuning) {
+  if (tuning === "equal" || !TUNINGS[tuning] || !frames.length) return { notes, readings: [] };
+  const spans = frames.map((f) => ({ start: f.start, end: f.end, rootPc: f.chord.rootPc, pcs: f.chord.pcs }));
+  const { cents, readings } = tuneNotes(notes, spans, { harmonicSeventh: tuning });
+  return { notes: notes.map((n, i) => ({ ...n, cents: cents[i] })), readings };
+}
+
+/**
+ * Play notes: [{ pitch, startTick, durationTicks, velocity?, pan?, level?, cents? }] (cents: away from equal
+ * temperament).
  * Returns { stop(), done: Promise } — stop() silences at once.
  */
 export function play(notes, { bpm = 120, ticksPerBeat = 480 } = {}) {
@@ -30,7 +55,7 @@ export function play(notes, { bpm = 120, ticksPerBeat = 480 } = {}) {
     const dur = Math.max(0.05, n.durationTicks * secPerTick);
     const osc = ac.createOscillator();
     osc.type = "sawtooth";
-    osc.frequency.value = 440 * 2 ** ((n.pitch - 69) / 12);
+    osc.frequency.value = 440 * 2 ** ((n.pitch - 69 + (n.cents ?? 0) / 100) / 12);
     const lp = ac.createBiquadFilter();
     lp.type = "lowpass";
     lp.frequency.value = 900 + 14 * (n.velocity ?? 96) + 4 * (n.pitch - 48);
