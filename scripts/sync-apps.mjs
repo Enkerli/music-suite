@@ -60,6 +60,10 @@ const MANIFEST = [
   // dependencies). In-repo only for now; a plugin/standalone twin is on its
   // roadmap (apps/twirl/ROADMAP.md).
   { slug: "twirl",            title: "Twirl",                kind: "static-file", file: join(ROOT, "apps", "twirl", "index.html") },
+  // Breath Router: between a breath controller and a synth (examples/breath-router; Flue's panel is this page).
+  // build.mjs writes one self-contained index.html; it is rebuilt here so the site never serves a stale copy.
+  { slug: "breath-router",    title: "Breath Router",        kind: "built-file",  script: join(ROOT, "examples", "breath-router", "build.mjs"),
+    file: join(ROOT, "examples", "breath-router", "index.html") },
 ];
 
 // Per-machine source overrides for the external apps.
@@ -102,6 +106,9 @@ function build(app) {
       mkdirSync(dest, { recursive: true });
       cpSync(src, dest, { recursive: true });
       break;
+    case "built-file": // run its build script, then copy the one file it writes
+      run("node", [app.script], ROOT);
+    // falls through
     case "static-file":
       rmSync(dest, { recursive: true, force: true });
       mkdirSync(dest, { recursive: true });

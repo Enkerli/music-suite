@@ -1,7 +1,8 @@
 # mvane yard: the suite on an FM-1
 
 [mvane yard](https://github.com/Enkerli/mvane-yard) is a firmware for the M-VAVE FM-1, a small synth with a
-keyboard, eight knobs and a screen. It is not a web app and has no page in the gallery. It belongs here because it
+keyboard, eight knobs and a screen. It has [its own page](https://enkerli.github.io/mvane-yard/) (which brings takes to a
+computer as MIDI) and a card in the site's "Breath and wind" thread. It belongs here because it
 carries several of the suite's ideas onto a device, in C, and checks them against the suite's own code.
 
 What it is, in its own words: a lead, bass and chord synth for any scale, always recording, expressive (MPE, wind

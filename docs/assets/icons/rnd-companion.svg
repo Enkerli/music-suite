@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <rect x="16" y="16" width="992" height="992" rx="208" fill="#f5f2eb"></rect>
+  <rect x="16" y="16" width="992" height="992" rx="208" fill="none" stroke="#ddd6ca" stroke-width="12"></rect>
+  <!-- a die (the random seed) sending to a small synth -->
+  <rect x="190" y="330" width="300" height="300" rx="50" fill="#fcfbf7" stroke="#2d2b27" stroke-width="22"></rect>
+  <g fill="#2d2b27"><circle cx="270" cy="410" r="30"></circle><circle cx="340" cy="480" r="30"></circle><circle cx="410" cy="550" r="30"></circle></g>
+  <path d="M520 480 L640 480" stroke="#d9822b" stroke-width="24" stroke-linecap="round" stroke-dasharray="1 44"></path>
+  <rect x="660" y="360" width="190" height="240" rx="30" fill="#fcfbf7" stroke="#2d2b27" stroke-width="22"></rect>
+  <g fill="none" stroke="#d9822b" stroke-width="16"><circle cx="755" cy="440" r="36"></circle><circle cx="755" cy="530" r="24"></circle></g>
+</svg>

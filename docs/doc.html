@@ -3,18 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Music Suite — docs</title>
+<title>MTILT — docs</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
 <div class="topbar"><div class="wrap">
-  <a class="brand" href="index.html">Music&nbsp;Suite</a>
+  <a class="brand" href="index.html">MTILT</a>
   <nav class="topnav">
-    <a href="index.html#apps">Apps</a>
+    <a href="index.html#wind">Tools</a>
+    <a href="doc.html?p=suite-guide">Start here</a>
     <a href="doc.html?p=the-story">The story</a>
-    <a href="doc.html?p=user-guide">Guide</a>
-    <a href="doc.html?p=architecture">Architecture</a>
+    <a href="doc.html?p=big-bets">Big bets</a>
     <a href="https://github.com/Enkerli/music-suite">GitHub</a>
   </nav>
 </div></div>
@@ -26,13 +26,14 @@
     <a href="doc.html?p=proggenie-story">ProgGenie: Story</a>
     <a href="doc.html?p=user-guide">Guide</a>
     <a href="doc.html?p=architecture">Architecture</a>
+    <a href="doc.html?p=big-bets">Big bets</a>
     <a href="doc.html?p=history">History</a>
   </nav>
   <article id="prose" class="prose">Loading…</article>
 </div></main>
 
 <footer><div class="wrap">
-  Music Suite · transition statistics derived from the Impro-Visor imaginary-book corpus (GPL) — counts only; the lead sheets are never published. ·
+  MTILT · the Music Suite · transition statistics derived from the Impro-Visor imaginary-book corpus (GPL) — counts only; the lead sheets are never published. ·
   <a href="https://github.com/Enkerli/music-suite">github.com/Enkerli/music-suite</a>
 </div></footer>
 
@@ -63,7 +64,7 @@
     .then(function (md) {
       prose.innerHTML = marked.parse(md);
       var h1 = prose.querySelector("h1");
-      document.title = (h1 ? h1.textContent : PAGES[p]) + " — Music Suite";
+      document.title = (h1 ? h1.textContent : PAGES[p]) + " — MTILT";
     })
     .catch(function (e) {
       prose.innerHTML = "<h1>Couldn't load this page</h1><p>The document <code>" +

@@ -24,12 +24,13 @@ that adds or removes a deliverable. Vocabulary lives in
 Planned, not built: a Twirl plugin (an aumi MIDI effect on the Workspace
 pattern; [apps/twirl/ROADMAP.md](../apps/twirl/ROADMAP.md)).
 
-## Webapps (13, on Pages: `…/music-suite/apps/<slug>/`)
+## Webapps (14, on Pages: `…/music-suite/apps/<slug>/`)
 
 workspace · proggenie · midicurator · serpe · pitchfold · vane ·
 drawnqurve · pickpcs · chord-dictionary · exquisite · style-gallery ·
-twirl · arranger
-— see GLOSSARY.md for what each one is. Five of them (serpe, pitchfold,
+twirl · arranger · breath-router
+— see GLOSSARY.md for what each one is (breath-router is
+`examples/breath-router`, the page Flue's panel is made from). Five of them (serpe, pitchfold,
 vane, drawnqurve, workspace) are the same code their plugins embed, and
 proggenie and midicurator are embedded whole by theirs. A thirteenth app
 directory, `apps/rnd-companion`, is the RND Companion plugin's UI and is not
