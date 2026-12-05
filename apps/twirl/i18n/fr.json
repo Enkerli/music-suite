@@ -916,5 +916,10 @@
  "Paint and traces wiped off the ground": "Peinture et traces effacées du sol",
  "Traces: none": "Traces : aucune",
  "Traces: darkens the ground where it passes · they fade over a minute or two": "Traces : assombrit le sol là où elle passe · elles s’estompent en une minute ou deux",
- "Traces: lightens the ground where it passes · they fade over a minute or two": "Traces : éclaircit le sol là où elle passe · elles s’estompent en une minute ou deux"
+ "Traces: lightens the ground where it passes · they fade over a minute or two": "Traces : éclaircit le sol là où elle passe · elles s’estompent en une minute ou deux",
+ "System": "Système",
+ "Light": "Clair",
+ "Dark": "Sombre",
+ "Light or dark": "Clair ou sombre",
+ "Light or dark: System follows the device": "Clair ou sombre : Système suit l’appareil"
 }
