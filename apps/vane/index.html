@@ -909,6 +909,9 @@ const METER_SRC = ["Breath","Expression","Pressure","Slide","Pitchbend","Velocit
 //   JS → C++ : window.__JUCE__.backend.emitEvent(id, data)
 //   C++ → JS : window.__JUCE__.backend.addEventListener(id, cb)
 const HAS_JUCE = (typeof window.__JUCE__ !== 'undefined' && !!window.__JUCE__.backend);
+// Vane FX (the effect build) says so before this page runs (window.__VANE_FX__, set by WebVaneEditor's user script).
+// There the track's audio is the input, so Played by is "audio in".
+function isFx(){ return !!window.__VANE_FX__; }
 const Bridge = {
   send(id,p){ if(HAS_JUCE) window.__JUCE__.backend.emitEvent(id, p ?? {}); },
   on(id,fn){ (this._h[id] ||= []).push(fn);
@@ -3171,6 +3174,7 @@ function isMpeNow(){ const p=state.probe||{}; return !!(p.hostMpe||p.mpeConfigs>
 function ctrlKind(){ const c=typeof catEntry==='function'?catEntry(state.controller):null; if(!c) return '';
   if(c.mono||c.breathCC) return 'breath'; if(c.mpe) return 'mpe'; return 'keys'; }
 function derivePlayedBy(){ const P=state.patch;
+  if(isFx()) return 'voice';   // Vane FX: the audio on its track plays it, whatever else is connected
   if(Math.round(P.VoiceTongue||0)===1||Math.round(P.VoicePitch||0)!==0) return 'voice';
   const k=ctrlKind(); if(k) return k; if(isMpeNow()) return 'mpe'; if(Math.round(P.SbMode)===2) return 'keys'; return 'breath'; }
 const PLAYED={breath:'breath',keys:'keys',mpe:'touch (MPE)',voice:'voice'};
@@ -3208,7 +3212,7 @@ const _markDirty=markDirty; markDirty=function(){ _markDirty(); const e=$('#vEdi
 const LIGHTS=[['Notes','--vn-expr'],['Breath','--vn-breath'],['Bend','--vn-bend'],['Slide','--vn-slide'],['Pressure','--vn-pressure']];
 function vRenderPlay(){ if(!$('#vplay')) return; const S=soundSummary(), m=setMembers(), cur=curSoundName(), pos=m.indexOf(cur);
   $('#vLights').innerHTML=LIGHTS.map(([n,c])=>`<span class="vlight" data-l="${n}" style="--c:var(${c})"><i></i><span>${n}</span></span>`).join('');
-  $('#vOver').textContent=(pos>=0?(pos+1)+' of '+m.length:'not in this set')+' · played by '+S.playedBy;
+  $('#vOver').textContent=(pos>=0?(pos+1)+' of '+m.length:'not in this set')+' · played by '+(isFx()&&S.playedBy==='voice'?'audio in':S.playedBy);
   $('#vBig').textContent=cur;
   { const b=$('#vBigStar'), on=V.favs.includes(cur), saved=PRESETS.some(p=>p.name===cur); b.hidden=!saved; b.textContent=on?'★':'☆'; b.classList.toggle('on',on);
     b.setAttribute('aria-pressed',on); b.setAttribute('aria-label',(on?'Remove ':'Add ')+cur+(on?' from':' to')+' favourites'); }
@@ -3369,7 +3373,7 @@ function renderDesign(){ if(tab!=='patch') return; const el=$('#tabbody'); if(!e
   updateDims(); markRoutes(); el.scrollTop=sc; }
 function sbCtls(){ return Math.round(state.patch.SbMode)===0?offLine('Keyboard breath'):vctl('SbAtk')+vctl('SbDec')+vctl('SbSus')+vctl('SbRel'); }
 function secPlayedBy(){ const pb=V.playedBy||derivePlayedBy(), P=state.patch;
-  const chooser=`<div class="vseg" style="margin-bottom:14px">${Object.keys(PLAYED).map(k=>`<button class="${k===pb?'active':''}" onclick="V.playedBy='${k}';renderDesign()">${k==='mpe'?'MPE touch':k[0].toUpperCase()+k.slice(1)}</button>`).join('')}</div>`;
+  const chooser=`<div class="vseg" style="margin-bottom:14px">${Object.keys(PLAYED).map(k=>`<button class="${k===pb?'active':''}" onclick="V.playedBy='${k}';renderDesign()">${k==='mpe'?'MPE touch':k==='voice'&&isFx()?'Audio in':k[0].toUpperCase()+k.slice(1)}</button>`).join('')}</div>`;
   let body='';
   if(pb==='breath'){ const vca=state.slots.find(s=>SOURCES[s.src]==='Breath'&&DESTS[s.dst]==='VCA'&&s.on);
     const later='<span class="later">set in Flue; Vane has none of its own yet</span>';
@@ -3391,10 +3395,20 @@ function secPlayedBy(){ const pb=V.playedBy||derivePlayedBy(), P=state.patch;
       +`<div class="dgroup" style="column-span:all"><span class="eyebrow">Per-note routes</span><div class="slots">${rows.map(({s,i})=>slotRow(s,i)).join('')}</div>
         <button class="vb" onclick="vSection('movement')">All routes and new ones, in Movement</button></div>`;
     V._wireSlots=rows.map(r=>r.i);
-  } else { body=group('Voice',vchoice('VoiceTongue')+vchoice('VoicePitch')+(Math.round(P.VoicePitch||0)===0?offLine('Voice pitch'):vctl('VoicePitchSlew','--vn-expr')+vctl('VoicePitchBend','--vn-expr')+vctl('VoiceTranspose','--vn-expr')))
+  } else { body=audioInLine()+group('Voice',vchoice('VoiceTongue')+vchoice('VoicePitch')+(Math.round(P.VoicePitch||0)===0?offLine('Voice pitch'):vctl('VoicePitchSlew','--vn-expr')+vctl('VoicePitchBend','--vn-expr')+vctl('VoiceTranspose','--vn-expr')))
       +group('What the voice shapes',vctl('VoiceVowel','--vn-expr')+(isReed()?vctl('VoiceUpper','--vn-expr'):'')+vctl('VoiceBreath','--vn-expr')+(isReed()?vctl('VoiceChiff','--vn-expr'):'')+vchoice('VoiceMidiOut'))
-      +'<p class="dline">The voice replaces the controller. In this browser version, the Mic chip of the previous panel feeds it.</p>'; }
+      +`<p class="dline">${isFx()?'The audio on the track Vane FX is inserted on is the input. Notes still come from MIDI, unless Voice pitch is on.'
+        :HAS_JUCE?'The voice replaces the controller. It arrives on the side chain (Vane as an instrument), the input device (the app), or the track (Vane FX).'
+        :'The voice replaces the controller. In this browser version, the Mic chip of the previous panel feeds it.'}</p>`; }
   return secHead('Played by')+chooser+`<div class="dgroups">${body}</div>`; }
+// What the audio input is doing, and one button to make it play when nothing follows it yet: with every Voice control
+// at 0 (Vane's defaults), the input is heard by the tracker but changes nothing in the sound.
+function audioInLine(){ const heard=now()-V.lastVoice<10000;
+  const state_=`<p style="font-size:15px;line-height:1.6;margin:0 0 8px"><b>Audio in:</b> ${heard?'a voice is heard':'nothing heard on the input yet'}${voiceInUse()?'':' · nothing follows it yet'}</p>`;
+  return `<div class="dgroup" style="column-span:all">${state_}${voiceInUse()?'':`<button class="vb" onclick="followInput()">Follow the input</button>
+    <p class="dline">Turns on Voice tongue, Breath follow and Vowel, so the input's loudness, consonants and vowels play the sound. Each one can be changed or turned off below.</p>`}</div>`; }
+function followInput(){ const set=(k,v)=>{ state.patch[k]=v; Bridge.send('setParam',{id:k,value:v}); };
+  set('VoiceTongue',1); set('VoiceBreath',1); set('VoiceVowel',0.6); markDirty(); renderPatch(); renderDesign(); }
 function secSource(){ const names=['Wavetable',...state.reedModels], cur=soundSource();
   const chooser=names.length<=4?`<div class="vseg">${names.map((n,i)=>`<button class="${cur===i?'active':''}" onclick="setSource(${i})">${escH(n)}</button>`).join('')}</div>`
     :`<select class="vb" onchange="setSource(+this.value)">${names.map((n,i)=>`<option value="${i}" ${cur===i?'selected':''}>${escH(n)}</option>`).join('')}</select>`;
@@ -3419,7 +3433,7 @@ function secShape(){ const P=state.patch, wah=Math.round(P.VowelMode)===1;
     +group('Attack sample',`<div class="dchoice"><span class="lbl">Sample</span><div class="vseg">${(state.transients||['None']).map((n,i)=>`<button class="${Math.round(P.TrChoice)===i?'active':''}" onclick="trChoice(${i})">${escH(n)}</button>`).join('')}</div></div>`
       +(Math.round(P.TrChoice)===0?'<p class="dline">No sample: choose one to see its controls.</p>':['TrGain','TrDecay','TrVar','TrDyn','TrReso','TrDamp','TrMorph'].map(k=>vctl(k,'--vn-vel')).join('')+vchoice('TrTrigger')+vchoice('TrFilt')))+`</div>`; }
 function secSpace(){ return secHead('Space')+`<div class="dgroups">`+group('Room',vctl('RoomMix','--vn-expr')+vctl('RoomSize','--vn-expr')+vctl('RoomTone','--vn-expr'))
-    +group('Level',vctl('Output','--vn-pressure'))+`</div><p class="dline">Vane FX uses this same panel; its Played by says “audio in”.</p>`; }
+    +group('Level',vctl('Output','--vn-pressure'))+`</div><p class="dline">This Room is a short space for one instrument. For a whole section, Cushion is a separate reverb plugin, used after Vane on the track.</p>`; }
 function secPlaying(){ const P=state.patch;
   return secHead('Playing')+`<div class="dgroups">`+group('Voices',`<div class="dchoice"><span class="lbl">Mono or poly</span><div class="vseg"><button class="${mono?'active':''}" onclick="if(!mono)toggleMono();renderDesign()">Mono</button><button class="${!mono?'active':''}" onclick="if(mono)toggleMono();renderDesign()">Poly</button></div></div>
       <p class="dline">${mono?'Mono is legato, always: a new attack needs a tongued start (a breath break), never note overlap.':'Poly and MPE: one voice per note, each reed its own instrument.'}</p>`)
