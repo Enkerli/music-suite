@@ -21,7 +21,7 @@ import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SRC = join(HERE, "site.md");
 
-// thread: a group of tools that work together (heading, a sentence, a `flow:` line); the cards after it are its own.
+// thread: a group of tools (embed=PATH puts that page in an iframe above its cards, height=PX) that work together (heading, a sentence, a `flow:` line); the cards after it are its own.
 // sides / side: the side quests and supporting work, as compact rows.
 const KINDS = "meta|nav|hero|thread|card|sides|side|docs|doclink|note|footer|page";
 const MARKER = new RegExp(`^<!--\\s+(${KINDS})\\b([^>]*?)-->\\s*$`);
@@ -123,7 +123,7 @@ for (const b of blocks) {
     const lines = b.text.split("\n").filter((l) => l.trim() !== "");
     const flow = lines.filter((l) => l.startsWith("flow:")).map((l) => l.slice(5).trim());
     const rest = lines.filter((l) => !l.startsWith("flow:"));
-    threads.push({ id: b.attrs.id, head: rest[0] ?? "", sub: rest.slice(1).join(" "), flow, cards: [] });
+    threads.push({ id: b.attrs.id, head: rest[0] ?? "", sub: rest.slice(1).join(" "), flow, embed: b.attrs.embed, embedHeight: b.attrs.height, cards: [] });
   } else if (b.kind === "card") {
     if (!threads.length) throw new Error(`card ${b.attrs.id} comes before any thread`);
     threads[threads.length - 1].cards.push(toCard(b));
@@ -179,7 +179,7 @@ const threadHtml = (t) => `<section class="thread" id="${t.id}"><div class="wrap
   <h2>${esc(t.head)}</h2>
   <p class="sub">${inline(t.sub)}</p>
 ${t.flow.map((f) => `  <p class="flow">${inline(f)}</p>`).join("\n")}
-  <div class="apps">
+${t.embed ? `  <iframe class="embed" src="${t.embed}" title="${esc(t.head)}: an excerpt" height="${t.embedHeight ?? 600}" loading="lazy"></iframe>\n` : ""}  <div class="apps">
 
 ${t.cards.map(cardHtml).join("\n\n")}
 
