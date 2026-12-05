@@ -4,7 +4,7 @@ import { parseChordSymbol } from "@enkerli/theory";
 import {
   KIND_SUFFIX, beatOf, child, diatonicSteps, harmonySymbol, isZip, parseXml, playOrder, readLeadsheet, readScoreParts,
   spellInKey, spellOverChord, splitSpan, splitSymbol, spreadHarmonies, transposeSpelled, unzipMxl, writeScore, writtenFifths,
-  children,
+  children, inflateRaw,
 } from "./index.js";
 
 // ─── A small lead sheet, written by hand ─────────────────────────────────────
@@ -239,6 +239,37 @@ describe(".mxl", () => {
       ["Ain't It.xml", LEADSHEET, true],
     ]);
     expect(readLeadsheet(unzipMxl(z, inflate)).notes).toHaveLength(4);
+  });
+
+  it("opens with the package's own inflate, where there is no zlib (a web page)", () => {
+    const z = zip([
+      ["META-INF/container.xml", `<container><rootfiles><rootfile full-path="song.xml"/></rootfiles></container>`, true],
+      ["song.xml", LEADSHEET, true],
+    ]);
+    expect(unzipMxl(z, inflateRaw)).toBe(LEADSHEET);
+  });
+});
+
+describe("inflateRaw", () => {
+  const enc = (s: string) => new TextEncoder().encode(s);
+  // Stored, fixed-Huffman and dynamic-Huffman blocks, long back-references, and several blocks in a row.
+  const cases: [string, Uint8Array, object?][] = [
+    ["empty", new Uint8Array()],
+    ["short text (fixed codes)", enc("<note><pitch><step>C</step></pitch></note>")],
+    ["a score (dynamic codes)", enc(LEADSHEET.repeat(20))],
+    ["stored", enc(LEADSHEET), { level: 0 }],
+    ["random bytes", Uint8Array.from({ length: 70000 }, (_, i) => (i * 2654435761) >>> 24)],
+    ["long runs", new Uint8Array(200000).fill(65)],
+    ["many small blocks", enc(LEADSHEET.repeat(40)), { strategy: 1, memLevel: 1 }],
+  ];
+  for (const [name, raw, opts] of cases) {
+    it(`gives back what zlib deflated: ${name}`, () => {
+      expect(inflateRaw(new Uint8Array(deflateRawSync(raw, opts)))).toEqual(raw);
+    });
+  }
+  it("throws on cut-short data", () => {
+    const d = new Uint8Array(deflateRawSync(enc(LEADSHEET)));
+    expect(() => inflateRaw(d.subarray(0, d.length >> 1))).toThrow(/inflate/);
   });
 });
 

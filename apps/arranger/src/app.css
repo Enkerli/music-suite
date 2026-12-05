@@ -64,3 +64,7 @@ body { margin: 0; background: var(--es-bg); }
 .ar-part-name { min-width: 9rem; color: var(--es-fg); font-size: var(--es-text-sm); }
 .ar-head .ar-check { margin-top: var(--es-space-1); font-size: var(--es-text-sm); }
 .ar-fieldset > .es-btn { justify-self: start; }
+/* A file held over the page: drop a lead sheet anywhere on it */
+.ar-dropping { outline: 2px dashed var(--es-accent); outline-offset: -4px; border-radius: var(--es-radius-md); }
+details.ar-note summary { cursor: pointer; }
+details.ar-note ul { margin: var(--es-space-1) 0 0; padding-left: 1.2em; }

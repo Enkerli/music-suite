@@ -156,7 +156,7 @@ three horns.
   `realizeLeadsheet` (theory), or from a chord track through chord detection.
 - **A lead sheet in MusicXML** gives both: `@enkerli/musicxml` reads the melody and
   the chord symbols at their positions, and `framesFromChordTimes` turns the symbols
-  into frames (`msuite arrange --leadsheet song.mxl`).
+  into frames (`msuite arrange --leadsheet song.mxl`, or Consort's "Open a lead sheet").
 - **Options:** the section, technique preferences, a seed (used only where
   choices tie), the trace level, and optionally a learned model (§9).
 
@@ -166,7 +166,7 @@ three horns.
   fields, together with the `HarmonicFrame[]` and `Meter`.
 - **An SMF** (type 1, one track per part, track names set) written with
   `createSMF`.
-- **A score in MusicXML** (`--musicxml`): one staff per part, saxes transposed,
+- **A score in MusicXML** (`--musicxml`, or Consort's MusicXML buttons): one staff per part, saxes transposed,
   voices in their clefs, chord symbols over the lead. Examples and a comparison with
   Bach's chorales: [ARRANGING_EXAMPLES.md](ARRANGING_EXAMPLES.md).
 - **A trace** in accompaniment's shape (`TraceHeader` with engine, version,

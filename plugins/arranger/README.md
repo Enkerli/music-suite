@@ -47,9 +47,19 @@ one channel per part, ready for your own instruments.
   session, and so is the chosen clip, which plays with the editor closed.
   The tastes in a session replace the ones on the device when it opens,
   since they are what that song was arranged with.
+- **Lead sheets in MusicXML.** "Open a lead sheet (MusicXML)" (step 1) takes a
+  `.musicxml`, `.xml` or `.mxl` (Synthesizer V, MuseScore, OpenEWLD): its melody
+  becomes step 2's and is voiced at once, its chord symbols step 1's, where the
+  file puts them, with its key, time signature, tempo and pickup. The bars show
+  as text; edited, their chords are spread evenly in each bar, still after the
+  pickup. A `.mxl` is unzipped in the page (`inflateRaw` from `@enkerli/musicxml`).
+  What the reader set aside (da capo jumps, crowded chord symbols) is listed
+  under the bars. In a browser, a file dropped on the page opens too.
 - **Files.** Every generated thing saves as MIDI as soon as it's made (the
-  chords, each chord suggestion, each melody, each arrangement), and
-  "Download all" saves all of them, the tastes and the settings as one zip.
+  chords, each chord suggestion, each melody, each arrangement), and each
+  arrangement also as a score (MusicXML: a part per voice, saxes in their
+  written keys, the chord symbols over the lead); the chosen melody and the
+  chords save as a lead sheet. "Download all" saves all of them, the tastes and the settings as one zip.
   Names say when, what, the key and the tempo:
   `Consort 2026-12-05 1432 - Five saxes v2 - Bb major, 132 bpm.mid`. They go
   through the host's native dialogs (a plugin WebView can't download): a
