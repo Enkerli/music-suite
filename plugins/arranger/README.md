@@ -25,6 +25,13 @@ one channel per part, ready for your own instruments.
   on 1 to 4, the melody and counterlines on 1 to 3, and the chords under
   it ("chords under it" on the page) on 16. Put an instrument per channel
   after the plugin, or filter by channel on separate tracks.
+- **Played, not only written** (docs/CONSORT_EXPRESSION.md). With *Played*
+  on the page, the notes come with swing, accents, the melody over the
+  other parts and microtiming, and each part's channel carries its own pitch
+  bend (vibrato, scoops), CC74 and channel pressure. *MIDI out* in Expression
+  settings switches to MPE instead: a channel per note (2 to 15, the chords
+  still on 16), with the MPE zone and bend range (48) sent to the synth once.
+  *As written* sends the notes as before, without controllers.
 - **Auditions follow the host.** Play on a version sends it to the host
   instead of the page's own sound. While the host plays, the audition is
   locked to its beats: the clip's first beat falls on the host's beat 0, so
@@ -157,7 +164,7 @@ cmake --build build --target ConsortProcessorTests
 ```
 
 They check the processor without a page or a DAW: each part on its own
-channel, free-running playback, an audition leaving the kept clip alone,
+channel, expression events ahead of their notes and in time with the host, the setup sent once, free-running playback, an audition leaving the kept clip alone,
 an audition on its own clock locking to the host's beats when it starts
 (bar-aligned), waiting for the host when it stops, and waiting for its Play
 when asked,
@@ -175,7 +182,7 @@ events (`uiReady`, `state`, `enkerliSetClip`, `enkerliClearClip`,
 
 | Event | Direction | Payload | What it does |
 |---|---|---|---|
-| `enkerliSetClip` | page → plugin | `{ notes, lengthBeats, loop, keep }` | `keep: true` marks the chosen version, which the session saves; auditions send `keep: false` |
+| `enkerliSetClip` | page → plugin | `{ notes, lengthBeats, loop, keep, events?, setup? }` | `keep: true` marks the chosen version, which the session saves; auditions send `keep: false`. `events`: `[[beat, status, data1, data2], …]`, the expression (bend, CC74, pressure), played ahead of the notes at the same beat; `setup`: `[[status, data1, data2], …]`, sent once when it changes (MPE zone, bend ranges) |
 | `consortAudition` | page → plugin | `{ on, bpm }` | An audition starts or stops: with the host while it plays, else on the plugin's own clock (or waiting, below) |
 | `consortWaitForHost` | page → plugin | `{ on }` | Auditions wait for the host's Play instead of running on the plugin's own clock |
 | `consortFreeRun` | page → plugin | `{ on, bpm }` | Run without the host's transport (recording over the chords) |
