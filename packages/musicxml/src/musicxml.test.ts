@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { deflateRawSync, inflateRawSync } from "node:zlib";
 import { parseChordSymbol } from "@enkerli/theory";
 import {
-  KIND_SUFFIX, child, diatonicSteps, harmonySymbol, isZip, parseXml, playOrder, readLeadsheet, readScoreParts,
-  spellInKey, spellOverChord, splitSpan, splitSymbol, transposeSpelled, unzipMxl, writeScore, writtenFifths,
+  KIND_SUFFIX, beatOf, child, diatonicSteps, harmonySymbol, isZip, parseXml, playOrder, readLeadsheet, readScoreParts,
+  spellInKey, spellOverChord, splitSpan, splitSymbol, spreadHarmonies, transposeSpelled, unzipMxl, writeScore, writtenFifths,
   children,
 } from "./index.js";
 
@@ -113,6 +113,60 @@ describe("reading a lead sheet", () => {
       { tick: 480 + 960 + 480, symbol: "G7b9" },   // after the half note, plus an offset of a quarter
       { tick: 2400, symbol: "Cm7/Bb" },
     ]);
+  });
+
+  // OpenEWLD's way: a change on a long note is every symbol written before it, none with an <offset>.
+  describe("chord symbols stacked on one note", () => {
+    const h = (step: string, kind: string, extra = "") => `<harmony><root><root-step>${step}</root-step></root><kind>${kind}</kind>${extra}</harmony>`;
+    const n = (step: string, dur: number, type: string) => `<note><pitch><step>${step}</step><octave>4</octave></pitch><duration>${dur}</duration><voice>1</voice><type>${type}</type></note>`;
+    const sheet = (beats: number, beatType: number, ...bars: string[]) => `<score-partwise version="4.0"><part-list><score-part id="P1"/></part-list><part id="P1">${
+      bars.map((b, i) => `<measure number="${i + 1}">${i === 0 ? `<attributes><divisions>2</divisions><time><beats>${beats}</beats><beat-type>${beatType}</beat-type></time></attributes>` : ""}${b}</measure>`).join("")
+    }</part></score-partwise>`;
+    const read = (xml: string) => readLeadsheet(xml);
+
+    it("spreads two over a 2/2 whole note, a half note apart", () => {
+      const ls = read(sheet(2, 2, h("E", "major-seventh") + h("C", "minor-seventh") + n("B", 8, "whole")));
+      expect(ls.harmonies).toEqual([{ tick: 0, symbol: "Emaj7" }, { tick: 960, symbol: "Cm7" }]);
+      expect(ls.warnings).toEqual([]);
+    });
+
+    it("puts three on a 3/4 dotted half one to a beat, and three on a 4/4 whole note on the nearest beats", () => {
+      const waltz = read(sheet(3, 4, h("D", "major") + h("E", "minor") + h("D", "major") + n("A", 6, "half")));
+      expect(waltz.harmonies.map((x) => x.tick)).toEqual([0, 480, 960]);
+      const four = read(sheet(4, 4, h("E", "major") + h("B", "dominant") + h("B", "dominant") + n("G", 8, "whole")));
+      expect(four.harmonies).toEqual([{ tick: 0, symbol: "E" }, { tick: 960, symbol: "B7" }]);   // a copy is one symbol: two, a half note apart
+      const three = read(sheet(4, 4, h("E", "major") + h("B", "dominant") + h("A", "dominant") + n("G", 8, "whole")));
+      expect(three.harmonies.map((x) => x.tick)).toEqual([0, 480, 1440]);   // thirds of the bar, to beats 2 and 4
+      expect(three.warnings).toEqual([]);
+    });
+
+    it("spreads over the note that follows, starting where it starts", () => {
+      const ls = read(sheet(4, 4, h("F", "major") + n("A", 4, "half") + h("F", "major") + h("C", "dominant") + n("G", 4, "half")));
+      expect(ls.harmonies).toEqual([{ tick: 0, symbol: "F" }, { tick: 960, symbol: "F" }, { tick: 1440, symbol: "C7" }]);
+    });
+
+    it("keeps an <offset> where it says", () => {
+      const ls = read(sheet(4, 4, h("F", "major") + h("C", "dominant", "<offset>1</offset>") + n("G", 8, "whole")));
+      expect(ls.harmonies).toEqual([{ tick: 0, symbol: "F" }, { tick: 240, symbol: "C7" }]);
+    });
+
+    it("goes off the beat, with a warning, when the note has fewer beats than symbols", () => {
+      const ls = read(sheet(4, 4, h("B", "major") + h("F", "dominant") + n("D", 1, "eighth") + n("C", 7, "half")));
+      expect(ls.harmonies.map((x) => x.tick)).toEqual([0, 120]);
+      expect(ls.warnings).toHaveLength(1);
+      expect(ls.warnings[0]).toMatch(/more than its beats/);
+    });
+
+    it("counts 6/8 in dotted quarters", () => {
+      const beat = beatOf({ beats: 6, beatType: 8 }, 480);
+      expect(beat).toEqual({ ticks: 720, division: 3 });
+      // Two on a dotted half: a dotted quarter apart.
+      expect(spreadHarmonies(["C", "G7"], 0, 1440, 0, beat, 480)).toEqual({ harmonies: [{ tick: 0, symbol: "C" }, { tick: 720, symbol: "G7" }] });
+      // Three on it: more than its two beats, so on eighths, with a warning.
+      const three = spreadHarmonies(["C", "F", "G7"], 0, 1440, 0, beat, 480);
+      expect(three.harmonies.map((x) => x.tick)).toEqual([0, 480, 960]);
+      expect(three.warning).toMatch(/more than its beats/);
+    });
   });
 
   it("plays repeats out: |: A :| with first and second endings", () => {

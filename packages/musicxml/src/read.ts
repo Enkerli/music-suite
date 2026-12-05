@@ -88,6 +88,57 @@ function hasTie(note: XmlElement, type: "start" | "stop"): boolean {
   return children(child(note, "notations"), "tied").some((t) => t.attrs["type"] === type);
 }
 
+export interface Beat { ticks: number; division: 2 | 3 }
+
+/** One beat: the quarter, half or eighth the time signature counts, split in two; a dotted one in 6/8, 9/8, 12/8, split in three. */
+export function beatOf(time: { beats: number; beatType: number } | undefined, tpb: number): Beat {
+  const t = time ?? { beats: 4, beatType: 4 };
+  const unit = (4 * tpb) / t.beatType;
+  return t.beatType >= 8 && t.beats > 3 && t.beats % 3 === 0 ? { ticks: unit * 3, division: 3 } : { ticks: unit, division: 2 };
+}
+
+/**
+ * Chord symbols written one after another before a note, none with an <offset>
+ * (OpenEWLD's way of writing a change on a long note): spread evenly over the
+ * note, each moved to the nearest beat. Ebmaj7 then Cm7 on a 2/2 whole note fall
+ * a half note apart. When the note holds fewer beats than symbols, they go on the
+ * nearest half beat (or finer), and a warning says so. A symbol written twice in
+ * a row is one symbol.
+ */
+export function spreadHarmonies(
+  symbols: readonly (string | null)[], start: number, span: number, measureStart: number, beat: Beat, tpb: number,
+): { harmonies: LeadsheetHarmony[]; warning?: string } {
+  const syms = symbols.filter((s, k) => k === 0 || s !== symbols[k - 1]);
+  const n = syms.length;
+  if (n === 1 || span <= 0) return { harmonies: syms.map((symbol) => ({ tick: start, symbol })) };
+  const ideal = (k: number) => start + (k * span) / n;
+  // Finer and finer grids, from the beat down: the first with room for every symbol.
+  let grid = beat.ticks;
+  let first = true;
+  while (grid >= 1) {
+    const points: number[] = [];
+    for (let g = measureStart + Math.floor((start - measureStart) / grid + 1) * grid; g < start + span; g += grid) points.push(Math.round(g));
+    if (points.length >= n - 1) {
+      const ticks = [start];
+      let from = 0;
+      for (let k = 1; k < n; k++) {
+        const last = points.length - (n - k);   // leave a point for each symbol still to come
+        let best = from;
+        for (let j = from; j <= last; j++) if (Math.abs(points[j]! - ideal(k)) < Math.abs(points[best]! - ideal(k))) best = j;
+        ticks.push(points[best]!);
+        from = best + 1;
+      }
+      const harmonies = syms.map((symbol, k) => ({ tick: ticks[k]!, symbol }));
+      if (first) return { harmonies };
+      const names = syms.map((s) => s ?? "N.C.").join(", ");
+      return { harmonies, warning: `${n} chord symbols on one note at beat ${start / tpb} (${names}), more than its beats: spread over it, off the beat` };
+    }
+    grid = first ? grid / beat.division : grid / 2;
+    first = false;
+  }
+  return { harmonies: syms.map((symbol, k) => ({ tick: Math.round(ideal(k)), symbol })) };
+}
+
 function scoreRoot(xml: string): XmlElement {
   const root = parseXml(xml);
   if (root.name === "score-timewise") throw new Error("musicxml: score-timewise is not read (convert to partwise)");
@@ -141,6 +192,16 @@ function readPart(root: XmlElement, part: XmlElement, tpb: number): Leadsheet {
   for (const m of order.map((k) => all[k]!)) {
     let cursor = 0;                 // divisions within the measure
     let longest = 0;
+    // Chord symbols written with no <offset>, waiting for the note they sit on.
+    const pending: (string | null)[] = [];
+    const settle = (at: number, span: number) => {
+      if (!pending.length) return;
+      const start = measureStart + ticks(at);
+      const placed = spreadHarmonies(pending, start, ticks(at + span) - ticks(at), measureStart, beatOf(time, tpb), tpb);
+      harmonies.push(...placed.harmonies);
+      if (placed.warning) warnings.push(placed.warning);
+      pending.length = 0;
+    };
     for (const el of m.children) {
       switch (el.name) {
         case "attributes": {
@@ -155,7 +216,9 @@ function readPart(root: XmlElement, part: XmlElement, tpb: number): Leadsheet {
           break;
         }
         case "harmony": {
-          harmonies.push({ tick: measureStart + ticks(cursor + (numberOf(el, "offset") ?? 0)), symbol: harmonySymbol(el) });
+          const offset = numberOf(el, "offset");
+          if (offset !== undefined) harmonies.push({ tick: measureStart + ticks(cursor + offset), symbol: harmonySymbol(el) });
+          else pending.push(harmonySymbol(el));
           break;
         }
         case "direction": {
@@ -167,12 +230,19 @@ function readPart(root: XmlElement, part: XmlElement, tpb: number): Leadsheet {
           if (tempo === undefined && el.attrs["tempo"]) tempo = Number(el.attrs["tempo"]);
           break;
         }
-        case "backup": cursor -= numberOf(el, "duration") ?? 0; break;
-        case "forward": cursor += numberOf(el, "duration") ?? 0; longest = Math.max(longest, cursor); break;
+        case "backup": settle(cursor, 0); cursor -= numberOf(el, "duration") ?? 0; break;
+        case "forward": {
+          const d = numberOf(el, "duration") ?? 0;
+          settle(cursor, d);
+          cursor += d;
+          longest = Math.max(longest, cursor);
+          break;
+        }
         case "note": {
           if (child(el, "grace")) break;
           const dur = numberOf(el, "duration") ?? 0;
           if (child(el, "chord")) break;    // (a lead sheet has one voice; chord notes would sit on the melody)
+          settle(cursor, dur);
           const v = textOf(el, "voice") ?? "1";
           voice ??= v;
           const pitch = pitchOf(el);
@@ -190,6 +260,7 @@ function readPart(root: XmlElement, part: XmlElement, tpb: number): Leadsheet {
         }
       }
     }
+    settle(cursor, Math.max(0, longest - cursor));
     const t = time ?? { beats: 4, beatType: 4 };
     const nominal = Math.round((t.beats * 4 * tpb) / t.beatType);
     // A bar's length is what it holds; an empty bar (rests not written) is a full one.
@@ -202,11 +273,12 @@ function readPart(root: XmlElement, part: XmlElement, tpb: number): Leadsheet {
   const nominal = Math.round((t.beats * 4 * tpb) / t.beatType);
   const pickup = measures.length > 1 && measures[0]!.lengthTicks < nominal;
   harmonies.sort((a, b) => a.tick - b.tick);
-  // Two symbols at one position (a stray copy in the source, usually): the first is kept.
+  // Two symbols at one position that spreading could not part (an <offset> landing on
+  // another, or symbols with no note to sit on): the first is kept; a plain copy goes quietly.
   const kept = harmonies.filter((h, k) => {
     const prev = harmonies[k - 1];
     if (prev && prev.tick === h.tick) {
-      warnings.push(`two chord symbols at beat ${h.tick / tpb} (${prev.symbol ?? "N.C."}, ${h.symbol ?? "N.C."}): kept the first`);
+      if (prev.symbol !== h.symbol) warnings.push(`two chord symbols at beat ${h.tick / tpb} (${prev.symbol ?? "N.C."}, ${h.symbol ?? "N.C."}): kept the first`);
       return false;
     }
     return true;
