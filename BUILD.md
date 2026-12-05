@@ -94,7 +94,7 @@ are in **§4** below.
   Serpe, PitchFold, Vane, DrawnQurve, Workspace and RND Companion are also
   the WebView UI of their plugins; MIDIcurator and Progression Studio are
   embedded whole by theirs. Twirl is one self-contained HTML file with no
-  build step (its plugin is on [its roadmap](apps/twirl/ROADMAP.md)).
+  build step; its plugin is [twirl-dpf](https://github.com/Enkerli/twirl-dpf), below.
 - **Seven separate plugin repos**: JUCE plugins (AU/VST3/AUv3/CLAP/LV2/
   Standalone) — Serpe, PitchFold, Vane, DrawnQurve, MIDIcurator, Progression
   Studio, Suite Workspace. Their WebView UI is the same code as the app of the
@@ -104,7 +104,9 @@ are in **§4** below.
   **`Flue`** (the Breath Router as a MIDI effect, its panel from
   `examples/breath-router`), and two plug-ins that live in other repos'
   folders: **Consort** (`plugins/arranger` here) and **Cushion** (`Cushion/`
-  in Vane). `suite-build` knows all twelve (`--list`).
+  in Vane). And **`twirl-dpf`**, Twirl's plugin without JUCE: DPF, with
+  clap-wrapper for macOS (CLAP/VST3/AUv2) and the iPad (AUv3), built by its
+  own `apple/build.sh`. `suite-build` knows all thirteen (`--list`).
 - **`enkerli-juce`**, the shared CMake foundation, is a submodule of **five**
   of them (Serpe, PitchFold, MIDIcurator, Progression Studio, Suite Workspace).
   **Vane and DrawnQurve reimplement it inline** and so inherit nothing from it —
