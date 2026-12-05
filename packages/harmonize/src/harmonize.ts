@@ -48,6 +48,7 @@
 
 import { chordScaleFor, mod12 } from "@enkerli/theory";
 import { realizeLabel, splitLabel, type TransitionTable } from "@enkerli/proggen";
+import { createMultiTrackSMF, type MidiNote } from "@enkerli/midi";
 import { jitter, monophonic, recordChoice, rng, type Frame, type MelodyNote, type PreferenceModel } from "@enkerli/arrange";
 
 export const ENGINE = "harmonize";
@@ -140,7 +141,7 @@ export interface ChordVersion { index: number; lean: string; suggestion: ChordSu
  */
 export function defaultHarmonyWeights(style: Style = "contemporary"): Record<string, number> {
   // Fitted to 100 OpenEWLD lead sheets (melody only in, the sheet's chord roots as the target), checked on 60
-  // others: the first suggestion has the sheet's root on 46% of beats, against 37% for the tonic throughout
+  // others: the first suggestion has the sheet's root on 43% of beats (45% before stay@long), against 37% for the tonic throughout
   // (docs/HARMONIZE.md, "How the defaults were set").
   const functional = {
     seventh: 0.6,         // a melody note on the chord's seventh (or sixth)
@@ -159,6 +160,7 @@ export function defaultHarmonyWeights(style: Style = "contemporary"): Record<str
     "change@bar": 0,      // a new chord at a bar line
     "change@mid": 0,      // a new chord inside a bar
     "stay@bar": 0.7,      // a chord held over a bar line
+    "stay@long": 0.3,     // a chord held into a third bar, and each bar after (set after the rest: see below)
     "root@fifth": 0,      // the root moves by a fourth or fifth
     "root@step": 0.5,     // by a half or whole step
     "root@third": 0.36,   // by a minor or major third
@@ -168,13 +170,18 @@ export function defaultHarmonyWeights(style: Style = "contemporary"): Record<str
   };
   if (style === "functional") return functional;
   // The contemporary style: the same, with these moved by hand toward colour (on the same 60 tunes: colour
-  // chords on 28% of bars, moves the corpus has no numbers for 13%, the sheet's root on 38% of beats).
+  // chords on 20% of bars, moves the corpus has no numbers for 15%, the sheet's root on 36% of beats).
+  // stay@long came last. Without it, a chord that fits a diatonic stretch (Imaj7#11 above all) was held for
+  // six bars on average at its longest, where the sheets' longest hold is 2.7 bars and they hold a chord three
+  // bars or more 0.9 times a tune. At 0.3 (0.4 here, with colour at -0.2 to keep it sought), the suggestions
+  // hold 1.0 (0.7) times a tune and 2.6 (2.5) bars at the longest, for 2 points of root agreement (45 to 43%).
   return {
     ...functional,
     tension: 0.3,                       // Lydian tensions in the melody are the sound, not a compromise
     motion: 0.22, uncharted: 1.3,       // the corpus's habits count less, and leaving them is affordable
     start: 0.8, end: 2.5,               // a looser pull to the tonic
-    "color@triad": 0.3, "color@seventh": 0, "color@more": -0.1, // plain triads cost; colour is sought
+    "color@triad": 0.3, "color@seventh": 0, "color@more": -0.2, // plain triads cost; colour is sought
+    "stay@long": 0.4,
     "root@fifth": 0.25, "root@step": 0.3, "root@third": 0.2, "root@tritone": 0.8, // fifths no longer free; the rest cheaper
     planing: -0.15,                     // constant structure, a little sought
   };
@@ -496,34 +503,60 @@ function viterbi(m: Model, w: Record<string, number>): number[] {
   const V = m.vocab.chords.length, S = m.nSlots;
   // the cost of every move, at a bar line (slot 0 of a bar) and inside one (slot 1)
   const moves = [0, 1].map((s) => Array.from({ length: V }, (_, a) => Float64Array.from({ length: V }, (_, b) => dot(w, moveFeatures(m, a, b, s)))));
-  let prev = new Float64Array(V);
+  const long = w["stay@long"] ?? 0;
+  // A state is a chord and its hold: index 2c for chord c begun since the last bar line, 2c + 1 once it has been
+  // held over one. Held over another, it is in its third bar: "stay@long".
+  let prev = new Float64Array(2 * V).fill(Infinity);
   const back: Int32Array[] = [];
-  for (let c = 0; c < V; c++) prev[c] = dot(w, m.fit[0]![c]!) + dot(w, moveFeatures(m, -1, c, 0));
+  for (let c = 0; c < V; c++) prev[2 * c] = dot(w, m.fit[0]![c]!) + dot(w, moveFeatures(m, -1, c, 0));
   for (let s = 1; s < S; s++) {
-    const cur = new Float64Array(V), bk = new Int32Array(V);
-    const mv = moves[s % m.slotsPerBar === 0 || m.slotsPerBar === 1 ? 0 : 1]!;
+    const atBar = s % m.slotsPerBar === 0;
+    const mv = moves[atBar || m.slotsPerBar === 1 ? 0 : 1]!;
+    // the best way to be on chord a, whatever its hold
+    const pmin = new Float64Array(V), parg = new Int32Array(V);
+    for (let a = 0; a < V; a++) { const x0 = prev[2 * a]!, x1 = prev[2 * a + 1]!; pmin[a] = Math.min(x0, x1); parg[a] = x0 <= x1 ? 2 * a : 2 * a + 1; }
+    const cur = new Float64Array(2 * V).fill(Infinity), bk = new Int32Array(2 * V);
     for (let b = 0; b < V; b++) {
+      const fit = dot(w, m.fit[s]![b]!);
+      // arriving on b from another chord: a fresh hold
       let best = Infinity, arg = 0;
       for (let a = 0; a < V; a++) {
-        const x = prev[a]! + mv[a]![b]!;
-        if (x < best) { best = x; arg = a; }
+        if (a === b) continue;
+        const x = pmin[a]! + mv[a]![b]!;
+        if (x < best) { best = x; arg = parg[a]!; }
       }
-      cur[b] = best + dot(w, m.fit[s]![b]!);
-      bk[b] = arg;
+      cur[2 * b] = best + fit; bk[2 * b] = arg;
+      if (atBar) {
+        // held over this bar line
+        const x0 = prev[2 * b]! + mv[b]![b]!, x1 = prev[2 * b + 1]! + mv[b]![b]! + long;
+        cur[2 * b + 1] = Math.min(x0, x1) + fit; bk[2 * b + 1] = x0 <= x1 ? 2 * b : 2 * b + 1;
+      } else {
+        // held inside a bar: the hold stays as it was
+        for (const k of [0, 1]) {
+          const x = prev[2 * b + k]! + fit;
+          if (x < cur[2 * b + k]!) { cur[2 * b + k] = x; bk[2 * b + k] = 2 * b + k; }
+        }
+      }
     }
     back.push(bk);
     prev = cur;
   }
   let last = 0, best = Infinity;
-  for (let c = 0; c < V; c++) { const x = prev[c]! + dot(w, endFeatures(m, c)); if (x < best) { best = x; last = c; } }
-  const path = [last];
-  for (let s = S - 1; s > 0; s--) path.unshift(back[s - 1]![path[0]!]!);
-  return path;
+  for (let i = 0; i < 2 * V; i++) { const x = prev[i]! + dot(w, endFeatures(m, i >> 1)); if (x < best) { best = x; last = i; } }
+  const states = [last];
+  for (let s = S - 1; s > 0; s--) states.unshift(back[s - 1]![states[0]!]!);
+  return states.map((i) => i >> 1);
 }
 
 function pathFeatures(m: Model, path: readonly number[]): Feats {
   const f: Feats = {};
-  path.forEach((c, s) => { add(f, m.fit[s]![c]!); add(f, moveFeatures(m, s ? path[s - 1]! : -1, c, s)); });
+  let held = false;   // held over a bar line already
+  path.forEach((c, s) => {
+    add(f, m.fit[s]![c]!); add(f, moveFeatures(m, s ? path[s - 1]! : -1, c, s));
+    if (s && c === path[s - 1]) {
+      if (s % m.slotsPerBar === 0) { if (held) f["stay@long"] = (f["stay@long"] ?? 0) + 1; held = true; }
+    } else held = false;
+  });
   add(f, endFeatures(m, path[path.length - 1]!));
   return f;
 }
@@ -551,6 +584,7 @@ const FEATURE_WORDS: Record<string, string> = {
   "change@bar": "a change at the bar line",
   "change@mid": "a change in the middle of a bar",
   "stay@bar": "a chord held over the bar line",
+  "stay@long": "a chord held into a third bar",
 };
 export const describeFeature = (k: string) => FEATURE_WORDS[k] ?? k;
 
@@ -711,8 +745,14 @@ export function chordVersions(melody: readonly MelodyNote[], opts: HarmonizeOpti
 export function learnChordChoice(model: PreferenceModel, versions: readonly ChordVersion[], chosen: number, style: Style = "contemporary"): PreferenceModel {
   const c = versions.find((v) => v.index === chosen);
   if (!c) throw new Error(`harmonize: no version ${chosen}`);
-  return recordChoice(model, c.suggestion.features, versions.filter((v) => v !== c).map((v) => v.suggestion.features),
-    { base: defaultHarmonyWeights(style), rate: RATE });
+  return learnChordFeatures(model, c.suggestion.features, versions.filter((v) => v !== c).map((v) => v.suggestion.features), style);
+}
+
+/** The same from saved feature totals (a versions file): the chosen version's, and the others'. */
+export function learnChordFeatures(
+  model: PreferenceModel, chosen: Record<string, number>, others: readonly Record<string, number>[], style: Style = "contemporary",
+): PreferenceModel {
+  return recordChoice(model, chosen, [...others], { base: defaultHarmonyWeights(style), rate: RATE });
 }
 
 // ── learning from progressions people wrote ──
@@ -766,4 +806,35 @@ export function learnFromProgression(
   const ours = chordVersions(melody, { ...opts, weights, count: 3 });
   const given = progressionFeatures(melody, frames, opts);
   return recordChoice(model, given, ours.map((v) => v.suggestion.features), { base: defaultHarmonyWeights(style), rate: RATE });
+}
+
+// ── hearing it ──
+
+/**
+ * A plain comping voicing, only for listening to a suggestion: the root in the bass (E2 to D#3), the other notes
+ * close together from G3 up. Not an arrangement (that is `arrange`'s job).
+ */
+export function compVoicing(chord: { rootPc: number; pcs: readonly number[] }): number[] {
+  const root = mod12(chord.rootPc);
+  const bass = 40 + mod12(root - 4);
+  const upper = [...new Set(chord.pcs.map(mod12))].filter((pc) => pc !== root)
+    .map((pc) => 55 + mod12(pc - 7)).sort((a, b) => a - b);
+  return [bass, ...upper];
+}
+
+/** The melody (channel 1) and the suggestion's chords as held comping voicings (channel 2), each on its own track. */
+export function suggestionSmf(
+  melody: readonly MelodyNote[], s: ChordSuggestion, opts: { bpm?: number; ticksPerBeat?: number } = {},
+): Uint8Array {
+  const chords: MidiNote[] = s.chords.flatMap((c) => compVoicing(c).map((pitch) => ({
+    pitch, startTick: c.start, durationTicks: c.end - c.start, velocity: 64, channel: 1,
+  })));
+  return createMultiTrackSMF([
+    { name: "Melody", notes: melody.map((n) => ({ pitch: n.pitch, startTick: n.startTick, durationTicks: n.durationTicks, velocity: n.velocity ?? 96 })) },
+    { name: "Chords", notes: chords },
+  ], {
+    ...(opts.bpm !== undefined && { bpm: opts.bpm }),
+    ticksPerBeat: opts.ticksPerBeat ?? 480,
+    markers: s.chords.map((c) => ({ tick: c.start, text: c.symbol })),
+  });
 }

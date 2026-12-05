@@ -28,6 +28,9 @@
     },
     {
       "path": "../musicxml"
+    },
+    {
+      "path": "../harmonize"
     }
   ],
   "include": [

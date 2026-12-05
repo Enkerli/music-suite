@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { createPreferenceModel, framesFromLeadsheet, type MelodyNote } from "@enkerli/arrange";
 import {
   chordVersions, chordVocabulary, coreOf, defaultHarmonyWeights, degreeOf, estimateKey, learnChordChoice,
-  learnFromProgression, progressionFeatures, projectLabel, suggestChords, tonicPc,
+  learnFromProgression, progressionFeatures, projectLabel, suggestChords, suggestionSmf, compVoicing, tonicPc,
 } from "./harmonize.js";
 
 const table = JSON.parse(readFileSync(fileURLToPath(new URL("../../proggen/src/data/transitions.json", import.meta.url)), "utf8"));
@@ -132,6 +132,37 @@ describe("suggesting chords", () => {
       const s = suggestChords(ARPEGGIOS, { table, key: { tonic: "C", mode: "major" }, rhythm });
       for (const c of s.chords) expect(c.start % (span * 480)).toBe(0);
     }
+  });
+  it("holds a chord into a third bar only at a cost (stay@long), and counts each such bar", () => {
+    // eight bars of a C major pentatonic tune: one Cmaj7#11 fits all of it
+    const tune = line(Array.from({ length: 8 }, (_, i) => [[["C5", 2], ["E5", 2]], [["G5", 2], ["D5", 2]]][i % 2]!).flat() as [string, number][]);
+    const key = { tonic: "C", mode: "major" } as const;
+    const bars = (x: { start: number; end: number }) => (x.end - x.start) / 1920;
+    const free = suggestChords(tune, { table, key, weights: { "stay@long": 0 } });
+    expect(Math.max(...free.chords.map(bars))).toBeGreaterThan(2);
+    expect(free.features["stay@long"] ?? 0).toBeGreaterThan(0);   // counted whatever it weighs
+    const held = suggestChords(tune, { table, key, weights: { "stay@long": 5 } });
+    expect(Math.max(...held.chords.map(bars))).toBeLessThanOrEqual(2);
+    // the features count what the search paid: a chord held over n bar lines pays n - 1 of them
+    const crossings = (c: { start: number; end: number }) => Math.ceil(c.end / 1920) - 1 - Math.floor(c.start / 1920);
+    for (const s of [free, held]) {
+      expect(s.features["stay@long"] ?? 0).toBe(s.chords.reduce((n, c) => n + Math.max(0, crossings(c) - 1), 0));
+    }
+    const w = { ...defaultHarmonyWeights("contemporary"), "stay@long": 5 };
+    expect(held.cost).toBeCloseTo(dot(w, held.features), 6);
+  });
+});
+
+describe("hearing a suggestion", () => {
+  it("voices each chord with its root in the bass, the rest from G3 up", () => {
+    expect(compVoicing({ rootPc: 7, pcs: [7, 11, 2, 5] })).toEqual([43, 59, 62, 65]);
+    expect(compVoicing({ rootPc: 3, pcs: [3, 7, 10] })).toEqual([51, 55, 58]);
+  });
+  it("writes the melody and the chords as two tracks", () => {
+    const s = suggestChords(ARPEGGIOS, { table, key: { tonic: "C", mode: "major" }, style: "functional" });
+    const smf = suggestionSmf(ARPEGGIOS, s, { bpm: 100 });
+    expect(String.fromCharCode(...smf.slice(0, 4))).toBe("MThd");
+    expect(smf[11]).toBe(3);   // a conductor track, the melody, the chords
   });
 });
 

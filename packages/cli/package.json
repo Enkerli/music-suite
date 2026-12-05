@@ -26,6 +26,7 @@
     "@enkerli/rnd": "*",
     "@enkerli/arrange": "*",
     "@enkerli/melody": "*",
-    "@enkerli/musicxml": "*"
+    "@enkerli/musicxml": "*",
+    "@enkerli/harmonize": "*"
   }
 }

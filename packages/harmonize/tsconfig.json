@@ -4,7 +4,7 @@
     "rootDir": "src",
     "outDir": "dist"
   },
-  "references": [{ "path": "../theory" }, { "path": "../arrange" }],
+  "references": [{ "path": "../theory" }, { "path": "../arrange" }, { "path": "../midi" }],
   "include": ["src"],
   "exclude": ["src/**/*.test.ts"]
 }

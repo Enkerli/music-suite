@@ -23,7 +23,7 @@ import { readFileSync, writeFileSync, createWriteStream, readdirSync, statSync, 
 import { join, dirname } from "node:path";
 import { createInterface } from "node:readline";
 import {
-  chordInfo, patternInfo, upiInfo, isPolyUpi, polyUpiInfo, generateInfo, smfFromBars, renderVane,
+  chordInfo, patternInfo, upiInfo, proggenTablePath, isPolyUpi, polyUpiInfo, generateInfo, smfFromBars, renderVane,
   accompany, learnStyle, learnCompModel, noteNameToMidi, notesFromPhrase, performPhrase, startBridge,
   listMidiPorts, resolveMidiPort, createMidiPlayer,
   sendMessage, toNdjson, parseNdjson, summarizeMessage, describeManifest,
@@ -49,6 +49,10 @@ import {
   generateMelody, melodyVersions, learnFromExample, defaultMelodyWeights, FORMS, type FormName,
 } from "@enkerli/melody";
 import { pcToName } from "@enkerli/theory";
+import {
+  suggestChords, chordVersions, learnChordFeatures, learnFromProgression, suggestionSmf, defaultHarmonyWeights,
+  tonicPc, type ChordSuggestion, type HarmonizeOptions, type Key, type Style, type Palette, type HarmonicRhythm,
+} from "@enkerli/harmonize";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
@@ -128,6 +132,18 @@ const USAGE = `msuite <command> …\n  --version                      which buil
                                         against the melody, each with its own rhythm; the melody
                                         and each line get a track
   counter --choose K --versions-file stem.versions.json --model counter-taste.json
+  chords (--melody line.mid | --line "Eb5:1 D5:1 …" | --leadsheet song.mxl) [--key Eb|Cm] [--style contemporary|functional]
+         [--palette triads|sevenths|all] [--rhythm bar|half|beat] [--beats-per-bar N] [--model chord-taste.json]
+         [--explain] [-o chords.mid] [--bpm N] [--versions N [--seed N]] [--arrange soli.mid [--section …]] [--json]
+                                        chords for a melody (docs/HARMONIZE.md): bar notation out, ready for
+                                        arrange --chords; --explain says how each note sits on its chord and what
+                                        came second; -o writes the melody with plain comping chords to hear it;
+                                        from a lead sheet, its own chords are shown beside for comparison.
+                                        Piped, only the bars are printed
+  chords --choose K --versions-file stem.versions.json --model chord-taste.json
+  chords --learn-from song.mxl --model chord-taste.json [--style …]
+                                        learn from a lead sheet's own chords: they are preferred over the
+                                        versions suggested for its melody (only feature totals are kept)
   melody [--chords "<bars>"] [-o line.mid] [--seed N] [--range D4:G5] [--density 3.5] [--form aaba|abab|sentence|abac]
          [--chromatic 0..1] [--model melody-taste.json] [--versions N]
          [--arrange soli.mid [--arrange-model taste.json] [--section sax-soli|barbershop|satb]]
@@ -307,6 +323,47 @@ function readLineArg(args: Args, cmd: string, tpb: number): MelodyNote[] {
   } else throw new Error(`${cmd}: give a line with --melody line.mid or --line "Eb5:1 D5:1 …"`);
   if (!melody.length) throw new Error(`${cmd}: the melody has no notes`);
   return melody;
+}
+
+/** "Eb", "Ebm", "C minor", "F# major" as a key. */
+function parseKeyArg(text: string): Key {
+  const m = /^\s*([A-Ga-g][#b]?)\s*(m|min|minor|maj|major)?\s*$/.exec(text);
+  if (!m) throw new Error(`chords: --key like Eb, Cm or "F# minor", not "${text}"`);
+  const tonic = m[1]![0]!.toUpperCase() + m[1]!.slice(1);
+  tonicPc(tonic);
+  return { tonic, mode: m[2] && m[2].startsWith("m") && !m[2].startsWith("maj") ? "minor" : "major" };
+}
+
+/** A key signature (fifths, mode) as a key. */
+function keyOfSignature(k: { fifths: number; mode: "major" | "minor" }): Key {
+  const i = Math.max(0, Math.min(14, k.fifths + 7));
+  const major = ["Cb", "Gb", "Db", "Ab", "Eb", "Bb", "F", "C", "G", "D", "A", "E", "B", "F#", "C#"];
+  const minor = ["Ab", "Eb", "Bb", "F", "C", "G", "D", "A", "E", "B", "F#", "C#", "G#", "D#", "A#"];
+  return { tonic: (k.mode === "minor" ? minor : major)[i]!, mode: k.mode };
+}
+
+/** The share of beats where a suggestion's chord has the same root as the lead sheet's. */
+function rootAgreement(s: ChordSuggestion, frames: readonly Frame[], tpb: number): number {
+  const end = Math.min(s.chords[s.chords.length - 1]?.end ?? 0, frames[frames.length - 1]?.end ?? 0);
+  let same = 0, n = 0;
+  for (let t = 0; t < end; t += tpb) {
+    const a = s.chords.find((c) => c.start <= t && t < c.end), b = frames.find((f) => f.start <= t && t < f.end);
+    if (!a || !b) continue;
+    n++;
+    if (a.rootPc % 12 === ((b.chord.rootPc % 12) + 12) % 12) same++;
+  }
+  return n ? same / n : 0;
+}
+
+/** Frames as bar notation, one chord per change (bars of barTicks). */
+function barsOf(frames: readonly Frame[], barTicks: number): string {
+  const bars: string[][] = [];
+  for (const f of frames) {
+    const b = Math.floor(f.start / barTicks);
+    while (bars.length <= b) bars.push([]);
+    bars[b]!.push(f.chord.symbol);
+  }
+  return bars.map((b) => b.join(" ") || "%").join(" | ");
 }
 
 /** Read all of stdin. Async (not readFileSync(0)): a pipe from a slow writer
@@ -1278,6 +1335,131 @@ async function main(): Promise<number> {
       for (const p of r.parts.slice(1)) console.log(`${p.part.name}: ${p.notes.map((n) => `${nm(n.pitch)}:${n.durationTicks / tpb}`).join(" ")}`);
       const s = r.trace.summary;
       console.log(`counter: ${s.notes} notes · ${Object.entries(s.techniques).map(([k, v]) => `${k} ${v}`).join(", ")} · cost ${s.cost}`);
+      return 0;
+    }
+    case "chords": {
+      // docs/HARMONIZE.md: chords for a melody, in versions a taste learns from.
+      const tpb = 480;
+      const style = (one(args, "style") ?? "contemporary") as Style;
+      if (style !== "contemporary" && style !== "functional") throw new Error(`chords: --style contemporary or functional, not "${style}"`);
+      const modelPath = one(args, "model");
+      const loadModel = () => (modelPath && existsSync(modelPath)
+        ? parsePreferenceModel(readFileSync(modelPath, "utf8"), "harmonize")
+        : createPreferenceModel("harmonize"));
+      const choose = one(args, "choose");
+      if (choose !== undefined) {
+        const vf = one(args, "versions-file");
+        if (!vf || !modelPath) throw new Error("chords: --choose K needs --versions-file <file> and --model <chord-taste.json>");
+        const saved = JSON.parse(readFileSync(vf, "utf8")) as { style?: Style; versions: { index: number; lean: string; leadsheet: string; features: Record<string, number> }[] };
+        const pick = saved.versions.find((v) => v.index === Number(choose));
+        if (!pick) throw new Error(`chords: no version ${choose} in ${vf} (there are ${saved.versions.map((v) => v.index).join(", ")})`);
+        const model = learnChordFeatures(loadModel(), pick.features, saved.versions.filter((v) => v !== pick).map((v) => v.features), saved.style ?? style);
+        writeFileSync(modelPath, serializePreferenceModel(model));
+        console.log(`chords: learned from your pick (version ${pick.index}, ${pick.lean}); ${model.choices} choice${model.choices === 1 ? "" : "s"} so far → ${modelPath}`);
+        return 0;
+      }
+      const table = JSON.parse(readFileSync(proggenTablePath(), "utf8")) as HarmonizeOptions["table"];
+      const keyArg = one(args, "key");
+      const palette = one(args, "palette") as Palette | undefined;
+      const rhythm = one(args, "rhythm") as HarmonicRhythm | undefined;
+      if (palette && !["triads", "sevenths", "all"].includes(palette)) throw new Error(`chords: --palette triads, sevenths or all, not "${palette}"`);
+      if (rhythm && !["bar", "half", "beat"].includes(rhythm)) throw new Error(`chords: --rhythm bar, half or beat, not "${rhythm}"`);
+      const learnFrom = one(args, "learn-from");
+      const sheetPath = learnFrom ?? one(args, "leadsheet");
+      let leadsheet: Leadsheet | undefined;
+      let melody: MelodyNote[];
+      let sheetFrames: Frame[] | undefined;
+      if (sheetPath) {
+        leadsheet = readLeadsheetFile(sheetPath, tpb);
+        for (const w of leadsheet.warnings) console.error(`chords: ${sheetPath}: ${w}`);
+        melody = leadsheet.notes;
+        if (!melody.length) throw new Error(`chords: ${sheetPath} has no melody notes`);
+        const last = leadsheet.measures[leadsheet.measures.length - 1];
+        if (leadsheet.harmonies.length) sheetFrames = framesFromChordTimes(leadsheet.harmonies, last ? last.startTick + last.lengthTicks : 0);
+      } else melody = readLineArg(args, "chords", tpb);
+      const bpb = one(args, "beats-per-bar") !== undefined ? Number(one(args, "beats-per-bar"))
+        : leadsheet ? leadsheet.time.beats * 4 / leadsheet.time.beatType : 4;
+      // A pickup: everything moves later by what the first bar lacks, so the chords' bars are the sheet's bars.
+      const pickup = leadsheet?.pickup && leadsheet.measures[0] ? Math.max(0, Math.round(bpb * tpb) - leadsheet.measures[0].lengthTicks) : 0;
+      if (pickup) {
+        melody = melody.map((n) => ({ ...n, startTick: n.startTick + pickup }));
+        sheetFrames = sheetFrames?.map((f) => ({ ...f, start: f.start + pickup, end: f.end + pickup }));
+      }
+      // The key: --key, else the lead sheet's own, else estimated from the melody.
+      const key = keyArg ? parseKeyArg(keyArg) : leadsheet ? keyOfSignature(leadsheet.key) : undefined;
+      const keySource = keyArg ? "" : leadsheet ? " (from the lead sheet)" : " (estimated from the melody)";
+      const opts: HarmonizeOptions = {
+        table, ticksPerBeat: tpb, beatsPerBar: bpb, style,
+        ...(key && { key }),
+        ...(palette && { palette }), ...(rhythm && { rhythm }),
+        ...(modelPath && { weights: effectiveWeights(loadModel(), defaultHarmonyWeights(style)) }),
+      };
+      if (learnFrom) {
+        if (!modelPath) throw new Error("chords: --learn-from needs --model <chord-taste.json>");
+        if (!sheetFrames) throw new Error(`chords: ${learnFrom} has no chord symbols to learn from`);
+        const model = learnFromProgression(loadModel(), melody, sheetFrames, opts);
+        writeFileSync(modelPath, serializePreferenceModel(model));
+        console.log(`chords: learned from the chords of ${leadsheet?.title || learnFrom}; ${model.choices} so far → ${modelPath}`);
+        return 0;
+      }
+      const piped = !process.stdout.isTTY && !args.flags.has("explain") && !args.flags.has("json");
+      const say = (t: string) => (piped ? console.error(t) : console.log(t));
+      const bpm = one(args, "bpm") !== undefined ? Number(one(args, "bpm")) : leadsheet?.tempo;
+      const smfOpts = { ticksPerBeat: tpb, ...(bpm !== undefined && { bpm }) };
+      const keyWords = (k: Key) => `${k.tonic} ${k.mode}${keySource}${pickup ? ", after a pickup" : ""}`;
+      const nVersions = Number(one(args, "versions") ?? 1);
+      if (nVersions > 1) {
+        const out = one(args, "out");
+        const stem = (out ?? "chords.mid").replace(/\.midi?$/i, "");
+        const vs = chordVersions(melody, { ...opts, count: nVersions, seed: Number(one(args, "seed") ?? 1) });
+        say(`chords: key ${keyWords(vs[0]!.suggestion.key)} · ${style}`);
+        for (const v of vs) {
+          if (out) writeFileSync(`${stem}.v${v.index}.mid`, suggestionSmf(melody, v.suggestion, smfOpts));
+          say(`version ${v.index} (${v.lean})${out ? `  → ${stem}.v${v.index}.mid` : ""}`);
+          say(`  ${v.suggestion.leadsheet}`);
+        }
+        const vf = `${stem}.versions.json`;
+        writeFileSync(vf, JSON.stringify({
+          style, key: vs[0]!.suggestion.key,
+          versions: vs.map((v) => ({ index: v.index, lean: v.lean, leadsheet: v.suggestion.leadsheet, features: v.suggestion.features })),
+        }, null, 1) + "\n");
+        say(`wrote ${vf}`);
+        if (vs.length < nVersions) say(`(only ${vs.length} versions differ enough on this melody)`);
+        say(`listen, then: msuite chords --choose <n> --versions-file ${vf} --model ${modelPath ?? "chord-taste.json"}`);
+        return 0;
+      }
+      const s = suggestChords(melody, opts);
+      if (args.flags.has("json")) { console.log(JSON.stringify({ key: s.key, leadsheet: s.leadsheet, chords: s.chords, trace: s.trace }, null, 1)); return 0; }
+      if (piped) { process.stdout.write(s.leadsheet + "\n"); }
+      else {
+        console.log(`chords: key ${keyWords(s.key)} · ${style}`);
+        console.log(s.leadsheet);
+      }
+      if (sheetFrames) {
+        const agree = rootAgreement(s, sheetFrames, tpb);
+        say(`the lead sheet's own: ${barsOf(sheetFrames, tpb * bpb)}`);
+        say(`same root as the lead sheet on ${Math.round(agree * 100)}% of beats (a different chord is not a wrong one)`);
+      }
+      if (args.flags.has("explain")) {
+        for (const t of s.trace) {
+          const notes = t.notes.map((n) => `${pcToName(n.pitch % 12)}${Math.floor(n.pitch / 12) - 1} ${n.role}${n.degree ? ` (${n.degree})` : ""}`);
+          console.log(`${t.symbol.padEnd(10)} ${t.label.padEnd(10)} ${notes.join(", ") || "no melody"}`);
+          console.log(`           ${t.why}` + (t.runnerUp ? `; over ${t.runnerUp.symbol} (+${t.runnerUp.margin}): ${t.runnerUp.decidedBy}` : ""));
+        }
+      }
+      const out = one(args, "out");
+      if (out) { writeFileSync(out, suggestionSmf(melody, s, smfOpts)); say(`wrote ${out}: the melody and the chords, a track each`); }
+      const arrOut = one(args, "arrange");
+      if (arrOut) {
+        const sectionId = one(args, "section") ?? "sax-soli";
+        const section = SECTIONS[sectionId];
+        if (!section) throw new Error(`chords: unknown section "${sectionId}" (known: ${Object.keys(SECTIONS).join(", ")})`);
+        const r = arrange(melody, s.frames, { section, ticksPerBeat: tpb, weights: arrangeDefaultWeights() });
+        writeFileSync(arrOut, arrangementSmf(r, s.frames, smfOpts));
+        say(`wrote ${arrOut}: ${sectionId}, ${section.length} tracks`);
+      }
+      if (!piped && !out && !arrOut && !args.flags.has("explain"))
+        console.log("(add --explain for why, --versions 3 to compare, -o chords.mid to hear it, --arrange soli.mid to voice it)");
       return 0;
     }
     case "melody": {
