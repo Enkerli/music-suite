@@ -204,14 +204,21 @@ function blockCandidates(
       if (c) out.push(c);
     }
   }
-  // Five different notes: the four members plus a tension of the chord-scale.
+  // Five notes with a tension: the root in the baritone (§14: the baritone takes the root), and over it four
+  // notes in drop 2: the other members and a tension of the chord-scale (with the root on top, the tension
+  // takes the fifth's place).
   const scale = chordScaleFor(chord.rootPc, chord.pcs);
   if (scale) {
+    const r = mod12(chord.rootPc);
     const pref = [2, 9, 5, 6, 1, 3, 8].map((i) => mod12(chord.rootPc + i));
     const t = pref.find((pc) => scale.tensions.includes(pc) && !m.pcs.includes(pc) && pc !== mod12(lead));
-    if (t !== undefined) {
-      const five = closeBelow(lead, [...m.pcs, t]);
-      if (five) add("five", drop(five, [2, 4]), `five notes with a tension, drop 2 and 4${sub}`);
+    // (when a tension already stands in for the root, drop 2 over the root is this voicing: nothing to add)
+    if (t !== undefined && m.pcs.includes(r)) {
+      const upper = mod12(lead) === r
+        ? [r, ...m.pcs.filter((pc, i) => pc !== r && i !== 2), t]
+        : [...m.pcs.filter((pc) => pc !== r), t];
+      const four = closeBelow(lead, upper);
+      if (four) add("five", rootBass(drop(four, [2]), chord.rootPc), `five notes: the root in the baritone, a tension above, drop 2${sub}`);
     }
   }
   // Spread: root in the bass, a guide tone (third or seventh) above it.
@@ -495,8 +502,11 @@ function approachCandidates(ctx: NoteContext, parts: readonly Part[], opts: Cand
       for (const t of blockCandidates(next.lead, next.chord, ctx, parts, opts)) {
         if (!["close", "drop2"].includes(t.technique)) continue;
         if (steps(next.lead, Math.sign(delta)) !== lead) continue;
-        const moved = t.notes.map((n, i) => (n === null ? null : i === parts.length - 1 ? n : steps(n, Math.sign(delta))));
-        const c = finish("approach-diatonic", moved, `the next voicing (${t.technique}) a scale step ${delta > 0 ? "above" : "below"}, bass held`,
+        // (the baritone on this chord's root, under the moved voices)
+        const upper = t.notes.slice(0, -1).map((n) => (n === null ? null : steps(n, Math.sign(delta))));
+        const low = Math.min(...upper.filter((n): n is number => n !== null));
+        const moved = [...upper, noteBelow(ctx.chord.rootPc, low)];
+        const c = finish("approach-diatonic", moved, `the next voicing (${t.technique}) a scale step ${delta > 0 ? "above" : "below"}, the root in the baritone`,
           ctx, parts, opts, ctx.chord);
         if (c) out.push(c);
       }

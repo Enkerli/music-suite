@@ -73,7 +73,7 @@ same kind of named costs.
 
 | Section | Parts | The melody goes to | What it leans on |
 | --- | --- | --- | --- |
-| Five saxes (`sax-soli`) | alto 1, alto 2, tenor 1, tenor 2, baritone; one written range, C4–C6, moved by each transposition | alto 1, on top | drop 2, close, five-part, quartal; the baritone mostly on the root |
+| Five saxes (`sax-soli`) | alto 1, alto 2, tenor 1, tenor 2, baritone; one written range, C4–C6, moved by each transposition | alto 1, on top | drop 2, close, five-part, quartal; the baritone on the root |
 | Barbershop (`barbershop`) | tenor, lead, baritone, bass | the lead, under the tenor | the bass on roots and fifths, the baritone free to cross the lead, ring |
 | Choir (`satb`) | soprano, alto, tenor, bass | the soprano | complete chords, leading tones up, sevenths down, no parallel fifths or octaves, held voices tied |
 | Lines against it (page and `msuite counter`) | the melody and one or two lines | stays itself | contrary motion, moving while the melody holds, echoes of its figures |

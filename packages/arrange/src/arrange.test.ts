@@ -133,3 +133,41 @@ describe("frames from chord symbols at exact positions (a lead sheet read from M
     expect(f[1]!.chord.pcs.sort((a, b) => a - b)).toEqual([0, 4, 7, 10]);
   });
 });
+
+describe("arrange: the baritone sax on the root (§14)", () => {
+  // A longer line too, with tensions on long notes (where the five-note voicing is chosen) and approach notes.
+  const D = { chords: "Dm7 | G7 | Cmaj7 | A7 | Dm7 | G7 | C6", mel: line([["F5", 1], ["E5", 1], ["D5", 1], ["C5", 1], ["B4", 2], ["A4", 2],
+    ["E5", 4], ["G5", 2], ["Bb4", 1], ["Db5", 1], ["A4", 3], ["E5", 1], ["F5", 2], ["Ab4", 2], ["A4", 4]]) };
+  for (const [name, ph] of Object.entries({ A, B, C, D })) {
+    it(`phrase ${name}: every candidate puts the baritone on the root of the chord the saxes play, or rests it`, () => {
+      const frames = framesFromLeadsheet(ph.chords);
+      const r = arrange(ph.mel, frames);
+      const mel = monophonic(ph.mel);
+      let checked = 0;
+      r.candidates.forEach((cands, i) => {
+        const chord = chordFor(mel[i]!, frames, 480);
+        const next = mel[i + 1] ? { lead: mel[i + 1]!.pitch, chord: chordFor(mel[i + 1]!, frames, 480) } : undefined;
+        for (const c of cands) {
+          const bari = c.notes[c.notes.length - 1];
+          if (bari === null || bari === undefined || c.technique === "unison") continue;
+          // The chord the saxes play: the lead sheet's, or for an approach the passing chord (the next chord's
+          // dominant, or the next voicing moved by the lead's half step).
+          const root = c.technique === "approach-dominant" ? next!.chord.rootPc + 7
+            : c.technique === "approach-chromatic" ? next!.chord.rootPc + (mel[i]!.pitch - next!.lead)
+            : chord.rootPc;
+          expect(((bari - root) % 12 + 12) % 12, `${name} note ${i} ${c.technique} ${c.notes.join(" ")}`).toBe(0);
+          checked++;
+        }
+      });
+      expect(checked).toBeGreaterThan(mel.length);
+    });
+  }
+
+  it("the five-note voicing keeps five different notes when the lead isn't the root", () => {
+    const r = arrange(line([["E5", 4]]), framesFromLeadsheet("Cmaj7"));
+    const five = r.candidates[0]!.find((c) => c.technique === "five");
+    expect(five).toBeDefined();
+    expect(new Set(five!.notes.map((n) => n! % 12)).size).toBe(5);
+    expect(five!.notes[4]! % 12).toBe(0);
+  });
+});

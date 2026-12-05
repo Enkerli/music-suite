@@ -182,17 +182,23 @@ voicings. A search then picks among the candidates (§7).
 
 | Technique | What it does | Where it tends to fit |
 |---|---|---|
-| **4-way close + lead doubled** | Four chord notes within an octave under the lead; the baritone doubles the lead an octave below | Lead in a high-middle register, short notes, fast passages |
-| **Drop 2** | Close voicing with the second voice from the top dropped an octave; the baritone doubles the lead an octave below, or takes the root | Lead in the middle register; the most common soli sound |
+| **4-way close** | Four chord notes within an octave, the lead on top; the baritone on the root below them | Lead in a high-middle register, short notes, fast passages |
+| **Drop 2** | Close voicing with the second voice from the top dropped an octave; the baritone on the root | Lead in the middle register; the most common soli sound |
 | **Drop 2 and 4** | The second and fourth voices dropped an octave | Wider; lower or longer notes |
 | **Drop 3** | The third voice dropped | An alternative to drop 2 |
-| **Five-part with a tension** | Five different notes: one note is replaced by a tension (9 for the root, 13 for the 5th, 11 for the 3rd on minor chords), with the baritone on the root or 5th | Long notes, ends of phrases, rich chords |
-| **Spread** | Root or 5th in the baritone, the guide tones (3rd and 7th) in the middle, tensions on top | Long final notes; a low lead with room above the baritone |
+| **Five-part with a tension** | Five different notes: the root in the baritone, and over it, in drop 2, the other chord notes and a tension of the chord scale (with the root in the lead, the tension takes the 5th's place) | Long notes, ends of phrases, rich chords |
+| **Spread** | The root in the baritone, a guide tone (3rd or 7th) above it, the other notes on top | Long final notes; a low lead with room above the baritone |
 | **Quartal** | Fourths stacked down from the lead within the chord scale (perfect, or a diatonic augmented fourth), the baritone on the root | Modal passages, open sounds; a contrast with tertian blocks |
 | **Unison / octaves** | Every horn on the lead, in one or two octaves | Lines too low or too fast to voice; a deliberate contrast |
 
-**The baritone takes the root by default** (§14). Doubling the lead is an
-option, not the habit.
+**The baritone takes the root** (§14): the root of the chord the saxes
+sound. For an approach chord (§6.2) that is the passing chord's root: the
+dominant's root, or for chromatic planing the next root moved by the same
+half step; a diatonic approach keeps the current chord's root under the
+moved voices. Only unison, a deliberate contrast, takes it elsewhere. Across
+60 OpenEWLD tunes arranged for the saxes, the baritone left the lead sheet's
+root on 429 notes before this rule and on 92 after, all of them approach
+chords on their own roots (unison not counted).
 
 **The chord's notes** come from theory's `chordScaleFor`: chord tones,
 usable tensions and avoid notes. Which tensions are allowed is an option,
@@ -212,9 +218,9 @@ arranger reuses these.
 
 | Technique | What it does |
 |---|---|
-| **Diatonic (scale-chord)** | Voices the passing note with the chord scale's own notes in the same voicing shape |
-| **Chromatic parallel** | Moves the whole target voicing a half step, approaching the next chord from above or below |
-| **Dominant approach** | Voices the passing note as part of the target chord's V7 (or its ♭9 form) |
+| **Diatonic (scale-chord)** | Moves the next chord's voicing a step along the chord scale, with the current chord's root in the baritone |
+| **Chromatic parallel** | Moves the whole target voicing a half step, approaching the next chord from above or below; the baritone moves too, so it sounds the passing chord's root |
+| **Dominant approach** | Voices the passing note as part of the target chord's V7 (or its ♭9 form), the baritone on the V's root |
 | **Diminished approach** | Voices the passing note as a diminished seventh chord. Over a 6th chord this is the "6th–diminished" scale approach |
 | **Planing** | Moves the previous voicing's shape in parallel with the lead |
 | **Leave it in unison** | For fast ornaments, where voicing would make the line muddy |
@@ -450,7 +456,7 @@ It checks:
 1. **Ranges:** one written range for every saxophone, low C to the C two
    octaves above, as soft limits (§4). The output is for softsynths, not
    for parts handed to players.
-2. **Baritone:** mostly the root. Not a fan of doubling.
+2. **Baritone:** the root (2026-12-05: in every voicing but unison; see §6.1). Not a fan of doubling.
 3. **Low intervals:** by the spectrum, not a table: narrow intervals are
    avoided low down, and almost anything goes high up, microtuning included
    (§6.3, rule 2).
