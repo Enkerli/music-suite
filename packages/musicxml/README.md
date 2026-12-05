@@ -5,7 +5,10 @@ MusicXML in and out, for the arranger ([docs/ARRANGE.md](../../docs/ARRANGE.md))
 - **In: lead sheets.** `readLeadsheet(xml)` returns the melody (one voice of the first part, tied notes joined,
   grace notes left out), the chord symbols at their exact positions (as the suite's symbols: `Bbmaj7`, `G7b9`,
   `Cm7/Bb`, `D7sus4`), the key, the time, the tempo and the bars (a pickup kept as it is). Repeats and first and
-  second endings are played out. `readScoreParts(xml)` reads every part, for four-part scores.
+  second endings are played out. Chord symbols written one after another before a note with no `<offset>` (how
+  OpenEWLD writes a change on a long note) are spread evenly over that note, each on the nearest beat: Ebmaj7 then
+  Cm7 on a 2/2 whole note fall a half note apart. With more symbols than the note has beats, they go off the beat
+  and a warning says so. `readScoreParts(xml)` reads every part, for four-part scores.
 - **Compressed files.** `unzipMxl(bytes, inflateRaw)` finds the score in a `.mxl` (through `META-INF/container.xml`,
   or the first score in the archive when that file can't be read). The deflate is passed in, so the package
   needs nothing else; in Node it's `zlib.inflateRawSync`.
