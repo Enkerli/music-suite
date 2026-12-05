@@ -1,4 +1,4 @@
-/* Arranger: tokens only (packages/ui/DESIGN.md). */
+/* Consort (formerly the Arranger): tokens only (packages/ui/DESIGN.md). */
 body { margin: 0; background: var(--es-bg); }
 .ar-app { max-width: 1100px; margin: 0 auto; padding: var(--es-space-4); display: grid; gap: var(--es-space-4); }
 .ar-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--es-space-4); flex-wrap: wrap; }
@@ -52,3 +52,15 @@ body { margin: 0; background: var(--es-bg); }
 .ar-why li { padding: var(--es-space-1) var(--es-space-2); border-left: 2px solid var(--es-border, currentColor); }
 .ar-why .ar-notes, .ar-why .ar-note { display: block; margin-top: 2px; }
 .ar-why .ar-notes { font-size: 0.85em; }
+/* Settings: folded under each step, grouped by what they act on */
+.ar-settings { border-top: 1px solid var(--es-border-soft); padding-top: var(--es-space-2); display: grid; gap: var(--es-space-2); }
+.ar-settings > summary { cursor: pointer; color: var(--es-fg); font-size: var(--es-text-sm); }
+.ar-settings[open] > summary { margin-bottom: var(--es-space-2); }
+.ar-fieldset { border: 1px solid var(--es-border-soft); border-radius: var(--es-radius-sm); margin: 0; padding: var(--es-space-2); display: grid; gap: var(--es-space-2); }
+.ar-fieldset legend { color: var(--es-fg-2); font-size: var(--es-text-sm); padding: 0 var(--es-space-1); }
+.ar-slider input[type="range"] { width: 11rem; max-width: 100%; }
+.ar-parts { display: grid; gap: var(--es-space-1); }
+.ar-part { align-items: center; }
+.ar-part-name { min-width: 9rem; color: var(--es-fg); font-size: var(--es-text-sm); }
+.ar-head .ar-check { margin-top: var(--es-space-1); font-size: var(--es-text-sm); }
+.ar-fieldset > .es-btn { justify-self: start; }

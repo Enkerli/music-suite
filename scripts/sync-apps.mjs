@@ -36,7 +36,7 @@ const MANIFEST = [
   { slug: "midicurator",      title: "MIDIcurator",          kind: "workspace", workspace: "midi-curator" },
   { slug: "pickpcs",          title: "PickPCS",              kind: "workspace", workspace: "concentric-pcs-picker" },
   { slug: "chord-dictionary", title: "Chord Dictionary",     kind: "workspace", workspace: "chord-dictionary" },
-  { slug: "arranger",         title: "Arranger",             kind: "workspace", workspace: "arranger" },
+  { slug: "arranger",         title: "Consort",              kind: "workspace", workspace: "arranger" },
   { slug: "exquisite",        title: "Exquisite Fingerings", kind: "workspace", workspace: "exquisite-fingerings" },
   { slug: "style-gallery",    title: "Style Gallery",        kind: "vite",      dir: join(ROOT, "apps", "style-gallery") },
   // Consolidated plugin WebUIs: source lives here; each JUCE plugin (separate

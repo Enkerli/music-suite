@@ -18,7 +18,7 @@ that adds or removes a deliverable. Vocabulary lives in
 | ProgGenie | `aumi Prst` | AU·VST3·Standalone·AUv3 | Chord-progression generator/editor over corpus statistics |
 | MIDIcurator | `aumi Mcur` | AU·VST3·Standalone·AUv3 | Clip library and curation; host-synced auditioning; file-backed library |
 | Suite Workspace | `aumi Wksp` | AU·VST3·Standalone·AUv3; LV2·VST3·CLAP·Standalone on Linux | The workspace webapp in a DAW: bus notes out as host MIDI, host MIDI in to bindings |
-| Arranger | `aumi Arrg` | AU·VST3·CLAP·Standalone·AUv3; LV2·VST3·CLAP·Standalone on Linux (in this repo, `plugins/arranger`; built for every platform by `arranger-plugin.yml`, not yet in `suite-build`) | The Arranger page in a DAW: the chosen version plays with the host, a MIDI channel per part; records a line from MIDI in |
+| Consort (formerly the Arranger) | `aumi Arrg` | AU·VST3·CLAP·Standalone·AUv3; LV2·VST3·CLAP·Standalone on Linux (in this repo, `plugins/arranger`; built for every platform by `consort-plugin.yml`, not yet in `suite-build`) | The Consort page in a DAW: the chosen version plays with the host, a MIDI channel per part; records a line from MIDI in |
 | RND Companion | `aumi Rndc` | AUv3·AU·VST3·CLAP·LV2·Standalone (its repo's CMake; not yet in `suite-build`) | Capture, send and curate patch seeds on a Cymaforma RND Synth, over SysEx |
 
 Planned, not built: a Twirl plugin (an aumi MIDI effect on the Workspace
@@ -50,7 +50,7 @@ on Pages. The slugs above are checked against `scripts/sync-apps.mjs`'s
 | accompaniment | GloriArp's engine: curated phrases reharmonized across a progression, seeded |
 | arrange | One line in, an ensemble out: a melody voiced for a section (sax soli first), whole-phrase search, traced ([ARRANGE.md](ARRANGE.md)) |
 | melody | Melodies over a progression: a motive developed through a form, ranked by a taste learned from your choices ([ARRANGE.md](ARRANGE.md) §15) |
-| harmonize | Chords for a melody: the corpus's chords in a key (plus colour chords in the contemporary style), ranked over the whole melody by named features, in versions a taste learns from; traced ([HARMONIZE.md](HARMONIZE.md); `msuite chords`, the Arranger page) |
+| harmonize | Chords for a melody: the corpus's chords in a key (plus colour chords in the contemporary style), ranked over the whole melody by named features, in versions a taste learns from; traced ([HARMONIZE.md](HARMONIZE.md); `msuite chords`, the Consort page) |
 | musicxml | MusicXML in and out: lead sheets read (melody, chord symbols, repeats played out), arrangements written as scores with transposing parts ([ARRANGING_EXAMPLES.md](ARRANGING_EXAMPLES.md)) |
 | control | Binding layer: keyboard / MIDI-CC / MIDI-note → param/command via tool manifests |
 | drumsynth | A small synthesised drum kit — x0x-style voices, no samples, ten sounds on ten distinct pitch classes. Renders hits for `msuite upi --wav`, the examples and the Workspace |

@@ -20,8 +20,8 @@ They are built separately, though. Where they don't join yet, this page says so.
 
 | | Built | Checked by numbers | Heard |
 | --- | --- | --- | --- |
-| **Arranging** | Engine (`@enkerli/arrange`, `@enkerli/melody`, and `@enkerli/harmonize` for chords under a melody), CLI, the Arranger page, the Arranger plugin (Linux), the FM-1 port and playflow (mvane yard 0.21-dev) | Tests in each package; the C port matches the suite on 29 phrases (302 notes, 3,078 candidates) | The page plays it in a browser; a first session on an FM-1; **not yet in a DAW** |
-| **Tuning** | Engine (`@enkerli/theory`'s `intonation.ts`), the Arranger page's preview, the FM-1's TUNING in CHORDS mode and the arranger (mvane yard 0.22-dev) | 19 tests; the C port matches on 2,946 steps (worst 0.0002 cent) | The page's preview; a first session on an FM-1; the plugin still sends equal temperament |
+| **Arranging** | Engine (`@enkerli/arrange`, `@enkerli/melody`, and `@enkerli/harmonize` for chords under a melody), CLI, the Consort page, the Consort plugin (Linux), the FM-1 port and playflow (mvane yard 0.21-dev) | Tests in each package; the C port matches the suite on 29 phrases (302 notes, 3,078 candidates) | The page plays it in a browser; a first session on an FM-1; **not yet in a DAW** |
+| **Tuning** | Engine (`@enkerli/theory`'s `intonation.ts`), the Consort page's preview, the FM-1's TUNING in CHORDS mode and the arranger (mvane yard 0.22-dev) | 19 tests; the C port matches on 2,946 steps (worst 0.0002 cent) | The page's preview; a first session on an FM-1; the plugin still sends equal temperament |
 | **Cushion** | DSP core, measurements, a plugin with its own panel, light or dark (0.3.0): VST3 and LV2 on Linux, AU and VST3 on macOS (auval passes), AUv3 on iPadOS (built unsigned) | Decay on target, smooth tail, no ringing, in tune, against Vane's Room, Schroeder and noise | **Not yet judged by ear** |
 
 **One question runs through all three:** can you answer "why did it do that?" Each one has a place that answers it:
@@ -80,7 +80,7 @@ same kind of named costs.
 
 ### What you can tweak
 
-**On the [Arranger page](https://enkerli.github.io/music-suite/apps/arranger/)** (`apps/arranger`, or the Arranger
+**On the [Consort page](https://enkerli.github.io/music-suite/apps/arranger/)** (`apps/arranger`, or the Consort
 plugin, which is the same page):
 
 | Step | Controls |
@@ -146,7 +146,7 @@ style: three chord versions to play with the line, each chord with its reasons (
 pick becomes step 1, the line becomes the melody, and voicings follow. A melody written in step 2 can be
 re-harmonized the same way (**Suggest other chords for it**). [Chords for a Melody](HARMONIZE.md) has the details.
 
-**C. In a DAW (the Arranger plugin; built and run on Linux, not yet tried in a DAW).**
+**C. In a DAW (the Consort plugin; built and run on Linux, not yet tried in a DAW).**
 1. Put the plugin on a MIDI track.
 2. Type or generate chords.
 3. **Record from MIDI in**: play a line over the looping chords (or play the line and its chords together, and the
@@ -214,7 +214,7 @@ can carry (one per note, over MPE). Three rules:
 
 | Where | What | Settings |
 | --- | --- | --- |
-| Arranger page, **Tuning** (step 2) | the seventh rule | Equal temperament; Just: minor sevenths 7/4; Just: dominant sevenths 7/4; Just: sevenths free (9/5 in m7) |
+| Consort page, **Tuning** (step 2) | the seventh rule | Equal temperament; Just: minor sevenths 7/4; Just: dominant sevenths 7/4; Just: sevenths free (9/5 in m7) |
 | FM-1, SEQ on the SOUND page, **TUNING** | the same four | EQUAL; JUST, 7/4 ALL; JUST, 7/4 DOM; JUST, NO 7/4 (SAVE keeps it) |
 | FM-1, **BEND** (MPE OUT's range) | how finely the bends go out | 2 semitones: 0.02-cent steps; 48: 0.6 cent |
 | Code (`readChord`, `tuneProgression`, `tuneNotes` options) | how far a harmonic may stand from equal temperament, and how firmly common tones hold | `maxDeviation` 35 cents (keeps 11 and 13 out); `commonWeight` 0.2; `heldWeight` 2 |
@@ -249,7 +249,7 @@ a looping take doesn't drift. SAVE keeps the bends with the notes.
 ### Not yet
 
 - Timed on the FM-1.
-- The Arranger plugin's host output (it sends equal-tempered MIDI; only the page's preview is tuned).
+- The Consort plugin's host output (it sends equal-tempered MIDI; only the page's preview is tuned).
 - NOTES mode and MIDI in on the FM-1 (no chord context there yet).
 - Chord-scale quantization while playing (the function exists: `quantizeToPcs`).
 - Gliding a held note that has to give way; melodic pulls (a leading tone up); a drone; tuning tables.
@@ -359,7 +359,7 @@ get tested against the measures.
 ## How they meet, today and next
 
 **Today**, the three meet in a DAW:
-1. The Arranger plugin sends a part a channel.
+1. The Consort plugin sends a part a channel.
 2. Each channel plays an instrument (Vane, a sampler).
 3. The section's bus goes through Cushion.
 

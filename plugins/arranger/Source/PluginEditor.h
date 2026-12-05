@@ -12,15 +12,17 @@
 //   enkerliClearClip              → nothing chosen: silence, and nothing saved
 //   enkerliState <json>           → the page's state, for the session
 //   enkerliSaveFile / OpenFile    → native dialogs (a WebView can't download)
-//   arrangerFreeRun {on, bpm}     → play without the host's transport
-//   arrangerRecord {on, bpm}      → a recording starts: the free clock restarts
-// Events to the page (10 Hz): "transport" {bpm, playing, beat}, "runtime",
-// "arrangerCapture" {events: [{beat, note, velocity, on}]}, and "fileOpened".
-class ArrangerEditor : public juce::AudioProcessorEditor,
+//   consortAudition {on, bpm}    → an audition starts/stops (with the host, else its own clock)
+//   consortWaitForHost {on}      → auditions wait for the host's Play instead of their own clock
+//   consortFreeRun {on, bpm}     → play without the host's transport (recording over the chords)
+//   consortRecord {on, bpm}      → a recording starts: the free clock restarts
+// Events to the page (10 Hz): "transport" {bpm, playing, beat, audition}, "runtime",
+// "consortCapture" {events: [{beat, note, velocity, on}]}, and "fileOpened".
+class ConsortEditor : public juce::AudioProcessorEditor,
                        private juce::Timer
 {
 public:
-    explicit ArrangerEditor (ArrangerProcessor& p)
+    explicit ConsortEditor (ConsortProcessor& p)
         : juce::AudioProcessorEditor (p),
           proc (p),
           web (
@@ -32,10 +34,15 @@ public:
                   { "enkerliState", [this] (const juce::var& v) { proc.storeUiState (v); } },
                   { "enkerliSaveFile", [this] (const juce::var& v) { saveFile (v); } },
                   { "enkerliOpenFile", [this] (const juce::var& v) { openFile (v); } },
-                  { "arrangerFreeRun", [this] (const juce::var& v) {
+                  { "consortFreeRun", [this] (const juce::var& v) {
                         proc.setFreeRun (static_cast<bool> (v.getProperty ("on", false)),
                                          static_cast<double> (v.getProperty ("bpm", 0.0))); } },
-                  { "arrangerRecord", [this] (const juce::var& v) {
+                  { "consortAudition", [this] (const juce::var& v) {
+                        proc.setAudition (static_cast<bool> (v.getProperty ("on", false)),
+                                          static_cast<double> (v.getProperty ("bpm", 0.0))); } },
+                  { "consortWaitForHost", [this] (const juce::var& v) {
+                        proc.setWaitForHost (static_cast<bool> (v.getProperty ("on", false))); } },
+                  { "consortRecord", [this] (const juce::var& v) {
                         proc.setRecording (static_cast<bool> (v.getProperty ("on", false)),
                                            static_cast<double> (v.getProperty ("bpm", 0.0))); } },
               })
@@ -47,10 +54,11 @@ public:
         startTimerHz (10);
     }
 
-    ~ArrangerEditor() override
+    ~ConsortEditor() override
     {
         // An audition shouldn't outlive the page that started it: back to the
         // host's transport. (The kept clip stays; the page re-sends it on open.)
+        proc.setAudition (false, 0.0);
         proc.setFreeRun (false, 0.0);
     }
 
@@ -88,6 +96,7 @@ private:
         t->setProperty ("bpm", proc.transport.getBpm());
         t->setProperty ("playing", proc.transport.isPlaying());
         t->setProperty ("beat", proc.scheduler.getClipBeat());
+        t->setProperty ("audition", proc.auditionState());
         web.emit ("transport", juce::var (t));
 
         if (++runtimeTick % 20 == 0) // every ~2 s
@@ -108,18 +117,18 @@ private:
             }
             auto* obj = new juce::DynamicObject();
             obj->setProperty ("events", arr);
-            web.emit ("arrangerCapture", juce::var (obj));
+            web.emit ("consortCapture", juce::var (obj));
         }
     }
 
-    ArrangerProcessor& proc;
+    ConsortProcessor& proc;
     enkerli::BridgedWebView web;
     bool pageReady = false;
     int runtimeTick = 0;
-    std::vector<ArrangerProcessor::Captured> captured;
+    std::vector<ConsortProcessor::Captured> captured;
 };
 
-inline juce::AudioProcessorEditor* ArrangerProcessor::createEditor()
+inline juce::AudioProcessorEditor* ConsortProcessor::createEditor()
 {
-    return new ArrangerEditor (*this);
+    return new ConsortEditor (*this);
 }

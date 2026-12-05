@@ -23,7 +23,7 @@ each learning from your feedback, is §15.
   versions, picks, learning from example tunes (local files or URLs; the
   chords are detected under the tune's top line), and `--arrange` to voice
   the result straight away.
-- Slice 6: the page, `apps/arranger` (Arranger on the showcase): chords
+- Slice 6: the page, `apps/arranger` (Consort, formerly the Arranger, on the showcase): chords
   (typed or generated), three melodies, three voicings, play them, pick
   one at each step, and see why each chord sounds as it does. Tastes are
   kept on the device and exported as the same files the CLI reads.
@@ -687,7 +687,7 @@ sustained lines.
 
 ## 19. The plugin
 
-`plugins/arranger` puts the page in a DAW as a MIDI effect (code `Arrg`),
+`plugins/arranger` puts the page in a DAW as a MIDI effect, Consort (formerly the Arranger; code `Arrg`),
 on the same pattern as the suite's other plugins (enkerli-juce, a
 WebView, the page built into one file). It came before the FM-1 port
 because a DAW gives the arrangement real instruments: each part goes out
@@ -696,8 +696,9 @@ on its own MIDI channel.
 What it does that the page can't:
 
 - **Plays with the host.** The chosen version loops with the transport.
-  Auditions go through the host too, and run on their own clock when the
-  host is stopped.
+  Auditions go through the host too, locked to its beats (bar-aligned)
+  while it plays, even when it starts after them; with the host stopped they
+  run on the plugin's own clock, or wait for its Play if you ask.
 - **Records from MIDI in.** Play a line over the looping chords, or play
   the line and its chords together and the chords become step 1. This is
   the start of the wind-controller path in §3: play a line, hear a
@@ -712,8 +713,8 @@ always arrange the same way. Details, the bridge events and how to build
 are in [plugins/arranger/README.md](../plugins/arranger/README.md).
 
 **Not yet:**
-- Run in a DAW, built on macOS or iPadOS, or validated (auval,
-  pluginval). It has been built and run on Linux only.
+- Tried in every DAW, or validated with pluginval. It is built and
+  installed on macOS (auval passes) and iPadOS since 2026-12-05.
 - A count-in for recording with the host stopped, and recording more than
   one pass over the chords.
 - Following the host's time signature (the page assumes 4/4 bars).

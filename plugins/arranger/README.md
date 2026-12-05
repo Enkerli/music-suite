@@ -1,6 +1,10 @@
-# Arranger (plugin)
+# Consort (plugin)
 
-The [Arranger page](../../apps/arranger) as a MIDI-effect plugin: chords,
+Consort was called the Arranger until 2026-12. The folders (`apps/arranger`,
+`plugins/arranger`), the site's URL and the plugin's identity keep the old
+name, so links, saved sessions and installed copies carry over.
+
+The [Consort page](../../apps/arranger) as a MIDI-effect plugin: chords,
 then a melody, then a sax soli, a barbershop quartet, a choir or
 counterlines. Each step offers versions, and your picks teach it a taste.
 In a DAW, the version you choose plays as MIDI with the host's transport,
@@ -8,7 +12,7 @@ one channel per part, ready for your own instruments.
 
 | | |
 |---|---|
-| Type | MIDI effect (`aumi`), manufacturer `Enke`, plugin code `Arrg` |
+| Type | MIDI effect (`aumi`), manufacturer `Enke`, plugin code `Arrg`, bundle id `com.enkerli.arranger` (all kept from the Arranger) |
 | Formats | macOS: AU, VST3, CLAP, Standalone · iPadOS: AUv3 (and its Standalone) · Linux: VST3, LV2, CLAP, Standalone · Windows: VST3, CLAP, Standalone (from enkerli-juce's MIDI-effect archetype) |
 | Engine | `@enkerli/melody` and `@enkerli/arrange`, running in the page (docs/ARRANGE.md) |
 | Built on | [enkerli-juce](https://github.com/Enkerli/enkerli-juce): `EnkerliPlugin.cmake`, `BridgedWebView`, `MidiClipScheduler`, `TransportSnapshot`, `FileExport`/`FileImport` |
@@ -21,10 +25,17 @@ one channel per part, ready for your own instruments.
   on 1 to 4, the melody and counterlines on 1 to 3, and the chords under
   it ("chords under it" on the page) on 16. Put an instrument per channel
   after the plugin, or filter by channel on separate tracks.
-- **Auditions.** Play on a version sends it to the host instead of the
-  page's own sound. When the host is stopped, the plugin runs on its own
-  clock at the page's tempo, so you can compare versions without pressing
-  the DAW's play. Stop returns to the chosen version.
+- **Auditions follow the host.** Play on a version sends it to the host
+  instead of the page's own sound. While the host plays, the audition is
+  locked to its beats: the clip's first beat falls on the host's beat 0, so
+  a clip (always whole bars) stays on the host's bar lines, and an audition
+  started with the host stopped locks to it as soon as the host starts. With
+  the host stopped, it plays on the plugin's own clock at the page's tempo,
+  so versions can be compared without pressing the DAW's play; or, with
+  "Play waits for the host's Play" ticked, it stays silent until the host
+  plays. When the host stops, an audition waits for it rather than carrying
+  on. The page says which of these it is doing. Stop returns to the chosen
+  version.
 - **Recording from MIDI in.** "Record from MIDI in" (step 2) takes what you
   play into the plugin's MIDI input. With "chords under it" on, the
   progression loops while you play a line over it and the pass you start
@@ -32,12 +43,23 @@ one channel per part, ready for your own instruments.
   chords become step 1 (a chord per half bar, as detected). Notes snap to
   sixteenths. Played notes also pass through to the output.
 - **The session.** The page's state (chords, key, tempo, section, the
-  chosen line and arrangement, and the three tastes) is saved in the DAW
+  chosen line and arrangement, the settings and setups, and the four tastes) is saved in the DAW
   session, and so is the chosen clip, which plays with the editor closed.
   The tastes in a session replace the ones on the device when it opens,
   since they are what that song was arranged with.
-- **Files.** MIDI and taste files go through the host's native dialogs (a
-  plugin WebView can't download).
+- **Files.** Every generated thing saves as MIDI as soon as it's made (the
+  chords, each chord suggestion, each melody, each arrangement), and
+  "Download all" saves all of them, the tastes and the settings as one zip.
+  Names say when, what, the key and the tempo:
+  `Consort 2026-12-05 1432 - Five saxes v2 - Bb major, 132 bpm.mid`. They go
+  through the host's native dialogs (a plugin WebView can't download): a
+  save dialog on the Mac, the share sheet on the iPad.
+- **Settings and setups.** The melody's form, density, chromatic approaches
+  and range; for a section, the voicings it may use, which saxes play, each
+  part's comfortable range, how far apart low notes stay, and how much
+  smoothness, comfortable ranges and low crowding weigh; for lines, how many
+  and where. Named setups keep them (with the section, chords under it,
+  tuning and harmony style) on the device and in the session.
 - While the host plays, the page takes the host's tempo.
 
 ## Building
@@ -67,8 +89,10 @@ plug-in folders.
 Each push that touches `plugins/arranger` builds it for every platform
 (`.github/workflows/arranger-plugin.yml`, through enkerli-juce's shared
 workflow). On the workflow's run page on GitHub, each platform's build is a
-download: `music-suite-macOS` holds `Arranger.component` (AU),
-`Arranger.vst3`, `Arranger.clap` and `Arranger.app`.
+download: `music-suite-macOS` holds `Consort.component` (AU),
+`Consort.vst3`, `Consort.clap` and `Consort.app`. (An older `Arranger.*` in
+the plug-in folders is the same plugin under its old name: remove it, or
+hosts see two with the same code.)
 
 On a Mac, put the AU in `~/Library/Audio/Plug-Ins/Components/`, the VST3 in
 `~/Library/Audio/Plug-Ins/VST3/` and the CLAP in
@@ -78,14 +102,14 @@ bit, and macOS quarantines unnotarized files.
 
 ```bash
 cd ~/Library/Audio/Plug-Ins
-chmod +x Components/Arranger.component/Contents/MacOS/* VST3/Arranger.vst3/Contents/MacOS/* CLAP/Arranger.clap/Contents/MacOS/*
-xattr -dr com.apple.quarantine Components/Arranger.component VST3/Arranger.vst3 CLAP/Arranger.clap
+chmod +x Components/Consort.component/Contents/MacOS/* VST3/Consort.vst3/Contents/MacOS/* CLAP/Consort.clap/Contents/MacOS/*
+xattr -dr com.apple.quarantine Components/Consort.component VST3/Consort.vst3 CLAP/Consort.clap
 ```
 
 **In Bitwig Studio**, the CLAP is a note effect: put it on an instrument
 track before the instrument. It sends each part on its own channel (the
 saxes on 1 to 5), so one instrument hears them all at once; for a sound per
-part, give each part a track that receives the Arranger's notes and keeps
+part, give each part a track that receives Consort's notes and keeps
 only that part's channel. (Not yet tried in Bitwig.)
 
 The iPadOS build (`music-suite-iOS`) is unsigned: it proves the AUv3
@@ -117,13 +141,16 @@ the bundle is newer than the binary.
 ### Headless tests
 
 ```bash
-cmake -S . -B build -DARRANGER_BUILD_TESTS=ON
-cmake --build build --target ArrangerProcessorTests
-./build/ArrangerProcessorTests_artefacts/ArrangerProcessorTests   # path varies by generator/config
+cmake -S . -B build -DCONSORT_BUILD_TESTS=ON
+cmake --build build --target ConsortProcessorTests
+./build/ConsortProcessorTests_artefacts/Release/ConsortProcessorTests   # path varies by generator/config
 ```
 
 They check the processor without a page or a DAW: each part on its own
 channel, free-running playback, an audition leaving the kept clip alone,
+an audition on its own clock locking to the host's beats when it starts
+(bar-aligned), waiting for the host when it stops, and waiting for its Play
+when asked,
 the session restoring and playing with the editor closed, and captured
 notes carrying the host's beat (or the recording's own clock when the host
 is stopped).
@@ -134,24 +161,29 @@ The page talks to the plugin through `apps/arranger/src/bridge.js` (a copy
 of enkerli-juce's `web/enkerli-bridge.js`). Besides the suite's common
 events (`uiReady`, `state`, `enkerliSetClip`, `enkerliClearClip`,
 `enkerliState`, `enkerliSaveFile`, `enkerliOpenFile`, `fileOpened`,
-`transport`, `runtime`), the Arranger uses:
+`transport`, `runtime`), Consort uses:
 
 | Event | Direction | Payload | What it does |
 |---|---|---|---|
 | `enkerliSetClip` | page → plugin | `{ notes, lengthBeats, loop, keep }` | `keep: true` marks the chosen version, which the session saves; auditions send `keep: false` |
-| `arrangerFreeRun` | page → plugin | `{ on, bpm }` | Run without the host's transport (auditions; recording over the chords) |
-| `arrangerRecord` | page → plugin | `{ on, bpm }` | A recording starts: the plugin's own clock restarts at beat 0 |
-| `arrangerCapture` | plugin → page | `{ events: [{ beat, note, velocity, on }] }` | Notes from MIDI in, 10 times a second; beats are the host's PPQ while it plays |
+| `consortAudition` | page → plugin | `{ on, bpm }` | An audition starts or stops: with the host while it plays, else on the plugin's own clock (or waiting, below) |
+| `consortWaitForHost` | page → plugin | `{ on }` | Auditions wait for the host's Play instead of running on the plugin's own clock |
+| `consortFreeRun` | page → plugin | `{ on, bpm }` | Run without the host's transport (recording over the chords) |
+| `consortRecord` | page → plugin | `{ on, bpm }` | A recording starts: the plugin's own clock restarts at beat 0 |
+| `transport` | plugin → page | `{ bpm, playing, beat, audition }` | 10 times a second; `audition` is `off`, `host`, `free` or `waiting` |
+| `consortCapture` | plugin → page | `{ events: [{ beat, note, velocity, on }] }` | Notes from MIDI in, 10 times a second; beats are the host's PPQ while it plays |
 | `state` | plugin → page | the page's saved state, or `null` | Sent in answer to `uiReady`, always, so the page knows when it may start sending |
 
 The saved state is JSON: `{ "v": 1, "ui": <the page's state>, "clip": <the kept clip> }`.
 
 ## What hasn't been tried
 
-It has been run on Linux only (Debug, under a virtual display): the page
-loads in JUCE's web view, a melody chosen there reaches the processor's
-saved clip, and the standalone restores it on relaunch. CI now builds it for
-macOS, iPadOS and Windows, which shows that it compiles there, nothing more.
-It has not been run in a DAW (Bitwig's CLAP included), or put through auval
-or pluginval. Recording from MIDI in has been tested with simulated events in
+First run on Linux (Debug, under a virtual display): the page loads in
+JUCE's web view, a melody chosen there reaches the processor's saved clip,
+and the standalone restores it on relaunch. Since 2026-12-05 it is built and
+installed on a Mac (AU, VST3, CLAP; auval passes) and an iPad (AUv3), where
+the first tests asked for what Consort now does: auditions following the
+host, saving at every step, names that say what a file is, more settings
+and setups, an icon. Host sync is checked by the processor tests, not yet
+in each DAW. It has not been put through pluginval. Recording from MIDI in has been tested with simulated events in
 the page and with the processor tests, not with a played instrument.

@@ -62,15 +62,15 @@ A warm room reverb for wind and voice sections: carpet, fabric and wood, not met
 <!-- thread chords -->
 Chords to a section
 Start from chords, find a melody, hear it as a section, and keep what you like. Each step offers versions, and your picks teach it your taste.
-flow: **ProgGenie** (the chords) → a melody over them (the **Arranger**’s own, or **MelGen** on iPad and Mac) → the **Arranger** (saxes, a quartet, a choir, tuned chord by chord; also on the FM-1) → **MIDIcurator** (keep, curate, vary)
+flow: **ProgGenie** (the chords) → a melody over them (**Consort**’s own, or **MelGen** on iPad and Mac) → **Consort** (saxes, a quartet, a choir, tuned chord by chord; also on the FM-1) → **MIDIcurator** (keep, curate, vary)
 
 <!-- card proggenie link=apps/proggenie/ docs=proggenie-story -->
 ProgGenie (aka “Progression Studio”)
 Generate jazz chord progressions, edit them on a leadsheet, play (with) them, understand some harmony.
 
 <!-- card arranger link=apps/arranger/ docs=big-bets -->
-Arranger
-Chords, then a melody, then five saxes, a barbershop quartet, a choir, or lines against it. Pick the version you like at each step, and your picks teach it your taste. Each voicing says why it sounds the way it does.
+Consort
+Chords, then a melody, then five saxes, a barbershop quartet, a choir, or lines against it. Pick the version you like at each step, and your picks teach it your taste. Each voicing says why it sounds the way it does. Every version saves as MIDI as soon as it’s made; also a plugin (formerly the Arranger) that plays it with your DAW.
 
 <!-- card melgen link=https://github.com/Enkerli/MelGen kind=repo -->
 MelGen

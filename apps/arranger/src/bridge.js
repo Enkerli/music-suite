@@ -1,6 +1,6 @@
 // Copied from enkerli-juce/web/enkerli-bridge.js (the suite's one JS<->C++ contract).
-// Keep in step with that file; the Arranger plugin's own events (arrangerFreeRun,
-// arrangerRecord, arrangerCapture) go through send()/on() and are listed in
+// Keep in step with that file; the Consort plugin's own events (consortFreeRun,
+// consortRecord, consortCapture) go through send()/on() and are listed in
 // plugins/arranger/README.md.
 
 /**

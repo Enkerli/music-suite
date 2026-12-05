@@ -1,6 +1,6 @@
 # Adaptive intonation: each chord a slice of one harmonic series (2026-12-04)
 
-*Status: the engine is built in `@enkerli/theory` (`intonation.ts`, 19 tests), and the Arranger page's preview
+*Status: the engine is built in `@enkerli/theory` (`intonation.ts`, 19 tests), and the Consort page's preview
 plays with it. On the FM-1 (mvane yard 0.22-dev): TUNING, in CHORDS mode and the arranger, MPE out included, not
 yet heard on a device. Not yet: chord-scale quantization on a page. This is the "intonation"
 level of [TUNING.md](TUNING.md), whose questions the maintainer settled here.*
@@ -83,7 +83,7 @@ Drift around ii–V–I–vi in C, chord to chord with nothing held:
 
 ## Where to hear it
 
-**Arranger page, Tuning menu** (beside Tempo): equal temperament, or just with the three seventh settings. The
+**Consort page, Tuning menu** (beside Tempo): equal temperament, or just with the three seventh settings. The
 preview's sawtooths make beating easy to hear, so equal and just are easy to compare on the same section. With
 a just tuning chosen, the chord line under the bars shows each chord's pitch level (its root's cents), and hovering
 a chord shows every note's cents and harmonic. The parts and the pad are tuned together, so they agree with each
