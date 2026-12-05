@@ -1,0 +1,21 @@
+{
+  "name": "@enkerli/harmonize",
+  "version": "0.1.0",
+  "description": "Chords for a melody: candidates from a corpus's chord vocabulary in a key, ranked by named features (how the melody sits on each chord, how common each move is) over the whole phrase, in versions a taste learns from. Headless",
+  "license": "CC0-1.0",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@enkerli/theory": "*",
+    "@enkerli/arrange": "*",
+    "@enkerli/proggen": "*"
+  }
+}
