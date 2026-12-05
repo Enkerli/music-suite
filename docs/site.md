@@ -21,6 +21,7 @@ link: Tools -> #wind
 link: Start here -> doc.html?p=suite-guide
 link: The story -> doc.html?p=the-story
 link: Big bets -> doc.html?p=big-bets
+link: Excerpts -> excerpts/
 link: GitHub -> https://github.com/Enkerli/music-suite
 
 <!-- hero -->
