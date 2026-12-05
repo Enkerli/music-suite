@@ -18,7 +18,10 @@ Notes as bars at the pitch played. When a note is bent (MPE, or plain pitch bend
 bend, as thick as its pressure. The range comes from the file (RPN 0) or, as in Vane, 48 semitones on MPE member
 channels and 2 elsewhere. The lane below shows whichever controllers the take uses, in Vane's colours: breath
 (CC2), expression (CC11), pressure (channel or polyphonic) and slide (CC74), each with a switch. Above the roll,
-**Now** names what sounds at the playhead, bends in cents (as in the video).
+**Now** names what sounds at the playhead, bends in cents (as in the video), and **the span** shows it as Vane's
+Play view does: one cell per note over the range, and for each sounding note a mark at its note plus its bend,
+as wide as its pressure or the breath (whichever is stronger), with a dot as high as its slide. MPE voices keep
+one colour (Vane's voice colours) across the span, the roll and the lane, where slide is dashed.
 
 ## One command per take
 

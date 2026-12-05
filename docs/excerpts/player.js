@@ -138,10 +138,10 @@
   }
 
   // Colours come from CSS custom properties, so the canvases follow light/dark like the page.
-  const TOKENS = ["--vp-note", "--vp-note2", "--vp-cc", "--vp-breath", "--vp-expr", "--vp-pressure", "--vp-slide", "--vp-wave", "--vp-wave-in", "--vp-grid", "--vp-plot", "--vp-cc-bg", "--accent", "--muted", "--ink", "--ink2", "--bg", "--sunken"];
+  const TOKENS = ["--vp-note", "--vp-note2", "--vp-cc", "--vp-breath", "--vp-expr", "--vp-pressure", "--vp-slide", "--vp-cell", "--vp-cell-now", "--vp-v0", "--vp-v1", "--vp-v2", "--vp-v3", "--vp-v4", "--vp-v5", "--vp-v6", "--vp-v7", "--vp-wave", "--vp-wave-in", "--vp-grid", "--vp-plot", "--vp-cc-bg", "--accent", "--muted", "--ink", "--ink2", "--bg", "--sunken"];
   const readTheme = (node) => { const cs = getComputedStyle(node); return Object.fromEntries(TOKENS.map((t) => [t.slice(2), cs.getPropertyValue(t).trim()])); };
   // The video always uses the light palette (it is a file, not a page that follows the reader's settings).
-  const LIGHT = { "vp-note": "#2f6c70", "vp-note2": "#5b5f9e", "vp-cc": "#a8661a", "vp-breath": "#4b86c7", "vp-expr": "#2d9d8a", "vp-pressure": "#d28330", "vp-slide": "#a35bbf", "vp-wave": "#6b665b", "vp-wave-in": "#5b5f9e", "vp-grid": "#ddd4c4", "vp-plot": "#fbf8f1", "vp-cc-bg": "#f1ebdf", accent: "#9c4423", muted: "#6b665b", ink: "#2a2620", ink2: "#4a443a", bg: "#f4efe6", sunken: "#ece5d8" };
+  const LIGHT = { "vp-note": "#2f6c70", "vp-note2": "#5b5f9e", "vp-cc": "#a8661a", "vp-breath": "#4b86c7", "vp-expr": "#2d9d8a", "vp-pressure": "#d28330", "vp-slide": "#a35bbf", "vp-cell": "#e6e0d4", "vp-cell-now": "#9fbfe0", "vp-v0": "#4b86c7", "vp-v1": "#d28330", "vp-v2": "#2d9d8a", "vp-v3": "#a35bbf", "vp-v4": "#c39529", "vp-v5": "#7a4cff", "vp-v6": "#1f4b78", "vp-v7": "#7a3f0e", "vp-wave": "#6b665b", "vp-wave-in": "#5b5f9e", "vp-grid": "#ddd4c4", "vp-plot": "#fbf8f1", "vp-cc-bg": "#f1ebdf", accent: "#9c4423", muted: "#6b665b", ink: "#2a2620", ink2: "#4a443a", bg: "#f4efe6", sunken: "#ece5d8" };
 
   // Shared horizontal layout: every lane maps time to x the same way, so the playheads line up.
   const LEFT = 44, RIGHT = 12;
@@ -188,7 +188,7 @@
     const thick = (n, time) => { const pr = at(n.press, time); return pr == null ? Math.max(2, step * 0.45) : 1.5 * big + pr * Math.max(2, step * 0.9 - 1.5 * big); };
     for (const n of ns) {
       const x0 = x(n.t + offset), x1 = Math.max(x0 + 2, x(n.end + offset)), row = clamp(n.n, lo, hi);
-      const playing = t >= n.t + offset && t < n.end + offset, colour = n.ch % 2 ? th["vp-note2"] : th["vp-note"];
+      const playing = t >= n.t + offset && t < n.end + offset, colour = midi.mpe ? voiceColour(midi, n, th) : n.ch % 2 ? th["vp-note2"] : th["vp-note"];
       if (row !== n.n) { c.strokeStyle = colour; c.lineWidth = 1; c.strokeRect(x0 + 0.5, y(row) + 1.5, Math.max(3, x1 - x0 - 1), Math.max(2, step - 3)); continue; }
       c.fillStyle = colour;
       c.globalAlpha = n.bend ? (playing ? 0.35 : 0.22) : playing ? 1 : 0.78;
@@ -224,10 +224,54 @@
       c.strokeStyle = th[src.token]; c.lineWidth = 1.6 * big;
       if (src.id === "breath") stair(midi.cc.map((p) => ({ t: p.t, v: p.v / 127 })), 0, true);
       else if (src.id === "expr") stair(midi.expr.map((p) => ({ t: p.t, v: p.v / 127 })), 0, true);
-      else for (const n of ns) if (n[src.id === "pressure" ? "press" : "slide"]) stair(n[src.id === "pressure" ? "press" : "slide"], x(n.end + offset));
+      else {
+        // per note: in MPE each in its voice's colour (as on the roll and the span), slide dashed
+        const key = src.id === "pressure" ? "press" : "slide";
+        if (midi.mpe && src.id === "slide") c.setLineDash([5 * big, 3 * big]);
+        for (const n of ns) if (n[key]) { if (midi.mpe) c.strokeStyle = voiceColour(midi, n, th); stair(n[key], x(n.end + offset)); }
+        c.setLineDash([]);
+      }
     }
     if (!SOURCES.some((src) => midi.has[src.id])) { c.fillStyle = th.muted; c.fillText("no breath or expression in this take", LEFT + 6, ccTop + fs + 4); }
     playhead(c, x(t), 0, h, th, big);
+  }
+
+  // ── The span, as in Vane's Play view: one cell per note over the range, the cells of the notes
+  // sounding lit; each sounding note a mark at its note plus its bend, as wide as its pressure or the
+  // breath (CC2/CC11), whichever is stronger, with a dot as high as its slide. MPE voices take Vane's voice colours.
+  const VOICES = ["vp-v0", "vp-v1", "vp-v2", "vp-v3", "vp-v4", "vp-v5", "vp-v6", "vp-v7"];
+  function spanRange(midi) {
+    const ns = midi.notes, lo = ns.length ? Math.min(...ns.map((n) => n.n + Math.min(0, ...(n.bend || []).map((b) => b.v)))) : 60;
+    const hi = ns.length ? Math.max(...ns.map((n) => n.n + Math.max(0, ...(n.bend || []).map((b) => b.v)))) : 72;
+    return { lo: Math.min(36, Math.floor(lo) - 2), hi: Math.max(96, Math.ceil(hi) + 2) };
+  }
+  function voiceColour(midi, n, th) {
+    if (!midi.mpe) return th.ink;
+    midi.voiceOf ||= new Map([...new Set(midi.notes.map((x) => x.ch))].sort((a, b) => a - b).map((ch, i) => [ch, i]));
+    return th[VOICES[midi.voiceOf.get(n.ch) % VOICES.length]];
+  }
+  function drawSpan(c, w, h, s, t, th, big = 1) {
+    const { midi, offset } = s;
+    c.fillStyle = th["vp-plot"]; c.fillRect(0, 0, w, h);
+    if (!midi) return;
+    const R = spanRange(midi), cells = R.hi - R.lo + 1, labelH = 13 * big, cellsH = h - labelH;
+    const x0 = LEFT, cw = (w - LEFT - RIGHT) / cells, cx = (m) => x0 + (m - R.lo + 0.5) * cw;
+    const now = sounding(midi, t, offset), lit = new Set(now.map((p) => Math.round(p.n.n + (at(p.n.bend, t - offset) || 0))));
+    for (let m = R.lo; m <= R.hi; m++) {
+      c.fillStyle = lit.has(m) ? th["vp-cell-now"] : th["vp-cell"];
+      c.fillRect(x0 + (m - R.lo) * cw + 0.5, 3 * big, Math.max(1, cw - 1), cellsH - 6 * big);
+    }
+    c.fillStyle = th.muted; c.font = `${11 * big}px ui-monospace, monospace`; c.textAlign = "center";
+    for (let m = Math.ceil(R.lo / 12) * 12; m <= R.hi; m += 12) c.fillText(pitch(m), cx(m), h - 2 * big);
+    c.textAlign = "start";
+    for (const p of now) {
+      const n = p.n, tt = t - offset, sung = n.n + (at(n.bend, tt) || 0);
+      const press = Math.max(p.pressure ?? 0, (at(midi.cc, tt) ?? 0) / 127, (at(midi.expr, tt) ?? 0) / 127);
+      const slide = at(n.slide, tt) ?? 0.5, col = voiceColour(midi, n, th), mx = cx(clamp(sung, R.lo, R.hi)), mw = (3 + clamp(press, 0, 1) * 9) * big;
+      c.globalAlpha = 0.9; c.fillStyle = col; c.fillRect(mx - mw / 2, 0, mw, cellsH);
+      c.globalAlpha = 1; const dy = 3 * big + (1 - clamp(slide, 0, 1)) * (cellsH - 6 * big), r = 7 * big;
+      c.beginPath(); c.arc(mx, dy, r, 0, 2 * Math.PI); c.fillStyle = col; c.fill(); c.lineWidth = 2 * big; c.strokeStyle = th["vp-plot"]; c.stroke();
+    }
   }
 
   function drawWave(c, w, h, wave, total, t, th, colour, big = 1) {
@@ -312,7 +356,9 @@
     // What is sounding at the playhead, and which expression sources the lane shows.
     const nowNotes = el("span", { class: "vp-now-notes" }), legend = el("span", { class: "vp-legend" });
     const nowRow = el("div", { class: "vp-now" }, el("span", {}, "Now: ", nowNotes), legend);
-    const views = el("div", { class: "vp-views" }, screen, nowRow, roll, outLane, inLane);
+    const spanCv = el("canvas", { class: "vp-span", role: "img", "aria-label": "The span: what sounds now, across the range" });
+    const spanKey = el("div", { class: "vp-span-key", text: "line: note and bend · width: pressure or breath, whichever is stronger · dot: slide" });
+    const views = el("div", { class: "vp-views" }, screen, nowRow, spanCv, spanKey, roll, outLane, inLane);
 
     const play = el("button", { class: "vp-play", type: "button", disabled: true, text: "▶ Play" });
     const stop = el("button", { type: "button", disabled: true, text: "■ Stop" });
@@ -348,6 +394,7 @@
     const now = () => audio.currentTime || 0;
     function paint() {
       s.labels = labels.checked; s.offset = +offset.value || 0;
+      const sp = fit(spanCv); drawSpan(sp.c, sp.w, sp.h, s, now(), th);
       const r = fit(roll); drawRoll(r.c, r.w, r.h, s, now(), th);
       const o = fit(outWave); drawWave(o.c, o.w, o.h, s.out, s.total, now(), th, th["vp-wave"]);
       if (!inLane.hidden) { const i = fit(inWave); drawWave(i.c, i.w, i.h, s.inp, s.total, now(), th, th["vp-wave-in"]); }
@@ -414,7 +461,9 @@
         for (const src of kinds) {
           const box = el("input", { type: "checkbox", checked: true });
           box.onchange = () => { s.show[src.id] = box.checked; redraw(); };
-          legend.append(el("label", {}, box, el("i", { style: `background:var(--${src.token})` }), src.label));
+          const perVoice = s.midi.mpe && (src.id === "pressure" || src.id === "slide");
+          const swatch = perVoice ? `border-top:3px ${src.id === "slide" ? "dashed" : "solid"} var(--ink2);height:0` : `background:var(--${src.token})`;
+          legend.append(el("label", {}, box, el("i", { style: swatch }), src.label + (perVoice ? " (per note)" : "")));
         }
         play.disabled = stop.disabled = seek.disabled = false;
         setTotal();
@@ -440,9 +489,10 @@
         c.fillStyle = th.ink; c.font = `700 ${30 * k}px system-ui, sans-serif`; c.fillText(title, 40 * k, 52 * k);
         c.fillStyle = th.ink2; c.font = `${18 * k}px system-ui, sans-serif`;
         c.fillText([data.sound && `Sound: ${data.sound}`, data.preset && data.preset !== data.sound && `Preset: ${data.preset}`, data.appName && `made with ${data.appName}`].filter(Boolean).join("   ·   "), 40 * k, 82 * k);
-        const pad = 30 * k, rollH = H - 110 * k - 90 * k - 50 * k, waveH = 80 * k;
-        c.save(); c.translate(pad, 105 * k); drawRoll(c, W - 2 * pad, rollH, { ...s, labels: true }, t, th, k); c.restore();
-        c.save(); c.translate(pad, 115 * k + rollH); drawWave(c, W - 2 * pad, waveH, s.out, s.total, t, th, th["vp-wave"], k); c.restore();
+        const pad = 30 * k, spanH = 64 * k, rollH = H - 110 * k - 90 * k - 50 * k - spanH - 8 * k, waveH = 80 * k;
+        c.save(); c.translate(pad, 100 * k); drawSpan(c, W - 2 * pad, spanH, s, t, th, k); c.restore();
+        c.save(); c.translate(pad, 108 * k + spanH); drawRoll(c, W - 2 * pad, rollH, { ...s, labels: true }, t, th, k); c.restore();
+        c.save(); c.translate(pad, 118 * k + spanH + rollH); drawWave(c, W - 2 * pad, waveH, s.out, s.total, t, th, th["vp-wave"], k); c.restore();
         c.fillStyle = th.ink2; c.font = `${17 * k}px ui-monospace, monospace`; c.fillText(`${fmt(t)} / ${fmt(s.total)}`, pad + LEFT, H - 24 * k);
         if (s.midi) { c.fillStyle = th.ink; c.fillText(sounding(s.midi, t, s.offset).map((p) => p.text).join("  ·  "), pad + LEFT + 230 * k, H - 24 * k); }
         c.fillStyle = th.muted; c.font = `${15 * k}px system-ui, sans-serif`; c.textAlign = "right";

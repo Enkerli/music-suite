@@ -70,3 +70,10 @@ a { color: var(--accent); }
 .vp-legend label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; color: var(--ink2); }
 .vp-legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; }
 @media (max-width: 600px) { .vp-now { padding-left: 4px; } }
+/* The span (Vane's range strip) and Vane's voice colours */
+:root { --vp-cell: #e6e0d4; --vp-cell-now: #9fbfe0;
+  --vp-v0: #4b86c7; --vp-v1: #d28330; --vp-v2: #2d9d8a; --vp-v3: #a35bbf; --vp-v4: #c39529; --vp-v5: #7a4cff; --vp-v6: #1f4b78; --vp-v7: #7a3f0e; }
+@media (prefers-color-scheme: dark) { :root { --vp-cell: #3a342b; --vp-cell-now: #3f6a96; --vp-v6: #9cc0ea; --vp-v7: #eab27a; } }
+.vp-views canvas.vp-span { height: 64px; cursor: default; }
+.vp-span-key { font-size: 11px; color: var(--muted); padding: 0 4px 6px 44px; }
+@media (max-width: 600px) { .vp-span-key { padding-left: 4px; } }
