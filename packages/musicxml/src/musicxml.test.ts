@@ -377,3 +377,51 @@ describe("writing a score", () => {
     expect(m0.attrs).toMatchObject({ number: "0", implicit: "yes" });
   });
 });
+
+describe("writing triplets", () => {
+  const base = { title: "Triplets", ticksPerBeat: 480, key: { fifths: 0, mode: "major" as const }, time: { beats: 4, beatType: 4 } };
+  const line = (notes: [number, number, number][]) => [{ id: "lead", name: "Lead", transposition: 0,
+    notes: notes.map(([pitch, startTick, durationTicks]) => ({ pitch, startTick, durationTicks })) }];
+  const roundTrip = (xml: string) => readScoreParts(xml)[0]!.line.notes;
+
+  it("writes a beat of triplet eighths as a 3:2 group, and reads back the same ticks", () => {
+    const notes: [number, number, number][] = [[60, 0, 160], [62, 160, 160], [64, 320, 160], [65, 480, 480], [67, 960, 960]];
+    const { xml, warnings } = writeScore({ ...base, parts: line(notes) });
+    expect(warnings).toEqual([]);
+    expect(xml.match(/<time-modification>/g)?.length).toBe(3);
+    expect(xml.match(/<tuplet type="start" bracket="yes"\/>/g)?.length).toBe(1);
+    expect(xml.match(/<tuplet type="stop"\/>/g)?.length).toBe(1);
+    expect(xml).toContain("<duration>160</duration><voice>1</voice><type>eighth</type>");
+    expect(roundTrip(xml)).toEqual(notes.map(([pitch, startTick, durationTicks]) => ({ pitch, startTick, durationTicks })));
+  });
+  it("long-short triplets, sixteenth triplets and a quarter-note triplet (tied across the beat)", () => {
+    const notes: [number, number, number][] = [
+      [60, 0, 320], [62, 320, 160],                                // quarter + eighth under one bracket
+      [64, 480, 80], [65, 560, 80], [67, 640, 80], [69, 720, 240], // sixteenth triplets, then an eighth
+      [71, 960, 320], [72, 1280, 320], [74, 1600, 320],            // a quarter-note triplet over beats 3-4
+    ];
+    const { xml, warnings } = writeScore({ ...base, parts: line(notes) });
+    expect(warnings).toEqual([]);
+    expect(xml).toContain("<duration>320</duration><voice>1</voice><type>quarter</type>");
+    expect(xml).toContain("<duration>80</duration><voice>1</voice><type>16th</type>");
+    expect(xml.match(/<tied type="start"\/>/g)?.length).toBe(1);   // the middle quarter-triplet note, split at beat 4
+    expect(roundTrip(xml)).toEqual(notes.map(([pitch, startTick, durationTicks]) => ({ pitch, startTick, durationTicks })));
+  });
+  it("binary beats stay as they were: no brackets", () => {
+    const { xml } = writeScore({ ...base, parts: line([[60, 0, 240], [62, 240, 120], [64, 360, 120], [65, 480, 1440]]) });
+    expect(xml).not.toContain("time-modification");
+  });
+  it("a beat that would mix triplets and sixteenths goes to 32nds, with a warning", () => {
+    const { xml, warnings } = writeScore({ ...base, parts: line([[60, 0, 160], [62, 160, 200], [64, 360, 120], [65, 480, 1440]]) });
+    expect(warnings[0]).toMatch(/32nd note or triplet/);
+    expect(xml).not.toContain("time-modification");
+  });
+  it("after a pickup, triplets are counted from the bars' own beats", () => {
+    const { xml, warnings } = writeScore({
+      ...base, measures: [{ startTick: 0, lengthTicks: 480 }, { startTick: 480, lengthTicks: 1920 }],
+      parts: line([[60, 0, 160], [62, 160, 160], [64, 320, 160], [65, 480, 1920]]),
+    });
+    expect(warnings).toEqual([]);
+    expect(xml.match(/<time-modification>/g)?.length).toBe(3);
+  });
+});
