@@ -30,6 +30,7 @@ import { melodyVersions, learnMelodyChoice, learnFromExample, defaultMelodyWeigh
 import { chordVersions, learnChordChoice, defaultHarmonyWeights, tonicPc } from "@enkerli/harmonize";
 import Grid, { Legend, noteName } from "./Grid.jsx";
 import { play, padNotes, tuned, TUNINGS } from "./audio.js";
+import { midiSchedule, midiOutputs, playMidi, hasWebMidi } from "./midiout.js";
 import { createBridge } from "./bridge.js";
 import { makeZip } from "./zip.js";
 import {
@@ -205,6 +206,9 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [counterModel, setCounterModel] = useState(() => loadModel("counter"));
   const [withPad, setWithPad] = useState(true);
+  // In a browser: a Web MIDI output the previews go to instead of the page's sound ("" = the page).
+  const [midiOut, setMidiOut] = useState("");
+  const [outs, setOuts] = useState([]);
   const [tuning, setTuning] = useState("equal");
   const [progSeed, setProgSeed] = useState(1);
   const [seed, setSeed] = useState(1);
@@ -265,12 +269,12 @@ export default function App() {
   /**
    * Notes as they are heard (docs/CONSORT_EXPRESSION.md): a part per channel (the one marked
    * lead, else the first, carries the melody), played by the engine's perform with the
-   * expression settings; "As written", the notes themselves. MPE (plugin only) gives each
-   * note a channel of its own either way.
+   * expression settings; "As written", the notes themselves. MPE (to the host, or out of the page
+   * by Web MIDI) gives each note a channel of its own either way.
    */
-  function playedOf(notes) {
+  function playedOf(notes, toMidi = inPlugin) {
     const p = settings.perform;
-    const mpe = inPlugin && p.output === "mpe";
+    const mpe = toMidi && p.output === "mpe";
     if (!p.on) return mpe ? assignMpeChannels(notes.map((n) => ({ ...n, channel: n.channel ?? 0 }))) : notes;
     const groups = new Map();
     for (const n of notes) {
@@ -290,20 +294,27 @@ export default function App() {
     return played.map((n) => ({ ...n, pan: groups.get(chans[n.part])[0].pan ?? 0 }));
   }
 
-  /** Plugin: hand notes to the host, as they are heard, with their controllers and what the synth
-   *  must be told first (MPE or not, the bend range). `keep` marks the chosen version, which the session remembers. */
-  function sendClip(notes, keep, fr = frames) {
+  /** Notes as MIDI sends them: played (with the pad on 16), their controllers, and what the synth
+   *  must be told first (MPE or not, the bend range). The plugin's clip and the page's Web MIDI out both. */
+  function midiOf(notes, fr = frames) {
     const p = settings.perform;
     const output = p.output === "mpe" ? "mpe" : "section";
-    const played = notes.length ? playedOf(notes) : [];
+    const played = notes.length ? playedOf(notes, true) : [];
     const all = [...played, ...pad(fr)];
-    if (!all.length) { bridge.send("enkerliClearClip", {}); return; }
     const range = p.bendRange || undefined;
     const events = p.on && played.length ? controlEvents(played, { output, ...(range && { bendRange: range }) }) : [];
+    const setup = setupMessages(output, [...new Set(played.map((n) => n.channel ?? 0))], range);
+    return { all, events, setup };
+  }
+
+  /** Plugin: hand notes to the host, as they are heard. `keep` marks the chosen version, which the session remembers. */
+  function sendClip(notes, keep, fr = frames) {
+    const { all, events, setup } = midiOf(notes, fr);
+    if (!all.length) { bridge.send("enkerliClearClip", {}); return; }
     bridge.send("enkerliSetClip", {
       ...toClip(all, fr, bars), loop: true, keep,
       events: events.map((e) => [e.tick / TPB, ...e.bytes]),
-      setup: setupMessages(output, [...new Set(played.map((n) => n.channel ?? 0))], range),
+      setup,
     });
   }
 
@@ -326,7 +337,13 @@ export default function App() {
       setPlaying(id);
       return;
     }
-    const h = play(tuned([...playedOf(notes), ...(withPad ? padNotes(fr) : [])], fr, tuning).notes, { bpm, ticksPerBeat: TPB });
+    // A MIDI output chosen: the notes go there (as the plugin would send them), not to the page's sound.
+    let h;
+    if (midiOut) {
+      const m = midiOf(notes, fr);
+      h = playMidi(midiOut, midiSchedule(m.all, m), { bpm, ticksPerBeat: TPB });
+    } else h = play(tuned([...playedOf(notes), ...(withPad ? padNotes(fr) : [])], fr, tuning).notes, { bpm, ticksPerBeat: TPB });
+    if (!h) { setMessage("That MIDI output is gone: choose another, or this page's sound."); setMidiOut(""); return; }
     player.current = h;
     setPlaying(id);
     h.done.then(() => { if (player.current === h) { player.current = null; setPlaying(null); } });
@@ -1038,10 +1055,31 @@ export default function App() {
           <label className="ar-field ar-narrow"><span>Tempo</span>
             <input className="es-control es-num" type="number" min="40" max="260" value={bpm} onChange={(e) => setBpm(Number(e.target.value) || 120)} />
           </label>
+          {!inPlugin && hasWebMidi() && (
+            <label className="ar-field"><span>Sound</span>
+              <select className="es-control" value={midiOut} onChange={async (e) => {
+                const v = e.target.value;
+                if (v === "?") {
+                  try {
+                    const o = await midiOutputs();
+                    setOuts(o);
+                    setMessage(o.length ? `MIDI outputs: ${o.map((x) => x.name).join(", ")}. Choose one under Sound.` : "No MIDI outputs found.");
+                  } catch { setMessage("This browser didn't allow MIDI."); }
+                  return;
+                }
+                stop();
+                setMidiOut(v);
+              }}>
+                <option value="">this page</option>
+                {outs.map((o) => <option key={o.id} value={o.id}>MIDI out: {o.name}</option>)}
+                <option value="?">{outs.length ? "Look for MIDI outputs again…" : "Find MIDI outputs…"}</option>
+              </select>
+            </label>
+          )}
         </div>
         <PlayedSwitch settings={settings} edit={edit} />
         <MelodySettings settings={settings} edit={edit} inPlugin={inPlugin} />
-        <ExpressionSettings settings={settings} edit={edit} inPlugin={inPlugin} />
+        <ExpressionSettings settings={settings} edit={edit} midi={inPlugin || !!midiOut} inPlugin={inPlugin} />
         {recording && (
           <p className="ar-note" role="status">
             Play a line into the plugin's MIDI input{withPad && frames.length ? ": the chords loop under you, and the pass you start in is kept" : ", with chords under it if you like: they become step 1"}.

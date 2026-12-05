@@ -79,6 +79,15 @@ Bend range: 2 semitones in section mode, 48 in MPE (the MPE default), settable. 
 the **setup** messages for it (MPE configuration message, then the pitch-bend-range RPN on every channel
 used; MPE off again when going back to section mode), which the plugin sends once when the setup changes.
 
+Where it goes:
+
+- **Plugin and its Standalone**: through the processor. The JUCE Standalone sends the processor's
+  MIDI to the output picked in Options > Audio/MIDI Settings, so an outside MPE synth can be played
+  from the Standalone as from a host.
+- **Page in a browser**: Web MIDI (Chromium browsers). **Sound: this page / MIDI out: <output>** by
+  the tempo; the notes, controllers and setup are sent at once with timestamps
+  (`apps/arranger/src/midiout.js`). Stopping clears what is queued, sends all-notes-off and centres the bend.
+
 ## Plugin (`plugins/arranger`)
 
 The clip from the page keeps `{ startBeat, lengthBeats, pitch, velocity, channel }` for notes
@@ -101,6 +110,8 @@ which go out first, so a note's starting bend and pressure arrive before its not
 
 ## Not in this step
 
-MIDI file downloads stay as written (no controllers in them yet); MusicXML has no tuplets yet
-(PR #92's writer moves them to the nearest 32nd and warns); tuning cents could ride on the
+MIDI file downloads stay as written (no controllers in them yet). MusicXML writes triplets
+(3:2 brackets, snapping to the nearer of the 32nd and the triplet-sixteenth grids) but no other
+tuplets; quarter-note triplets come out as tied triplet eighths. The melody grid (12 per beat)
+has no quintuplets. Recording can snap to triplets, and counterlines can move in triplet eighths. Tuning cents could ride on the
 per-channel bend in section mode; presets made for Consort (Frankensax first) come later.

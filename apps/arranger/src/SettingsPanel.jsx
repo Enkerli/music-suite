@@ -90,7 +90,7 @@ export function PlayedSwitch({ settings, edit }) {
   );
 }
 
-export function ExpressionSettings({ settings, edit, inPlugin }) {
+export function ExpressionSettings({ settings, edit, midi, inPlugin }) {
   const p = settings.perform, v = p.vibrato;
   const set = (fn) => edit((s) => { fn(s.perform); });
   const ms = (x) => `${Math.round(x * 1000)} ms`;
@@ -116,7 +116,7 @@ export function ExpressionSettings({ settings, edit, inPlugin }) {
         <Slider label="Vibrato grows over" value={v.grow} min={0.05} max={2} step={0.05} show={ms} onChange={(x) => set((q) => { q.vibrato.grow = x; })} />
         <Slider label="Vibrato rate drift" value={v.drift} min={0} max={1} step={0.05} show={pct} onChange={(x) => set((q) => { q.vibrato.drift = x; })} />
       </div>
-      {inPlugin && (
+      {midi && (
         <div className="ar-row">
           <label className="ar-field"><span>MIDI out</span>
             <select className="es-control" value={p.output} onChange={(e) => set((q) => { q.output = e.target.value; })}>
@@ -131,7 +131,7 @@ export function ExpressionSettings({ settings, edit, inPlugin }) {
         </div>
       )}
       <p className="ar-note">
-        Heard in the previews{inPlugin ? " and sent to the host: pitch bend (vibrato, scoops), CC74 and channel pressure on each part's channel, or on each note's in MPE" : ""}.
+        Heard in the previews{midi ? `, and sent as MIDI ${inPlugin ? "to the host (or the Standalone's MIDI output)" : "to the chosen output"}: pitch bend (vibrato, scoops), CC74 and channel pressure on each part's channel, or on each note's in MPE` : ""}.
         The written notes don't change: MIDI files and scores stay as written. {" "}
         <button className="es-btn es-small" onClick={() => edit((s) => { s.perform = { ...structuredClone(DEFAULT_SETTINGS.perform), on: s.perform.on, output: s.perform.output, take: s.perform.take }; })}>Back to the defaults</button>
       </p>
