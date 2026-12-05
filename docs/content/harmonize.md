@@ -7,7 +7,7 @@ under it. The chords it picks can go straight to the arranger.
 It is a tool for trying things, not an authority. A lead sheet's own chords are one good answer among several, and
 the engine is built to show you several, say why it chose each chord, and learn which ones you like.
 
-**Status:** engine, `msuite chords`, and the Arranger page. Checked by numbers against 60 lead sheets (below).
+**Status:** engine, `msuite chords`, and the Consort page. Checked by numbers against 60 lead sheets (below).
 **Not yet heard** by anyone but its tests.
 
 ## Two styles
@@ -69,7 +69,7 @@ Every chord comes with:
   difference that weighed most between the two ("Gm7 came second (by 0.39); the difference that weighed most: a
   chord held over the bar line").
 
-`msuite chords --explain` prints it; the Arranger page shows it under **Why these chords**.
+`msuite chords --explain` prints it; the Consort page shows it under **Why these chords**.
 
 ## Versions and taste
 
@@ -84,7 +84,7 @@ the engine's own versions for the same melody, and only the feature totals are k
 
 ## Playflows
 
-**On the Arranger page.**
+**On the Consort page.**
 1. Step 1, **Chords for a line (MIDI)**: the file's top line is used. Choose the **Harmony** style.
 2. Three versions appear. **Play** each with the line; open **Why these chords**.
 3. **These chords**: they become step 1's bars and key, the line becomes the chosen melody, and three voicings
@@ -163,5 +163,5 @@ heavier weights add little (75% at ten times).
 - Slash chords and inversions; a bass line of its own.
 - Chord changes faster than the slot grid (two chords in a half bar).
 - Secondary dominants and tritone substitutions as moves of their own (they appear only where the corpus has them).
-- MusicXML lead sheets on the Arranger page (the command line reads them).
+- MusicXML lead sheets on the Consort page (the command line reads them).
 - On the FM-1.

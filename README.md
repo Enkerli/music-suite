@@ -23,13 +23,13 @@ Thirteen webapps, each at `https://enkerli.github.io/music-suite/apps/<slug>/`:
 | Twirl | `twirl` | Draw a gesture, hear it, and it keeps looping on its own clock |
 | PickPCS | `pickpcs` | Explore sets of notes on a ring |
 | Chord Dictionary | `chord-dictionary` | Look chords up; see them on a ring or a pad grid |
-| Arranger | `arranger` | Chords, a melody, then saxes, a barbershop quartet, a choir or counterlines: pick versions, and the picks teach it your taste |
+| Consort (formerly the Arranger) | `arranger` | Chords, a melody, then saxes, a barbershop quartet, a choir or counterlines: pick versions, and the picks teach it your taste |
 | Exquisite Fingerings | `exquisite` | Chords and scales on square and hex pad grids |
 | Style Gallery | `style-gallery` | The "paper & ink" design system, live |
 
 Most of them are also plugins and standalones for macOS, iPadOS and Linux,
 built from separate repos that read their UI from `apps/` here (the
-Arranger's plugin is the exception, in [plugins/arranger](plugins/arranger)
+Consort's plugin is the exception, in [plugins/arranger](plugins/arranger)
 for now). A thirteenth
 app directory, `apps/rnd-companion`, is the UI of the RND Companion plugin.
 The full list, with plugin codes and formats, is
@@ -41,7 +41,7 @@ One more piece is not an app: **mvane yard**, a firmware for the M-VAVE FM-1
 synth, carries the suite's pitch-class sets, UPI rhythms and WindCore onto a
 small device ([docs/MVANE_YARD.md](docs/MVANE_YARD.md)). Tuning beyond 12-TET
 is a proposal for now ([docs/TUNING.md](docs/TUNING.md)); adaptive intonation by chord, each chord a slice of one
-harmonic series, is built in `@enkerli/theory` and heard on the Arranger page ([docs/INTONATION.md](docs/INTONATION.md)).
+harmonic series, is built in `@enkerli/theory` and heard on the Consort page ([docs/INTONATION.md](docs/INTONATION.md)).
 The big bets of December 2026 (arranging, this tuning, and Cushion, a room reverb in the Vane repository) are
 gathered in [docs/BIG_BETS.md](docs/BIG_BETS.md): how each works, what can be tweaked, and the playflows.
 

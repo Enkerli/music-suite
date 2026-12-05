@@ -3,5 +3,5 @@
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
 {
-    return new ArrangerProcessor();
+    return new ConsortProcessor();
 }

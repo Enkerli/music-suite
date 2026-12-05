@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Build the Arranger page (apps/arranger) into one self-contained
+// Build the Consort page (apps/arranger) into one self-contained
 // WebUI/index.html for BinaryData embedding. Adapted from
 // progression-studio-plugin/WebUI/build.mjs; the rules are the suite's
 // (enkerli-juce TESTING.md):
@@ -32,7 +32,7 @@ const appDir = (() => {
   ].filter(Boolean).map((p) => resolve(p));
   const found = candidates.find((p) => existsSync(join(p, "package.json")));
   if (!found) {
-    console.error("build.mjs: cannot find the arranger app. Tried:\n  " + candidates.join("\n  ")
+    console.error("build.mjs: cannot find the Consort app (apps/arranger). Tried:\n  " + candidates.join("\n  ")
       + "\nPass the path explicitly, or set MUSIC_SUITE.");
     process.exit(1);
   }

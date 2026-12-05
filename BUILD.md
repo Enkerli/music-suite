@@ -387,7 +387,7 @@ What the build tools expect, and how to bend it:
 
 ### 4.0b The plugin in this repo
 
-The Arranger's plugin lives here, in `plugins/arranger`, until it has a
+Consort's plugin (formerly the Arranger's) lives here, in `plugins/arranger`, until it has a
 repo of its own. It finds enkerli-juce as a sibling of music-suite (the
 layout above) and JUCE the usual way, and isn't in `suite-build` yet:
 

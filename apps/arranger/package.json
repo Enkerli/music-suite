@@ -2,7 +2,7 @@
   "name": "arranger",
   "private": true,
   "version": "0.1.0",
-  "description": "Chords, a melody, a sax soli: versions to hear and pick from, each pick teaching a taste kept on this device (docs/ARRANGE.md)",
+  "description": "Consort (formerly the Arranger): chords, a melody, a sax soli: versions to hear and pick from, each pick teaching a taste kept on this device (docs/ARRANGE.md)",
   "type": "module",
   "scripts": {
     "dev": "vite",

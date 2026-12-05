@@ -1,12 +1,14 @@
-// Headless checks of the Arranger processor: what the plugin does with no
-// page and no DAW. Build with -DARRANGER_BUILD_TESTS=ON and run
-// ArrangerProcessorTests; it prints each check and exits non-zero on a
+// Headless checks of the Consort processor: what the plugin does with no
+// page and no DAW. Build with -DCONSORT_BUILD_TESTS=ON and run
+// ConsortProcessorTests; it prints each check and exits non-zero on a
 // failure. The editor (the WebView) isn't built here.
+#include <cmath>
 #include <iostream>
+#include <vector>
 #include <set>
 #include "../Source/PluginProcessor.h"
 
-juce::AudioProcessorEditor* ArrangerProcessor::createEditor() { return nullptr; }
+juce::AudioProcessorEditor* ConsortProcessor::createEditor() { return nullptr; }
 
 namespace
 {
@@ -58,7 +60,7 @@ juce::var clip (std::initializer_list<juce::var> notes, double length, bool keep
 }
 
 /** Run `blocks` blocks; collect note-ons as (channel, pitch). */
-std::set<std::pair<int, int>> run (ArrangerProcessor& p, FakeHead& head, int blocks, int size = 512)
+std::set<std::pair<int, int>> run (ConsortProcessor& p, FakeHead& head, int blocks, int size = 512)
 {
     std::set<std::pair<int, int>> ons;
     juce::AudioBuffer<float> audio (0, size);
@@ -75,7 +77,26 @@ std::set<std::pair<int, int>> run (ArrangerProcessor& p, FakeHead& head, int blo
     return ons;
 }
 
-juce::String savedJson (ArrangerProcessor& p)
+/** Run `blocks` blocks; the host beat (PPQ) of each note-on of `pitch` while the host plays. */
+std::vector<double> onsetsAt (ConsortProcessor& p, FakeHead& head, int blocks, int pitch, int size = 512)
+{
+    std::vector<double> at;
+    juce::AudioBuffer<float> audio (0, size);
+    const double perSample = head.bpm / 60.0 / 48000.0;
+    for (int b = 0; b < blocks; ++b)
+    {
+        juce::MidiBuffer midi;
+        p.processBlock (audio, midi);
+        for (const auto m : midi)
+            if (m.getMessage().isNoteOn() && m.getMessage().getNoteNumber() == pitch && head.playing)
+                at.push_back (head.ppq + m.samplePosition * perSample);
+        if (head.playing)
+            head.ppq += size * perSample;
+    }
+    return at;
+}
+
+juce::String savedJson (ConsortProcessor& p)
 {
     juce::MemoryBlock mb;
     p.getStateInformation (mb);
@@ -87,11 +108,11 @@ int main()
 {
     juce::ScopedJuceInitialiser_GUI juce; // juce::var/JSON need nothing more, but keep JUCE happy
 
-    std::cout << "Arranger processor\n";
+    std::cout << "Consort processor\n";
     FakeHead head;
 
     {
-        ArrangerProcessor p;
+        ConsortProcessor p;
         p.setPlayHead (&head);
         p.prepareToPlay (48000.0, 512);
 
@@ -122,7 +143,7 @@ int main()
         p.getStateInformation (mb);
 
         // A new instance (a session reopening): it plays with the host, editor closed.
-        ArrangerProcessor q;
+        ConsortProcessor q;
         FakeHead host;
         host.playing = true;
         q.setPlayHead (&host);
@@ -139,7 +160,7 @@ int main()
 
     {
         // Capture: beats from the host's PPQ while it plays.
-        ArrangerProcessor p;
+        ConsortProcessor p;
         FakeHead host;
         host.playing = true;
         host.ppq = 8.0;
@@ -150,7 +171,7 @@ int main()
         in.addEvent (juce::MidiMessage::noteOn (1, 64, (juce::uint8) 100), 24000); // half a second in, at 120 BPM: beat 9
         in.addEvent (juce::MidiMessage::noteOff (1, 64), 36000);
         p.processBlock (audio, in);
-        std::vector<ArrangerProcessor::Captured> got;
+        std::vector<ConsortProcessor::Captured> got;
         p.drainCaptured (got);
         check (got.size() == 2 && std::abs (got[0].beat - 9.0) < 1e-9 && got[0].on && got[0].velocity == 100
                    && std::abs (got[1].beat - 9.5) < 1e-9 && ! got[1].on,
@@ -171,6 +192,50 @@ int main()
         p.processBlock (audio, in2);
         p.drainCaptured (got);
         check (got.size() == 1 && std::abs (got[0].beat - 1.25) < 1e-9, "host stopped: beats from the recording's start");
+    }
+
+    {
+        // Auditions follow the host.
+        ConsortProcessor p;
+        FakeHead host;
+        p.setPlayHead (&host);
+        p.prepareToPlay (48000.0, 512);
+        // One note on beat 2 of a one-bar clip.
+        p.applyClip (clip ({ note (2, 1, 70, 1) }, 4, false));
+        p.setAudition (true, 120.0);
+        check (run (p, host, 200).count ({ 1, 70 }) == 1, "host stopped: an audition runs on its own clock");
+        check (p.auditionState() == "free", "  ...and says so");
+
+        // The host starts at bar 3 (beat 8): the audition locks to its beats.
+        host.playing = true;
+        host.ppq = 8.0;
+        const auto at = onsetsAt (p, host, 200, 70);
+        bool locked = ! at.empty();
+        for (auto b : at)
+            locked &= std::abs (std::fmod (b, 4.0) - 2.0) < 1e-3;
+        check (locked && std::abs (at.front() - 10.0) < 1e-3, "the host starts: the audition locks to its PPQ, bar-aligned");
+        check (p.auditionState() == "host", "  ...and says so");
+
+        // The host stops: the audition waits for it instead of running on.
+        host.playing = false;
+        run (p, host, 2);
+        check (run (p, host, 200).empty() && p.auditionState() == "waiting", "the host stops: the audition waits for its Play");
+        host.playing = true;
+        check (! onsetsAt (p, host, 200, 70).empty(), "  ...and plays again with it");
+        host.playing = false;
+        run (p, host, 2);
+
+        // Waiting for the host's Play instead of the plugin's own clock.
+        p.setAudition (false, 0.0);
+        p.setWaitForHost (true);
+        p.setAudition (true, 120.0);
+        check (run (p, host, 200).empty() && p.auditionState() == "waiting", "wait for the host: silent while it is stopped");
+        host.playing = true;
+        host.ppq = 0.0;
+        const auto first = onsetsAt (p, host, 200, 70);
+        check (! first.empty() && std::abs (first.front() - 2.0) < 1e-3, "  ...and in time with it once it plays");
+        p.setAudition (false, 0.0);
+        check (p.auditionState() == "off", "stopping an audition");
     }
 
     std::cout << (failures == 0 ? "all passed\n" : "FAILED\n");

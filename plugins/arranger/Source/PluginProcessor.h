@@ -5,7 +5,9 @@
 #include "MidiClipScheduler.h"
 #include "TransportSnapshot.h"
 
-// Arranger — the music-suite Arranger page as an aumi MIDI effect.
+// Consort (formerly the Arranger) — the music-suite Consort page as an aumi
+// MIDI effect. The AU code (Enke/Arrg) and bundle id (com.enkerli.arranger)
+// are kept from the Arranger, so saved sessions and installs carry over.
 //
 // The page (WebUI/index.html, built from apps/arranger) does all the music:
 // progressions, melodies, voicings, counterlines, the taste learning. This
@@ -14,8 +16,11 @@
 //   * plays the chosen version as a host-synced looping clip, one MIDI
 //     channel per part (enkerli::MidiClipScheduler), and keeps playing it
 //     with the editor closed, because the clip is part of the saved state;
-//   * runs that clip (or an audition) on its own clock when the host is
-//     stopped, so versions can be heard without pressing the DAW's play;
+//   * plays auditions with the host: locked to its PPQ while it plays
+//     (the clip's beat 0 on the host's beat 0, so whole-bar clips stay
+//     bar-aligned), on its own clock while it is stopped unless the page
+//     asks to wait for the host's Play; an audition that was playing with
+//     the host waits for it once it stops;
 //   * captures notes from MIDI in with their beat positions, so a line (and
 //     the chords under it) can be recorded into the page;
 //   * keeps the page's whole state in the DAW session.
@@ -23,10 +28,10 @@
 // Threading follows enkerli-juce's discipline: the audio thread never
 // blocks, allocates or touches the GUI. Captured notes go through a
 // single-producer/single-consumer ring the editor's timer drains.
-class ArrangerProcessor : public juce::AudioProcessor
+class ConsortProcessor : public juce::AudioProcessor
 {
 public:
-    ArrangerProcessor()
+    ConsortProcessor()
         : juce::AudioProcessor (BusesProperties()) // MIDI effect: no audio buses
     {
     }
@@ -53,7 +58,7 @@ public:
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
 
-    const juce::String getName() const override { return "Arranger"; }
+    const juce::String getName() const override { return "Consort"; }
     double getTailLengthSeconds() const override { return 0.0; }
 
     int getNumPrograms() override { return 1; }
@@ -121,15 +126,42 @@ public:
         scheduler.clear();
     }
 
-    /** Play without the host's transport (auditions, recording over the chords), at the page's tempo. */
+    /** Play without the host's transport (recording over the chords), at the page's tempo. */
     void setFreeRun (bool on, double bpm)
     {
-        if (bpm > 0.0)
-        {
-            scheduler.setFallbackBpm (bpm);
-            fallbackBpm.store (bpm, std::memory_order_relaxed);
-        }
-        scheduler.setRunWithoutTransport (on);
+        setTempo (bpm);
+        freeRun.store (on, std::memory_order_relaxed);
+        updateClock();
+    }
+
+    /** An audition starts or stops. While the host plays it plays with the host;
+        while the host is stopped it runs on its own clock (at `bpm`), unless
+        waitForHost is set: then it waits, silent, for the host's Play. */
+    void setAudition (bool on, double bpm)
+    {
+        setTempo (bpm);
+        auditioning.store (on, std::memory_order_relaxed);
+        auditionFree.store (on && ! waitForHost.load (std::memory_order_relaxed)
+                                && ! transport.isPlaying(),
+                            std::memory_order_relaxed);
+        updateClock();
+    }
+
+    /** Wait for the host's Play instead of running on the plugin's own clock. */
+    void setWaitForHost (bool wait)
+    {
+        waitForHost.store (wait, std::memory_order_relaxed);
+        if (wait)
+            auditionFree.store (false, std::memory_order_relaxed);
+        updateClock();
+    }
+
+    /** Where an audition is: "off", "host" (playing with the host), "free" (its own clock) or "waiting". */
+    juce::String auditionState() const
+    {
+        if (! auditioning.load (std::memory_order_relaxed)) return "off";
+        if (transport.isPlaying()) return "host";
+        return auditionFree.load (std::memory_order_relaxed) ? "free" : "waiting";
     }
 
     /** Start (or stop) a recording: the free clock restarts at beat 0, in step with a free-running clip. */
@@ -174,6 +206,12 @@ private:
         if (numSamples > 0)
             lastBlockSize = numSamples;
         transport.capture (getPlayHead());
+        // The host stopping ends an audition's own clock: it waits for the
+        // host's next Play (or for Play on the page) rather than carrying on.
+        const bool hostPlaying = transport.isPlaying();
+        if (hostWasPlaying && ! hostPlaying && auditionFree.exchange (false, std::memory_order_relaxed))
+            updateClock();
+        hostWasPlaying = hostPlaying;
         // Capture what's played in BEFORE the scheduler adds its own notes;
         // incoming notes still pass through.
         capture (midi, lastBlockSize);
@@ -221,6 +259,21 @@ private:
         writePos.store (next, std::memory_order_release);
     }
 
+    void setTempo (double bpm)
+    {
+        if (bpm > 0.0)
+        {
+            scheduler.setFallbackBpm (bpm);
+            fallbackBpm.store (bpm, std::memory_order_relaxed);
+        }
+    }
+
+    void updateClock()
+    {
+        scheduler.setRunWithoutTransport (freeRun.load (std::memory_order_relaxed)
+                                          || auditionFree.load (std::memory_order_relaxed));
+    }
+
     static enkerli::MidiClipScheduler::Clip clipFromVar (const juce::var& v)
     {
         enkerli::MidiClipScheduler::Clip clip;
@@ -256,5 +309,9 @@ private:
     std::atomic<double> fallbackBpm { 120.0 };
     double freeClock = 0.0;
 
-    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ArrangerProcessor)
+    // Who runs the clip while the host is stopped.
+    std::atomic<bool> freeRun { false }, auditioning { false }, auditionFree { false }, waitForHost { false };
+    bool hostWasPlaying = false; // audio thread only
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ConsortProcessor)
 };
