@@ -1,6 +1,7 @@
 /**
  * Arranger: chords, then a melody, then a sax soli, a barbershop quartet or
- * counterlines (docs/ARRANGE.md §15-17). One voicing taste serves both
+ * counterlines (docs/ARRANGE.md §15-17). Or a melody first: chords are suggested
+ * for it (docs/HARMONIZE.md), and the one picked becomes step 1. One voicing taste serves both
  * sections: their techniques have separate weights, and the shared ones
  * (motion, crowding) mean the same thing in either. Counterpoint has a
  * taste of its own: its features are about lines, not chords.
@@ -25,6 +26,7 @@ import {
   counterVersions, learnCounterChoice, counterpointSmf, defaultCounterWeights,
 } from "@enkerli/arrange";
 import { melodyVersions, learnMelodyChoice, learnFromExample, defaultMelodyWeights } from "@enkerli/melody";
+import { chordVersions, learnChordChoice, defaultHarmonyWeights, tonicPc } from "@enkerli/harmonize";
 import Grid, { Legend, noteName } from "./Grid.jsx";
 import { play, padNotes, tuned, TUNINGS } from "./audio.js";
 import { createBridge } from "./bridge.js";
@@ -43,7 +45,13 @@ let pendingOpen = null; // the handler waiting for a native file dialog's answer
 const TPB = 480;
 const TONICS = ["C", "D♭", "D", "E♭", "E", "F", "G♭", "G", "A♭", "A", "B♭", "B"];
 const ASCII_TONIC = (t) => t.replace("♭", "b");
-const STORE = { melody: "arranger.melody-taste", arrange: "arranger.arrange-taste", counter: "arranger.counter-taste" };
+const STORE = { melody: "arranger.melody-taste", arrange: "arranger.arrange-taste", counter: "arranger.counter-taste", harmonize: "arranger.chord-taste" };
+const KINDS = Object.keys(STORE);
+// Chords for a melody, in two styles (docs/HARMONIZE.md).
+const HARMONY = {
+  contemporary: "contemporary: colour chords, Lydian, roots moving freely",
+  functional: "functional: the corpus's chords and moves",
+};
 // What step 3 can do with the melody: voice it for a section, or write lines against it.
 const TEXTURES = {
   "sax-soli": { label: "Five saxes", file: "soli.mid", names: SECTIONS["sax-soli"].map((p) => p.name),
@@ -162,6 +170,11 @@ export default function App() {
   const [progSeed, setProgSeed] = useState(1);
   const [seed, setSeed] = useState(1);
   const [melodyModel, setMelodyModel] = useState(() => loadModel("melody"));
+  const [chordModel, setChordModel] = useState(() => loadModel("harmonize"));
+  const [hStyle, setHStyle] = useState("contemporary");
+  const [cLine, setCLine] = useState(null);     // { notes, source, key? }: the melody chords are suggested for
+  const [cVersions, setCVersions] = useState([]);
+  const [cLearned, setCLearned] = useState(false);
   const [arrangeModel, setArrangeModel] = useState(() => loadModel("arrange"));
   const [mVersions, setMVersions] = useState([]);
   const [mPick, setMPick] = useState(null);
@@ -191,33 +204,34 @@ export default function App() {
   const melody = mPick !== null ? mVersions[mPick]?.melody.notes : null;
   const arrangement = aPick !== null ? aVersions[aPick]?.result : null;
 
-  const pad = () => (withPad ? padNotes(frames).map((n) => ({ ...n, channel: PAD_CHANNEL })) : []);
+  const pad = (fr = frames) => (withPad ? padNotes(fr).map((n) => ({ ...n, channel: PAD_CHANNEL })) : []);
   /** Plugin: hand notes to the host. `keep` marks the chosen version, which the session remembers. */
-  function sendClip(notes, keep) {
-    const all = [...notes, ...pad()];
+  function sendClip(notes, keep, fr = frames) {
+    const all = [...notes, ...pad(fr)];
     if (!all.length) { bridge.send("enkerliClearClip", {}); return; }
-    bridge.send("enkerliSetClip", { ...toClip(all, frames), loop: true, keep });
+    bridge.send("enkerliSetClip", { ...toClip(all, fr), loop: true, keep });
   }
 
   const stop = () => {
     if (inPlugin) { bridge.send("arrangerFreeRun", { on: false }); setPlaying(null); return; } // the chosen version comes back (effect below)
     player.current?.stop(); player.current = null; setPlaying(null);
   };
-  const start = (id, notes) => {
+  /** Play notes over chords: the current ones, or a suggestion's (fr). */
+  const start = (id, notes, fr = frames) => {
     stop();
     if (inPlugin) {
       // Audition through the host: in time with it when it plays, on the page's tempo when it doesn't.
-      sendClip(notes, false);
+      sendClip(notes, false, fr);
       if (!host?.playing) bridge.send("arrangerFreeRun", { on: true, bpm });
       setPlaying(id);
       return;
     }
-    const h = play(tuned([...notes, ...(withPad ? padNotes(frames) : [])], frames, tuning).notes, { bpm, ticksPerBeat: TPB });
+    const h = play(tuned([...notes, ...(withPad ? padNotes(fr) : [])], fr, tuning).notes, { bpm, ticksPerBeat: TPB });
     player.current = h;
     setPlaying(id);
     h.done.then(() => { if (player.current === h) { player.current = null; setPlaying(null); } });
   };
-  const toggle = (id, notes) => (playing === id ? stop() : start(id, notes));
+  const toggle = (id, notes, fr = frames) => (playing === id ? stop() : start(id, notes, fr));
 
   function newProgression() {
     const s = progSeed + 1;
@@ -276,6 +290,44 @@ export default function App() {
       setALearned(true);
     }
     setAPick(i);
+  }
+
+  // ── Chords for a melody (docs/HARMONIZE.md) ──
+  /** Three chord versions for a line. key: the page's key (a melody written here), else estimated from the line. */
+  function suggestChordsFor(notes, source, key, style = hStyle) {
+    if (!notes?.length) return;
+    const s = seed + 1;
+    setSeed(s);
+    const vs = chordVersions(notes, {
+      table, style, count: 3, seed: s, ticksPerBeat: TPB, beatsPerBar: 4, ...(key && { key }),
+      weights: effectiveWeights(chordModel, defaultHarmonyWeights(style)),
+    });
+    setCLine({ notes, source, key }); setCVersions(vs); setCLearned(false);
+    setMessage("");
+  }
+
+  async function chordsForLine(file) {
+    const smf = readSmfNotes(new Uint8Array(await file.arrayBuffer()));
+    const k = TPB / smf.ticksPerBeat;
+    const notes = monophonic(smf.notes.map((n) => ({ pitch: n.pitch, startTick: Math.round(n.startTick * k), durationTicks: Math.round(n.durationTicks * k) })));
+    if (!notes.length) { setMessage(`${file.name} has no notes.`); return; }
+    suggestChordsFor(notes, `your line (${file.name})`);
+  }
+
+  /** The picked chords become step 1, and the line the chosen melody of step 2. */
+  function pickChords(i) {
+    const v = cVersions[i];
+    if (!cLearned && cVersions.length > 1) {
+      const m = learnChordChoice(chordModel, cVersions, i, hStyle);
+      setChordModel(m); saveModel("harmonize", m); setCLearned(true);
+    }
+    const key = v.suggestion.key;
+    setChords(v.suggestion.leadsheet);
+    setTonic(TONICS[tonicPc(key.tonic)]); setMode(key.mode);
+    setAVersions([]); setAPick(null);
+    takeLine(cLine.notes, cLine.source, v.suggestion.frames);
+    setCVersions([]);
+    setMessage(`The chords of version ${String.fromCharCode(65 + i)} are now step 1, with ${cLine.source} as the melody.`);
   }
 
   async function bringLine(file) {
@@ -354,10 +406,11 @@ export default function App() {
     setMessage(`Learned from ${file.name}: ${line.length} notes over ${found.length} chords. Only its features are kept.`);
   }
 
+  const setTaste = { melody: setMelodyModel, arrange: setArrangeModel, counter: setCounterModel, harmonize: setChordModel };
   async function importTaste(kind, file) {
     try {
       const m = parsePreferenceModel(await file.text(), kind);
-      if (kind === "melody") setMelodyModel(m); else if (kind === "counter") setCounterModel(m); else setArrangeModel(m);
+      setTaste[kind](m);
       saveModel(kind, m);
       setMessage(`Loaded the ${kind} taste from ${file.name} (${m.choices} choices).`);
     } catch (e) { setMessage(`${file.name}: ${e.message}`); }
@@ -365,11 +418,9 @@ export default function App() {
 
   function resetTastes() {
     if (!armedReset) { setArmedReset(true); setTimeout(() => setArmedReset(false), 4000); return; }
-    const m = createPreferenceModel("melody"), a = createPreferenceModel("arrange"), c = createPreferenceModel("counter");
-    setMelodyModel(m); setArrangeModel(a); setCounterModel(c);
-    saveModel("melody", m); saveModel("arrange", a); saveModel("counter", c);
+    for (const kind of KINDS) { const m = createPreferenceModel(kind); setTaste[kind](m); saveModel(kind, m); }
     setArmedReset(false);
-    setMessage("All three tastes are back to their defaults.");
+    setMessage("All four tastes are back to their defaults.");
   }
 
   const trace = arrangement?.trace.notes ?? [];
@@ -413,7 +464,7 @@ export default function App() {
     setWithPad(s.withPad !== false);
     if (TUNINGS[s.tuning]) setTuning(s.tuning);
     // The session's tastes win: they are what this song was arranged with.
-    const set = { melody: setMelodyModel, arrange: setArrangeModel, counter: setCounterModel };
+    const set = { melody: setMelodyModel, arrange: setArrangeModel, counter: setCounterModel, harmonize: setChordModel };
     for (const kind of Object.keys(set)) {
       try {
         if (s.tastes?.[kind]) { const m = parsePreferenceModel(s.tastes[kind], kind); set[kind](m); saveModel(kind, m); }
@@ -444,12 +495,15 @@ export default function App() {
     if (!inPlugin || !hydrated) return undefined;
     const t = setTimeout(() => bridge.send("enkerliState", {
       v: 1, chords, tonic, mode, bpm, sectionId, busy, withPad, tuning,
-      tastes: { melody: serializePreferenceModel(melodyModel), arrange: serializePreferenceModel(arrangeModel), counter: serializePreferenceModel(counterModel) },
+      tastes: {
+        melody: serializePreferenceModel(melodyModel), arrange: serializePreferenceModel(arrangeModel),
+        counter: serializePreferenceModel(counterModel), harmonize: serializePreferenceModel(chordModel),
+      },
       melody: melody ?? null,
       arrangement: aPick !== null ? aVersions[aPick] ?? null : null,
     }), 400);
     return () => clearTimeout(t);
-  }, [hydrated, chords, tonic, mode, bpm, sectionId, busy, withPad, tuning, melodyModel, arrangeModel, counterModel, melody, aPick, aVersions]);
+  }, [hydrated, chords, tonic, mode, bpm, sectionId, busy, withPad, tuning, melodyModel, arrangeModel, counterModel, chordModel, melody, aPick, aVersions]);
 
   return (
     <div className="es-app ar-app" ref={appRef}>
@@ -457,7 +511,7 @@ export default function App() {
         <div>
           <p className="es-eyebrow">Music suite</p>
           <h2 className="ar-title">Arranger</h2>
-          <p className="ar-sub">Chords, then a melody, then saxes, a barbershop quartet, a choir, or lines against it. Pick the version you like at each step: the picks teach it your taste.</p>
+          <p className="ar-sub">Chords, then a melody, then saxes, a barbershop quartet, a choir, or lines against it. Or a melody first, and chords suggested for it. Pick the version you like at each step: the picks teach it your taste.</p>
           {inPlugin && (
             <p className="ar-note" role="status">
               {host && host.bpm > 0 ? `Host: ${Math.round(host.bpm)} BPM, ${host.playing ? "playing" : "stopped"}. ` : host ? "No host transport here: Play uses the tempo below. " : ""}
@@ -494,6 +548,52 @@ export default function App() {
         {parsed.error && <p className="ar-error" role="alert">{parsed.error}</p>}
         {!parsed.error && <p className="ar-note ar-mono">{frames.map((f) => f.chord.symbol).join("  ·  ")}</p>}
         {!parsed.error && tuning !== "equal" && <Readings frames={frames} tuning={tuning} />}
+        <div className="ar-row">
+          <FileButton label="Chords for a line (MIDI)" accept=".mid,.midi,audio/midi" patterns="*.mid;*.midi" onFile={chordsForLine} />
+          <label className="ar-field"><span>Harmony</span>
+            <select className="es-control" value={hStyle}
+              onChange={(e) => { const st = e.target.value; setHStyle(st); if (cLine) suggestChordsFor(cLine.notes, cLine.source, cLine.key, st); }}>
+              {Object.entries(HARMONY).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+            </select>
+          </label>
+        </div>
+        {cVersions.length > 0 && (
+          <>
+            <p className="ar-note">
+              Chords for {cLine.source}, in {cVersions[0].suggestion.key.tonic} {cVersions[0].suggestion.key.mode}
+              {cLine.key ? "" : " (the key the line suggests)"}. Play each with the line; the one you pick becomes the bars above.
+            </p>
+            <ol className="ar-versions">
+              {cVersions.map((v, i) => (
+                <li key={i} className="ar-version">
+                  <div className="ar-version-head">
+                    <span className="es-num">{String.fromCharCode(65 + i)}</span>
+                    <span className="ar-note">{v.lean}</span>
+                    <button className="es-btn es-small" onClick={() => toggle(`c${i}`, cLine.notes, v.suggestion.frames)} aria-pressed={playing === `c${i}`}>
+                      {playing === `c${i}` ? "Stop" : "Play"}
+                    </button>
+                    <button className="es-btn es-small" onClick={() => pickChords(i)}>These chords</button>
+                  </div>
+                  <p className="ar-note ar-mono">{v.suggestion.leadsheet}</p>
+                  <Grid parts={melodyAsPart(cLine.notes)} frames={v.suggestion.frames} height={110}
+                    label={`Chords ${String.fromCharCode(65 + i)}: ${v.suggestion.leadsheet}`} />
+                  <details>
+                    <summary>Why these chords</summary>
+                    <ol className="ar-why">
+                      {v.suggestion.trace.map((t, j) => (
+                        <li key={j}>
+                          <strong className="ar-mono">{t.symbol}</strong> <span className="ar-mono">{t.label}</span>
+                          <span className="ar-mono ar-notes">{t.notes.length ? [...new Set(t.notes.map((n) => `${noteName(n.pitch)} ${n.role}${n.degree ? ` (${n.degree})` : ""}`))].join(" · ") : "no melody"}</span>
+                          <span className="ar-note">{t.why}{t.runnerUp ? `. ${t.runnerUp.symbol} came second (by ${t.runnerUp.margin}); the difference that weighed most: ${t.runnerUp.decidedBy}.` : "."}</span>
+                        </li>
+                      ))}
+                    </ol>
+                  </details>
+                </li>
+              ))}
+            </ol>
+          </>
+        )}
       </section>
 
       <section className="es-panel ar-step" aria-labelledby="s2">
@@ -503,6 +603,12 @@ export default function App() {
             {mVersions.length ? "Three more" : "Write three melodies"}
           </button>
           <FileButton label="Bring your own line (MIDI)" accept=".mid,.midi,audio/midi" patterns="*.mid;*.midi" onFile={bringLine} />
+          {melody && (
+            <button className="es-btn" onClick={() => {
+              suggestChordsFor(melody, "the chosen melody", { tonic: ASCII_TONIC(tonic), mode });
+              document.getElementById("s1")?.scrollIntoView({ behavior: "smooth", block: "start" });
+            }}>Suggest other chords for it</button>
+          )}
           {inPlugin && (
             <button className={`es-btn${recording ? " ar-armed" : ""}`} aria-pressed={recording}
               onClick={recording ? stopRecording : startRecording}>
@@ -627,22 +733,23 @@ export default function App() {
         </div>
         <h4 className="es-eyebrow">Your taste</h4>
         <p className="ar-note">
-          Melody: {melodyModel.choices} lesson{melodyModel.choices === 1 ? "" : "s"} · Voicing: {arrangeModel.choices} lesson{arrangeModel.choices === 1 ? "" : "s"}
+          Chords: {chordModel.choices} lesson{chordModel.choices === 1 ? "" : "s"} · Melody: {melodyModel.choices} lesson{melodyModel.choices === 1 ? "" : "s"} · Voicing: {arrangeModel.choices} lesson{arrangeModel.choices === 1 ? "" : "s"}
           {" "}· Counterpoint: {counterModel.choices} lesson{counterModel.choices === 1 ? "" : "s"}.
-          Kept on this device. The files work with <code>msuite melody</code>, <code>msuite arrange</code> and <code>msuite counter</code> (<code>--model</code>).
+          Kept on this device. The files work with <code>msuite chords</code>, <code>msuite melody</code>, <code>msuite arrange</code> and <code>msuite counter</code> (<code>--model</code>).
         </p>
         <div className="ar-row">
+          <button className="es-btn" onClick={() => save("chord-taste.json", serializePreferenceModel(chordModel), "application/json")}>Export chord taste</button>
           <button className="es-btn" onClick={() => save("melody-taste.json", serializePreferenceModel(melodyModel), "application/json")}>Export melody taste</button>
           <button className="es-btn" onClick={() => save("arrange-taste.json", serializePreferenceModel(arrangeModel), "application/json")}>Export voicing taste</button>
           <button className="es-btn" onClick={() => save("counter-taste.json", serializePreferenceModel(counterModel), "application/json")}>Export counterpoint taste</button>
           <FileButton label="Import a taste" accept=".json,application/json" patterns="*.json" onFile={async (f) => {
             let k;
             try { k = JSON.parse(await f.text()).kind; } catch { setMessage(`${f.name} isn't a taste file (not JSON).`); return; }
-            importTaste(k === "arrange" || k === "counter" ? k : "melody", f);
+            importTaste(KINDS.includes(k) ? k : "melody", f);
           }} />
           <FileButton label="Learn from a tune (MIDI with its chords)" accept=".mid,.midi,audio/midi" patterns="*.mid;*.midi" onFile={learnFromTune} />
           <button className={`es-btn${armedReset ? " ar-armed" : ""}`} onClick={resetTastes}>
-            {armedReset ? "Tap again to reset all three tastes" : "Reset tastes"}
+            {armedReset ? "Tap again to reset all four tastes" : "Reset tastes"}
           </button>
         </div>
         {message && <p className="ar-note" role="status">{message}</p>}

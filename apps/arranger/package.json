@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@enkerli/arrange": "*",
+    "@enkerli/harmonize": "*",
     "@enkerli/melody": "*",
     "@enkerli/midi": "*",
     "@enkerli/proggen": "*",

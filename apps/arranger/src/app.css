@@ -47,3 +47,8 @@ body { margin: 0; background: var(--es-bg); }
   .ar-app { padding: var(--es-space-3) 16px; }
   .ar-trace li { grid-template-columns: 1fr; }
 }
+/* Why each suggested chord: the chord, the melody's notes on it, then the reasons, one chord per item */
+.ar-why { margin: var(--es-space-2) 0 0; padding: 0; list-style: none; display: grid; gap: var(--es-space-2); max-height: 26rem; overflow: auto; }
+.ar-why li { padding: var(--es-space-1) var(--es-space-2); border-left: 2px solid var(--es-border, currentColor); }
+.ar-why .ar-notes, .ar-why .ar-note { display: block; margin-top: 2px; }
+.ar-why .ar-notes { font-size: 0.85em; }
