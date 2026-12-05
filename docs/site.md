@@ -182,6 +182,10 @@ Draw, hear, and play with loops that have a life of their own: every gesture, se
 The Big Bets: Arranging, Tuning, a Warm Room
 One line in, a section out; each chord tuned as one harmonic series; a reverb for wind and voice. How they work, what to tweak, and how to play with them.
 
+<!-- doclink arranging-examples page=arranging-examples -->
+Arrangements from Lead Sheets
+Four public-domain tunes arranged for saxes, a barbershop quartet and a choir, as scores, with a comparison against Bach.
+
 <!-- doclink history page=history -->
 History & Roadmap
 How it got here, and where it's going.
@@ -1394,6 +1398,9 @@ The plugin runs a **validation ladder** on every change (from the plugin repo):
 
 <!-- page big-bets src=BIG_BETS.md -->
 (This page's body is docs/BIG_BETS.md, read by build-site: edit that file, not this block.)
+
+<!-- page arranging-examples src=ARRANGING_EXAMPLES.md -->
+(This page's body is docs/ARRANGING_EXAMPLES.md, read by build-site: edit that file, not this block.)
 
 <!-- page history -->
 

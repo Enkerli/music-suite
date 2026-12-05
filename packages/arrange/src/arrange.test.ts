@@ -121,3 +121,15 @@ describe("arrange: behaviour", () => {
     expect(readSmfNotes(bytes).notes.length).toBe(total);
   });
 });
+
+describe("frames from chord symbols at exact positions (a lead sheet read from MusicXML)", () => {
+  it("holds each chord until the next, reaches back to 0 and on to the end, and lets N.C. keep the chord before", async () => {
+    const { framesFromChordTimes } = await import("./index.js");
+    const f = framesFromChordTimes([
+      { tick: 480, symbol: "F" }, { tick: 1440, symbol: null }, { tick: 2400, symbol: "F" },
+      { tick: 2880, symbol: "C7" }, { tick: 3360, symbol: "not a chord" },
+    ], 4320);
+    expect(f.map((x) => [x.start, x.end, x.chord.symbol])).toEqual([[0, 2880, "F"], [2880, 4320, "C7"]]);
+    expect(f[1]!.chord.pcs.sort((a, b) => a - b)).toEqual([0, 4, 7, 10]);
+  });
+});

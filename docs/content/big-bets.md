@@ -22,7 +22,7 @@ They are built separately, though. Where they don't join yet, this page says so.
 | --- | --- | --- | --- |
 | **Arranging** | Engine (`@enkerli/arrange`, `@enkerli/melody`), CLI, the Arranger page, the Arranger plugin (Linux), the FM-1 port and playflow (mvane yard 0.21-dev) | Tests in each package; the C port matches the suite on 27 phrases (279 notes, 2,856 candidates) | The page plays it in a browser; **not yet in a DAW, nor on an FM-1** |
 | **Tuning** | Engine (`@enkerli/theory`'s `intonation.ts`), the Arranger page's preview, the FM-1's TUNING in CHORDS mode and the arranger (mvane yard 0.22-dev) | 19 tests; the C port matches on 2,946 steps (worst 0.0002 cent) | The page's preview; **not yet on an FM-1**; the plugin still sends equal temperament |
-| **Cushion** | DSP core, measurements, a plugin (VST3 and LV2 on Linux) with its own panel (0.2.0) | Decay on target, smooth tail, no ringing, in tune, against Vane's Room, Schroeder and noise | **Not yet judged by ear** |
+| **Cushion** | DSP core, measurements, a plugin with its own panel, light or dark (0.3.0): VST3 and LV2 on Linux, AU and VST3 on macOS (auval passes), AUv3 on iPadOS (built unsigned) | Decay on target, smooth tail, no ringing, in tune, against Vane's Room, Schroeder and noise | **Not yet judged by ear** |
 
 **One question runs through all three:** can you answer "why did it do that?" Each one has a place that answers it:
 - the arranger's **trace**: for every note, the technique, the runner-up and what decided between them;
@@ -96,7 +96,7 @@ Clicking a note in the chosen version opens its line in "Why each chord sounds t
 
 | Command | Options worth knowing |
 | --- | --- |
-| `arrange` | `--section sax-soli\|barbershop\|satb`; `--min-hz 30` (the crowding limit: higher keeps low notes further apart); `--versions N --seed N`; `--model taste.json`; `--explain` (the trace, readable) or `--trace trace.json`; `--bpm N` |
+| `arrange` | `--leadsheet song.mxl` (a MusicXML lead sheet: the melody and its chord symbols) and `--musicxml out.musicxml` (the arrangement as a score); `--section sax-soli\|barbershop\|satb`; `--min-hz 30` (the crowding limit: higher keeps low notes further apart); `--versions N --seed N`; `--model taste.json`; `--explain` (the trace, readable) or `--trace trace.json`; `--bpm N` |
 | `melody` | `--range D4:G5`; `--density 3.5` (notes per bar); `--form aaba\|abab\|sentence\|abac`; `--chromatic 0..1`; `--versions N`; `--model`; `--learn-from file.mid\|URL`; `--arrange out.mid --section …` to voice it straight away |
 | `counter` | `--lines below\|above\|above,below`; `--grid 1\|0.5` (beats or eighths); `--range E2:B3,F4:A5` per line |
 | any of the three | `--choose K --versions-file stem.versions.json --model taste.json`: learn from a pick after listening |
@@ -176,7 +176,8 @@ msuite generate --length 8 --bars-only | msuite melody -o line.mid --arrange sol
 - The live, note-by-note mode: the FM-1 plays back a whole phrase; it doesn't answer as you play.
 - A sound per part on the FM-1 (multitimbral).
 - Taste files between the page and the device.
-- Notation and MusicXML; grid and tab views of each line; reharmonization.
+- Grid and tab views of each line; reharmonization. (MusicXML in and out is done: [four examples, and a comparison with Bach](https://github.com/Enkerli/music-suite/blob/main/docs/ARRANGING_EXAMPLES.md).)
+- For a choir, a note for each syllable (the inner voices now hold shared notes) and words; a bass that follows slash chords.
 - Counterpoint on the FM-1, and lines against a voiced section.
 
 ---
@@ -265,6 +266,8 @@ In the [Vane repository](https://github.com/Enkerli/vane/tree/main/Cushion), as 
   what the research says.
 
 ![Cushion's panel: the knobs in four groups and Mix, the decay across frequency against the knobs' aims, and the early reflections](assets/big-bets/cushion-panel.png)
+
+*Paper and ink, like the suite's pages. **Look** (top right) switches to the warm dark, or follows the system.*
 
 ### How it works
 
@@ -359,7 +362,6 @@ FM-1, arranging and tuning already meet (the section is tuned as it plays). Cush
 separate plugin.
 
 **Next**, from the list of later big bets:
-- MusicXML examples of the arrangements;
 - timing on the device;
 - taste files between the page and the FM-1;
 - the live, note-by-note arranger;

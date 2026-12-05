@@ -37,11 +37,14 @@ import { applyMessage, decodeSysex, emptyStatus, encodeSeed, formatSeed, hasManu
 import { parsePolyUPI, identify, longShort, durations, dynamicDurations, parseNamedPatterns, describeNamedPattern, parseLongShortSuffix, parseUPI, microtiming, timingScales, parseProgressive, progressiveAt, interOnsetSteps } from "@enkerli/upi";
 import { createSMF, readSmfNotes } from "@enkerli/midi";
 import {
-  arrange, arrangeVersions, arrangementSmf, framesFromLeadsheet, SECTIONS, type MelodyNote,
+  arrange, arrangeVersions, arrangementSmf, framesFromLeadsheet, framesFromChordTimes, SECTIONS, type MelodyNote,
+  type ArrangeResult, type Frame,
   counterpoint, counterVersions, counterpointSmf, defaultCounterWeights, type CounterLineSpec,
   defaultWeights as arrangeDefaultWeights, createPreferenceModel, parsePreferenceModel, serializePreferenceModel,
   recordChoice, effectiveWeights, lineAndChords, type PreferenceModel,
 } from "@enkerli/arrange";
+import { isZip, readLeadsheet, unzipMxl, writeScore, type Clef, type Leadsheet } from "@enkerli/musicxml";
+import { inflateRawSync } from "node:zlib";
 import {
   generateMelody, melodyVersions, learnFromExample, defaultMelodyWeights, FORMS, type FormName,
 } from "@enkerli/melody";
@@ -111,6 +114,11 @@ const USAGE = `msuite <command> …\n  --version                      which buil
                                         (the line on top), a barbershop quartet (the line in the
                                         lead, under the tenor) or a choir (SATB, the line in the
                                         soprano), a track each; --line is note:beats, r for a rest
+  arrange --leadsheet song.mxl [--section …] [-o out.mid] [--musicxml out.musicxml] [--credit "<text>"]
+                                        a lead sheet in MusicXML (.mxl or .musicxml: the melody and
+                                        its chord symbols, repeats played out) instead of --chords and
+                                        a line; --musicxml writes the arrangement as a score, each
+                                        part as its player reads it (saxes transposed)
   arrange --choose K --versions-file stem.versions.json --model taste.json
                                         learn from your pick: the model leans toward version K
   counter --chords "<bars>" (--melody line.mid | --line "A4:1 F4:1 …") [-o duo.mid] [--explain]
@@ -219,6 +227,62 @@ function parseArgs(argv: string[]): Args {
 const one = (a: Args, n: string): string | undefined => a.flags.get(n)?.[0];
 
 /** A melody from --melody file.mid or --line "Eb5:1 D5:1 r:1 …" (note:beats, r for a rest). */
+/** A lead sheet from a .mxl (zipped) or .musicxml / .xml file. */
+function readLeadsheetFile(path: string, tpb: number): Leadsheet {
+  const bytes = new Uint8Array(readFileSync(path));
+  const xml = isZip(bytes) ? unzipMxl(bytes, (d) => new Uint8Array(inflateRawSync(d))) : new TextDecoder().decode(bytes);
+  return readLeadsheet(xml, { ticksPerBeat: tpb });
+}
+
+/** How each section's parts are written: a clef, a General MIDI program (1-128), a short name. */
+const SCORE_LOOK: Record<string, Record<string, { clef: Clef; program: number; abbr: string }>> = {
+  "sax-soli": {
+    alto1: { clef: "treble", program: 66, abbr: "A1" }, alto2: { clef: "treble", program: 66, abbr: "A2" },
+    tenor1: { clef: "treble", program: 67, abbr: "T1" }, tenor2: { clef: "treble", program: 67, abbr: "T2" },
+    bari: { clef: "treble", program: 68, abbr: "Bari" },
+  },
+  // Barbershop's usual layout: tenor and lead read the treble clef an octave down, baritone and bass the bass clef.
+  barbershop: {
+    tenor: { clef: "treble-8vb", program: 54, abbr: "T" }, lead: { clef: "treble-8vb", program: 54, abbr: "L" },
+    bari: { clef: "bass", program: 54, abbr: "Bari" }, bass: { clef: "bass", program: 54, abbr: "B" },
+  },
+  satb: {
+    soprano: { clef: "treble", program: 53, abbr: "S" }, alto: { clef: "treble", program: 53, abbr: "A" },
+    tenor: { clef: "treble-8vb", program: 53, abbr: "T" }, bass: { clef: "bass", program: 53, abbr: "B" },
+  },
+};
+
+/** An arrangement as a MusicXML score: the lead sheet's bars, key and chord symbols when there is one. */
+function arrangementScore(
+  r: ArrangeResult, frames: readonly Frame[], sectionId: string, ls: Leadsheet | undefined, tpb: number, bpm?: number,
+  credit?: string,
+) {
+  const look = SCORE_LOOK[sectionId] ?? {};
+  const lead = r.parts.find((p) => p.part.lead)?.part.id ?? r.parts[0]?.part.id;
+  const tempo = bpm ?? ls?.tempo;
+  return writeScore({
+    title: ls?.title || "Arrangement",
+    ...(ls?.composer && !/^unknown$/i.test(ls.composer.trim()) && { composer: ls.composer }),
+    arranger: `msuite arrange (${sectionId})`,
+    ...(credit && { rights: credit }),
+    ticksPerBeat: tpb,
+    key: ls?.key ?? { fifths: 0, mode: "major" },
+    time: ls?.time ?? { beats: 4, beatType: 4 },
+    ...(ls && { measures: ls.measures }),
+    ...(tempo !== undefined && { tempo }),
+    harmonies: ls ? ls.harmonies : frames.map((f) => ({ tick: f.start, symbol: f.chord.symbol })),
+    ...(lead && { harmonyPart: lead }),
+    parts: r.parts.map((p) => {
+      const l = look[p.part.id];
+      return {
+        id: p.part.id, name: p.part.name, transposition: p.part.transposition,
+        ...(l && { clef: l.clef, midiProgram: l.program, abbreviation: l.abbr }),
+        notes: p.notes,
+      };
+    }),
+  });
+}
+
 function readLineArg(args: Args, cmd: string, tpb: number): MelodyNote[] {
   let melody: MelodyNote[];
   const melodyFile = one(args, "melody");
@@ -1058,14 +1122,30 @@ async function main(): Promise<number> {
         console.log(`arrange: learned from your pick (version ${pick.index}, ${pick.lean}); ${model.choices} choice${model.choices === 1 ? "" : "s"} so far → ${modelPath}`);
         return 0;
       }
-      const chords = one(args, "chords") ?? one(args, "progression");
-      if (!chords) throw new Error('arrange: --chords "<bars>" required, e.g. --chords "Cm7 | F7 | Bbmaj7"');
       const tpb = 480;
-      const melody = readLineArg(args, "arrange", tpb);
+      const leadsheetPath = one(args, "leadsheet");
+      let leadsheet: Leadsheet | undefined;
+      let chords: string;
+      let melody: MelodyNote[];
+      let frames: Frame[];
+      if (leadsheetPath) {
+        leadsheet = readLeadsheetFile(leadsheetPath, tpb);
+        for (const w of leadsheet.warnings) console.log(`arrange: ${leadsheetPath}: ${w}`);
+        const last = leadsheet.measures[leadsheet.measures.length - 1];
+        frames = framesFromChordTimes(leadsheet.harmonies, last ? last.startTick + last.lengthTicks : 0);
+        melody = leadsheet.notes;
+        chords = frames.map((f) => f.chord.symbol).join(" ");
+        console.log(`arrange: ${leadsheet.title || leadsheetPath}: ${leadsheet.measures.length} bars, ${melody.length} notes, ${frames.length} chords`);
+      } else {
+        const c = one(args, "chords") ?? one(args, "progression");
+        if (!c) throw new Error('arrange: --chords "<bars>" (or --leadsheet song.mxl) required, e.g. --chords "Cm7 | F7 | Bbmaj7"');
+        chords = c;
+        melody = readLineArg(args, "arrange", tpb);
+        frames = framesFromLeadsheet(chords, { ticksPerBeat: tpb });
+      }
       const sectionId = one(args, "section") ?? "sax-soli";
       const section = SECTIONS[sectionId];
       if (!section) throw new Error(`arrange: unknown section "${sectionId}" (known: ${Object.keys(SECTIONS).join(", ")})`);
-      const frames = framesFromLeadsheet(chords, { ticksPerBeat: tpb });
       const minHz = one(args, "min-hz");
       const weights = effectiveWeights(modelPath ? loadModel() : undefined, arrangeDefaultWeights());
       const aopts = {
@@ -1100,6 +1180,14 @@ async function main(): Promise<number> {
         writeFileSync(out, arrangementSmf(r, frames, smfOpts));
         console.log(`wrote ${out}: ${section.length} tracks, ${r.parts.reduce((s, p) => s + p.notes.length, 0)} notes`);
       }
+      const xmlOut = one(args, "musicxml");
+      if (xmlOut) {
+        const bpm = one(args, "bpm");
+        const w = arrangementScore(r, frames, sectionId, leadsheet, tpb, bpm !== undefined ? Number(bpm) : undefined, one(args, "credit"));
+        writeFileSync(xmlOut, w.xml);
+        console.log(`wrote ${xmlOut}`);
+        for (const x of w.warnings) console.log(`arrange: score: ${x}`);
+      }
       const traceOut = one(args, "trace");
       if (traceOut) {
         writeFileSync(traceOut, JSON.stringify(r.trace, null, 2) + "\n");
@@ -1115,7 +1203,7 @@ async function main(): Promise<number> {
       }
       const s = r.trace.summary;
       console.log(`arrange: ${s.notes} notes · ${Object.entries(s.techniques).map(([k, v]) => `${k} ${v}`).join(", ")} · cost ${s.cost}`);
-      if (!out && !traceOut && !args.flags.has("explain")) console.log("(add -o soli.mid, --trace trace.json or --explain)");
+      if (!out && !traceOut && !xmlOut && !args.flags.has("explain")) console.log("(add -o soli.mid, --musicxml soli.musicxml, --trace trace.json or --explain)");
       return 0;
     }
     case "counter": {

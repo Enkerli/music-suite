@@ -96,7 +96,7 @@ Clicking a note in the chosen version opens its line in "Why each chord sounds t
 
 | Command | Options worth knowing |
 | --- | --- |
-| `arrange` | `--section sax-soli\|barbershop\|satb`; `--min-hz 30` (the crowding limit: higher keeps low notes further apart); `--versions N --seed N`; `--model taste.json`; `--explain` (the trace, readable) or `--trace trace.json`; `--bpm N` |
+| `arrange` | `--leadsheet song.mxl` (a MusicXML lead sheet: the melody and its chord symbols) and `--musicxml out.musicxml` (the arrangement as a score); `--section sax-soli\|barbershop\|satb`; `--min-hz 30` (the crowding limit: higher keeps low notes further apart); `--versions N --seed N`; `--model taste.json`; `--explain` (the trace, readable) or `--trace trace.json`; `--bpm N` |
 | `melody` | `--range D4:G5`; `--density 3.5` (notes per bar); `--form aaba\|abab\|sentence\|abac`; `--chromatic 0..1`; `--versions N`; `--model`; `--learn-from file.mid\|URL`; `--arrange out.mid --section …` to voice it straight away |
 | `counter` | `--lines below\|above\|above,below`; `--grid 1\|0.5` (beats or eighths); `--range E2:B3,F4:A5` per line |
 | any of the three | `--choose K --versions-file stem.versions.json --model taste.json`: learn from a pick after listening |
@@ -176,7 +176,8 @@ msuite generate --length 8 --bars-only | msuite melody -o line.mid --arrange sol
 - The live, note-by-note mode: the FM-1 plays back a whole phrase; it doesn't answer as you play.
 - A sound per part on the FM-1 (multitimbral).
 - Taste files between the page and the device.
-- Notation and MusicXML; grid and tab views of each line; reharmonization.
+- Grid and tab views of each line; reharmonization. (MusicXML in and out is done: [four examples, and a comparison with Bach](ARRANGING_EXAMPLES.md).)
+- For a choir, a note for each syllable (the inner voices now hold shared notes) and words; a bass that follows slash chords.
 - Counterpoint on the FM-1, and lines against a voiced section.
 
 ---
@@ -361,7 +362,6 @@ FM-1, arranging and tuning already meet (the section is tuned as it plays). Cush
 separate plugin.
 
 **Next**, from the list of later big bets:
-- MusicXML examples of the arrangements;
 - timing on the device;
 - taste files between the page and the FM-1;
 - the live, note-by-note arranger;

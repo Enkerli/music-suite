@@ -4,7 +4,7 @@
  * file I/O, no DOM: `msuite arrange` and any page call this same function.
  */
 
-import { parseLeadsheet, realizeLeadsheet, intervalsAbove, mod12 } from "@enkerli/theory";
+import { parseLeadsheet, realizeLeadsheet, intervalsAbove, mod12, parseChordSymbol } from "@enkerli/theory";
 import { createMultiTrackSMF, type MidiNote } from "@enkerli/midi";
 import { candidatesFor, categorize, TECHNIQUES, type Candidate, type CandidateOptions, type Chord, type NoteContext } from "./candidates.js";
 import { jitter, recordChoice, rng, type PreferenceModel } from "./preference.js";
@@ -46,6 +46,36 @@ export function framesFromLeadsheet(
     }));
   });
   if (!frames.length) throw new Error("arrange: no chords in the leadsheet");
+  return frames;
+}
+
+/**
+ * Frames from chord symbols at exact positions (a lead sheet read from
+ * MusicXML): each symbol holds until the next. "No chord" (null) keeps the
+ * chord before it, since every note needs a frame to be voiced in; the first
+ * chord reaches back to tick 0 (a pickup has none of its own), and the last
+ * runs to `endTick`. Symbols the theory package can't read are skipped, and
+ * the previous chord holds.
+ */
+export function framesFromChordTimes(
+  harmonies: readonly { tick: number; symbol: string | null }[], endTick: number,
+): Frame[] {
+  const frames: Frame[] = [];
+  for (const h of [...harmonies].sort((a, b) => a.tick - b.tick)) {
+    if (!h.symbol) continue;
+    let chord: Chord;
+    // (the strict parser first: bar notation reads almost anything as some chord)
+    try {
+      if (!parseChordSymbol(h.symbol)?.qualityKey) continue;
+      chord = framesFromLeadsheet(h.symbol)[0]!.chord;
+    } catch { continue; }
+    const prev = frames[frames.length - 1];
+    if (prev && prev.chord.symbol === chord.symbol) continue;
+    const start = prev ? Math.max(h.tick, prev.start + 1) : 0;
+    if (prev) prev.end = start;
+    frames.push({ start, end: Math.max(endTick, start + 1), chord });
+  }
+  if (!frames.length) throw new Error("arrange: no chords");
   return frames;
 }
 
