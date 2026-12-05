@@ -97,3 +97,52 @@ describe("reading material from elsewhere", () => {
     expect(Object.keys(melodyFeatures(line, frames!)).some((k) => k.startsWith("cadence@"))).toBe(true);
   });
 });
+
+describe("rhythm: figures", () => {
+  const lines = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((seed) => generateMelody(EIGHT, { seed, rhythm: "figures" }));
+  it("keeps the line in order, without overlaps, filling the progression and landing", () => {
+    for (const m of lines) {
+      for (let i = 1; i < m.notes.length; i++) {
+        const a = m.notes[i - 1]!, b = m.notes[i]!;
+        expect(b.startTick).toBeGreaterThan(a.startTick);
+        expect(a.durationTicks).toBeGreaterThan(0);
+        expect(a.startTick + a.durationTicks).toBeLessThanOrEqual(b.startTick);
+      }
+      const last = m.notes[m.notes.length - 1]!;
+      expect(last.startTick + last.durationTicks).toBe(EIGHT[EIGHT.length - 1]!.end);
+      const c = EIGHT[EIGHT.length - 1]!.chord;
+      expect([0, 3, 4]).toContain(mod12(last.pitch - c.rootPc));
+    }
+  });
+  it("writes triplets, sixteenths and syncopations, all on a 12-per-beat grid", () => {
+    const at = lines.flatMap((m) => m.notes.map((n) => n.startTick % 480));
+    for (const t of at) expect(t % 40).toBe(0);
+    expect(at.some((t) => t === 160 || t === 320)).toBe(true); // triplets
+    expect(at.some((t) => t === 120 || t === 360)).toBe(true); // sixteenths
+    // An anticipation: an offbeat eighth before a bar line, held across it.
+    expect(lines.some((m) => m.notes.some((n) => n.startTick % 1920 === 1680 && n.startTick + n.durationTicks > Math.ceil((n.startTick + 1) / 1920) * 1920))).toBe(true);
+  });
+  it("the eighths style is what the generator always wrote: eighth-note onsets only", () => {
+    const m = generateMelody(EIGHT, { seed: 3 });
+    for (const n of m.notes) expect(n.startTick % 240).toBe(0);
+    expect(m.cell.grid).toBe(12);
+  });
+  it("an anticipation takes the next bar's chord", () => {
+    let checked = 0;
+    for (const m of lines) for (const n of m.notes) {
+      const line = Math.ceil((n.startTick + 1) / 1920) * 1920;
+      if (n.startTick % 1920 !== 1680 || n.startTick + n.durationTicks <= line || line >= 15360) continue;
+      const c = EIGHT.find((x) => line >= x.start && line < x.end)!.chord;
+      expect(intervalsAbove(c.rootPc, c.pcs)).toContain(mod12(n.pitch - c.rootPc));
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(0);
+  });
+  it("the arranger voices every note, tuplets included", () => {
+    for (const m of lines.slice(0, 4)) {
+      const r = arrange(m.notes, EIGHT);
+      expect(r.trace.notes.map((t) => t.tick)).toEqual(m.notes.map((n) => n.startTick));
+      for (const p of r.parts) for (const n of p.notes) expect(m.notes.some((x) => x.startTick === n.startTick)).toBe(true);
+    }
+  });
+});
