@@ -56,9 +56,10 @@ public:
 
     ~ConsortEditor() override
     {
-        // An audition shouldn't outlive the page that started it: back to the
-        // host's transport. (The kept clip stays; the page re-sends it on open.)
-        proc.setAudition (false, 0.0);
+        // An audition plays on with the window closed (its clock is the
+        // processor's; the host's Stop ends a free-running one, and the page
+        // offers Stop when it opens again). Free run is only for recording over
+        // the chords, which the page holds: that ends with it.
         proc.setFreeRun (false, 0.0);
     }
 
