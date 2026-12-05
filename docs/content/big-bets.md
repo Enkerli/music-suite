@@ -20,8 +20,8 @@ They are built separately, though. Where they don't join yet, this page says so.
 
 | | Built | Checked by numbers | Heard |
 | --- | --- | --- | --- |
-| **Arranging** | Engine (`@enkerli/arrange`, `@enkerli/melody`), CLI, the Arranger page, the Arranger plugin (Linux), the FM-1 port and playflow (mvane yard 0.21-dev) | Tests in each package; the C port matches the suite on 27 phrases (279 notes, 2,856 candidates) | The page plays it in a browser; **not yet in a DAW, nor on an FM-1** |
-| **Tuning** | Engine (`@enkerli/theory`'s `intonation.ts`), the Arranger page's preview, the FM-1's TUNING in CHORDS mode and the arranger (mvane yard 0.22-dev) | 19 tests; the C port matches on 2,946 steps (worst 0.0002 cent) | The page's preview; **not yet on an FM-1**; the plugin still sends equal temperament |
+| **Arranging** | Engine (`@enkerli/arrange`, `@enkerli/melody`), CLI, the Arranger page, the Arranger plugin (Linux), the FM-1 port and playflow (mvane yard 0.21-dev) | Tests in each package; the C port matches the suite on 29 phrases (302 notes, 3,078 candidates) | The page plays it in a browser; a first session on an FM-1; **not yet in a DAW** |
+| **Tuning** | Engine (`@enkerli/theory`'s `intonation.ts`), the Arranger page's preview, the FM-1's TUNING in CHORDS mode and the arranger (mvane yard 0.22-dev) | 19 tests; the C port matches on 2,946 steps (worst 0.0002 cent) | The page's preview; a first session on an FM-1; the plugin still sends equal temperament |
 | **Cushion** | DSP core, measurements, a plugin with its own panel, light or dark (0.3.0): VST3 and LV2 on Linux, AU and VST3 on macOS (auval passes), AUv3 on iPadOS (built unsigned) | Decay on target, smooth tail, no ringing, in tune, against Vane's Room, Schroeder and noise | **Not yet judged by ear** |
 
 **One question runs through all three:** can you answer "why did it do that?" Each one has a place that answers it:
@@ -159,7 +159,7 @@ msuite arrange --choose 2 --versions-file soli.versions.json --model taste.json
 msuite generate --length 8 --bars-only | msuite melody -o line.mid --arrange soli.mid   # the whole chain
 ```
 
-**E. On the FM-1 (built, not yet run on a device).**
+**E. On the FM-1.**
 1. Record chords and a line over them, either both at once (the chords on the keys, the line from a wind
    controller over USB MIDI) or the chords looped and the line overdubbed.
 2. SEQ (RECORDINGS), **K3 SECTION**: SOLI, QUARTET or CHOIR. The recording is split into its line and chords and
@@ -172,7 +172,7 @@ msuite generate --length 8 --bars-only | msuite melody -o line.mid --arrange sol
 
 ### Not yet
 
-- Heard in a DAW or on a device; timed on the FM-1.
+- Heard in a DAW; timed on the FM-1.
 - The live, note-by-note mode: the FM-1 plays back a whole phrase; it doesn't answer as you play.
 - A sound per part on the FM-1 (multitimbral).
 - Taste files between the page and the device.
@@ -229,7 +229,7 @@ What the seventh rule changes, in one chord:
 3. Play a melody or a section. The preview's sawtooths make beating easy to hear, so switch between equal and just
    on the same version.
 
-**B. On the FM-1, CHORDS mode (built, not yet heard).**
+**B. On the FM-1, CHORDS mode.**
 1. Set TUNING to a JUST setting.
 2. Play a chord: the screen shows each note's offset and harmonic, and the fundamental ("OVER C").
 3. Change chords legato. A key kept down stays where it was, and the new chord is tuned around it.
@@ -242,7 +242,7 @@ a looping take doesn't drift. SAVE keeps the bends with the notes.
 
 ### Not yet
 
-- Heard on a device; timed there.
+- Timed on the FM-1.
 - The Arranger plugin's host output (it sends equal-tempered MIDI; only the page's preview is tuned).
 - NOTES mode and MIDI in on the FM-1 (no chord context there yet).
 - Chord-scale quantization while playing (the function exists: `quantizeToPcs`).
@@ -322,7 +322,7 @@ reruns the steps that chose them, and prints the measures for each.
 
 ### Playflows
 
-**A. In a DAW (built for Linux; macOS not built yet).**
+**A. In a DAW (VST3 and LV2 on Linux, AU and VST3 on macOS, AUv3 on iPadOS).**
 1. Put Cushion on the section's bus (or on a send at Mix 100%).
 2. Start at the defaults, and watch the decay display while turning Decay and Warmth. The blue line should pass
    near the amber dots.
@@ -344,7 +344,7 @@ get tested against the measures.
 ### Not yet
 
 - Judged by ear.
-- Built on macOS (AU, VST3) or Windows.
+- Built on Windows; installed on an iPad (CI builds the AUv3 unsigned).
 - Seen at a real display's scaling.
 - Whether what it learns should feed back into Vane's Room.
 
