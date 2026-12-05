@@ -134,3 +134,16 @@ describe("counterpoint: versions and learning", () => {
     expect(after).toBeGreaterThan(before); // 18 notes before, 23 after six picks (2026-12-04)
   });
 });
+
+describe("a triplet grid", () => {
+  it("writes lines in triplet eighths: every onset on a third of a beat, none overlapping", () => {
+    const r = counterpoint(MEL, frames, { grid: 1 / 3, seed: 2 });
+    const lines = r.parts.slice(1).flatMap((p) => p.notes);
+    expect(lines.length).toBeGreaterThan(8);
+    for (const p of r.parts.slice(1)) {
+      for (const n of p.notes) { expect(n.startTick % 160).toBe(0); expect(n.durationTicks % 160).toBe(0); }
+      for (let i = 1; i < p.notes.length; i++) expect(p.notes[i - 1]!.startTick + p.notes[i - 1]!.durationTicks).toBeLessThanOrEqual(p.notes[i]!.startTick);
+    }
+    expect(lines.some((n) => n.startTick % 480 !== 0)).toBe(true);
+  });
+});

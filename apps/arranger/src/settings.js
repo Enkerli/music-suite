@@ -29,7 +29,7 @@ export const FORM_CHOICES = { auto: "the taste chooses", aaba: "AABA", abab: "AB
 
 export const DEFAULT_SETTINGS = Object.freeze({
   versions: 3,
-  melody: { form: "auto", density: 3.5, chromatic: 0.25, low: 62, high: 79, rhythm: "figures" },
+  melody: { form: "auto", density: 3.5, chromatic: 0.25, low: 62, high: 79, rhythm: "figures", recordGrid: "sixteenths" },
   // How it is played (docs/CONSORT_EXPRESSION.md): on = "Played", off = "As written".
   perform: {
     on: true,
@@ -74,6 +74,7 @@ export function sanitizeSettings(s) {
       chromatic: num(m.chromatic, 0, 1, d.melody.chromatic),
       low: Math.min(low, high - 7), high: Math.max(high, low + 7),
       rhythm: RHYTHM_CHOICES[m.rhythm] ? m.rhythm : d.melody.rhythm,
+      recordGrid: m.recordGrid === "triplets" ? "triplets" : "sixteenths",
     },
     perform: {
       on: p.on !== false,
@@ -176,4 +177,17 @@ export function stampOf(d = new Date()) {
 export function fileName({ stamp, what, key, bpm, ext = "mid" }) {
   const bits = [`Consort ${stamp}`, what, [key, bpm ? `${Math.round(bpm)} bpm` : ""].filter(Boolean).join(", ")].filter(Boolean);
   return `${bits.join(" - ").replace(/[/\\:*?"<>|]/g, "-")}.${ext}`;
+}
+
+/**
+ * A recorded time (ticks) on the written grid: sixteenths, or with "triplets" the nearer of a
+ * sixteenth and a triplet eighth (ties go to the sixteenth). Swung eighths played in come out as
+ * triplets that way: written swing, which "As written" plays straight-triplet; keep sixteenths and
+ * the Swing setting to write them as eighths and play them swung.
+ */
+export function snapTick(tick, grid, tpb) {
+  const s = Math.round(tick / (tpb / 4)) * (tpb / 4);
+  if (grid !== "triplets") return s;
+  const t = Math.round(tick / (tpb / 3)) * (tpb / 3);
+  return Math.abs(t - tick) < Math.abs(s - tick) ? t : s;
 }

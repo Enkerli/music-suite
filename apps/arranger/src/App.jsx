@@ -38,7 +38,7 @@ import {
 } from "./musicxml.js";
 import {
   DEFAULT_SETTINGS, sanitizeSettings, sectionFor, withEmphasis, candidateOptions,
-  loadSetups, saveSetups, mergeSetups, stampOf, fileName,
+  loadSetups, saveSetups, mergeSetups, stampOf, fileName, snapTick,
 } from "./settings.js";
 import { MelodySettings, ArrangeSettings, Setups, PlayedSwitch, ExpressionSettings } from "./SettingsPanel.jsx";
 
@@ -376,7 +376,7 @@ export default function App() {
     try {
       if (ln) {
         vs = counterVersions(notes, fr, {
-          count: st.versions, seed: s, ticksPerBeat: TPB, lines: ln, grid: eighths ? 0.5 : 1, beam: st.counter.beam,
+          count: st.versions, seed: s, ticksPerBeat: TPB, lines: ln, grid: eighths === "triplets" ? 1 / 3 : eighths ? 0.5 : 1, beam: st.counter.beam,
           weights: effectiveWeights(counterModel, defaultCounterWeights()),
         });
       } else {
@@ -537,10 +537,12 @@ export default function App() {
     const first = played[0].startBeat + 1 / 8;
     const span = r.passBeats || (r.hostPlaying ? 4 : 1);
     const origin = Math.floor(first / span) * span;
-    const q = TPB / 4; // sixteenths
+    // Sixteenths, or (Melody settings) the nearer of a sixteenth and a triplet eighth.
+    const snap = (beats) => snapTick(beats * TPB, settings.melody.recordGrid, TPB);
     let notes = played.map((n) => {
-      const startTick = Math.round(((n.startBeat - origin) * TPB) / q) * q;
-      return { pitch: n.pitch, velocity: n.velocity, startTick, durationTicks: Math.max(q, Math.round(((n.endBeat - n.startBeat) * TPB) / q) * q) };
+      const startTick = snap(n.startBeat - origin);
+      const endTick = Math.max(snap(n.endBeat - origin), startTick + TPB / 4);
+      return { pitch: n.pitch, velocity: n.velocity, startTick, durationTicks: endTick - startTick };
     }).filter((n) => n.startTick >= 0);
     if (r.passBeats) notes = notes.filter((n) => n.startTick < r.passBeats * TPB);
     const { line, frames: found } = lineAndChords(notes, { ticksPerBeat: TPB });
@@ -680,7 +682,7 @@ export default function App() {
     const st = sanitizeSettings(su.settings);
     setSettings(st);
     if (TEXTURES[su.sectionId]) setSectionId(su.sectionId);
-    if (typeof su.busy === "boolean") setBusy(su.busy);
+    if (typeof su.busy === "boolean" || su.busy === "triplets") setBusy(su.busy);
     if (typeof su.withPad === "boolean") setWithPad(su.withPad);
     if (TUNINGS[su.tuning]) setTuning(su.tuning);
     if (HARMONY[su.hStyle]) setHStyle(su.hStyle);
@@ -741,7 +743,7 @@ export default function App() {
     if (s.mode === "major" || s.mode === "minor") setMode(s.mode);
     if (Number(s.bpm) > 0) setBpm(Number(s.bpm));
     if (TEXTURES[s.sectionId]) setSectionId(s.sectionId);
-    setBusy(!!s.busy);
+    setBusy(s.busy === "triplets" ? "triplets" : !!s.busy);
     setWithPad(s.withPad !== false);
     if (TUNINGS[s.tuning]) setTuning(s.tuning);
     if (HARMONY[s.hStyle]) setHStyle(s.hStyle);
@@ -1038,12 +1040,12 @@ export default function App() {
           </label>
         </div>
         <PlayedSwitch settings={settings} edit={edit} />
-        <MelodySettings settings={settings} edit={edit} />
+        <MelodySettings settings={settings} edit={edit} inPlugin={inPlugin} />
         <ExpressionSettings settings={settings} edit={edit} inPlugin={inPlugin} />
         {recording && (
           <p className="ar-note" role="status">
             Play a line into the plugin's MIDI input{withPad && frames.length ? ": the chords loop under you, and the pass you start in is kept" : ", with chords under it if you like: they become step 1"}.
-            Stop when you're done; notes snap to sixteenths.
+            Stop when you're done; notes snap to {settings.melody.recordGrid === "triplets" ? "sixteenths or triplet eighths, whichever is nearer" : "sixteenths"}.
           </p>
         )}
         <ol className="ar-versions">
@@ -1083,8 +1085,14 @@ export default function App() {
             </select>
           </label>
           {lines && (
-            <label className="ar-check"><input type="checkbox" checked={busy}
-              onChange={(e) => { setBusy(e.target.checked); if (melody) voice(melody, seed, sectionId, e.target.checked); }} /> busier (eighths)</label>
+            <label className="ar-field"><span>Lines move in</span>
+              <select className="es-control" value={busy === "triplets" ? "triplets" : busy ? "eighths" : "quarters"}
+                onChange={(e) => { const b = e.target.value === "triplets" ? "triplets" : e.target.value === "eighths"; setBusy(b); if (melody) voice(melody, seed, sectionId, b); }}>
+                <option value="quarters">quarters</option>
+                <option value="eighths">eighths (busier)</option>
+                <option value="triplets">triplet eighths</option>
+              </select>
+            </label>
           )}
           {melody && <button className="es-btn" onClick={() => { const s = seed + 1; setSeed(s); voice(melody, s); }}>{aVersions.length ? `${settings.versions} more versions` : `${settings.versions} versions`}</button>}
           <Legend names={partNames} />

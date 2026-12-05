@@ -29,7 +29,7 @@ function Slider({ label, value, min, max, step, onChange, show = (v) => v }) {
   );
 }
 
-export function MelodySettings({ settings, edit }) {
+export function MelodySettings({ settings, edit, inPlugin }) {
   const m = settings.melody;
   return (
     <details className="ar-settings">
@@ -45,7 +45,13 @@ export function MelodySettings({ settings, edit }) {
             {Object.entries(RHYTHM_CHOICES).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
           </select>
         </label>
-        <Slider label="Notes per bar" value={m.density} min={1} max={8} step={0.5} onChange={(v) => edit((s) => { s.melody.density = v; })} />
+        {inPlugin && <label className="ar-field"><span>Recording snaps to</span>
+          <select className="es-control" value={m.recordGrid} onChange={(e) => edit((s) => { s.melody.recordGrid = e.target.value; })}>
+            <option value="sixteenths">sixteenths</option>
+            <option value="triplets">sixteenths or triplet eighths</option>
+          </select>
+        </label>}
+                <Slider label="Notes per bar" value={m.density} min={1} max={8} step={0.5} onChange={(v) => edit((s) => { s.melody.density = v; })} />
         <Slider label="Chromatic approaches" value={m.chromatic} min={0} max={1} step={0.05} show={pct}
           onChange={(v) => edit((s) => { s.melody.chromatic = v; })} />
         <Pitch label="Lowest" value={m.low} onChange={(v) => edit((s) => { s.melody.low = Math.min(v, s.melody.high - 7); })} />
