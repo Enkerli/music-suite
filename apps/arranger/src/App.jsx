@@ -32,6 +32,10 @@ import { play, padNotes, tuned, TUNINGS } from "./audio.js";
 import { createBridge } from "./bridge.js";
 import { makeZip } from "./zip.js";
 import {
+  readSheet, framesFor, exactFrames, clipBars, tonicPcOf, arrangementScore, leadsheetScore,
+  MUSICXML_ACCEPT, MUSICXML_PATTERNS, isMusicXmlName,
+} from "./musicxml.js";
+import {
   DEFAULT_SETTINGS, sanitizeSettings, sectionFor, withEmphasis, candidateOptions,
   loadSetups, saveSetups, mergeSetups, stampOf, fileName,
 } from "./settings.js";
@@ -137,13 +141,15 @@ function FileButton({ label, accept, patterns, onFile }) {
 }
 
 /** Notes in ticks (channels 0-15) as a host clip: beats, channels 1-16. Whole bars,
- *  so a clip locked to the host's beats starts on its bar lines. */
-function toClip(notes, frames, beatsPerBar = 4) {
-  const end = Math.max(frames[frames.length - 1]?.end ?? 0, ...notes.map((n) => n.startTick + n.durationTicks));
+ *  so a clip locked to the host's beats starts on its bar lines; a pickup
+ *  (`lead`: ticks of rest before it) ends where the host's bar does. */
+function toClip(notes, frames, { barTicks = 4 * TPB, lead = 0 } = {}) {
+  const end = lead + Math.max(frames[frames.length - 1]?.end ?? 0, ...notes.map((n) => n.startTick + n.durationTicks));
+  const bars = Math.max(1, Math.ceil(end / barTicks - 1e-9));
   return {
-    lengthBeats: Math.max(1, Math.ceil(end / TPB / beatsPerBar - 1e-9)) * beatsPerBar,
+    lengthBeats: (bars * barTicks) / TPB,
     notes: notes.map((n) => ({
-      startBeat: n.startTick / TPB, lengthBeats: Math.max(1 / 32, n.durationTicks / TPB),
+      startBeat: (n.startTick + lead) / TPB, lengthBeats: Math.max(1 / 32, n.durationTicks / TPB),
       pitch: n.pitch, velocity: Math.round(n.velocity ?? 96), channel: (n.channel ?? 0) + 1,
     })),
   };
@@ -234,14 +240,21 @@ export default function App() {
   const [setups, setSetups] = useState(loadSetups);
   const [waitForHost, setWaitForHost] = useState(loadWait);
   const [stamps, setStamps] = useState({ c: null, m: null, a: null });
+  // A lead sheet opened from MusicXML: its chords where the file puts them, its metre and pickup (musicxml.js).
+  const [sheet, setSheet] = useState(null);
+  const [dragging, setDragging] = useState(false);
   const edit = (fn) => setSettings((s) => { const n = structuredClone(s); fn(n); return sanitizeSettings(n); });
   const restamp = (k) => setStamps((st) => ({ ...st, [k]: nextStamp(st[k]) }));
 
+  const framesOf = (text, sh = sheet, t = tonic, m = mode) => framesFor(text, { sheet: sh, ticksPerBeat: TPB, tonic: ASCII_TONIC(t), mode: m });
   const parsed = useMemo(() => {
-    try { return { frames: framesFromLeadsheet(chords, { ticksPerBeat: TPB, tonic: ASCII_TONIC(tonic), mode }) }; }
+    try { return { frames: framesOf(chords) }; }
     catch (e) { return { error: String(e.message ?? e) }; }
-  }, [chords, tonic, mode]);
+  }, [chords, tonic, mode, sheet]); // eslint-disable-line react-hooks/exhaustive-deps
   const frames = parsed.frames ?? [];
+  /** The chords are the sheet's own, where its file puts them (step 1's text not edited). */
+  const exact = !!sheet && chords === sheet.bars;
+  const bars = clipBars(sheet, TPB);
 
   const melody = mPick !== null ? mVersions[mPick]?.melody.notes : null;
   const arrangement = aPick !== null ? aVersions[aPick]?.result : null;
@@ -251,7 +264,7 @@ export default function App() {
   function sendClip(notes, keep, fr = frames) {
     const all = [...notes, ...pad(fr)];
     if (!all.length) { bridge.send("enkerliClearClip", {}); return; }
-    bridge.send("enkerliSetClip", { ...toClip(all, fr), loop: true, keep });
+    bridge.send("enkerliSetClip", { ...toClip(all, fr, bars), loop: true, keep });
   }
 
   const stop = () => {
@@ -286,7 +299,7 @@ export default function App() {
     // Prefer chord symbols; fall back to the Roman labels if the symbols don't parse.
     let text = symbols.join(" | ");
     try { framesFromLeadsheet(text, { tonic: key.tonic, mode }); } catch { text = labels.join(" | "); }
-    setChords(text);
+    setChords(text); setSheet(null);
     setMVersions([]); setMPick(null); setAVersions([]); setAPick(null);
   }
 
@@ -394,7 +407,7 @@ export default function App() {
       setChordModel(m); saveModel("harmonize", m); setCLearned(true);
     }
     const key = v.suggestion.key;
-    setChords(v.suggestion.leadsheet);
+    setChords(v.suggestion.leadsheet); setSheet(null);
     setTonic(TONICS[tonicPc(key.tonic)]); setMode(key.mode);
     setAVersions([]); setAPick(null);
     takeLine(cLine.notes, cLine.source, v.suggestion.frames);
@@ -409,6 +422,42 @@ export default function App() {
     if (!notes.length) { setMessage(`${file.name} has no notes.`); return; }
     takeLine(notes, `your line (${file.name})`);
     setMessage(`Using the top line of ${file.name}.`);
+  }
+
+  /** New bars typed in step 1: the versions made over the old ones go, except a sheet's own melody, which stays to be voiced again. */
+  function editChords(text) {
+    setChords(text);
+    setAVersions([]); setAPick(null);
+    const sheetLine = sheet && mVersions.length === 1 && mVersions[0].melody.form === "yours";
+    if (!sheetLine) { setMVersions([]); setMPick(null); }
+  }
+
+  // ── A lead sheet from MusicXML: its melody and chords, key, time, tempo and pickup ──
+  async function openSheet(file) {
+    let sh;
+    try { sh = readSheet(new Uint8Array(await file.arrayBuffer()), { ticksPerBeat: TPB }); }
+    catch (e) { setMessage(`${file.name}: couldn't read it as MusicXML (${e.message ?? e}).`); return; }
+    const name = sh.title || file.name.replace(/\.[^.]+$/, "");
+    sh.title = name;
+    if (!sh.notes.length) { setMessage(`${file.name} has no melody notes in its first part.`); return; }
+    stop();
+    const t = TONICS[tonicPcOf(sh.key)];
+    setSheet(sh); setTonic(t); setMode(sh.key.mode);
+    if (sh.tempo) setBpm(Math.round(sh.tempo));
+    setMVersions([]); setMPick(null); setAVersions([]); setAPick(null); setCVersions([]);
+    const what = `${sh.measures.length} bar${sh.measures.length === 1 ? "" : "s"} of ${sh.time.beats}/${sh.time.beatType}${sh.pickup ? " after a pickup" : ""}, ${ASCII_TONIC(t)} ${sh.key.mode}${sh.tempo ? `, ${Math.round(sh.tempo)} bpm` : ""}`;
+    const warn = sh.warnings.length ? ` The reader says: ${sh.warnings.join("; ")}.` : "";
+    const fr = exactFrames(sh);
+    if (!fr) {
+      // No chord symbols: the melody alone, with chords suggested for it.
+      setChords("");
+      suggestChordsFor(sh.notes, `the melody of ${name}`, { tonic: ASCII_TONIC(t), mode: sh.key.mode });
+      setMessage(`Opened ${name}: ${what}, ${sh.notes.length} notes and no chord symbols, so chords are suggested for its melody in step 1.${warn}`);
+      return;
+    }
+    setChords(sh.bars);
+    takeLine(sh.notes, `the melody of ${name}`, fr);
+    setMessage(`Opened ${name}: ${what}, ${sh.notes.length} notes, ${fr.length} chords. Its melody is step 2's, voiced in step 3.${warn}`);
   }
 
   function takeLine(notes, lean, fr = frames) {
@@ -426,7 +475,7 @@ export default function App() {
     bridge.send("consortRecord", { on: true, bpm });
     if (under) {
       // The chords loop under you while you play; one pass is kept.
-      bridge.send("enkerliSetClip", { ...toClip(pad(), frames), loop: true, keep: false });
+      bridge.send("enkerliSetClip", { ...toClip(pad(), frames, bars), loop: true, keep: false });
       if (!host?.playing) bridge.send("consortFreeRun", { on: true, bpm });
     }
     setRecording(true);
@@ -533,6 +582,30 @@ export default function App() {
   }
   const saveMidi = (f) => save(f.name, f.data(), "audio/midi");
 
+  /** Scores (MusicXML): what every one shares; a sheet's own title, bars and chord symbols when there is one. */
+  const scoreBase = () => ({ sheet, frames, exact, tonicPc: TONICS.indexOf(tonic), mode, bpm, ticksPerBeat: TPB });
+  function arrangementScoreFile(i, stamp = stamps.a ?? stampOf()) {
+    const v = aVersions[i];
+    return {
+      name: fileName({ stamp, what: `${textureFile} v${i + 1}`, key: keyLabel(), bpm, ext: "musicxml" }),
+      score: () => arrangementScore({ ...scoreBase(), result: v.result, sectionId, subtitle: `${textureFile}, version ${i + 1}` }),
+    };
+  }
+  function leadsheetScoreFile(i, stamp = stamps.m ?? stampOf()) {
+    const v = mVersions[i];
+    const what = v.melody.form === "yours" ? "Lead sheet" : `Lead sheet, melody ${LETTER(i)}`;
+    return {
+      name: fileName({ stamp, what, key: keyLabel(), bpm, ext: "musicxml" }),
+      score: () => leadsheetScore({ ...scoreBase(), notes: v.melody.notes }),
+    };
+  }
+  function saveScore(f) {
+    let w;
+    try { w = f.score(); } catch (e) { setMessage(`Couldn't write the score: ${e.message ?? e}`); return; }
+    save(f.name, w.xml, "application/vnd.recordare.musicxml+xml");
+    setMessage(`Saved ${f.name}.${w.warnings.length ? ` Notes from the writer: ${w.warnings.join("; ")}.` : ""}`);
+  }
+
   /** Everything on the page as one zip: chords, each version of each step, the tastes and the settings. */
   function downloadAll() {
     const stamp = stampOf();
@@ -543,11 +616,17 @@ export default function App() {
     mVersions.forEach((_, i) => files.push(melodyFile(i)));
     aVersions.forEach((_, i) => files.push(arrangementFile(i)));
     const entries = files.map((f) => ({ name: `${root}/${f.name}`, data: f.data() }));
+    // Each arrangement as a score, and the chosen melody as a lead sheet.
+    const scores = aVersions.map((_, i) => arrangementScoreFile(i));
+    if (mPick !== null && frames.length) scores.push(leadsheetScoreFile(mPick));
+    for (const f of scores) {
+      try { entries.push({ name: `${root}/${f.name}`, data: f.score().xml }); } catch { /* a score that can't be written: the MIDI is there */ }
+    }
     const tastes = { chord: chordModel, melody: melodyModel, voicing: arrangeModel, counterpoint: counterModel };
     for (const [k, m] of Object.entries(tastes)) entries.push({ name: `${root}/tastes/${k}-taste.json`, data: serializePreferenceModel(m) });
     entries.push({ name: `${root}/setup.json`, data: JSON.stringify(currentSetup("(the page when saved)"), null, 2) });
     save(`${root} - ${keyLabel()}, ${bpm} bpm.zip`.replace(/[/\\:*?"<>|]/g, "-"), makeZip(entries), "application/zip");
-    setMessage(`Saved ${files.length} MIDI file${files.length === 1 ? "" : "s"}, the four tastes and the settings, in one zip.`);
+    setMessage(`Saved ${files.length} MIDI file${files.length === 1 ? "" : "s"}${scores.length ? `, ${scores.length} score${scores.length === 1 ? "" : "s"} (MusicXML)` : ""}, the four tastes and the settings, in one zip.`);
   }
 
   // ── Setups ──
@@ -609,6 +688,7 @@ export default function App() {
 
   function restore(s) {
     if (typeof s.chords === "string") setChords(s.chords);
+    if (s.sheet && Array.isArray(s.sheet.harmonies) && Array.isArray(s.sheet.measures) && s.sheet.time) setSheet(s.sheet);
     if (TONICS.includes(s.tonic)) setTonic(s.tonic);
     if (s.mode === "major" || s.mode === "minor") setMode(s.mode);
     if (Number(s.bpm) > 0) setBpm(Number(s.bpm));
@@ -662,7 +742,7 @@ export default function App() {
     if (!inPlugin || !hydrated || playing || recording || auditionOn) return;
     if (chosen?.length) sendClip(chosen, true);
     else bridge.send("enkerliClearClip", {});
-  }, [hydrated, playing, recording, auditionOn, melody, arrangement, withPad, frames]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [hydrated, playing, recording, auditionOn, melody, arrangement, withPad, frames, sheet]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Settings and the waiting preference stay on this device; the plugin hears the preference.
   useEffect(() => { try { localStorage.setItem(SETTINGS, JSON.stringify(settings)); } catch { /* blocked */ } }, [settings]);
@@ -690,7 +770,7 @@ export default function App() {
   useEffect(() => {
     if (!inPlugin || !hydrated) return undefined;
     pendingState.current = {
-      v: 1, chords, tonic, mode, bpm, sectionId, busy, withPad, tuning, hStyle, settings, setups, waitForHost, stamps,
+      v: 1, chords, sheet, tonic, mode, bpm, sectionId, busy, withPad, tuning, hStyle, settings, setups, waitForHost, stamps,
       tastes: {
         melody: serializePreferenceModel(melodyModel), arrange: serializePreferenceModel(arrangeModel),
         counter: serializePreferenceModel(counterModel), harmonize: serializePreferenceModel(chordModel),
@@ -707,7 +787,7 @@ export default function App() {
     sentShape.current = shape;
     const t = setTimeout(flushState, now ? 0 : 400);
     return () => clearTimeout(t);
-  }, [hydrated, chords, tonic, mode, bpm, sectionId, busy, withPad, tuning, hStyle, settings, setups, waitForHost, stamps,
+  }, [hydrated, chords, sheet, tonic, mode, bpm, sectionId, busy, withPad, tuning, hStyle, settings, setups, waitForHost, stamps,
     melodyModel, arrangeModel, counterModel, chordModel, mVersions, mPick, mLearned, aVersions, aPick, aLearned,
     cLine, cVersions, cLearned, playing, resumeId]);
   useEffect(() => {
@@ -731,12 +811,21 @@ export default function App() {
   }, [resumeId, host]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div className="es-app ar-app" ref={appRef}>
+    <div className={`es-app ar-app${dragging ? " ar-dropping" : ""}`} ref={appRef}
+      onDragOver={(e) => { if ([...(e.dataTransfer?.types ?? [])].includes("Files")) { e.preventDefault(); setDragging(true); } }}
+      onDragLeave={(e) => { if (e.currentTarget === e.target) setDragging(false); }}
+      onDrop={(e) => {
+        const f = e.dataTransfer?.files?.[0];
+        if (!f) return;
+        e.preventDefault(); setDragging(false);
+        if (isMusicXmlName(f.name)) openSheet(f);
+        else setMessage(`${f.name}: drop a lead sheet in MusicXML (.musicxml, .xml or .mxl) here.`);
+      }}>
       <header className="ar-head">
         <div>
           <p className="es-eyebrow">Music suite</p>
           <h2 className="ar-title">Consort</h2>
-          <p className="ar-sub">Chords, then a melody, then saxes, a barbershop quartet, a choir, or lines against it. Or a melody first, and chords suggested for it. Pick the version you like at each step: the picks teach it your taste. Every version can be saved as MIDI as soon as it's made.</p>
+          <p className="ar-sub">Chords, then a melody, then saxes, a barbershop quartet, a choir, or lines against it. Or a melody first, and chords suggested for it. Pick the version you like at each step: the picks teach it your taste. Every version can be saved as MIDI as soon as it's made, and arrangements as scores (MusicXML). A lead sheet in MusicXML brings its melody and chords: open one in step 1{inPlugin ? "" : " or drop it on the page"}.</p>
           {inPlugin && (
             <p className="ar-note" role="status">
               {host && host.bpm > 0 ? `Host: ${Math.round(host.bpm)} BPM, ${host.playing ? "playing" : "stopped"}. ` : host ? "No host transport here: Play uses the tempo below. " : ""}
@@ -774,7 +863,7 @@ export default function App() {
         <div className="ar-row">
           <label className="ar-field ar-grow">
             <span>Bars</span>
-            <input className="es-control ar-mono" value={chords} onChange={(e) => { setChords(e.target.value); setMVersions([]); setMPick(null); setAVersions([]); setAPick(null); }} />
+            <input className="es-control ar-mono" value={chords} onChange={(e) => editChords(e.target.value)} />
           </label>
           <label className="ar-field">
             <span>Key</span>
@@ -789,8 +878,23 @@ export default function App() {
             </select>
           </label>
           <button className="es-btn" onClick={newProgression}>New progression</button>
+          <FileButton label="Open a lead sheet (MusicXML)" accept={MUSICXML_ACCEPT} patterns={MUSICXML_PATTERNS} onFile={openSheet} />
           <button className="es-btn" disabled={!frames.length} onClick={() => saveMidi(chordsFile())}>Save chords (MIDI)</button>
         </div>
+        {sheet && (
+          <p className="ar-note">
+            From <strong>{sheet.title}</strong>{sheet.composer ? ` (${sheet.composer})` : ""}: {sheet.time.beats}/{sheet.time.beatType}
+            {sheet.pickup ? `, a pickup of ${pickupWords(sheet)}` : ""}.{" "}
+            {exact
+              ? "The chords sit where the file puts them; edit the bars and they're spread evenly in each bar instead."
+              : <>The bars are edited, so each one's chords are spread evenly. <button type="button" className="es-btn es-small" onClick={() => editChords(sheet.bars)}>The file's chords again</button></>}
+          </p>
+        )}
+        {sheet?.warnings.length > 0 && (
+          <details className="ar-note"><summary>What the reader set aside ({sheet.warnings.length})</summary>
+            <ul>{sheet.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>
+          </details>
+        )}
         {parsed.error && <p className="ar-error" role="alert">{parsed.error}</p>}
         {!parsed.error && <p className="ar-note ar-mono">{frames.map((f) => f.chord.symbol).join("  ·  ")}</p>}
         {!parsed.error && tuning !== "equal" && <Readings frames={frames} tuning={tuning} />}
@@ -894,7 +998,7 @@ export default function App() {
                 </button>
                 <button className="es-btn es-small" onClick={() => saveMidi(melodyFile(i))} aria-label={`Save melody ${LETTER(i)} as MIDI`}>MIDI</button>
               </div>
-              <Grid parts={melodyAsPart(v.melody.notes)} frames={frames} height={110}
+              <Grid parts={melodyAsPart(v.melody.notes)} frames={frames} barTicks={bars.barTicks} pickup={sheet?.pickup ?? 0} height={110}
                 label={`Melody ${String.fromCharCode(65 + i)}: ${v.melody.notes.map((n) => noteName(n.pitch)).join(" ")}`} />
             </li>
           ))}
@@ -944,8 +1048,9 @@ export default function App() {
                       {aPick === i ? "Chosen" : "This one"}
                     </button>
                     <button className="es-btn es-small" onClick={() => saveMidi(arrangementFile(i))} aria-label={`Save version ${i + 1} as MIDI`}>MIDI</button>
+                    <button className="es-btn es-small" onClick={() => saveScore(arrangementScoreFile(i))} aria-label={`Save version ${i + 1} as a score (MusicXML)`}>MusicXML</button>
                   </div>
-                  <Grid parts={partsOf(v.result)} frames={frames} height={200} label={`Voicing ${i + 1}`}
+                  <Grid parts={partsOf(v.result)} frames={frames} barTicks={bars.barTicks} pickup={sheet?.pickup ?? 0} height={200} label={`Voicing ${i + 1}`}
                     highlight={aPick === i ? note : null} onPick={aPick === i ? setNote : undefined} />
                 </li>
               ))}
@@ -973,7 +1078,8 @@ export default function App() {
       <section className="es-panel ar-step" aria-labelledby="s4">
         <h3 id="s4" className="es-eyebrow">4 · Take it with you</h3>
         <p className="ar-note">
-          Each version above has its own MIDI button. Files are named for when they were made, what they are, the key and the tempo
+          Each version above has its own MIDI button, and each arrangement a MusicXML one: a score with a part per voice,
+          transposing instruments in their own keys, the chord symbols over the lead. Files are named for when they were made, what they are, the key and the tempo
           (“Consort 2026-12-05 1432 - Five saxes v2 - Bb major, 132 bpm.mid”), a track per part{withPad ? ", the chords on their own track" : ""}.
         </p>
         <div className="ar-row">
@@ -982,6 +1088,12 @@ export default function App() {
           <button className="es-btn" disabled={mPick === null} onClick={() => saveMidi(melodyFile(mPick))}>The chosen melody (MIDI)</button>
           <button className="es-btn" disabled={aPick === null} onClick={() => saveMidi(arrangementFile(aPick))}>
             The chosen {lines ? "lines" : "section"} (MIDI, a track per part)
+          </button>
+          <button className="es-btn" disabled={aPick === null} onClick={() => saveScore(arrangementScoreFile(aPick))}>
+            The chosen {lines ? "lines" : "section"} (MusicXML, a part per voice)
+          </button>
+          <button className="es-btn" disabled={mPick === null || !frames.length} onClick={() => saveScore(leadsheetScoreFile(mPick))}>
+            Lead sheet: the chosen melody and the chords (MusicXML)
           </button>
         </div>
         <h4 className="es-eyebrow">Your taste</h4>
@@ -1009,6 +1121,13 @@ export default function App() {
       </section>
     </div>
   );
+}
+
+/** A pickup's length in the time signature's own note values: "1 eighth note", "3 quarter notes". */
+function pickupWords({ pickup, time }) {
+  const NOTE = { 1: "whole", 2: "half", 4: "quarter", 8: "eighth", 16: "sixteenth", 32: "thirty-second" };
+  const n = +((pickup * time.beatType) / (4 * TPB)).toFixed(2);
+  return NOTE[time.beatType] ? `${n} ${NOTE[time.beatType]} note${n === 1 ? "" : "s"}` : `${+(pickup / TPB).toFixed(2)} beats`;
 }
 
 const PC_NAMES = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];

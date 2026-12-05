@@ -14,10 +14,10 @@ export const noteName = (n) => `${NAMES[((n % 12) + 12) % 12]}${Math.floor(n / 1
 /**
  * @param {{ parts: { name: string, notes: {pitch,startTick,durationTicks}[] }[],
  *           frames: {start,end,chord:{symbol}}[], ticksPerBeat?: number,
- *           beatsPerBar?: number, height?: number, label: string,
+ *           beatsPerBar?: number, barTicks?: number, pickup?: number, height?: number, label: string,
  *           highlight?: number|null, onPick?: (tick:number)=>void }} props
  */
-export default function Grid({ parts, frames, ticksPerBeat = 480, beatsPerBar = 4, height = 180, label, highlight = null, onPick }) {
+export default function Grid({ parts, frames, ticksPerBeat = 480, beatsPerBar = 4, barTicks, pickup = 0, height = 180, label, highlight = null, onPick }) {
   const all = parts.flatMap((p) => p.notes);
   if (!all.length) return null;
   const end = Math.max(frames[frames.length - 1]?.end ?? 0, ...all.map((n) => n.startTick + n.durationTicks));
@@ -27,9 +27,10 @@ export default function Grid({ parts, frames, ticksPerBeat = 480, beatsPerBar = 
   const x = (t) => left + (t / end) * (W - left - 4);
   const row = (height - top - 4) / (hi - lo + 1);
   const y = (p) => top + (hi - p) * row;
-  const bar = beatsPerBar * ticksPerBeat;
-  const bars = [];
-  for (let t = 0; t <= end; t += bar) bars.push(t);
+  // Bar lines: a lead sheet's own bar length, after its pickup (if any).
+  const bar = barTicks ?? beatsPerBar * ticksPerBeat;
+  const bars = pickup ? [0] : [];
+  for (let t = pickup; t <= end; t += bar) bars.push(t);
   const cs = [];
   for (let p = Math.ceil(lo / 12) * 12; p <= hi; p += 12) cs.push(p);
   return (

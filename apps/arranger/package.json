@@ -14,6 +14,7 @@
     "@enkerli/harmonize": "*",
     "@enkerli/melody": "*",
     "@enkerli/midi": "*",
+    "@enkerli/musicxml": "*",
     "@enkerli/proggen": "*",
     "@enkerli/theory": "*",
     "@enkerli/ui": "*",
