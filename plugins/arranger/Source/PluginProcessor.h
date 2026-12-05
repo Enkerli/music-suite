@@ -4,6 +4,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "MidiClipScheduler.h"
 #include "TransportSnapshot.h"
+#include "ExpressionLane.h"
 
 // Consort (formerly the Arranger) — the music-suite Consort page as an aumi
 // MIDI effect. The AU code (Enke/Arrg) and bundle id (com.enkerli.arranger)
@@ -16,6 +17,11 @@
 //   * plays the chosen version as a host-synced looping clip, one MIDI
 //     channel per part (enkerli::MidiClipScheduler), and keeps playing it
 //     with the editor closed, because the clip is part of the saved state;
+//   * plays the clip's expression with its notes (consort::ExpressionLane):
+//     pitch bend, CC74 and channel pressure per channel (per part in a
+//     section, per note in MPE), and the setup the synth needs once (the
+//     MPE zone, bend ranges), as the page wrote them
+//     (docs/CONSORT_EXPRESSION.md);
 //   * plays auditions with the host: locked to its PPQ while it plays
 //     (the clip's beat 0 on the host's beat 0, so whole-bar clips stay
 //     bar-aligned), on its own clock while it is stopped unless the page
@@ -36,7 +42,11 @@ public:
     {
     }
 
-    void prepareToPlay (double newSampleRate, int) override { sampleRate = newSampleRate; }
+    void prepareToPlay (double newSampleRate, int maxBlock) override
+    {
+        sampleRate = newSampleRate;
+        notes.ensureSize ((size_t) juce::jmax (4096, maxBlock * 16)); // the scheduler's block, before the expression
+    }
     void releaseResources() override {}
 
     void processBlock (juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi) override
@@ -88,9 +98,15 @@ public:
         keptClip = parsed.getProperty ("clip", juce::var());
         // The session plays as soon as it loads, editor open or not.
         if (keptClip.isObject())
+        {
+            expression.setFromClip (keptClip);
             scheduler.setClip (clipFromVar (keptClip));
+        }
         else
+        {
+            expression.clear();
             scheduler.clear();
+        }
     }
 
     void storeUiState (const juce::var& v)
@@ -105,8 +121,10 @@ public:
         return uiState;
     }
 
-    /** A clip from the page: { notes: [{ startBeat, lengthBeats, pitch, velocity, channel }], lengthBeats, loop, keep }.
-        `keep` marks the chosen version, which the session saves; auditions aren't kept. */
+    /** A clip from the page: { notes: [{ startBeat, lengthBeats, pitch, velocity, channel }], lengthBeats, loop, keep,
+        events?: [[beat, status, data1, data2], …], setup?: [[status, data1, data2], …] }.
+        `keep` marks the chosen version, which the session saves; auditions aren't kept. `events` are the
+        expression (bend, CC74, pressure) played with the notes; `setup` goes out once, when it changes. */
     void applyClip (const juce::var& v)
     {
         if (static_cast<bool> (v.getProperty ("keep", false)))
@@ -114,6 +132,7 @@ public:
             const juce::ScopedLock sl (stateLock);
             keptClip = v;
         }
+        expression.setFromClip (v);
         scheduler.setClip (clipFromVar (v));
     }
 
@@ -123,6 +142,7 @@ public:
             const juce::ScopedLock sl (stateLock);
             keptClip = juce::var();
         }
+        expression.clear();
         scheduler.clear();
     }
 
@@ -215,7 +235,23 @@ private:
         // Capture what's played in BEFORE the scheduler adds its own notes;
         // incoming notes still pass through.
         capture (midi, lastBlockSize);
-        scheduler.process (getPlayHead(), sampleRate, lastBlockSize, midi);
+        // The setup first; then the block's expression, placed where the scheduler
+        // put the clip, ahead of its notes (a note's bend and pressure before its note-on).
+        expression.processSetup (midi);
+        notes.clear();
+        scheduler.process (getPlayHead(), sampleRate, lastBlockSize, notes);
+        expression.process (scheduler.getClipBeat(), currentBpm() / 60.0 / sampleRate, lastBlockSize, midi);
+        midi.addEvents (notes, 0, -1, 0);
+    }
+
+    /** The tempo the scheduler is running at: the host's, else the page's. */
+    double currentBpm() const
+    {
+        if (auto* head = getPlayHead())
+            if (auto pos = head->getPosition())
+                if (auto b = pos->getBpm())
+                    return *b;
+        return fallbackBpm.load (std::memory_order_relaxed);
     }
 
     void capture (const juce::MidiBuffer& midi, int numSamples) noexcept
@@ -297,6 +333,9 @@ private:
 
     double sampleRate = 44100.0;
     int lastBlockSize = 512;
+
+    consort::ExpressionLane expression;
+    juce::MidiBuffer notes; // the scheduler's output for a block, sent after the expression
 
     juce::var uiState, keptClip;
     juce::CriticalSection stateLock;

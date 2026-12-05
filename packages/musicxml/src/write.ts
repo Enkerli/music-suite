@@ -16,9 +16,15 @@
  * - **Chord symbols** go over the first part (or the one named), at concert
  *   pitch for a concert part and transposed for a transposing one.
  *
+ * - **Triplets** are written as triplets: a beat whose notes fall on its thirds
+ *   (or sixths) is a 3:2 group (<time-modification>, a bracket), and a note
+ *   crossing into or out of it is tied at the beat. A quarter-note triplet is
+ *   written as tied triplet eighths across its two beats.
+ *
  * Ticks are the arranger's; durations are written in divisions of a quarter
- * equal to `ticksPerBeat`, so nothing is rounded except notes off the 32nd-note
- * grid (snapped, and counted in the result's warnings).
+ * equal to `ticksPerBeat`, so nothing is rounded except notes off both the
+ * 32nd-note grid and the triplet-sixteenth grid, and a beat that would mix the
+ * two (snapped to 32nds; both counted in the result's warnings).
  */
 
 import { encodeEntities } from "./xml.js";
@@ -84,6 +90,54 @@ function notatable(tpb: number): { ticks: number; type: string; dots: number }[]
     out.push({ ticks: q * tpb, type, dots: 0 });
   }
   return out.filter((d) => Number.isInteger(d.ticks)).sort((a, b) => b.ticks - a.ticks);
+}
+
+export interface Piece { ticks: number; type: string; dots: number; tuplet?: { start: boolean; stop: boolean } }
+
+/**
+ * Like splitSpan, with the beats in `triplets` (indices from the bar's start) written as 3:2
+ * groups: each piece's ticks are what it lasts, its type and dots what it shows (3/2 of that),
+ * and the first and last piece of each group carry the bracket's start and stop.
+ */
+export function splitSpanTuplets(
+  start: number, end: number, bar: { beats: number; beatType: number; lengthTicks: number }, tpb: number,
+  triplets: ReadonlySet<number>,
+): Piece[] {
+  if (!triplets.size) return splitSpan(start, end, bar, tpb);
+  const durs = notatable(tpb);
+  const beat = (4 / bar.beatType) * tpb;
+  const out: Piece[] = [];
+  let p = start;
+  while (p < end) {
+    const k = Math.floor(p / beat);
+    if (triplets.has(k)) {
+      const groupEnd = Math.min(end, (k + 1) * beat);
+      while (p < groupEnd) {
+        const shown = ((groupEnd - p) * 3) / 2;
+        const d = durs.find((x) => x.ticks <= shown && Number.isInteger((x.ticks * 2) / 3)) ?? { ticks: shown, type: "32nd", dots: 0 };
+        const ticks = (d.ticks * 2) / 3;
+        out.push({ ...d, ticks, tuplet: { start: p === k * beat, stop: p + ticks === (k + 1) * beat } });
+        p += ticks;
+      }
+    } else {
+      let next = end;
+      for (let j = k + 1; j * beat < end; j++) if (triplets.has(j)) { next = j * beat; break; }
+      out.push(...splitSpan(p, next, bar, tpb));
+      p = next;
+    }
+  }
+  return out;
+}
+
+/** Beats of a bar (indices, from the bar's start) whose events start or end on a triplet: off the binary grid. */
+export function tripletBeats(bounds: readonly number[], beat: number, tpb: number): Set<number> {
+  const bin = tpb / 8;
+  const out = new Set<number>();
+  for (const b of bounds) {
+    const k = Math.floor(b / beat);
+    if (b - k * beat !== 0 && mod(b, bin) !== 0) out.add(k);
+  }
+  return out;
 }
 
 /**
@@ -177,26 +231,52 @@ export function writeScore(spec: ScoreSpec): WrittenScore {
   const harmonies = [...(spec.harmonies ?? [])].sort((a, b) => a.tick - b.tick)
     .filter((h, i, all) => i === 0 || h.symbol !== all[i - 1]!.symbol);
   const nominal = Math.round((spec.time.beats * 4 * tpb) / spec.time.beatType);
-  const grid = tpb / 8;
+  const bin = tpb / 8;                                   // 32nds
+  const tri = tpb % 6 === 0 ? tpb / 6 : 0;              // triplet sixteenths (0: this tpb can't show them)
+  const beatTicks = (4 / spec.time.beatType) * tpb;
+  // Where beats fall: from the first full bar (after a pickup), else from the first bar.
+  const given = spec.measures ?? [];
+  const phase = given.length > 1 && given[0]!.lengthTicks < nominal ? given[1]!.startTick : given[0]?.startTick ?? 0;
+  const snapOne = (b: number) => {
+    const r = b - phase;
+    const cb = Math.round(r / bin) * bin;
+    const ct = tri ? Math.round(r / tri) * tri : cb;
+    return phase + (Math.abs(ct - r) < Math.abs(cb - r) ? ct : cb);
+  };
+  const onBin = (b: number) => mod(b - phase, bin) === 0;
+  const onTri = (b: number) => !!tri && mod(b - phase, tri) === 0;
 
-  // Notes: monophonic, on the 32nd grid.
+  // Notes: monophonic, on the 32nd grid or the triplet-sixteenth grid; a beat that would mix them goes to 32nds.
   let snapped = 0;
   const partNotes = spec.parts.map((p) => {
     const sorted = [...p.notes].sort((a, b) => a.startTick - b.startTick);
+    const first = sorted.map((n) => [snapOne(n.startTick), snapOne(n.startTick + n.durationTicks)] as const);
+    const mixed = new Set<number>();
+    const kinds = new Map<number, { bin: boolean; tri: boolean }>();
+    for (const b of first.flat()) {
+      const k = Math.floor((b - phase) / beatTicks);
+      if (mod(b - phase, beatTicks) === 0) continue;
+      const v = kinds.get(k) ?? { bin: false, tri: false };
+      if (!onTri(b)) v.bin = true;
+      if (!onBin(b)) v.tri = true;
+      kinds.set(k, v);
+    }
+    for (const [k, v] of kinds) if (v.bin && v.tri) mixed.add(k);
+    const fix = (b: number) => (mixed.has(Math.floor((b - phase) / beatTicks)) && !onBin(b) ? phase + Math.round((b - phase) / bin) * bin : b);
     const out: ScoreNote[] = [];
-    for (const n of sorted) {
-      const s = Math.round(n.startTick / grid) * grid;
-      const e = Math.round((n.startTick + n.durationTicks) / grid) * grid;
+    sorted.forEach((n, i) => {
+      const s = fix(first[i]![0]);
+      const e = fix(first[i]![1]);
       if (s !== n.startTick || e !== n.startTick + n.durationTicks) snapped++;
-      if (e <= s) continue;
+      if (e <= s) return;
       const prev = out[out.length - 1];
       if (prev && prev.startTick + prev.durationTicks > s) prev.durationTicks = s - prev.startTick;
       if (prev && prev.durationTicks <= 0) out.pop();
       out.push({ ...n, startTick: s, durationTicks: e - s });
-    }
+    });
     return out;
   });
-  if (snapped) warnings.push(`${snapped} note(s) moved to the nearest 32nd note`);
+  if (snapped) warnings.push(`${snapped} note(s) moved to the nearest 32nd note or triplet`);
 
   // Bars: given, or full bars to the last note.
   let measures = spec.measures?.map((m) => ({ ...m }));
@@ -293,9 +373,9 @@ export function writeScore(spec: ScoreSpec): WrittenScore {
       // The bar's items, in order: chord symbols as XML, notes in two halves so a beam can go between them.
       type Item = { raw: string } | { head: string; tail: string; beat: number; beamable: boolean; level2: boolean };
       const items: Item[] = [];
-      const beatTicks = (4 / spec.time.beatType) * tpb;
+      const triplets = tri ? tripletBeats(events.flatMap((ev) => [ev.start + offset, ev.end + offset]), beatTicks, tpb) : new Set<number>();
       for (const ev of events) {
-        const pieces = splitSpan(ev.start + offset, ev.end + offset, bar, tpb);
+        const pieces: Piece[] = splitSpanTuplets(ev.start + offset, ev.end + offset, bar, tpb, triplets);
         let pos = ev.start;
         let sp: Spelled | undefined;
         if (ev.pitch !== undefined) {
@@ -325,10 +405,11 @@ export function writeScore(spec: ScoreSpec): WrittenScore {
             if (sp.alter !== shown && !tieStop) head.push(`<accidental>${accidentalName(sp.alter)}</accidental>`);
             accidentals.set(key, sp.alter);
           }
+          if (piece.tuplet) head.push(`<time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification>`);
           const tail: string[] = [];
-          if (tieStart || tieStop) {
-            tail.push(`<notations>${tieStop ? `<tied type="stop"/>` : ""}${tieStart ? `<tied type="start"/>` : ""}</notations>`);
-          }
+          const marks = (tieStop ? `<tied type="stop"/>` : "") + (tieStart ? `<tied type="start"/>` : "")
+            + (piece.tuplet?.start ? `<tuplet type="start" bracket="yes"/>` : "") + (piece.tuplet?.stop ? `<tuplet type="stop"/>` : "");
+          if (marks) tail.push(`<notations>${marks}</notations>`);
           if (sp && k === 0 && ev.lyric) tail.push(`<lyric number="1"><syllabic>single</syllabic><text>${encodeEntities(ev.lyric)}</text></lyric>`);
           tail.push(`</note>`);
           const flagged = piece.type === "eighth" || piece.type === "16th" || piece.type === "32nd";

@@ -96,6 +96,44 @@ std::vector<double> onsetsAt (ConsortProcessor& p, FakeHead& head, int blocks, i
     return at;
 }
 
+/** [a, b, c…] as a var. */
+juce::var arr (std::initializer_list<double> xs)
+{
+    juce::Array<juce::var> a;
+    for (auto x : xs)
+        a.add (x);
+    return juce::var (a);
+}
+
+/** A clip with expression: `events` ([[beat, status, d1, d2], …]) and `setup`. */
+juce::var withExpression (juce::var c, std::initializer_list<juce::var> events, juce::var setup = {})
+{
+    juce::Array<juce::var> ev;
+    for (const auto& e : events)
+        ev.add (e);
+    c.getDynamicObject()->setProperty ("events", ev);
+    if (! setup.isVoid())
+        c.getDynamicObject()->setProperty ("setup", setup);
+    return c;
+}
+
+/** Every MIDI message out of `blocks` blocks, with its absolute sample. */
+std::vector<std::pair<long, juce::MidiMessage>> messages (ConsortProcessor& p, FakeHead& head, int blocks, int size = 512)
+{
+    std::vector<std::pair<long, juce::MidiMessage>> out;
+    juce::AudioBuffer<float> audio (0, size);
+    for (int b = 0; b < blocks; ++b)
+    {
+        juce::MidiBuffer midi;
+        p.processBlock (audio, midi);
+        for (const auto m : midi)
+            out.push_back ({ (long) b * size + m.samplePosition, m.getMessage() });
+        if (head.playing)
+            head.ppq += size * head.bpm / 60.0 / 48000.0;
+    }
+    return out;
+}
+
 juce::String savedJson (ConsortProcessor& p)
 {
     juce::MemoryBlock mb;
@@ -236,6 +274,69 @@ int main()
         check (! first.empty() && std::abs (first.front() - 2.0) < 1e-3, "  ...and in time with it once it plays");
         p.setAudition (false, 0.0);
         check (p.auditionState() == "off", "stopping an audition");
+    }
+
+    {
+        // Expression (docs/CONSORT_EXPRESSION.md): bend, CC74 and pressure with the notes.
+        ConsortProcessor p;
+        FakeHead host;
+        p.setPlayHead (&host);
+        p.prepareToPlay (48000.0, 512);
+        juce::Array<juce::var> setup;
+        setup.add (arr ({ 0xb0, 101, 0 }));
+        setup.add (arr ({ 0xb0, 100, 6 }));
+        setup.add (arr ({ 0xb0, 6, 14 }));
+        // A note on channel 2 at beat 0; its bend and pressure at beat 0, a bend at beat 0.5 and at beat 1.5.
+        auto c = withExpression (clip ({ note (0, 2, 64, 2) }, 2, false),
+                                 { arr ({ 0, 0xe1, 0, 72 }), arr ({ 0, 0xd1, 100 }), arr ({ 0.5, 0xe1, 0, 66 }), arr ({ 1.5, 0xe1, 0, 60 }) },
+                                 juce::var (setup));
+        p.applyClip (c);
+        p.setFreeRun (true, 120.0);
+        // 120 BPM at 48 kHz: 24000 samples a beat; 3 loops of the two-beat clip = 144000 samples.
+        const auto out = messages (p, host, 290);
+        int setupCount = 0, ons = 0, onsBent = 0;
+        bool pressureTwoBytes = false, halfBeat = false;
+        int bend = -1; // channel 2's bend as the synth has it
+        for (const auto& [at, m] : out)
+        {
+            if (m.isController() && m.getControllerNumber() == 100 && m.getControllerValue() == 6) ++setupCount;
+            if (m.isPitchWheel() && m.getChannel() == 2) bend = m.getPitchWheelValue();
+            if (m.isNoteOn()) { ++ons; if (bend == 72 * 128) ++onsBent; }
+            if (m.isChannelPressure() && m.getChannel() == 2 && m.getChannelPressureValue() == 100) pressureTwoBytes = m.getRawDataSize() == 2;
+            if (m.isPitchWheel() && m.getPitchWheelValue() == 66 * 128 && std::abs ((double) (at % 48000) - 12000.0) <= 1.0) halfBeat = true;
+        }
+        check (setupCount == 1 && out.front().second.isController(), "the setup goes out once, first");
+        check (ons >= 3 && onsBent == ons, "a note's bend comes before its note-on, every loop");
+        check (pressureTwoBytes, "channel pressure is a two-byte message");
+        check (halfBeat, "events land on their beat");
+
+        // The same setup again: not sent again; another one: sent.
+        p.applyClip (c);
+        int again = 0;
+        for (const auto& [at, m] : messages (p, host, 10))
+            again += m.isController() && m.getControllerNumber() == 100;
+        check (again == 0, "an unchanged setup isn't sent again");
+
+        // With the host: events follow its PPQ like the notes.
+        p.setFreeRun (false, 0.0);
+        host.playing = true;
+        host.ppq = 4.0;
+        bool locked = false, any = false;
+        for (const auto& [at, m] : messages (p, host, 100))
+            if (m.isPitchWheel() && m.getPitchWheelValue() == 60 * 128)
+            {
+                any = true;
+                const double beat = 4.0 + at * 120.0 / 60.0 / 48000.0;
+                locked = std::abs (std::fmod (beat, 2.0) - 1.5) < 1e-3;
+            }
+        check (any && locked, "with the host, events follow its beats");
+
+        // A clip without events plays as before: notes only.
+        p.applyClip (clip ({ note (0, 1, 60, 1) }, 2, false));
+        bool controllers = false;
+        for (const auto& [at, m] : messages (p, host, 100))
+            controllers |= m.isPitchWheel() || m.isChannelPressure();
+        check (! controllers, "a clip without events sends no controllers");
     }
 
     std::cout << (failures == 0 ? "all passed\n" : "FAILED\n");

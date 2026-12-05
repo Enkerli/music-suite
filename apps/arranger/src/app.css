@@ -68,3 +68,12 @@ body { margin: 0; background: var(--es-bg); }
 .ar-dropping { outline: 2px dashed var(--es-accent); outline-offset: -4px; border-radius: var(--es-radius-md); }
 details.ar-note summary { cursor: pointer; }
 details.ar-note ul { margin: var(--es-space-1) 0 0; padding-left: 1.2em; }
+/* Played / As written, and the swing presets: segmented buttons, the pressed one in the accent. */
+.ar-played { align-items: center; }
+.ar-seg { display: inline-flex; gap: 0; }
+.ar-seg .es-btn { border-radius: 0; }
+.ar-seg .es-btn:first-child { border-radius: var(--es-radius-sm) 0 0 var(--es-radius-sm); }
+.ar-seg .es-btn:last-child { border-radius: 0 var(--es-radius-sm) var(--es-radius-sm) 0; }
+.ar-seg .es-btn + .es-btn { margin-left: -1px; }
+.ar-seg .es-btn[aria-pressed="true"] { background: var(--es-accent); border-color: var(--es-accent); color: var(--es-accent-fg); position: relative; }
+.ar-field-label { font-size: var(--es-text-sm); color: var(--es-fg-2); }

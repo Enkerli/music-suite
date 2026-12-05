@@ -49,13 +49,24 @@ export interface MelodyOptions {
   density?: number;
   /** Chance a weak note before a strong one becomes a chromatic approach (default 0.25). */
   chromatic?: number;
+  /** How cells are made: "eighths" (eighth-note slots, the default: what it always did) or
+   *  "figures" (each beat from a vocabulary of figures, triplets, dotted rhythms and
+   *  syncopations among them; see FIGURES). */
+  rhythm?: RhythmStyle;
 }
 
-/** One bar's idea: onset slots (eighths) and the contour in scale steps between them. */
+export type RhythmStyle = "eighths" | "figures";
+
+/** One bar's idea: onset slots and the contour in scale steps between them. `grid` is the
+ *  slots per beat (2: eighths, as makeCell writes them; GRID in a generated melody's cell). */
 export interface Cell {
   onsets: number[];
   steps: number[];
+  grid?: number;
 }
+
+/** Slots per beat inside the generator: twelve, so eighths, sixteenths and triplets all land on it. */
+export const GRID = 12;
 
 export interface GeneratedMelody {
   notes: MelodyNote[];
@@ -177,6 +188,63 @@ export function makeCell(rand: () => number, slotsPerBar: number, density: numbe
   return { onsets, steps };
 }
 
+/**
+ * Figures a beat (or two) can be filled with, as onsets in GRID slots from the figure's start.
+ * `weight` is how common it is before the density pulls it toward busier or sparser ones.
+ */
+export const FIGURES: readonly { id: string; beats: number; onsets: number[]; weight: number }[] = [
+  { id: "quarter", beats: 1, onsets: [0], weight: 1 },
+  { id: "eighths", beats: 1, onsets: [0, 6], weight: 1.2 },
+  { id: "offbeat", beats: 1, onsets: [6], weight: 0.45 },
+  { id: "triplet", beats: 1, onsets: [0, 4, 8], weight: 0.6 },
+  { id: "triplet-long-short", beats: 1, onsets: [0, 8], weight: 0.45 },
+  { id: "dotted", beats: 1, onsets: [0, 9], weight: 0.4 },
+  { id: "sixteenths-eighth", beats: 1, onsets: [0, 3, 6], weight: 0.35 },
+  { id: "eighth-sixteenths", beats: 1, onsets: [0, 6, 9], weight: 0.35 },
+  { id: "quarter-triplet", beats: 2, onsets: [0, 8, 16], weight: 0.35 },
+  { id: "charleston", beats: 2, onsets: [0, 18], weight: 0.4 },
+];
+
+/**
+ * A one-bar cell from figures, beat by beat: figures near the density (notes per bar) are
+ * likelier. Sometimes the bar anticipates the next one: its last note is the last beat's
+ * offbeat and it leaves its own downbeat empty, so a cell heard twice ties across the bar line.
+ */
+export function makeFigureCell(rand: () => number, beatsPerBar: number, density: number): Cell {
+  const perBeat = Math.max(0.25, density / beatsPerBar);
+  const anticipate = beatsPerBar >= 2 && rand() < 0.25;
+  const onsets: number[] = [];
+  let beat = 0;
+  if (anticipate) { if (rand() < 0.5) onsets.push(6); beat = 1; }
+  const last = anticipate ? beatsPerBar - 1 : beatsPerBar;
+  while (beat < last) {
+    const fits = FIGURES.filter((f) => beat + f.beats <= last && (f.beats === 1 || beat % 2 === 0));
+    const w = fits.map((f) => f.weight * Math.exp(-1.6 * Math.abs(f.onsets.length / f.beats - perBeat)));
+    const f = fits[weightedPick(rand, w)]!;
+    for (const o of f.onsets) onsets.push(beat * GRID + o);
+    beat += f.beats;
+  }
+  if (anticipate) onsets.push((beatsPerBar - 1) * GRID + 6);
+  if (onsets.length < 2) onsets.push(Math.floor(beatsPerBar / 2) * GRID); // at least two notes: add the half bar
+  const sorted = [...new Set(onsets)].sort((a, b) => a - b);
+  const steps: number[] = [];
+  let prev = 0;
+  for (let i = 1; i < sorted.length; i++) {
+    const r = rand();
+    const size = r < 0.55 ? 1 : r < 0.8 ? 2 : r < 0.92 ? 3 : 4;
+    const dir = Math.abs(prev) >= 2 && rand() < 0.8 ? -Math.sign(prev) : rand() < 0.5 ? 1 : -1;
+    prev = size * dir;
+    steps.push(prev);
+  }
+  return { onsets: sorted, steps, grid: GRID };
+}
+
+/** A cell (eighths or figures) on the generator's GRID. */
+function onGrid(cell: Cell): Cell {
+  const k = GRID / (cell.grid ?? 2);
+  return k === 1 ? cell : { ...cell, onsets: cell.onsets.map((o) => o * k), grid: GRID };
+}
+
 function rolesFor(form: FormName, units: number): Role[] {
   const pat = FORMS[form] as readonly Role[];
   if (units <= 1) return ["cad"];
@@ -199,6 +267,10 @@ interface Ctx {
   hi: number;
   chromatic: number;
   rand: () => number;
+  /** Slots per half bar's strong beat: beats 1 and 3 in 4/4. */
+  strongEvery: number;
+  /** Figures: a weak note just before a bar line, held across it, takes the next bar's chord. */
+  anticipate: boolean;
 }
 
 /** Rhythm (absolute slots) and steps for one unit, from a cell and a role. */
@@ -226,9 +298,14 @@ function realizeUnit(
 ): number[] {
   const pitches: number[] = [];
   plan.slots.forEach((slot, j) => {
-    const tick = slot * c.slotTicks;
+    let tick = slot * c.slotTicks;
+    let strong = slot % c.strongEvery === 0;
+    if (c.anticipate && !strong) {
+      const bar = c.slotsPerBar, next = plan.slots[j + 1];
+      const line = (Math.floor(slot / bar) + 1) * bar; // the next bar line
+      if ((line - slot) * c.slotTicks <= c.tpb / 2 && (next === undefined || next > line)) { tick = line * c.slotTicks; strong = true; }
+    }
     const chord = chordAt(c.frames, tick);
-    const strong = slot % 4 === 0;
     let p: number;
     if (j === 0) p = nearestChordTone(start, chord, 0);
     else {
@@ -240,7 +317,7 @@ function realizeUnit(
   });
   // Chromatic approaches: a weak note a step from a strong next note slides to a half step from it.
   for (let j = 0; j < pitches.length - 1; j++) {
-    const weak = plan.slots[j]! % 4 !== 0, nextStrong = plan.slots[j + 1]! % 4 === 0;
+    const weak = plan.slots[j]! % c.strongEvery !== 0, nextStrong = plan.slots[j + 1]! % c.strongEvery === 0;
     const d = pitches[j + 1]! - pitches[j]!;
     if (weak && nextStrong && Math.abs(d) <= 2 && d !== 0 && c.rand() < c.chromatic) pitches[j] = pitches[j + 1]! - Math.sign(d);
   }
@@ -253,16 +330,22 @@ export function generateOne(frames: readonly Frame[], opts: MelodyOptions, seed:
   const bpb = opts.beatsPerBar ?? 4;
   const rand = rng(seed);
   const [lo, hi] = opts.range ?? [62, 79];
-  const slotTicks = tpb / 2, slotsPerBar = bpb * 2, barTicks = bpb * tpb;
+  const slotTicks = tpb / GRID, slotsPerBar = bpb * GRID, barTicks = bpb * tpb;
+  const figures = opts.rhythm === "figures";
   const totalBars = Math.max(1, Math.round(frames[frames.length - 1]!.end / barTicks));
   const unitBars = totalBars >= 4 ? 2 : 1;
   const units = Math.ceil(totalBars / unitBars);
   const forms = Object.keys(FORMS) as FormName[];
   const form = opts.form ?? forms[Math.floor(rand() * forms.length)]!;
   const density = opts.density ?? 3.5;
-  const c: Ctx = { frames, tpb, slotTicks, slotsPerBar, unitBars, lo, hi, chromatic: opts.chromatic ?? 0.25, rand };
-  const cell = makeCell(rand, slotsPerBar, density + (rand() - 0.5));
-  const contrast = makeCell(rand, slotsPerBar, density + (rand() < 0.5 ? -1.2 : 1.2));
+  const c: Ctx = {
+    frames, tpb, slotTicks, slotsPerBar, unitBars, lo, hi, chromatic: opts.chromatic ?? 0.25, rand,
+    strongEvery: 2 * GRID, anticipate: figures,
+  };
+  // The same draws, in the same order, as ever for eighths: a seed keeps its line.
+  const make = (d: number) => onGrid(figures ? makeFigureCell(rand, bpb, d) : makeCell(rand, bpb * 2, d));
+  const cell = make(density + (rand() - 0.5));
+  const contrast = make(density + (rand() < 0.5 ? -1.2 : 1.2));
   const roles = rolesFor(form, units);
 
   const notes: MelodyNote[] = [];
@@ -286,7 +369,7 @@ export function generateOne(frames: readonly Frame[], opts: MelodyOptions, seed:
     const final = u === roles.length - 1;
     plan.slots.forEach((slot, j) => {
       const startTick = slot * slotTicks;
-      const nextTick = j + 1 < plan.slots.length ? plan.slots[j + 1]! * slotTicks : final ? unitEnd : unitEnd - slotTicks;
+      const nextTick = j + 1 < plan.slots.length ? plan.slots[j + 1]! * slotTicks : final ? unitEnd : unitEnd - tpb / 2;
       let pitch = pitches[j]!;
       if (final && j === plan.slots.length - 1) {
         // Land: the root (sometimes the third) of the last chord, near the line.
@@ -297,7 +380,10 @@ export function generateOne(frames: readonly Frame[], opts: MelodyOptions, seed:
         for (let q = lo; q <= hi; q++) if (mod12(q) === tpc && Math.abs(q - pitch) < bd) { bd = Math.abs(q - pitch); best = q; }
         pitch = best;
       }
-      notes.push({ pitch, startTick, durationTicks: Math.max(slotTicks, nextTick - startTick), velocity: slot % 4 === 0 ? 100 : 88 });
+      // To the next note; a unit's last note leaves a breath, but keeps at least an eighth (or what's left).
+      const durationTicks = j + 1 < plan.slots.length ? nextTick - startTick
+        : Math.max(Math.min(tpb / 2, unitEnd - startTick), nextTick - startTick);
+      notes.push({ pitch, startTick, durationTicks, velocity: slot % c.strongEvery === 0 ? 100 : 88 });
     });
     last = pitches[pitches.length - 1]!;
   });

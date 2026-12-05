@@ -24,11 +24,13 @@ import {
   framesFromLeadsheet, arrangeVersions, learnFromChoice, defaultWeights, monophonic, lineAndChords,
   createPreferenceModel, parsePreferenceModel, serializePreferenceModel, effectiveWeights, SECTIONS, sectionStyle,
   counterVersions, learnCounterChoice, defaultCounterWeights,
+  perform, controlEvents, setupMessages, assignMpeChannels, leadIndex,
 } from "@enkerli/arrange";
 import { melodyVersions, learnMelodyChoice, learnFromExample, defaultMelodyWeights } from "@enkerli/melody";
 import { chordVersions, learnChordChoice, defaultHarmonyWeights, tonicPc } from "@enkerli/harmonize";
 import Grid, { Legend, noteName } from "./Grid.jsx";
 import { play, padNotes, tuned, TUNINGS } from "./audio.js";
+import { midiSchedule, midiOutputs, playMidi, hasWebMidi } from "./midiout.js";
 import { createBridge } from "./bridge.js";
 import { makeZip } from "./zip.js";
 import {
@@ -37,9 +39,9 @@ import {
 } from "./musicxml.js";
 import {
   DEFAULT_SETTINGS, sanitizeSettings, sectionFor, withEmphasis, candidateOptions,
-  loadSetups, saveSetups, mergeSetups, stampOf, fileName,
+  loadSetups, saveSetups, mergeSetups, stampOf, fileName, snapTick,
 } from "./settings.js";
-import { MelodySettings, ArrangeSettings, Setups } from "./SettingsPanel.jsx";
+import { MelodySettings, ArrangeSettings, Setups, PlayedSwitch, ExpressionSettings } from "./SettingsPanel.jsx";
 
 // One page, two homes. In a browser it plays through Web Audio and downloads
 // files. Inside the Consort plugin (plugins/arranger) the same page plays
@@ -204,6 +206,9 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [counterModel, setCounterModel] = useState(() => loadModel("counter"));
   const [withPad, setWithPad] = useState(true);
+  // In a browser: a Web MIDI output the previews go to instead of the page's sound ("" = the page).
+  const [midiOut, setMidiOut] = useState("");
+  const [outs, setOuts] = useState([]);
   const [tuning, setTuning] = useState("equal");
   const [progSeed, setProgSeed] = useState(1);
   const [seed, setSeed] = useState(1);
@@ -260,20 +265,69 @@ export default function App() {
   const arrangement = aPick !== null ? aVersions[aPick]?.result : null;
 
   const pad = (fr = frames) => (withPad ? padNotes(fr).map((n) => ({ ...n, channel: PAD_CHANNEL })) : []);
-  /** Plugin: hand notes to the host. `keep` marks the chosen version, which the session remembers. */
+
+  /**
+   * Notes as they are heard (docs/CONSORT_EXPRESSION.md): a part per channel (the one marked
+   * lead, else the first, carries the melody), played by the engine's perform with the
+   * expression settings; "As written", the notes themselves. MPE (to the host, or out of the page
+   * by Web MIDI) gives each note a channel of its own either way.
+   */
+  function playedOf(notes, toMidi = inPlugin) {
+    const p = settings.perform;
+    const mpe = toMidi && p.output === "mpe";
+    if (!p.on) return mpe ? assignMpeChannels(notes.map((n) => ({ ...n, channel: n.channel ?? 0 }))) : notes;
+    const groups = new Map();
+    for (const n of notes) {
+      const ch = n.channel ?? 0;
+      if (!groups.has(ch)) groups.set(ch, []);
+      groups.get(ch).push(n);
+    }
+    const chans = [...groups.keys()].sort((a, b) => a - b);
+    const leadCh = chans.find((c) => groups.get(c).some((n) => n.lead)) ?? chans[0];
+    const parts = chans.map((c) => ({ notes: groups.get(c), lead: c === leadCh, channel: c }));
+    const played = perform(parts, {
+      ticksPerBeat: TPB, beatsPerBar: bars.barTicks / TPB, barStart: sheet?.pickup ?? 0, bpm, seed: p.take,
+      swing: p.swing, accents: p.accents, jazzAccents: p.jazzAccents, blend: p.blend,
+      timing: p.timing, dynamics: p.dynamics, vibrato: p.vibrato, tremolo: p.tremolo, scoop: p.scoop,
+      output: mpe ? "mpe" : "section",
+    });
+    return played.map((n) => ({ ...n, pan: groups.get(chans[n.part])[0].pan ?? 0 }));
+  }
+
+  /** Notes as MIDI sends them: played (with the pad on 16), their controllers, and what the synth
+   *  must be told first (MPE or not, the bend range). The plugin's clip and the page's Web MIDI out both. */
+  function midiOf(notes, fr = frames) {
+    const p = settings.perform;
+    const output = p.output === "mpe" ? "mpe" : "section";
+    const played = notes.length ? playedOf(notes, true) : [];
+    const all = [...played, ...pad(fr)];
+    const range = p.bendRange || undefined;
+    const events = p.on && played.length ? controlEvents(played, { output, ...(range && { bendRange: range }) }) : [];
+    const setup = setupMessages(output, [...new Set(played.map((n) => n.channel ?? 0))], range);
+    return { all, events, setup };
+  }
+
+  /** Plugin: hand notes to the host, as they are heard. `keep` marks the chosen version, which the session remembers. */
   function sendClip(notes, keep, fr = frames) {
-    const all = [...notes, ...pad(fr)];
+    const { all, events, setup } = midiOf(notes, fr);
     if (!all.length) { bridge.send("enkerliClearClip", {}); return; }
-    bridge.send("enkerliSetClip", { ...toClip(all, fr, bars), loop: true, keep });
+    bridge.send("enkerliSetClip", {
+      ...toClip(all, fr, bars), loop: true, keep,
+      events: events.map((e) => [e.tick / TPB, ...e.bytes]),
+      setup,
+    });
   }
 
   const stop = () => {
     if (inPlugin) { bridge.send("consortAudition", { on: false }); setPlaying(null); return; } // the chosen version comes back (effect below)
     player.current?.stop(); player.current = null; setPlaying(null);
   };
+  /** What is playing, so a change to how it's played can be heard at once. */
+  const nowPlaying = useRef(null);
   /** Play notes over chords: the current ones, or a suggestion's (fr). */
   const start = (id, notes, fr = frames) => {
     stop();
+    nowPlaying.current = { id, notes, fr };
     if (inPlugin) {
       // Audition through the host: locked to its beats while it plays (and
       // from whenever it starts); while it's stopped, on the plugin's own
@@ -283,7 +337,13 @@ export default function App() {
       setPlaying(id);
       return;
     }
-    const h = play(tuned([...notes, ...(withPad ? padNotes(fr) : [])], fr, tuning).notes, { bpm, ticksPerBeat: TPB });
+    // A MIDI output chosen: the notes go there (as the plugin would send them), not to the page's sound.
+    let h;
+    if (midiOut) {
+      const m = midiOf(notes, fr);
+      h = playMidi(midiOut, midiSchedule(m.all, m), { bpm, ticksPerBeat: TPB });
+    } else h = play(tuned([...playedOf(notes), ...(withPad ? padNotes(fr) : [])], fr, tuning).notes, { bpm, ticksPerBeat: TPB });
+    if (!h) { setMessage("That MIDI output is gone: choose another, or this page's sound."); setMidiOut(""); return; }
     player.current = h;
     setPlaying(id);
     h.done.then(() => { if (player.current === h) { player.current = null; setPlaying(null); } });
@@ -310,7 +370,7 @@ export default function App() {
     const m = settings.melody;
     const vs = melodyVersions(frames, {
       count: settings.versions, seed: s, ticksPerBeat: TPB, weights: effectiveWeights(melodyModel, defaultMelodyWeights()),
-      density: m.density, chromatic: m.chromatic, range: [m.low, m.high], ...(m.form !== "auto" && { form: m.form }),
+      density: m.density, chromatic: m.chromatic, range: [m.low, m.high], rhythm: m.rhythm, ...(m.form !== "auto" && { form: m.form }),
     });
     setMVersions(vs); setMPick(null); setMLearned(false); setAVersions([]); setAPick(null); restamp("m");
     setMessage("");
@@ -333,7 +393,7 @@ export default function App() {
     try {
       if (ln) {
         vs = counterVersions(notes, fr, {
-          count: st.versions, seed: s, ticksPerBeat: TPB, lines: ln, grid: eighths ? 0.5 : 1, beam: st.counter.beam,
+          count: st.versions, seed: s, ticksPerBeat: TPB, lines: ln, grid: eighths === "triplets" ? 1 / 3 : eighths ? 0.5 : 1, beam: st.counter.beam,
           weights: effectiveWeights(counterModel, defaultCounterWeights()),
         });
       } else {
@@ -494,10 +554,12 @@ export default function App() {
     const first = played[0].startBeat + 1 / 8;
     const span = r.passBeats || (r.hostPlaying ? 4 : 1);
     const origin = Math.floor(first / span) * span;
-    const q = TPB / 4; // sixteenths
+    // Sixteenths, or (Melody settings) the nearer of a sixteenth and a triplet eighth.
+    const snap = (beats) => snapTick(beats * TPB, settings.melody.recordGrid, TPB);
     let notes = played.map((n) => {
-      const startTick = Math.round(((n.startBeat - origin) * TPB) / q) * q;
-      return { pitch: n.pitch, velocity: n.velocity, startTick, durationTicks: Math.max(q, Math.round(((n.endBeat - n.startBeat) * TPB) / q) * q) };
+      const startTick = snap(n.startBeat - origin);
+      const endTick = Math.max(snap(n.endBeat - origin), startTick + TPB / 4);
+      return { pitch: n.pitch, velocity: n.velocity, startTick, durationTicks: endTick - startTick };
     }).filter((n) => n.startTick >= 0);
     if (r.passBeats) notes = notes.filter((n) => n.startTick < r.passBeats * TPB);
     const { line, frames: found } = lineAndChords(notes, { ticksPerBeat: TPB });
@@ -637,7 +699,7 @@ export default function App() {
     const st = sanitizeSettings(su.settings);
     setSettings(st);
     if (TEXTURES[su.sectionId]) setSectionId(su.sectionId);
-    if (typeof su.busy === "boolean") setBusy(su.busy);
+    if (typeof su.busy === "boolean" || su.busy === "triplets") setBusy(su.busy);
     if (typeof su.withPad === "boolean") setWithPad(su.withPad);
     if (TUNINGS[su.tuning]) setTuning(su.tuning);
     if (HARMONY[su.hStyle]) setHStyle(su.hStyle);
@@ -658,7 +720,12 @@ export default function App() {
   const current = note !== null ? trace.find((t) => t.tick === note) : null;
   const melodyAsPart = (notes) => [{ name: "Melody", notes }];
   const partsOf = (r) => r.parts.map((p) => ({ name: p.part.name, notes: p.notes }));
-  const allNotes = (r) => r.parts.flatMap((p, i) => p.notes.map((n) => ({ ...n, channel: n.channel ?? p.part.channel, pan: (i - (r.parts.length - 1) / 2) * 0.3 })));
+  const allNotes = (r) => {
+    const li = leadIndex(r.parts.map((p) => p.part));
+    return r.parts.flatMap((p, i) => p.notes.map((n) => ({
+      ...n, channel: n.channel ?? p.part.channel, pan: (i - (r.parts.length - 1) / 2) * 0.3, ...(i === li && { lead: true }),
+    })));
+  };
   const chosen = arrangement ? allNotes(arrangement) : melody;
 
   // ── Plugin wiring ──
@@ -693,7 +760,7 @@ export default function App() {
     if (s.mode === "major" || s.mode === "minor") setMode(s.mode);
     if (Number(s.bpm) > 0) setBpm(Number(s.bpm));
     if (TEXTURES[s.sectionId]) setSectionId(s.sectionId);
-    setBusy(!!s.busy);
+    setBusy(s.busy === "triplets" ? "triplets" : !!s.busy);
     setWithPad(s.withPad !== false);
     if (TUNINGS[s.tuning]) setTuning(s.tuning);
     if (HARMONY[s.hStyle]) setHStyle(s.hStyle);
@@ -738,11 +805,21 @@ export default function App() {
   // window closed and opened again): wait for the plugin to say whether one
   // is still playing, and leave it be until it stops.
   const auditionOn = !host || (host.audition ?? "off") !== "off";
+  const performKey = JSON.stringify(settings.perform);
   useEffect(() => {
     if (!inPlugin || !hydrated || playing || recording || auditionOn) return;
     if (chosen?.length) sendClip(chosen, true);
     else bridge.send("enkerliClearClip", {});
-  }, [hydrated, playing, recording, auditionOn, melody, arrangement, withPad, frames, sheet]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [hydrated, playing, recording, auditionOn, melody, arrangement, withPad, frames, sheet, performKey, bpm]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A change to how it's played is heard at once: the plugin swaps the audition's clip in time;
+  // the page starts the preview again (after the slider settles).
+  useEffect(() => {
+    const c = nowPlaying.current;
+    if (!playing || !c || c.id !== playing) return undefined;
+    const t = setTimeout(() => { if (inPlugin) sendClip(c.notes, false, c.fr); else start(c.id, c.notes, c.fr); }, inPlugin ? 100 : 300);
+    return () => clearTimeout(t);
+  }, [performKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Settings and the waiting preference stay on this device; the plugin hears the preference.
   useEffect(() => { try { localStorage.setItem(SETTINGS, JSON.stringify(settings)); } catch { /* blocked */ } }, [settings]);
@@ -836,7 +913,9 @@ export default function App() {
                 <>An audition is still playing. <button type="button" className="es-btn" onClick={stop}>Stop it</button>{" "}</>
               )}
               {chosen?.length
-                ? `The chosen ${arrangement ? "arrangement" : "melody"} loops with the host's transport: ${arrangement ? arrangement.parts.map((p) => `${p.part.name} on channel ${p.part.channel + 1}`).join(", ") : "channel 1"}${withPad ? ", the chords on 16" : ""}.`
+                ? settings.perform.output === "mpe"
+                  ? `The chosen ${arrangement ? "arrangement" : "melody"} loops with the host's transport in MPE: a channel per note (2-15)${withPad ? ", the chords on 16" : ""}.`
+                  : `The chosen ${arrangement ? "arrangement" : "melody"} loops with the host's transport: ${arrangement ? arrangement.parts.map((p) => `${p.part.name} on channel ${p.part.channel + 1}`).join(", ") : "channel 1"}${withPad ? ", the chords on 16" : ""}.`
                 : "Choose a melody or an arrangement and it loops with the host's transport, a MIDI channel per part."}
             </p>
           )}
@@ -976,12 +1055,35 @@ export default function App() {
           <label className="ar-field ar-narrow"><span>Tempo</span>
             <input className="es-control es-num" type="number" min="40" max="260" value={bpm} onChange={(e) => setBpm(Number(e.target.value) || 120)} />
           </label>
+          {!inPlugin && hasWebMidi() && (
+            <label className="ar-field"><span>Sound</span>
+              <select className="es-control" value={midiOut} onChange={async (e) => {
+                const v = e.target.value;
+                if (v === "?") {
+                  try {
+                    const o = await midiOutputs();
+                    setOuts(o);
+                    setMessage(o.length ? `MIDI outputs: ${o.map((x) => x.name).join(", ")}. Choose one under Sound.` : "No MIDI outputs found.");
+                  } catch { setMessage("This browser didn't allow MIDI."); }
+                  return;
+                }
+                stop();
+                setMidiOut(v);
+              }}>
+                <option value="">this page</option>
+                {outs.map((o) => <option key={o.id} value={o.id}>MIDI out: {o.name}</option>)}
+                <option value="?">{outs.length ? "Look for MIDI outputs again…" : "Find MIDI outputs…"}</option>
+              </select>
+            </label>
+          )}
         </div>
-        <MelodySettings settings={settings} edit={edit} />
+        <PlayedSwitch settings={settings} edit={edit} />
+        <MelodySettings settings={settings} edit={edit} inPlugin={inPlugin} />
+        <ExpressionSettings settings={settings} edit={edit} midi={inPlugin || !!midiOut} inPlugin={inPlugin} />
         {recording && (
           <p className="ar-note" role="status">
             Play a line into the plugin's MIDI input{withPad && frames.length ? ": the chords loop under you, and the pass you start in is kept" : ", with chords under it if you like: they become step 1"}.
-            Stop when you're done; notes snap to sixteenths.
+            Stop when you're done; notes snap to {settings.melody.recordGrid === "triplets" ? "sixteenths or triplet eighths, whichever is nearer" : "sixteenths"}.
           </p>
         )}
         <ol className="ar-versions">
@@ -1021,8 +1123,14 @@ export default function App() {
             </select>
           </label>
           {lines && (
-            <label className="ar-check"><input type="checkbox" checked={busy}
-              onChange={(e) => { setBusy(e.target.checked); if (melody) voice(melody, seed, sectionId, e.target.checked); }} /> busier (eighths)</label>
+            <label className="ar-field"><span>Lines move in</span>
+              <select className="es-control" value={busy === "triplets" ? "triplets" : busy ? "eighths" : "quarters"}
+                onChange={(e) => { const b = e.target.value === "triplets" ? "triplets" : e.target.value === "eighths"; setBusy(b); if (melody) voice(melody, seed, sectionId, b); }}>
+                <option value="quarters">quarters</option>
+                <option value="eighths">eighths (busier)</option>
+                <option value="triplets">triplet eighths</option>
+              </select>
+            </label>
           )}
           {melody && <button className="es-btn" onClick={() => { const s = seed + 1; setSeed(s); voice(melody, s); }}>{aVersions.length ? `${settings.versions} more versions` : `${settings.versions} versions`}</button>}
           <Legend names={partNames} />
