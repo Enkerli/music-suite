@@ -396,7 +396,8 @@ suite's Exquisite Fingerings) for teaching a line without a staff.
 
 - Counterpoint inside a section (a sax line moving against the soli):
   §17 writes lines against the melody, not yet against a voiced section.
-- Reharmonization: the chords you give are the chords it uses.
+- Reharmonization: the chords you give are the chords it uses. (Chords for a melody that has none are
+  suggested by `@enkerli/harmonize`: [HARMONIZE.md](HARMONIZE.md).)
 - Staff notation and transposed parts: not a goal. Lines are shown on
   grids, and later as tabs or pad-grid fingerings.
 - Sound: it writes MIDI, and the sounds are up to you (Vane, a sampler,

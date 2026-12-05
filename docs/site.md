@@ -186,6 +186,10 @@ One line in, a section out; each chord tuned as one harmonic series; a reverb fo
 Arrangements from Lead Sheets
 Four public-domain tunes arranged for saxes, a barbershop quartet and a choir, as scores, with a comparison against Bach.
 
+<!-- doclink harmonize page=harmonize -->
+Chords for a Melody
+A melody in, chords suggested under it in versions, contemporary (colour, Lydian) or functional, each chord with its reasons; the one you pick goes to the arranger.
+
 <!-- doclink history page=history -->
 History & Roadmap
 How it got here, and where it's going.
@@ -1401,6 +1405,9 @@ The plugin runs a **validation ladder** on every change (from the plugin repo):
 
 <!-- page arranging-examples src=ARRANGING_EXAMPLES.md -->
 (This page's body is docs/ARRANGING_EXAMPLES.md, read by build-site: edit that file, not this block.)
+
+<!-- page harmonize src=HARMONIZE.md -->
+(This page's body is docs/HARMONIZE.md, read by build-site: edit that file, not this block.)
 
 <!-- page history -->
 

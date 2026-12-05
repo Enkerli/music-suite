@@ -58,7 +58,7 @@ The ones the rest stand on:
 | [`@enkerli/upi`](packages/upi) | Serpe's UPI rhythm engine: notation parser, generators, transforms, analysis. Powers `msuite upi`. |
 | [`@enkerli/proggen`](packages/proggen) | ProgGenie's progression engine over corpus statistics. Ships the derived tables, never the corpus. |
 | [`@enkerli/control`](packages/control) | The binding layer: keyboard / MIDI → control-plane params and commands, against tool manifests. |
-| [`@enkerli/cli`](packages/cli) | `msuite`, the headless tools (19 commands; INVENTORY lists them). |
+| [`@enkerli/cli`](packages/cli) | `msuite`, the headless tools (20 commands; INVENTORY lists them). |
 
 ## Conventions
 

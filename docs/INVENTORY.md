@@ -50,7 +50,7 @@ on Pages. The slugs above are checked against `scripts/sync-apps.mjs`'s
 | accompaniment | GloriArp's engine: curated phrases reharmonized across a progression, seeded |
 | arrange | One line in, an ensemble out: a melody voiced for a section (sax soli first), whole-phrase search, traced ([ARRANGE.md](ARRANGE.md)) |
 | melody | Melodies over a progression: a motive developed through a form, ranked by a taste learned from your choices ([ARRANGE.md](ARRANGE.md) §15) |
-| harmonize | Chords for a melody: the corpus's chords in a key (plus colour chords in the contemporary style), ranked over the whole melody by named features, in versions a taste learns from; traced (in progress) |
+| harmonize | Chords for a melody: the corpus's chords in a key (plus colour chords in the contemporary style), ranked over the whole melody by named features, in versions a taste learns from; traced ([HARMONIZE.md](HARMONIZE.md); `msuite chords`, the Arranger page) |
 | musicxml | MusicXML in and out: lead sheets read (melody, chord symbols, repeats played out), arrangements written as scores with transposing parts ([ARRANGING_EXAMPLES.md](ARRANGING_EXAMPLES.md)) |
 | control | Binding layer: keyboard / MIDI-CC / MIDI-note → param/command via tool manifests |
 | drumsynth | A small synthesised drum kit — x0x-style voices, no samples, ten sounds on ten distinct pitch classes. Renders hits for `msuite upi --wav`, the examples and the Workspace |
@@ -62,9 +62,9 @@ on Pages. The slugs above are checked against `scripts/sync-apps.mjs`'s
 | rnd | Cymaforma RND Synth wire codec: 32-bit seeds over SysEx, status frames, CC/note map. Twin of the C++ in the rnd-companion repo, pinned to it by shared vectors |
 | cli | `msuite` — the headless tools (below) |
 
-## `msuite` CLI (19 commands)
+## `msuite` CLI (20 commands)
 
-`accompany` · `arrange` · `bind` · `bridge` · `chord` · `counter` · `describe` · `drums` ·
+`accompany` · `arrange` · `bind` · `bridge` · `chord` · `chords` · `counter` · `describe` · `drums` ·
 `generate` · `melody` · `pattern` · `play` · `recv` · `render` · `rnd` · `send` ·
 `smf` · `style` ·
 `upi` — matrix of what runs where: [HEADLESS.md](HEADLESS.md).

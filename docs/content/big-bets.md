@@ -20,7 +20,7 @@ They are built separately, though. Where they don't join yet, this page says so.
 
 | | Built | Checked by numbers | Heard |
 | --- | --- | --- | --- |
-| **Arranging** | Engine (`@enkerli/arrange`, `@enkerli/melody`), CLI, the Arranger page, the Arranger plugin (Linux), the FM-1 port and playflow (mvane yard 0.21-dev) | Tests in each package; the C port matches the suite on 29 phrases (302 notes, 3,078 candidates) | The page plays it in a browser; a first session on an FM-1; **not yet in a DAW** |
+| **Arranging** | Engine (`@enkerli/arrange`, `@enkerli/melody`, and `@enkerli/harmonize` for chords under a melody), CLI, the Arranger page, the Arranger plugin (Linux), the FM-1 port and playflow (mvane yard 0.21-dev) | Tests in each package; the C port matches the suite on 29 phrases (302 notes, 3,078 candidates) | The page plays it in a browser; a first session on an FM-1; **not yet in a DAW** |
 | **Tuning** | Engine (`@enkerli/theory`'s `intonation.ts`), the Arranger page's preview, the FM-1's TUNING in CHORDS mode and the arranger (mvane yard 0.22-dev) | 19 tests; the C port matches on 2,946 steps (worst 0.0002 cent) | The page's preview; a first session on an FM-1; the plugin still sends equal temperament |
 | **Cushion** | DSP core, measurements, a plugin with its own panel, light or dark (0.3.0): VST3 and LV2 on Linux, AU and VST3 on macOS (auval passes), AUv3 on iPadOS (built unsigned) | Decay on target, smooth tail, no ringing, in tune, against Vane's Room, Schroeder and noise | **Not yet judged by ear** |
 
@@ -141,6 +141,11 @@ cannot yet be moved between the device and the page (a page feature still to add
 note's next one starts. Then step 3 as above. A tune you love, with its accompaniment, can also teach the melody
 taste (**Learn from a tune**) without being copied.
 
+**B2. On the page: chords for your line.** Step 1, **Chords for a line (MIDI)**, in the contemporary or functional
+style: three chord versions to play with the line, each chord with its reasons (**Why these chords**). The one you
+pick becomes step 1, the line becomes the melody, and voicings follow. A melody written in step 2 can be
+re-harmonized the same way (**Suggest other chords for it**). [Chords for a Melody](https://github.com/Enkerli/music-suite/blob/main/docs/HARMONIZE.md) has the details.
+
 **C. In a DAW (the Arranger plugin; built and run on Linux, not yet tried in a DAW).**
 1. Put the plugin on a MIDI track.
 2. Type or generate chords.
@@ -157,6 +162,7 @@ msuite arrange --chords "Cm7 | F7 | Bbmaj7" --line "Eb5:1 D5:1 C5:1 Bb4:1 A4:1 C
   --versions 3 -o soli.mid --model taste.json        # soli.v0.mid … v2.mid and soli.versions.json
 msuite arrange --choose 2 --versions-file soli.versions.json --model taste.json
 msuite generate --length 8 --bars-only | msuite melody -o line.mid --arrange soli.mid   # the whole chain
+msuite chords --melody line.mid --explain                       # chords for a line you have, and why each one
 ```
 
 **E. On the FM-1.**
@@ -176,7 +182,7 @@ msuite generate --length 8 --bars-only | msuite melody -o line.mid --arrange sol
 - The live, note-by-note mode: the FM-1 plays back a whole phrase; it doesn't answer as you play.
 - A sound per part on the FM-1 (multitimbral).
 - Taste files between the page and the device.
-- Grid and tab views of each line; reharmonization. (MusicXML in and out is done: [four examples, and a comparison with Bach](https://github.com/Enkerli/music-suite/blob/main/docs/ARRANGING_EXAMPLES.md).)
+- Grid and tab views of each line. (MusicXML in and out is done: [four examples, and a comparison with Bach](https://github.com/Enkerli/music-suite/blob/main/docs/ARRANGING_EXAMPLES.md). Chords for a melody are done too, [checked by numbers only](https://github.com/Enkerli/music-suite/blob/main/docs/HARMONIZE.md).)
 - For a choir, a note for each syllable (the inner voices now hold shared notes) and words; a bass that follows slash chords.
 - Counterpoint on the FM-1, and lines against a voiced section.
 
