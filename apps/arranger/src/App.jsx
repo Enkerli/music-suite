@@ -633,12 +633,15 @@ export default function App() {
   }
 
   // The chosen version is what the host plays (and what the session keeps),
-  // except while auditioning or recording.
+  // except while auditioning or recording. An audition outlives the page (its
+  // window closed and opened again): wait for the plugin to say whether one
+  // is still playing, and leave it be until it stops.
+  const auditionOn = !host || (host.audition ?? "off") !== "off";
   useEffect(() => {
-    if (!inPlugin || !hydrated || playing || recording) return;
+    if (!inPlugin || !hydrated || playing || recording || auditionOn) return;
     if (chosen?.length) sendClip(chosen, true);
     else bridge.send("enkerliClearClip", {});
-  }, [hydrated, playing, recording, melody, arrangement, withPad, frames]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [hydrated, playing, recording, auditionOn, melody, arrangement, withPad, frames]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Settings and the waiting preference stay on this device; the plugin hears the preference.
   useEffect(() => { try { localStorage.setItem(SETTINGS, JSON.stringify(settings)); } catch { /* blocked */ } }, [settings]);
@@ -681,6 +684,9 @@ export default function App() {
               {playing && host?.audition === "host" && "Playing with the host. "}
               {playing && host?.audition === "free" && `Playing on its own clock at ${bpm} BPM; it locks to the host when the host plays. `}
               {playing && host?.audition === "waiting" && "Waiting for the host's Play. "}
+              {!playing && host && (host.audition ?? "off") !== "off" && (
+                <>An audition is still playing. <button type="button" className="es-btn" onClick={stop}>Stop it</button>{" "}</>
+              )}
               {chosen?.length
                 ? `The chosen ${arrangement ? "arrangement" : "melody"} loops with the host's transport: ${arrangement ? arrangement.parts.map((p) => `${p.part.name} on channel ${p.part.channel + 1}`).join(", ") : "channel 1"}${withPad ? ", the chords on 16" : ""}.`
                 : "Choose a melody or an arrangement and it loops with the host's transport, a MIDI channel per part."}
