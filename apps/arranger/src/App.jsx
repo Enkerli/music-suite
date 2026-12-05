@@ -226,6 +226,9 @@ export default function App() {
   const [recording, setRecording] = useState(false);
   const [heard, setHeard] = useState(0);
   const rec = useRef(null);
+  // The version the session says was auditioning, shown as playing once the
+  // plugin confirms its audition is still on (the window was closed and opened).
+  const [resumeId, setResumeId] = useState(null);
   // Settings, setups, and when each batch of versions was made (for file names).
   const [settings, setSettings] = useState(loadSettings);
   const [setups, setSetups] = useState(loadSetups);
@@ -625,11 +628,29 @@ export default function App() {
         if (s.tastes?.[kind]) { const m = parsePreferenceModel(s.tastes[kind], kind); set[kind](m); saveModel(kind, m); }
       } catch { /* a damaged taste: keep this device's */ }
     }
-    if (Array.isArray(s.melody) && s.melody.length) {
+    if (s.stamps && typeof s.stamps === "object") setStamps({ c: s.stamps.c ?? null, m: s.stamps.m ?? null, a: s.stamps.a ?? null });
+    const pickIn = (p, list) => (Number.isInteger(p) && p >= 0 && p < list.length ? p : null);
+    // Every version, as it was: melodies, arrangements, chord suggestions, and the picks.
+    const ms = Array.isArray(s.melodies?.versions) ? s.melodies.versions.filter((v) => Array.isArray(v?.melody?.notes)) : [];
+    const as = Array.isArray(s.arrangements?.versions) ? s.arrangements.versions.filter((v) => Array.isArray(v?.result?.parts)) : [];
+    const cs = Array.isArray(s.chordVersions?.versions) && Array.isArray(s.chordVersions.line?.notes)
+      ? s.chordVersions.versions.filter((v) => Array.isArray(v?.suggestion?.frames)) : [];
+    if (ms.length) {
+      setMVersions(ms); setMPick(pickIn(s.melodies.pick, ms)); setMLearned(s.melodies.learned !== false);
+    } else if (Array.isArray(s.melody) && s.melody.length) { // a session saved before every version was kept
       setMVersions([{ index: 0, lean: "the line kept with this session", melody: { notes: s.melody, form: "yours", roles: [], features: {}, cost: 0 } }]);
       setMPick(0); setMLearned(true);
     }
-    if (s.arrangement?.result) { setAVersions([s.arrangement]); setAPick(0); setALearned(true); }
+    if (as.length) {
+      setAVersions(as); setAPick(pickIn(s.arrangements.pick, as)); setALearned(s.arrangements.learned !== false);
+    } else if (s.arrangement?.result) { setAVersions([s.arrangement]); setAPick(0); setALearned(true); }
+    if (cs.length) {
+      setCLine(s.chordVersions.line); setCVersions(cs); setCLearned(s.chordVersions.learned !== false);
+    }
+    // What was auditioning: shown as playing if the plugin says it still is.
+    const m = /^([cma])(\d+)$/.exec(s.playing ?? "");
+    const lists = { c: cs, m: ms, a: as };
+    setResumeId(m && Number(m[2]) < lists[m[1]].length ? s.playing : null);
   }
 
   // The chosen version is what the host plays (and what the session keeps),
@@ -655,21 +676,59 @@ export default function App() {
     if (host?.playing && host.bpm > 0 && Math.round(host.bpm) !== bpm) setBpm(Math.round(host.bpm));
   }, [host]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Everything the session should bring back, sent after edits settle.
+  // Everything the session should bring back: every version and pick, and
+  // which version is auditioning (it plays on with the window closed). A new
+  // batch, a pick or an audition goes at once; typing settles for 400 ms.
+  // Whatever is still pending when the page goes away is sent then.
+  const pendingState = useRef(null);
+  const sentShape = useRef(null);
+  const flushState = () => {
+    const p = pendingState.current;
+    pendingState.current = null;
+    if (p) bridge.send("enkerliState", p);
+  };
   useEffect(() => {
     if (!inPlugin || !hydrated) return undefined;
-    const t = setTimeout(() => bridge.send("enkerliState", {
-      v: 1, chords, tonic, mode, bpm, sectionId, busy, withPad, tuning, hStyle, settings, setups, waitForHost,
+    pendingState.current = {
+      v: 1, chords, tonic, mode, bpm, sectionId, busy, withPad, tuning, hStyle, settings, setups, waitForHost, stamps,
       tastes: {
         melody: serializePreferenceModel(melodyModel), arrange: serializePreferenceModel(arrangeModel),
         counter: serializePreferenceModel(counterModel), harmonize: serializePreferenceModel(chordModel),
       },
-      melody: melody ?? null,
-      arrangement: aPick !== null ? aVersions[aPick] ?? null : null,
-    }), 400);
+      melodies: { versions: mVersions, pick: mPick, learned: mLearned },
+      // Each arrangement's candidate voicings are what it was chosen from:
+      // most of its size, and nothing on the page needs them again.
+      arrangements: { versions: aVersions.map(({ result: { candidates, ...result }, ...v }) => ({ ...v, result })), pick: aPick, learned: aLearned },
+      chordVersions: cLine && cVersions.length ? { line: cLine, versions: cVersions, learned: cLearned } : null,
+      playing: playing ?? resumeId, // still waiting to hear from the plugin: keep what was saved
+    };
+    const shape = [mVersions, mPick, aVersions, aPick, cVersions, playing, resumeId];
+    const now = !sentShape.current || shape.some((x, i) => x !== sentShape.current[i]);
+    sentShape.current = shape;
+    const t = setTimeout(flushState, now ? 0 : 400);
     return () => clearTimeout(t);
-  }, [hydrated, chords, tonic, mode, bpm, sectionId, busy, withPad, tuning, hStyle, settings, setups, waitForHost,
-    melodyModel, arrangeModel, counterModel, chordModel, melody, aPick, aVersions]);
+  }, [hydrated, chords, tonic, mode, bpm, sectionId, busy, withPad, tuning, hStyle, settings, setups, waitForHost, stamps,
+    melodyModel, arrangeModel, counterModel, chordModel, mVersions, mPick, mLearned, aVersions, aPick, aLearned,
+    cLine, cVersions, cLearned, playing, resumeId]);
+  useEffect(() => {
+    if (!inPlugin) return undefined;
+    const hidden = () => { if (document.visibilityState === "hidden") flushState(); };
+    window.addEventListener("pagehide", flushState);
+    document.addEventListener("visibilitychange", hidden);
+    return () => {
+      window.removeEventListener("pagehide", flushState);
+      document.removeEventListener("visibilitychange", hidden);
+      flushState();
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- flushState reads refs only
+
+  // After a reopen, the version still auditioning shows as playing (its Stop
+  // ends it). If the plugin says no audition is on, there is nothing to show.
+  useEffect(() => {
+    if (!resumeId || !host) return;
+    if ((host.audition ?? "off") !== "off" && !playing) setPlaying(resumeId);
+    setResumeId(null);
+  }, [resumeId, host]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="es-app ar-app" ref={appRef}>
