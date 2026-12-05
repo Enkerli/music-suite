@@ -103,6 +103,10 @@ plugin builds without node. After changing `apps/arranger`, regenerate it:
 node WebUI/build.mjs            # finds ../../apps/arranger, or pass its path, or set MUSIC_SUITE
 ```
 
+The `tests` workflow rebuilds it and fails when the committed file differs (apart from its build-time stamp),
+so a change to the page can't leave the plugin behind. That happened once: until 2026-12-05 the plugin carried
+the page as it was when the plugin was first built, without the tuning preview or chord suggestions.
+
 It builds the app with Vite, turns the script into a classic one, inlines
 the CSS and fonts, and then renders the file as a check: in a real
 WKWebView on macOS (enkerli-juce's `tools/webview-smoke.swift`), in headless
