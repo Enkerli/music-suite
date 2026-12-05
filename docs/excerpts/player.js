@@ -5,7 +5,10 @@
 (() => {
   "use strict";
 
-  // ── MIDI (SMF 0/1, PPQ, tempo map, running status) → notes + CC2 ──
+  // ── MIDI (SMF 0/1, PPQ, tempo map, running status) → notes with their expression ──
+  // Global controllers: CC2 breath, CC11 expression. Per channel (so per note in MPE): pitch bend
+  // (range from RPN 0, else 48 semitones on MPE member channels, 2 elsewhere), channel pressure or
+  // polyphonic aftertouch, CC74 slide.
   function parseMIDI(buffer) {
     const d = new DataView(buffer), p = { i: 0 };
     const need = (n) => { if (p.i + n > d.byteLength) throw Error("Truncated MIDI file"); };
@@ -37,7 +40,7 @@
           p.i += vlq(end);
         } else {
           const type = st >> 4, ch = st & 15, a = d.getUint8(p.i++), b = type === 0xc || type === 0xd ? 0 : d.getUint8(p.i++);
-          if (type === 8 || type === 9 || type === 11) events.push({ tick, type, ch, a, b, order: events.length });
+          if (type !== 0xc) events.push({ tick, type, ch, a, b, order: events.length });
         }
       }
       maxTick = Math.max(maxTick, tick);
@@ -50,10 +53,22 @@
     map.forEach((t, i) => { if (i) sec += (t.tick - map[i - 1].tick) * map[i - 1].tempo / 1e6 / ppq; t.sec = sec; });
     const toSec = (tick) => { let k = map.length - 1; while (k > 0 && map[k].tick > tick) k--; return map[k].sec + (tick - map[k].tick) * map[k].tempo / 1e6 / ppq; };
     events.sort((x, y) => x.tick - y.tick || x.order - y.order);
-    const active = new Map(), notes = [], cc = [];
+    const active = new Map(), notes = [], cc = [], expr = [];
+    const bend = {}, press = {}, poly = {}, slide = {}, range = {}, rpn = {};
+    const push = (o, k, t, v) => (o[k] ||= []).push({ t, v });
     for (const e of events) {
       const t = toSec(e.tick), key = e.ch + ":" + e.a;
-      if (e.type === 11) { if (e.a === 2) cc.push({ t, v: e.b }); continue; }
+      if (e.type === 11) {
+        if (e.a === 2) cc.push({ t, v: e.b });
+        else if (e.a === 11) expr.push({ t, v: e.b });
+        else if (e.a === 74) push(slide, e.ch, t, e.b / 127);
+        else if (e.a === 101 || e.a === 100) (rpn[e.ch] ||= {})[e.a] = e.b;
+        else if (e.a === 6 && rpn[e.ch]?.[101] === 0 && rpn[e.ch]?.[100] === 0) range[e.ch] = e.b;
+        continue;
+      }
+      if (e.type === 14) { push(bend, e.ch, t, (((e.b << 7) | e.a) - 8192) / 8192); continue; }
+      if (e.type === 13) { push(press, e.ch, t, e.a / 127); continue; }
+      if (e.type === 10) { push(poly, key, t, e.b / 127); continue; }
       if (e.type === 9 && e.b > 0) { (active.get(key) || active.set(key, []).get(key)).push({ t, n: e.a, vel: e.b, ch: e.ch }); continue; }
       const q = active.get(key);
       if (q && q.length) { const n = q.shift(); n.end = Math.max(t, n.t + 0.005); notes.push(n); }
@@ -61,7 +76,36 @@
     const duration = toSec(maxTick);
     for (const q of active.values()) for (const n of q) { n.end = Math.max(duration, n.t + 0.005); notes.push(n); }
     notes.sort((x, y) => x.t - y.t);
-    return { notes, cc, duration };
+    const noteChans = new Set(notes.map((n) => n.ch));
+    const mpe = noteChans.size > 1 && [...noteChans].some((ch) => bend[ch] || press[ch] || slide[ch]);
+    // A note's share of a channel stream: the value in force at its start, then every change until it ends.
+    const span = (stream, n, scale = 1) => {
+      if (!stream) return null;
+      let k = 0; while (k < stream.length && stream[k].t <= n.t) k++;
+      const out = [{ t: n.t, v: (k ? stream[k - 1].v : 0) * scale }];
+      for (; k < stream.length && stream[k].t < n.end; k++) out.push({ t: stream[k].t, v: stream[k].v * scale });
+      return out;
+    };
+    for (const n of notes) {
+      const r = range[n.ch] ?? (mpe && n.ch !== 0 && n.ch !== 15 ? 48 : 2);
+      n.bend = span(bend[n.ch], n, r);
+      if (n.bend && !n.bend.some((b) => Math.abs(b.v) > 0.005)) n.bend = null;
+      n.press = span(poly[n.ch + ":" + n.n] || press[n.ch], n);
+      n.slide = span(slide[n.ch], n);
+    }
+    const has = { breath: cc.length > 0, expr: expr.length > 0, pressure: notes.some((n) => n.press), slide: notes.some((n) => n.slide), bend: notes.some((n) => n.bend) };
+    return { notes, cc, expr, duration, mpe, has };
+  }
+
+  // The last value at or before t in a {t, v} list (null before the first).
+  const at = (list, t) => { if (!list || !list.length || t < list[0].t) return null; let lo = 0, hi = list.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (list[m].t <= t) lo = m; else hi = m - 1; } return list[lo].v; };
+  // What is sounding at t: name, and how far the bend has taken it (named after the nearest pitch).
+  function sounding(midi, t, offset = 0) {
+    return midi.notes.filter((n) => t >= n.t + offset && t < n.end + offset).map((n) => {
+      const semis = at(n.bend, t - offset) || 0, sung = n.n + semis, near = Math.round(sung), cents = Math.round((sung - near) * 100);
+      const text = pitch(near) + (cents ? ` ${cents > 0 ? "+" : "−"}${Math.abs(cents)}¢` : "") + (near !== n.n ? ` (${pitch(n.n)} bent)` : "");
+      return { n, text, pressure: at(n.press, t - offset) };
+    });
   }
 
   // ── Small helpers ──
@@ -94,15 +138,23 @@
   }
 
   // Colours come from CSS custom properties, so the canvases follow light/dark like the page.
-  const TOKENS = ["--vp-note", "--vp-note2", "--vp-cc", "--vp-wave", "--vp-wave-in", "--vp-grid", "--vp-plot", "--vp-cc-bg", "--accent", "--muted", "--ink", "--ink2", "--bg", "--sunken"];
+  const TOKENS = ["--vp-note", "--vp-note2", "--vp-cc", "--vp-breath", "--vp-expr", "--vp-pressure", "--vp-slide", "--vp-wave", "--vp-wave-in", "--vp-grid", "--vp-plot", "--vp-cc-bg", "--accent", "--muted", "--ink", "--ink2", "--bg", "--sunken"];
   const readTheme = (node) => { const cs = getComputedStyle(node); return Object.fromEntries(TOKENS.map((t) => [t.slice(2), cs.getPropertyValue(t).trim()])); };
   // The video always uses the light palette (it is a file, not a page that follows the reader's settings).
-  const LIGHT = { "vp-note": "#2f6c70", "vp-note2": "#5b5f9e", "vp-cc": "#a8661a", "vp-wave": "#6b665b", "vp-wave-in": "#5b5f9e", "vp-grid": "#ddd4c4", "vp-plot": "#fbf8f1", "vp-cc-bg": "#f1ebdf", accent: "#9c4423", muted: "#6b665b", ink: "#2a2620", ink2: "#4a443a", bg: "#f4efe6", sunken: "#ece5d8" };
+  const LIGHT = { "vp-note": "#2f6c70", "vp-note2": "#5b5f9e", "vp-cc": "#a8661a", "vp-breath": "#4b86c7", "vp-expr": "#2d9d8a", "vp-pressure": "#d28330", "vp-slide": "#a35bbf", "vp-wave": "#6b665b", "vp-wave-in": "#5b5f9e", "vp-grid": "#ddd4c4", "vp-plot": "#fbf8f1", "vp-cc-bg": "#f1ebdf", accent: "#9c4423", muted: "#6b665b", ink: "#2a2620", ink2: "#4a443a", bg: "#f4efe6", sunken: "#ece5d8" };
 
   // Shared horizontal layout: every lane maps time to x the same way, so the playheads line up.
   const LEFT = 44, RIGHT = 12;
   const xOf = (t, w, total) => LEFT + (t / total) * (w - LEFT - RIGHT);
   const tOf = (x, w, total) => clamp(((x - LEFT) / (w - LEFT - RIGHT)) * total, 0, total);
+
+  // The expression sources, in the colours Vane uses for them.
+  const SOURCES = [
+    { id: "breath", label: "Breath (CC2)", token: "vp-breath" },
+    { id: "expr", label: "Expression (CC11)", token: "vp-expr" },
+    { id: "pressure", label: "Pressure", token: "vp-pressure" },
+    { id: "slide", label: "Slide (CC74)", token: "vp-slide" },
+  ];
 
   function drawRoll(c, w, h, s, t, th, big = 1) {
     const { midi, total, offset, labels } = s;
@@ -113,12 +165,13 @@
     c.font = `${fs}px system-ui, sans-serif`;
     if (!midi) { c.fillStyle = th.muted; c.fillText("Loading…", LEFT, top + 20); return; }
     const ns = midi.notes;
-    // Fit the bulk of the notes (2nd–98th percentile); stray notes beyond it sit on the edge rows, outlined.
-    const sorted = ns.map((n) => n.n).sort((p, q) => p - q), pct = (f) => sorted[Math.round(f * (sorted.length - 1))];
-    let lo = ns.length ? pct(0.02) : 60, hi = ns.length ? pct(0.98) : 72;
+    // Fit the bulk of the notes (2nd–98th percentile, bends included); strays sit on the edge rows, outlined.
+    const reach = ns.flatMap((n) => n.bend ? [n.n + Math.min(0, ...n.bend.map((b) => b.v)), n.n + Math.max(0, ...n.bend.map((b) => b.v))] : [n.n]);
+    const sorted = reach.sort((p, q) => p - q), pct = (f) => sorted[Math.round(f * (sorted.length - 1))];
+    let lo = ns.length ? Math.floor(pct(0.02)) : 60, hi = ns.length ? Math.ceil(pct(0.98)) : 72;
     if (hi - lo < 12) { const mid = (hi + lo) / 2; lo = Math.round(mid - 6); hi = Math.round(mid + 6); }
     lo = clamp(lo - 2, 0, 127); hi = clamp(hi + 2, lo + 1, 127);
-    const step = (rollBottom - top) / (hi - lo + 1), y = (n) => rollBottom - (n - lo + 1) * step;
+    const step = (rollBottom - top) / (hi - lo + 1), y = (n) => rollBottom - (n - lo + 1) * step, yc = (n) => y(n) + step / 2;
     // grid: C lines with labels, seconds
     c.lineWidth = 1;
     for (let n = lo; n <= hi; n++) {
@@ -131,28 +184,49 @@
       const px = x(v); c.strokeStyle = th["vp-grid"]; c.beginPath(); c.moveTo(px, top); c.lineTo(px, ccBottom); c.stroke();
       c.fillStyle = th.muted; c.fillText(v + "s", px + 3, top - 4);
     }
-    // notes
+    // notes: a bar at the played pitch; a bent note also gets its pitch trace, as thick as its pressure
+    const thick = (n, time) => { const pr = at(n.press, time); return pr == null ? Math.max(2, step * 0.45) : 1.5 * big + pr * Math.max(2, step * 0.9 - 1.5 * big); };
     for (const n of ns) {
       const x0 = x(n.t + offset), x1 = Math.max(x0 + 2, x(n.end + offset)), row = clamp(n.n, lo, hi);
       const playing = t >= n.t + offset && t < n.end + offset, colour = n.ch % 2 ? th["vp-note2"] : th["vp-note"];
       if (row !== n.n) { c.strokeStyle = colour; c.lineWidth = 1; c.strokeRect(x0 + 0.5, y(row) + 1.5, Math.max(3, x1 - x0 - 1), Math.max(2, step - 3)); continue; }
       c.fillStyle = colour;
-      c.globalAlpha = playing ? 1 : 0.78;
+      c.globalAlpha = n.bend ? (playing ? 0.35 : 0.22) : playing ? 1 : 0.78;
       c.fillRect(x0, y(n.n) + 1, x1 - x0, Math.max(2, step - 2));
       c.globalAlpha = 1;
-      if (labels && x1 - x0 > 26 * big && step > 11 * big) { c.fillStyle = th["vp-plot"]; c.fillText(pitch(n.n), x0 + 3, y(n.n) + step / 2 + fs * 0.35); }
+      if (n.bend || n.press) {
+        // segments between changes, each at the pitch and pressure in force
+        const pts = [...new Set([n.t, ...(n.bend || []).map((b) => b.t), ...(n.press || []).map((b) => b.t), n.end])].sort((p, q) => p - q);
+        c.strokeStyle = colour; c.lineCap = "round"; c.globalAlpha = playing ? 1 : 0.85;
+        for (let k = 0; k < pts.length - 1; k++) {
+          const ta = pts[k], tb = pts[k + 1], pa = n.n + (at(n.bend, ta) || 0), pb = n.n + (at(n.bend, tb) || 0);
+          c.lineWidth = thick(n, ta); c.beginPath(); c.moveTo(x(ta + offset), yc(clamp(pa, lo, hi))); c.lineTo(x(tb + offset), yc(clamp(k === pts.length - 2 ? pa : pb, lo, hi))); c.stroke();
+        }
+        c.globalAlpha = 1; c.lineCap = "butt";
+      }
+      if (playing) { c.strokeStyle = th.accent; c.lineWidth = 1.5 * big; c.strokeRect(x0 - 1, y(n.n), x1 - x0 + 2, Math.max(3, step)); }
+      if (labels && x1 - x0 > 26 * big && step > 11 * big && !n.bend) { c.fillStyle = th["vp-plot"]; c.fillText(pitch(n.n), x0 + 3, y(n.n) + step / 2 + fs * 0.35); }
+      else if (labels && n.bend && x1 - x0 > 26 * big && step > 8 * big) { c.fillStyle = th.ink2; c.fillText(pitch(n.n), x0 + 2, y(n.n) - 2); }
     }
-    // CC2
+    // expression lane: whichever sources the take has (and the reader has left on)
     c.fillStyle = th["vp-cc-bg"]; c.fillRect(LEFT, ccTop, right - LEFT, ccBottom - ccTop);
-    c.fillStyle = th.muted; c.fillText("CC2", 4, ccTop + fs);
-    c.fillText("breath", 4, ccTop + fs * 2.2);
-    const cy = (v) => ccBottom - (v / 127) * (ccBottom - ccTop);
-    if (midi.cc.length) {
-      c.strokeStyle = th["vp-cc"]; c.lineWidth = 1.6 * big; c.beginPath();
-      let last = null;
-      for (const p of midi.cc) { const px = x(p.t + offset), py = cy(p.v); if (last == null) c.moveTo(px, py); else { c.lineTo(px, last); c.lineTo(px, py); } last = py; }
-      c.lineTo(right, last); c.stroke();
-    } else { c.fillStyle = th.muted; c.fillText("no CC2 in this take", LEFT + 6, ccTop + fs + 4); }
+    const shown = SOURCES.filter((src) => midi.has[src.id] && s.show[src.id] !== false);
+    c.fillStyle = th.muted;
+    if (shown.length === 1 && shown[0].id === "breath") { c.fillText("CC2", 4, ccTop + fs); c.fillText("breath", 4, ccTop + fs * 2.2); }
+    else c.fillText("expr.", 4, ccTop + fs);
+    const cy = (v) => ccBottom - v * (ccBottom - ccTop);
+    const stair = (list, xEnd, endless) => {
+      c.beginPath(); let last = null;
+      for (const p of list) { const px = x(p.t + offset), py = cy(p.v); if (last == null) c.moveTo(px, py); else { c.lineTo(px, last); c.lineTo(px, py); } last = py; }
+      if (last != null) c.lineTo(endless ? right : xEnd, last); c.stroke();
+    };
+    for (const src of shown) {
+      c.strokeStyle = th[src.token]; c.lineWidth = 1.6 * big;
+      if (src.id === "breath") stair(midi.cc.map((p) => ({ t: p.t, v: p.v / 127 })), 0, true);
+      else if (src.id === "expr") stair(midi.expr.map((p) => ({ t: p.t, v: p.v / 127 })), 0, true);
+      else for (const n of ns) if (n[src.id === "pressure" ? "press" : "slide"]) stair(n[src.id === "pressure" ? "press" : "slide"], x(n.end + offset));
+    }
+    if (!SOURCES.some((src) => midi.has[src.id])) { c.fillStyle = th.muted; c.fillText("no breath or expression in this take", LEFT + 6, ccTop + fs + 4); }
     playhead(c, x(t), 0, h, th, big);
   }
 
@@ -217,7 +291,7 @@
   // ── One player ──
   function mount(root, data) {
     root.replaceChildren();
-    const s = { midi: null, total: Math.max(1, data.seconds || 1), offset: +data.offset || 0, labels: true, out: null, inp: null };
+    const s = { midi: null, total: Math.max(1, data.seconds || 1), offset: +data.offset || 0, labels: true, out: null, inp: null, show: {} };
     const title = data.title || "Untitled excerpt";
     const metaBits = [];
     if (data.sound) metaBits.push(el("span", {}, "Sound ", el("b", { text: data.sound })));
@@ -235,7 +309,10 @@
       el("div", { class: "vp-lane-head" }, el("span", { class: "vp-in-label", text: "Voice input (muted unless you turn it on)" }), el("label", { class: "vp-hear" }, hear, "Hear input")), inWave);
     const screen = data.screen ? el("video", { class: "vp-screen", src: data.screen, muted: true, playsinline: true, preload: "auto", "aria-label": "Screen capture, in sync with the sound" }) : null;
     if (screen) screen.muted = true;
-    const views = el("div", { class: "vp-views" }, screen, roll, outLane, inLane);
+    // What is sounding at the playhead, and which expression sources the lane shows.
+    const nowNotes = el("span", { class: "vp-now-notes" }), legend = el("span", { class: "vp-legend" });
+    const nowRow = el("div", { class: "vp-now" }, el("span", {}, "Now: ", nowNotes), legend);
+    const views = el("div", { class: "vp-views" }, screen, nowRow, roll, outLane, inLane);
 
     const play = el("button", { class: "vp-play", type: "button", disabled: true, text: "▶ Play" });
     const stop = el("button", { type: "button", disabled: true, text: "■ Stop" });
@@ -274,7 +351,9 @@
       const r = fit(roll); drawRoll(r.c, r.w, r.h, s, now(), th);
       const o = fit(outWave); drawWave(o.c, o.w, o.h, s.out, s.total, now(), th, th["vp-wave"]);
       if (!inLane.hidden) { const i = fit(inWave); drawWave(i.c, i.w, i.h, s.inp, s.total, now(), th, th["vp-wave-in"]); }
-      seek.value = now(); seek.setAttribute("aria-valuetext", `${words(now())} of ${words(s.total)}`);
+      const playing = s.midi ? sounding(s.midi, now(), s.offset) : [];
+      nowNotes.textContent = playing.length ? playing.map((p) => p.text).join(" · ") : "—";
+      seek.value = now(); seek.setAttribute("aria-valuetext", `${words(now())} of ${words(s.total)}${playing.length ? ", " + playing.map((p) => p.text).join(", ") : ""}`);
       clock.textContent = `${fmt(now())} / ${fmt(s.total)}`;
       if (!audio.paused) followVoice();
     }
@@ -329,8 +408,14 @@
         s.midi = parseMIDI(midiBuf);
         const outBuf = data.audio ? await fetchBuf(data.audio) : await sketchOf(s.midi);
         audio.src = URL.createObjectURL(new Blob([outBuf], { type: data.audio ? data.audioType || typeOf(data.audio) : "audio/wav" }));
-        stats.textContent = `${s.midi.notes.length} notes · ${s.midi.cc.length} CC2 values`;
-        roll.setAttribute("aria-label", `Piano roll: ${s.midi.notes.length} notes; CC2 breath curve below it (${s.midi.cc.length} values)`);
+        const kinds = SOURCES.filter((src) => s.midi.has[src.id]);
+        stats.textContent = `${s.midi.notes.length} notes${s.midi.mpe ? " · MPE" : ""}${s.midi.has.bend ? " · pitch bend" : ""}${kinds.length ? " · " + kinds.map((k) => k.label).join(", ") : ""}`;
+        roll.setAttribute("aria-label", `Piano roll: ${s.midi.notes.length} notes${s.midi.has.bend ? ", bent notes drawn as pitch lines" : ""}; below it, ${kinds.length ? kinds.map((k) => k.label).join(", ") : "no breath or expression"}`);
+        for (const src of kinds) {
+          const box = el("input", { type: "checkbox", checked: true });
+          box.onchange = () => { s.show[src.id] = box.checked; redraw(); };
+          legend.append(el("label", {}, box, el("i", { style: `background:var(--${src.token})` }), src.label));
+        }
         play.disabled = stop.disabled = seek.disabled = false;
         setTotal();
         s.out = await peaksOf(outBuf); setTotal();
@@ -359,6 +444,7 @@
         c.save(); c.translate(pad, 105 * k); drawRoll(c, W - 2 * pad, rollH, { ...s, labels: true }, t, th, k); c.restore();
         c.save(); c.translate(pad, 115 * k + rollH); drawWave(c, W - 2 * pad, waveH, s.out, s.total, t, th, th["vp-wave"], k); c.restore();
         c.fillStyle = th.ink2; c.font = `${17 * k}px ui-monospace, monospace`; c.fillText(`${fmt(t)} / ${fmt(s.total)}`, pad + LEFT, H - 24 * k);
+        if (s.midi) { c.fillStyle = th.ink; c.fillText(sounding(s.midi, t, s.offset).map((p) => p.text).join("  ·  "), pad + LEFT + 230 * k, H - 24 * k); }
         c.fillStyle = th.muted; c.font = `${15 * k}px system-ui, sans-serif`; c.textAlign = "right";
         c.fillText(data.pageHref || "enkerli.github.io/music-suite/excerpts/", W - pad, H - 24 * k);
         return cv;

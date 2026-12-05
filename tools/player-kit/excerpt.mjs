@@ -16,7 +16,7 @@
  * Slugs are stable: a take already published keeps its slug (matched on the take folder name),
  * whatever the title becomes. --slug sets one by hand.
  */
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { homedir } from "node:os";
@@ -35,6 +35,7 @@ const { values: o, positionals } = parseArgs({
     midi: { type: "string" }, audio: { type: "string" }, voice: { type: "string" }, screen: { type: "string" },
     title: { type: "string" }, slug: { type: "string" }, app: { type: "string" }, sound: { type: "string" }, preset: { type: "string" },
     note: { type: "string" }, offset: { type: "string" }, "screen-offset": { type: "string" },
+    "audio-start": { type: "string" }, "align-from": { type: "string" }, normalize: { type: "boolean" },
     video: { type: "boolean" }, index: { type: "boolean" }, standalone: { type: "string" }, bitrate: { type: "string", default: "192k" },
     help: { type: "boolean", short: "h" },
   },
@@ -62,6 +63,38 @@ export function apps() {
 const fromDocs = (href, depth) => (!href || /^[a-z]+:/i.test(href) ? href : "../".repeat(depth) + href);
 
 function ffmpeg(args) { execFileSync("ffmpeg", ["-y", "-hide_banner", "-loglevel", "error", ...args], { stdio: "inherit" }); }
+// Mono float samples at `rate`, through ffmpeg.
+function pcm(file, rate) {
+  const buf = execFileSync("ffmpeg", ["-v", "error", "-i", file, "-ac", "1", "-ar", String(rate), "-f", "f32le", "-"], { maxBuffer: 1 << 30 });
+  return new Float32Array(buf.buffer, buf.byteOffset, buf.length >> 2);
+}
+function fft(re, im, inv) { // in place, radix 2
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) { let b = n >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b; if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; } }
+  for (let len = 2; len <= n; len <<= 1) {
+    const a = (2 * Math.PI / len) * (inv ? 1 : -1), wr = Math.cos(a), wi = Math.sin(a);
+    for (let i = 0; i < n; i += len) for (let k = 0, cr = 1, ci = 0; k < len / 2; k++) {
+      const p = i + k, q = p + len / 2, tr = re[q] * cr - im[q] * ci, ti = re[q] * ci + im[q] * cr;
+      re[q] = re[p] - tr; im[q] = im[p] - ti; re[p] += tr; im[p] += ti; [cr, ci] = [cr * wr - ci * wi, cr * wi + ci * wr];
+    }
+  }
+}
+// How late `other` is against `ref` (seconds; negative = early), by cross-correlation, and how alike they are (0–1).
+export function lag(ref, other) {
+  const R = 11025, a = pcm(ref, R), b = pcm(other, R);
+  let F = 1; while (F < a.length + b.length) F <<= 1;
+  const ar = new Float64Array(F), ai = new Float64Array(F), br = new Float64Array(F), bi = new Float64Array(F);
+  ar.set(a); br.set(b); fft(ar, ai); fft(br, bi);
+  for (let k = 0; k < F; k++) { const r = br[k] * ar[k] + bi[k] * ai[k], i = bi[k] * ar[k] - br[k] * ai[k]; br[k] = r; bi[k] = i; }
+  fft(br, bi, true);
+  let best = 0; for (let k = 1; k < F; k++) if (br[k] > br[best]) best = k;
+  const e = (x) => Math.sqrt(x.reduce((n, v) => n + v * v, 0));
+  return { seconds: (best < F / 2 ? best : best - F) / R, match: br[best] / F / (e(a) * e(b) || 1) };
+}
+function peakDb(file) {
+  const out = spawnSync("ffmpeg", ["-hide_banner", "-i", file, "-af", "volumedetect", "-f", "null", "-"]).stderr.toString();
+  return +(out.match(/max_volume: (-?[\d.]+) dB/) || [0, 0])[1];
+}
 function seconds(file) {
   try { return +execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", file]).toString().trim(); } catch { return 0; }
 }
@@ -194,8 +227,28 @@ async function main() {
 
   const files = { midi: "take.mid" };
   copyFileSync(midi, join(dir, files.midi));
-  const enc = (src, name) => { ffmpeg(["-i", src, "-vn", "-c:a", "aac", "-b:a", o.bitrate, "-movflags", "+faststart", join(dir, name)]); return name; };
-  if (audio) files.audio = enc(audio, "audio.m4a");
+  const enc = (src, name, filters = []) => { ffmpeg(["-i", src, "-vn", ...(filters.length ? ["-af", filters.join(",")] : []), "-c:a", "aac", "-b:a", o.bitrate, "-movflags", "+faststart", join(dir, name)]); return name; };
+  // Audio recorded elsewhere (a DAW, after an effect) starts at another moment than the take: line it up.
+  let start = o["audio-start"] != null ? +o["audio-start"] : 0;
+  const takeWav = take && join(take, "take.wav");
+  if (o["audio-start"] == null && o.audio && takeWav && existsSync(takeWav)) {
+    const from = tilde(o["align-from"]) || audio, m = lag(takeWav, from);
+    console.log(`  ${basename(from)} is ${(m.seconds * 1000).toFixed(1)} ms ${m.seconds >= 0 ? "late" : "early"} against take.wav (match ${m.match.toFixed(2)})`);
+    if (m.match < 0.5) throw Error("that match is too weak to trust: give --align-from with a dry recording made at the same time, or --audio-start SECONDS");
+    start = m.seconds;
+  }
+  const keepAudio = !o.audio && prior?.audioSource && prior.files.audio && existsSync(join(dir, prior.files.audio));
+  if (keepAudio) { files.audio = prior.files.audio; console.log(`  keeping audio.m4a (from ${prior.audioSource}; give --audio to replace it)`); }
+  else if (audio) {
+    const f = [start > 0 ? `atrim=start=${start.toFixed(5)},asetpts=PTS-STARTPTS` : start < 0 ? `adelay=${Math.round(-start * 1000)}:all=1` : null].filter(Boolean);
+    if (o.normalize) {
+      const tmp = join(dir, ".norm.wav"); ffmpeg(["-i", audio, ...(f.length ? ["-af", f.join(",")] : []), "-c:a", "pcm_f32le", tmp]);
+      const gain = -1 - peakDb(tmp); console.log(`  normalized: ${gain >= 0 ? "+" : ""}${gain.toFixed(1)} dB (peak −1 dB)`);
+      f.push(`volume=${gain.toFixed(2)}dB`);
+      execFileSync("rm", [tmp]);
+    }
+    files.audio = enc(audio, "audio.m4a", f);
+  }
   const voice = tilde(o.voice) || (prior?.files.voice && join(dir, prior.files.voice));
   if (o.voice) files.voice = enc(voice, "voice.m4a"); else if (prior?.files.voice) files.voice = prior.files.voice;
   if (o.screen) { // screen capture: H.264, no sound (the player's clock is the rendered audio), at most 1280 wide
@@ -206,7 +259,8 @@ async function main() {
 
   const entry = {
     slug, title, source, app: o.app || prior?.app || "vane", sound: sound || null, preset: preset || null, date,
-    seconds: audio ? seconds(audio) : prior?.seconds || null, offset: +(o.offset ?? prior?.offset ?? 0), screenOffset: +(o["screen-offset"] ?? prior?.screenOffset ?? 0),
+    seconds: files.audio ? seconds(join(dir, files.audio)) : prior?.seconds || null,
+    audioSource: o.audio ? basename(o.audio) + (o.normalize ? ", normalized" : "") : keepAudio ? prior.audioSource : null, offset: +(o.offset ?? prior?.offset ?? 0), screenOffset: +(o["screen-offset"] ?? prior?.screenOffset ?? 0),
     note: o.note ?? prior?.note ?? null, files,
   };
   const write = () => {
@@ -217,7 +271,7 @@ async function main() {
   if (o.video) {
     const { renderVideo } = await import("./video.mjs");
     entry.files.video = `${slug}.mp4`;
-    await renderVideo({ docs: DOCS, slug, audio, out: join(dir, entry.files.video) });
+    await renderVideo({ docs: DOCS, slug, out: join(dir, entry.files.video) }); // muxes audio.m4a: aligned and normalized
     write();
   }
   buildIndex();

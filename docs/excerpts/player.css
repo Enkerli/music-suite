@@ -61,3 +61,12 @@ a { color: var(--accent); }
   .vp-seek { order: 5; flex-basis: 100%; }
 }
 .vp-screen { display: block; width: 100%; max-height: 52vh; object-fit: contain; background: var(--sunken); border-radius: 9px; margin-bottom: 8px; }
+/* Expression sources, in Vane's colours (apps/vane: --vn-breath, --vn-expr, --vn-pressure, --vn-slide) */
+:root { --vp-breath: #3f74ad; --vp-expr: #23806f; --vp-pressure: #b86b1d; --vp-slide: #8d47a8; }
+@media (prefers-color-scheme: dark) { :root { --vp-breath: #6fa6e0; --vp-expr: #4fc0aa; --vp-pressure: #e9a056; --vp-slide: #c286dc; } }
+.vp-now { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 14px; padding: 0 4px 6px 44px; font-size: 12px; color: var(--muted); min-height: 24px; }
+.vp-now-notes { font-family: var(--mono); color: var(--ink); }
+.vp-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.vp-legend label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; color: var(--ink2); }
+.vp-legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; }
+@media (max-width: 600px) { .vp-now { padding-left: 4px; } }

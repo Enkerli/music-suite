@@ -12,6 +12,14 @@ What a page can hold, from least to most:
 4. **+ the audio input** that drove the sound (a voice into a synth, a sidechain, an effect's dry
    signal): a second waveform, muted until the reader turns on **Hear input**, for a before/after.
 
+## What the roll shows
+
+Notes as bars at the pitch played. When a note is bent (MPE, or plain pitch bend), its pitch line follows the
+bend, as thick as its pressure. The range comes from the file (RPN 0) or, as in Vane, 48 semitones on MPE member
+channels and 2 elsewhere. The lane below shows whichever controllers the take uses, in Vane's colours: breath
+(CC2), expression (CC11), pressure (channel or polyphonic) and slide (CC74), each with a switch. Above the roll,
+**Now** names what sounds at the playhead, bends in cents (as in the video).
+
 ## One command per take
 
 ```bash
@@ -29,7 +37,11 @@ From a Vane take folder it reads `take.mid`, `take.wav`, the Sound (`take.json`)
 | `--video` | Also render an MP4 (for Substack), see below |
 | `--note "…"` | A sentence for the index |
 | `--app consort` | The tool that made it (default `vane`; any card id in `docs/site.md`) |
-| `--midi f.mid --audio f.wav` | Without a take folder (any tool's MIDI and bounce) |
+| `--audio f.wav` | Use other audio than `take.wav` (a DAW's recording, the signal after an effect). With a take folder it is **lined up with `take.wav` automatically** (cross-correlation) |
+| `--align-from dry.wav` | For a wet recording (after Cushion, say), take the offset from the dry one recorded alongside it |
+| `--audio-start s` | Or set the offset by hand: seconds to cut from the start (negative: silence to add) |
+| `--normalize` | Bring the audio's peak to −1 dB |
+| `--midi f.mid` | Without a take folder (any tool's MIDI; `--audio` for its bounce) |
 | `--offset s` | Shift the MIDI against the audio |
 | `--slug name` | Choose the slug; otherwise it comes from the title and **stays** with that take after |
 | `--standalone out.html` | Also write one self-contained HTML file (media inlined) |
@@ -45,7 +57,7 @@ copy buttons for each excerpt's WordPress iframe and its Substack link and MP4.
 ## Video (for Substack)
 
 `--video` draws the player's frames one by one (no screen recording, so nothing drops) and muxes the
-original WAV: `docs/excerpts/<slug>/<slug>.mp4`, 1280×720, light palette, about 0.5 MB for 15 s.
+excerpt's audio (aligned and normalized as above): `docs/excerpts/<slug>/<slug>.mp4`, 1280×720, light palette, about 0.5 MB for 15 s.
 It needs ffmpeg and Playwright's Chromium (`npx playwright install chromium`; if the version Playwright
 wants is missing, it uses any headless shell already in its cache). Run `npm ci` first in a fresh
 worktree. The screen capture and the voice are not in the video yet.
