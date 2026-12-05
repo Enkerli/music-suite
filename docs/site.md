@@ -21,6 +21,7 @@ link: Tools -> #wind
 link: Start here -> doc.html?p=suite-guide
 link: The story -> doc.html?p=the-story
 link: Big bets -> doc.html?p=big-bets
+link: Excerpts -> excerpts/
 link: GitHub -> https://github.com/Enkerli/music-suite
 
 <!-- hero -->
@@ -33,6 +34,15 @@ cta: [The big bets](doc.html?p=big-bets)
 Playing *with* music is a unique experience. It’s about trying things, listening in new ways, noticing what you can’t really describe.
 MTILT starts from what you hear and do, and explains after. It doesn’t take staff notation as the shape of music, or the piano keyboard as the shape of pitch.
 The tools below work together in threads, and since all of them are in the Public Domain, you’re free to do **whatever you want** with them.
+
+<!-- thread listen embed=excerpts/dio-smoothie-2026-11-29/ height=590 -->
+Listen
+Short recordings made with these tools: the notes and the breath that were played, against what came out, on one time line.
+flow: play a take in **Vane** → one command makes it a page → embed it anywhere (an iframe, or an MP4 for newsletters)
+
+<!-- card excerpts link=excerpts/ kind=page docs=https://github.com/Enkerli/music-suite/tree/main/tools/player-kit -->
+Excerpts
+Every excerpt so far, each linked to the tool that made it, with the snippet to embed it. Or load your own MIDI, audio, screen capture or voice into the same player.
 
 <!-- thread wind -->
 Breath and wind

@@ -128,3 +128,6 @@ footer a { text-decoration: underline; }
 @media (max-width: 600px) { h1 { font-size: 34px; } .hero { padding: 40px 0 24px; } }
 /* A table too wide for a phone scrolls inside itself rather than widening the whole page. */
 @media (max-width: 700px) { .prose table { display: block; overflow-x: auto; } }
+
+/* An embedded page (a thread's embed=): the excerpt player */
+.embed { display: block; width: 100%; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); margin: 0 0 18px; }
