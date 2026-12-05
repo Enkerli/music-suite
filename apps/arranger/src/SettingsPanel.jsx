@@ -6,7 +6,7 @@
 import React, { useState } from "react";
 import { SECTIONS, sectionStyle } from "@enkerli/arrange";
 import { noteName } from "./Grid.jsx";
-import { TECHNIQUE_CHOICES, FORM_CHOICES, DEFAULT_SETTINGS } from "./settings.js";
+import { TECHNIQUE_CHOICES, FORM_CHOICES, RHYTHM_CHOICES, SWING_PRESETS, DEFAULT_SETTINGS } from "./settings.js";
 
 const pct = (x) => `${Math.round(x * 100)}%`;
 
@@ -40,6 +40,11 @@ export function MelodySettings({ settings, edit }) {
             {Object.entries(FORM_CHOICES).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
           </select>
         </label>
+        <label className="ar-field"><span>Rhythm</span>
+          <select className="es-control" value={m.rhythm} onChange={(e) => edit((s) => { s.melody.rhythm = e.target.value; })}>
+            {Object.entries(RHYTHM_CHOICES).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+          </select>
+        </label>
         <Slider label="Notes per bar" value={m.density} min={1} max={8} step={0.5} onChange={(v) => edit((s) => { s.melody.density = v; })} />
         <Slider label="Chromatic approaches" value={m.chromatic} min={0} max={1} step={0.05} show={pct}
           onChange={(v) => edit((s) => { s.melody.chromatic = v; })} />
@@ -47,6 +52,83 @@ export function MelodySettings({ settings, edit }) {
         <Pitch label="Highest" value={m.high} onChange={(v) => edit((s) => { s.melody.high = Math.max(v, s.melody.low + 7); })} />
       </div>
       <p className="ar-note">They apply to the next melodies written.</p>
+    </details>
+  );
+}
+
+/**
+ * How what is written is played (docs/CONSORT_EXPRESSION.md): the A/B switch and the swing
+ * presets in the open, everything else under "Expression settings". The written notes don't
+ * change: downloads and scores stay as written.
+ */
+export function PlayedSwitch({ settings, edit }) {
+  const p = settings.perform;
+  return (
+    <div className="ar-row ar-played" role="group" aria-label="How it's played">
+      <div className="ar-seg" role="radiogroup" aria-label="Played or as written">
+        <button className="es-btn es-small" role="radio" aria-checked={p.on} aria-pressed={p.on}
+          onClick={() => edit((s) => { s.perform.on = true; })}>Played</button>
+        <button className="es-btn es-small" role="radio" aria-checked={!p.on} aria-pressed={!p.on}
+          onClick={() => edit((s) => { s.perform.on = false; })}>As written</button>
+      </div>
+      <span className="ar-field-label">Swing</span>
+      <div className="ar-seg" role="radiogroup" aria-label="Swing">
+        {SWING_PRESETS.map(([r, label]) => (
+          <button key={r} className="es-btn es-small" role="radio" aria-checked={p.swing === r} aria-pressed={p.swing === r}
+            disabled={!p.on} onClick={() => edit((s) => { s.perform.swing = r; })}>{label}</button>
+        ))}
+      </div>
+      <button className="es-btn es-small" disabled={!p.on} title="The same settings, other microtiming and dynamics"
+        onClick={() => edit((s) => { s.perform.take += 1; })}>Another take</button>
+    </div>
+  );
+}
+
+export function ExpressionSettings({ settings, edit, inPlugin }) {
+  const p = settings.perform, v = p.vibrato;
+  const set = (fn) => edit((s) => { fn(s.perform); });
+  const ms = (x) => `${Math.round(x * 1000)} ms`;
+  return (
+    <details className="ar-settings">
+      <summary>Expression settings</summary>
+      <div className="ar-row">
+        <Slider label="Swing (long:short)" value={p.swing} min={1} max={3} step={0.05} show={(x) => x.toFixed(2)} onChange={(x) => set((q) => { q.swing = x; })} />
+        <Slider label="Strong-beat accents" value={p.accents} min={0} max={1} step={0.05} show={pct} onChange={(x) => set((q) => { q.accents = x; })} />
+        <Slider label="Jazz accents (top notes, syncopations)" value={p.jazzAccents} min={0} max={1} step={0.05} show={pct} onChange={(x) => set((q) => { q.jazzAccents = x; })} />
+        <Slider label="Blend (melody forward)" value={p.blend} min={0} max={1} step={0.05} show={pct} onChange={(x) => set((q) => { q.blend = x; })} />
+      </div>
+      <div className="ar-row">
+        <Slider label="Humanize: timing" value={p.timing} min={0} max={1} step={0.05} show={pct} onChange={(x) => set((q) => { q.timing = x; })} />
+        <Slider label="Humanize: dynamics" value={p.dynamics} min={0} max={1} step={0.05} show={pct} onChange={(x) => set((q) => { q.dynamics = x; })} />
+        <Slider label="Scoops" value={p.scoop} min={0} max={1} step={0.05} show={pct} onChange={(x) => set((q) => { q.scoop = x; })} />
+        <Slider label="Tremolo" value={p.tremolo} min={0} max={1} step={0.05} show={pct} onChange={(x) => set((q) => { q.tremolo = x; })} />
+      </div>
+      <div className="ar-row">
+        <Slider label="Vibrato depth" value={v.depth} min={0} max={60} step={1} show={(x) => `±${x} cents`} onChange={(x) => set((q) => { q.vibrato.depth = x; })} />
+        <Slider label="Vibrato rate" value={v.rate} min={2} max={9} step={0.1} show={(x) => `${x.toFixed(1)} Hz`} onChange={(x) => set((q) => { q.vibrato.rate = x; })} />
+        <Slider label="Vibrato starts after" value={v.delay} min={0} max={1.5} step={0.02} show={ms} onChange={(x) => set((q) => { q.vibrato.delay = x; })} />
+        <Slider label="Vibrato grows over" value={v.grow} min={0.05} max={2} step={0.05} show={ms} onChange={(x) => set((q) => { q.vibrato.grow = x; })} />
+        <Slider label="Vibrato rate drift" value={v.drift} min={0} max={1} step={0.05} show={pct} onChange={(x) => set((q) => { q.vibrato.drift = x; })} />
+      </div>
+      {inPlugin && (
+        <div className="ar-row">
+          <label className="ar-field"><span>MIDI out</span>
+            <select className="es-control" value={p.output} onChange={(e) => set((q) => { q.output = e.target.value; })}>
+              <option value="section">a channel per part (section)</option>
+              <option value="mpe">a channel per note (MPE, channels 2-15)</option>
+            </select>
+          </label>
+          <label className="ar-field ar-narrow"><span>Bend range</span>
+            <input className="es-control es-num" type="number" min="0" max="96" value={p.bendRange || (p.output === "mpe" ? 48 : 2)}
+              onChange={(e) => { const x = Number(e.target.value); if (Number.isFinite(x)) set((q) => { q.bendRange = Math.max(1, Math.min(96, Math.round(x))); }); }} />
+          </label>
+        </div>
+      )}
+      <p className="ar-note">
+        Heard in the previews{inPlugin ? " and sent to the host: pitch bend (vibrato, scoops), CC74 and channel pressure on each part's channel, or on each note's in MPE" : ""}.
+        The written notes don't change: MIDI files and scores stay as written. {" "}
+        <button className="es-btn es-small" onClick={() => edit((s) => { s.perform = { ...structuredClone(DEFAULT_SETTINGS.perform), on: s.perform.on, output: s.perform.output, take: s.perform.take }; })}>Back to the defaults</button>
+      </p>
     </details>
   );
 }

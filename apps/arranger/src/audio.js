@@ -37,8 +37,9 @@ export function tuned(notes, frames, tuning) {
 }
 
 /**
- * Play notes: [{ pitch, startTick, durationTicks, velocity?, pan?, level?, cents? }] (cents: away from equal
- * temperament).
+ * Play notes: [{ pitch, startTick, durationTicks, velocity?, pan?, level?, cents?, curve? }] (cents: away from equal
+ * temperament; curve: a played note's curves from @enkerli/arrange's perform, { stepTicks, bend (cents),
+ * pressure, slide } — heard as the oscillator's detune, a gain and the filter's cutoff).
  * Returns { stop(), done: Promise } — stop() silences at once.
  */
 export function play(notes, { bpm = 120, ticksPerBeat = 480 } = {}) {
@@ -62,13 +63,15 @@ export function play(notes, { bpm = 120, ticksPerBeat = 480 } = {}) {
     lp.Q.value = 0.9;
     const g = ac.createGain();
     const level = (n.level ?? 0.07) * ((n.velocity ?? 96) / 127);
+    let tail = g;
+    if (n.curve) tail = automate(ac, n, start, dur, osc, lp, g, secPerTick);
     g.gain.setValueAtTime(0, start);
     g.gain.linearRampToValueAtTime(level, start + 0.035);
     g.gain.setValueAtTime(level, start + Math.max(0.04, dur - 0.06));
     g.gain.linearRampToValueAtTime(0, start + dur);
     const pan = ac.createStereoPanner ? ac.createStereoPanner() : null;
     osc.connect(lp).connect(g);
-    if (pan) { pan.pan.value = n.pan ?? 0; g.connect(pan).connect(out); } else g.connect(out);
+    if (pan) { pan.pan.value = n.pan ?? 0; tail.connect(pan).connect(out); } else tail.connect(out);
     osc.start(start);
     osc.stop(start + dur + 0.02);
     voices.push(osc);
@@ -84,6 +87,31 @@ export function play(notes, { bpm = 120, ticksPerBeat = 480 } = {}) {
       for (const v of voices) { try { v.stop(ac.currentTime + 0.05); } catch { /* already stopped */ } }
     },
   };
+}
+
+/**
+ * A played note's curves on its voice: bend on the detune, pressure (relative to the velocity,
+ * which already sets the level) on a gain after the envelope, slide on the cutoff.
+ * Returns the node to connect onward.
+ */
+function automate(ac, n, start, dur, osc, lp, g, secPerTick) {
+  const { stepTicks, bend, pressure, slide } = n.curve;
+  const step = stepTicks * secPerTick;
+  const pg = ac.createGain();
+  g.connect(pg);
+  const base = Math.max(0.15, (n.velocity ?? 96) / 127);
+  const cut = lp.frequency.value;
+  osc.detune.setValueAtTime(bend[0] ?? 0, start);
+  pg.gain.setValueAtTime((pressure[0] ?? base) / base, start);
+  lp.frequency.setValueAtTime(cut * (0.6 + 0.8 * (slide[0] ?? 0.5)), start);
+  for (let k = 1; k < bend.length; k++) {
+    const t = start + Math.min(dur, k * step);
+    osc.detune.linearRampToValueAtTime(bend[k], t);
+    pg.gain.linearRampToValueAtTime(pressure[k] / base, t);
+    lp.frequency.linearRampToValueAtTime(cut * (0.6 + 0.8 * slide[k]), t);
+    if (k * step >= dur) break;
+  }
+  return pg;
 }
 
 /** A quiet chord pad under a line: each frame's chord in close position around C4. */

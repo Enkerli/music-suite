@@ -31,6 +31,19 @@ describe("swing", () => {
     let prev = -1;
     for (let t = 0; t <= 1920; t += 60) { const s = swingTick(t, 2.3, TPB); expect(s).toBeGreaterThan(prev); prev = s; }
   });
+  it("counts from where the bars start: after a pickup, and in another metre", () => {
+    // A pickup of one beat in 3/4: bar 1 begins at tick 480, so 480 and 1920 are downbeats.
+    const line = [note(0, 480, 60), note(480, 480, 60), note(960, 480, 60), note(1440, 480, 60), note(1920, 480, 60)];
+    const p = perform([{ notes: line, lead: true, channel: 0 }], { ...NONE, accents: 1, beatsPerBar: 3, barStart: 480 });
+    expect(p.map((n) => n.startTick)).toEqual(line.map((n) => n.startTick));
+    expect(p[1]!.velocity).toBeGreaterThan(p[2]!.velocity);
+    expect(p[4]!.velocity).toBe(p[1]!.velocity);
+    expect(p[0]!.velocity).toBe(p[2]!.velocity);
+    // An eighth pickup: the swing still moves the offbeats of the bars' own beats.
+    const sw = perform([{ notes: [note(0, 240, 60), note(240, 240, 62), note(480, 240, 64)], lead: true, channel: 0 }],
+      { ...NONE, swing: 2, barStart: 240 });
+    expect(sw.map((n) => Math.round(n.startTick))).toEqual([80, 240, 560]);
+  });
   it("in perform, swung eighths come out long-short, the bar unchanged", () => {
     const p = perform([{ notes: eighths([60, 62, 64, 65, 67, 69, 71, 72]), lead: true, channel: 0 }], { ...NONE, swing: 2 });
     expect(p.map((n) => Math.round(n.startTick))).toEqual([0, 320, 480, 800, 960, 1280, 1440, 1760]);

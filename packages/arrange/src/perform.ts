@@ -45,6 +45,8 @@ export interface VibratoOptions {
 export interface PerformOptions {
   ticksPerBeat?: number;
   beatsPerBar?: number;
+  /** A tick where a bar begins (a pickup's length; default 0): the metre, swing and accents count from it. */
+  barStart?: number;
   bpm?: number;
   seed?: number;
   /** Long-short ratio of eighth pairs: 1 straight, 2 a triplet's 2:1, 3 a dotted eighth and sixteenth. */
@@ -291,6 +293,14 @@ export function assignMpeChannels<T extends { startTick: number; durationTicks: 
 export function perform(parts: readonly PerformPart[], opts: PerformOptions = {}): PlayedNote[] {
   const tpb = opts.ticksPerBeat ?? 480;
   const bpb = opts.beatsPerBar ?? 4;
+  // Bars that don't start at 0 (a pickup): move everything so they do, play, move it back.
+  const bar = tpb * bpb;
+  const shift = opts.barStart ? ((bar - (opts.barStart % bar)) % bar + bar) % bar : 0;
+  if (shift) {
+    const moved = parts.map((p) => ({ ...p, notes: p.notes.map((n) => ({ ...n, startTick: n.startTick + shift })) }));
+    const { barStart: _, ...rest } = opts;
+    return perform(moved, rest).map((n) => ({ ...n, startTick: Math.max(0, n.startTick - shift) }));
+  }
   const bpm = opts.bpm ?? 120;
   const seed = opts.seed ?? 1;
   const o = { ...DEFAULT_PERFORM, ...opts };

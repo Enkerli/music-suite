@@ -6,7 +6,7 @@
  * section, busier lines, chords under it, tuning, harmony style). Setups are
  * kept on the device (like tastes) and in the plugin's session.
  */
-import { SECTIONS } from "@enkerli/arrange";
+import { SECTIONS, DEFAULT_PERFORM, DEFAULT_VIBRATO } from "@enkerli/arrange";
 
 /** Techniques each kind of section can use, with what they are on the page. */
 export const TECHNIQUE_CHOICES = {
@@ -20,11 +20,26 @@ export const TECHNIQUE_CHOICES = {
   satb: [["satb-root", "root position"], ["satb-inv1", "first inversion"], ["satb-inv2", "second inversion"], ["satb-inv3", "third inversion"]],
 };
 
+export const RHYTHM_CHOICES = { figures: "figures: triplets, dotted, syncopations", eighths: "straight eighths" };
+
+/** Swing presets, as long-short ratios. */
+export const SWING_PRESETS = [[1, "straight"], [1.5, "1.5"], [2, "2:1"], [2.5, "2.5"], [3, "3:1"]];
+
 export const FORM_CHOICES = { auto: "the taste chooses", aaba: "AABA", abab: "ABAB'", sentence: "sentence (a a' fragment cadence)", abac: "ABAC" };
 
 export const DEFAULT_SETTINGS = Object.freeze({
   versions: 3,
-  melody: { form: "auto", density: 3.5, chromatic: 0.25, low: 62, high: 79 },
+  melody: { form: "auto", density: 3.5, chromatic: 0.25, low: 62, high: 79, rhythm: "figures" },
+  // How it is played (docs/CONSORT_EXPRESSION.md): on = "Played", off = "As written".
+  perform: {
+    on: true,
+    swing: DEFAULT_PERFORM.swing, accents: DEFAULT_PERFORM.accents, jazzAccents: DEFAULT_PERFORM.jazzAccents,
+    blend: DEFAULT_PERFORM.blend, timing: DEFAULT_PERFORM.timing, dynamics: DEFAULT_PERFORM.dynamics,
+    vibrato: { ...DEFAULT_VIBRATO }, tremolo: DEFAULT_PERFORM.tremolo, scoop: DEFAULT_PERFORM.scoop,
+    output: "section",      // plugin MIDI out: "section" (a channel per part) or "mpe" (a channel per note)
+    bendRange: 0,           // 0: the usual for the output (2 for a section, 48 for MPE)
+    take: 1,                // the humanizing's seed: another take, another seed
+  },
   voicing: {
     exclude: [],          // techniques left out
     minHz: 30,            // two notes closer than this many Hz crowd each other (theory's crowding)
@@ -48,7 +63,8 @@ const num = (v, lo, hi, d) => (Number.isFinite(Number(v)) ? Math.min(hi, Math.ma
 export function sanitizeSettings(s) {
   const d = clone(DEFAULT_SETTINGS);
   if (!s || typeof s !== "object") return d;
-  const m = s.melody ?? {}, v = s.voicing ?? {}, c = s.counter ?? {};
+  const m = s.melody ?? {}, v = s.voicing ?? {}, c = s.counter ?? {}, p = s.perform ?? {}, vib = p.vibrato ?? {};
+  const dp = d.perform, dv = dp.vibrato;
   const low = num(m.low, 36, 96, d.melody.low), high = num(m.high, 36, 96, d.melody.high);
   return {
     versions: Math.round(num(s.versions, 2, 6, d.versions)),
@@ -57,6 +73,21 @@ export function sanitizeSettings(s) {
       density: num(m.density, 1, 8, d.melody.density),
       chromatic: num(m.chromatic, 0, 1, d.melody.chromatic),
       low: Math.min(low, high - 7), high: Math.max(high, low + 7),
+      rhythm: RHYTHM_CHOICES[m.rhythm] ? m.rhythm : d.melody.rhythm,
+    },
+    perform: {
+      on: p.on !== false,
+      swing: num(p.swing, 1, 3, dp.swing),
+      accents: num(p.accents, 0, 1, dp.accents), jazzAccents: num(p.jazzAccents, 0, 1, dp.jazzAccents),
+      blend: num(p.blend, 0, 1, dp.blend), timing: num(p.timing, 0, 1, dp.timing), dynamics: num(p.dynamics, 0, 1, dp.dynamics),
+      vibrato: {
+        depth: num(vib.depth, 0, 60, dv.depth), rate: num(vib.rate, 2, 9, dv.rate),
+        delay: num(vib.delay, 0, 2, dv.delay), grow: num(vib.grow, 0.05, 2, dv.grow), drift: num(vib.drift, 0, 1, dv.drift),
+      },
+      tremolo: num(p.tremolo, 0, 1, dp.tremolo), scoop: num(p.scoop, 0, 1, dp.scoop),
+      output: p.output === "mpe" ? "mpe" : "section",
+      bendRange: Math.round(num(p.bendRange, 0, 96, 0)),
+      take: Math.round(num(p.take, 1, 1e6, 1)),
     },
     voicing: {
       exclude: Array.isArray(v.exclude) ? v.exclude.filter((t) => typeof t === "string") : [],
