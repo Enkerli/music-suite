@@ -1451,6 +1451,15 @@ const REED_SAYS={
 { const X=window.VANE_EXTRA||{};
   Object.assign(state.patch, X.patch||{}); Object.assign(FMT, X.fmt||{}); Object.assign(RANGE, X.range||{});
   (X.intKeys||[]).forEach(k=>INT_KEYS.add(k)); Object.assign(REED_SAYS, X.says||{}); }
+// What Sound source offers, as [label, source index] (0 = Wavetable, 1+ = state.reedModels). A build made
+// around its own instrument says which: VANE_EXTRA.models (names, in that order) and wavetable:false. The
+// source in use is always offered, so a sound saved on another model still shows what it plays.
+function sourceChoices(){ const X=window.VANE_EXTRA||{}, cur=soundSource(), out=[];
+  if(X.wavetable!==false||cur===0) out.push(['Wavetable',0]);
+  const names=state.reedModels, want=Array.isArray(X.models)?X.models.filter(n=>names.includes(n)):[];
+  if(want.length){ want.forEach(n=>out.push([n,1+names.indexOf(n)])); if(cur>0&&!want.includes(names[cur-1])) out.push([names[cur-1],cur]); }
+  else names.forEach((n,i)=>out.push([n,1+i]));
+  return out; }
 // The model in use, as an index into state.reedModels; one this build lacks plays as WindCore.
 function reedModel(){ const m=Math.round(state.patch.WgModel??1); return m>=0 && m<state.reedModels.length ? m : 1; }
 function soundSource(){ return Math.round(state.patch.WaveguideOn)!==1 ? 0 : 1+reedModel(); }
@@ -1462,7 +1471,7 @@ function renderPatchLegacy(){   // the pre-redesign Patch tab (kept for referenc
   $('#tabbody').innerHTML=`<div class="params">
     ${grp('Sound source')}
       <div class="pslider" style="grid-column:1/-1">
-        <div class="seg" style="width:100%">${["Wavetable",...state.reedModels].map((n,i)=>`<button class="${soundSource()===i?'active':''}" onclick="setSource(${i})" style="flex:1">${n}</button>`).join('')}</div>
+        <div class="seg" style="width:100%">${sourceChoices().map(([n,i])=>`<button class="${soundSource()===i?'active':''}" onclick="setSource(${i})" style="flex:1">${n}</button>`).join('')}</div>
         <div class="num" style="color:var(--vn-muted);font-size:12px;padding-top:5px">${soundSource()===0
           ? 'The wavetable oscillator. Breath and the other sources shape it through the Modulation matrix.'
           : (REED_SAYS[state.reedModels[reedModel()]] || 'A reed model in this build. Breath blows the reed directly.')}
@@ -3409,9 +3418,9 @@ function audioInLine(){ const heard=now()-V.lastVoice<10000;
     <p class="dline">Turns on Voice tongue, Breath follow and Vowel, so the input's loudness, consonants and vowels play the sound. Each one can be changed or turned off below.</p>`}</div>`; }
 function followInput(){ const set=(k,v)=>{ state.patch[k]=v; Bridge.send('setParam',{id:k,value:v}); };
   set('VoiceTongue',1); set('VoiceBreath',1); set('VoiceVowel',0.6); markDirty(); renderPatch(); renderDesign(); }
-function secSource(){ const names=['Wavetable',...state.reedModels], cur=soundSource();
-  const chooser=names.length<=4?`<div class="vseg">${names.map((n,i)=>`<button class="${cur===i?'active':''}" onclick="setSource(${i})">${escH(n)}</button>`).join('')}</div>`
-    :`<select class="vb" onchange="setSource(+this.value)">${names.map((n,i)=>`<option value="${i}" ${cur===i?'selected':''}>${escH(n)}</option>`).join('')}</select>`;
+function secSource(){ const ch=sourceChoices(), cur=soundSource();
+  const chooser=ch.length<=4?`<div class="vseg">${ch.map(([n,i])=>`<button class="${cur===i?'active':''}" onclick="setSource(${i})">${escH(n)}</button>`).join('')}</div>`
+    :`<select class="vb" onchange="setSource(+this.value)">${ch.map(([n,i])=>`<option value="${i}" ${cur===i?'selected':''}>${escH(n)}</option>`).join('')}</select>`;
   let body='';
   if(!isReed()){ body=group('Wavetable',`<div style="display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px">
         <button class="vb" onclick="openLibraryBrowser()">Library…</button><button class="vb" onclick="useBuiltinWavetable()">Built-in</button>
@@ -3436,7 +3445,8 @@ function secSpace(){ return secHead('Space')+`<div class="dgroups">`+group('Room
     +group('Level',vctl('Output','--vn-pressure'))+`</div><p class="dline">This Room is a short space for one instrument. For a whole section, Cushion is a separate reverb plugin, used after Vane on the track.</p>`; }
 function secPlaying(){ const P=state.patch;
   return secHead('Playing')+`<div class="dgroups">`+group('Voices',`<div class="dchoice"><span class="lbl">Mono or poly</span><div class="vseg"><button class="${mono?'active':''}" onclick="if(!mono)toggleMono();renderDesign()">Mono</button><button class="${!mono?'active':''}" onclick="if(mono)toggleMono();renderDesign()">Poly</button></div></div>
-      <p class="dline">${mono?'Mono is legato, always: a new attack needs a tongued start (a breath break), never note overlap.':'Poly and MPE: one voice per note, each reed its own instrument.'}</p>`)
+      <p class="dline">${mono?'Mono is legato, always: a new attack needs a tongued start (a breath break), never note overlap.':'Poly and MPE: one voice per note, each reed its own instrument.'}</p>`
+      +((isReed()&&MODEL_INFO[modelName()]&&MODEL_INFO[modelName()].playing)?MODEL_INFO[modelName()].playing():''))
     +group('Portamento',vctl('Glide','--vn-pressure')+vchoice('GlideMode')+vchoice('GlideCurve')+(Math.round(P.GlideCurve)===3?glideEditorHTML():''))
     +group('Unison and chords',vchoice('UniVox')+(Math.round(P.UniVox)===0?'<p class="dline">One voice: choose more to stack them or play chords.</p>':vchoice('UniMode')+(Math.round(P.UniMode)===1?chordSeqEditorHTML():vctl('UniDet','--vn-slide'))+vctl('UniWid','--vn-slide')))+`</div>`; }
 function secTuning(){ const t=tuningState, noMaster=t.source==='mts'&&!state.mts;
