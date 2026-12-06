@@ -24,36 +24,36 @@ namespace enkerli {
 class Json
 {
 public:
-    enum class Type { Null, Bool, Number, String, Array, Object };
+    enum class Type { kNull, kBool, kNumber, kString, kArray, kObject }; // k: X11 #defines Bool (Linux)
 
     Json() = default;
-    static Json boolean(bool b) { Json j; j.fType = Type::Bool; j.fBool = b; return j; }
-    static Json number(double d) { Json j; j.fType = Type::Number; j.fNumber = d; return j; }
-    static Json string(std::string s) { Json j; j.fType = Type::String; j.fString = std::move(s); return j; }
-    static Json array() { Json j; j.fType = Type::Array; return j; }
-    static Json object() { Json j; j.fType = Type::Object; return j; }
+    static Json boolean(bool b) { Json j; j.fType = Type::kBool; j.fBool = b; return j; }
+    static Json number(double d) { Json j; j.fType = Type::kNumber; j.fNumber = d; return j; }
+    static Json string(std::string s) { Json j; j.fType = Type::kString; j.fString = std::move(s); return j; }
+    static Json array() { Json j; j.fType = Type::kArray; return j; }
+    static Json object() { Json j; j.fType = Type::kObject; return j; }
 
     Type type() const noexcept { return fType; }
-    bool isNull() const noexcept { return fType == Type::Null; }
-    bool isObject() const noexcept { return fType == Type::Object; }
-    bool isArray() const noexcept { return fType == Type::Array; }
-    bool isNumber() const noexcept { return fType == Type::Number; }
-    bool isString() const noexcept { return fType == Type::String; }
-    bool isBool() const noexcept { return fType == Type::Bool; }
+    bool isNull() const noexcept { return fType == Type::kNull; }
+    bool isObject() const noexcept { return fType == Type::kObject; }
+    bool isArray() const noexcept { return fType == Type::kArray; }
+    bool isNumber() const noexcept { return fType == Type::kNumber; }
+    bool isString() const noexcept { return fType == Type::kString; }
+    bool isBool() const noexcept { return fType == Type::kBool; }
 
-    double asNumber(double fallback = 0.0) const noexcept { return fType == Type::Number ? fNumber : fallback; }
-    bool asBool(bool fallback = false) const noexcept { return fType == Type::Bool ? fBool : fallback; }
-    const std::string& asString() const noexcept { static const std::string empty; return fType == Type::String ? fString : empty; }
+    double asNumber(double fallback = 0.0) const noexcept { return fType == Type::kNumber ? fNumber : fallback; }
+    bool asBool(bool fallback = false) const noexcept { return fType == Type::kBool ? fBool : fallback; }
+    const std::string& asString() const noexcept { static const std::string empty; return fType == Type::kString ? fString : empty; }
 
     /** Array items (empty for anything else). */
-    const std::vector<Json>& items() const noexcept { static const std::vector<Json> none; return fType == Type::Array ? fItems : none; }
-    size_t size() const noexcept { return fType == Type::Array ? fItems.size() : fType == Type::Object ? fMembers.size() : 0; }
+    const std::vector<Json>& items() const noexcept { static const std::vector<Json> none; return fType == Type::kArray ? fItems : none; }
+    size_t size() const noexcept { return fType == Type::kArray ? fItems.size() : fType == Type::kObject ? fMembers.size() : 0; }
     const Json& operator[](size_t i) const noexcept { return i < items().size() ? fItems[i] : null(); }
 
     /** An object's member, or null. */
     const Json& get(const char* key) const noexcept
     {
-        if (fType == Type::Object)
+        if (fType == Type::kObject)
             for (const auto& m : fMembers)
                 if (m.first == key)
                     return m.second;
@@ -65,10 +65,10 @@ public:
     bool flag(const char* key, bool fallback) const noexcept { const Json& v = get(key); return v.isBool() ? v.fBool : fallback; }
     std::string text(const char* key, const std::string& fallback = std::string()) const { const Json& v = get(key); return v.isString() ? v.fString : fallback; }
 
-    Json& push(Json v) { fType = Type::Array; fItems.push_back(std::move(v)); return fItems.back(); }
+    Json& push(Json v) { fType = Type::kArray; fItems.push_back(std::move(v)); return fItems.back(); }
     Json& set(const std::string& key, Json v)
     {
-        fType = Type::Object;
+        fType = Type::kObject;
         for (auto& m : fMembers)
             if (m.first == key) { m.second = std::move(v); return m.second; }
         fMembers.emplace_back(key, std::move(v));
@@ -100,16 +100,16 @@ public:
     {
         switch (fType)
         {
-        case Type::Null: out += "null"; break;
-        case Type::Bool: out += fBool ? "true" : "false"; break;
-        case Type::Number: writeNumber(out, fNumber); break;
-        case Type::String: writeString(out, fString); break;
-        case Type::Array:
+        case Type::kNull: out += "null"; break;
+        case Type::kBool: out += fBool ? "true" : "false"; break;
+        case Type::kNumber: writeNumber(out, fNumber); break;
+        case Type::kString: writeString(out, fString); break;
+        case Type::kArray:
             out += '[';
             for (size_t i = 0; i < fItems.size(); ++i) { if (i) out += ','; fItems[i].write(out); }
             out += ']';
             break;
-        case Type::Object:
+        case Type::kObject:
             out += '{';
             for (size_t i = 0; i < fMembers.size(); ++i)
             {
@@ -309,7 +309,7 @@ private:
         }
     };
 
-    Type fType = Type::Null;
+    Type fType = Type::kNull;
     bool fBool = false;
     double fNumber = 0.0;
     std::string fString;
