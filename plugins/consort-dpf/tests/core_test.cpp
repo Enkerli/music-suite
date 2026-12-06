@@ -255,6 +255,25 @@ static void testAuditions()
     CHECK(! first.empty() && std::abs(first.front() - 2.0) < 1e-3, "  ...and in time with it once it plays");
     p.setAudition(false, 0.0);
     CHECK(std::string(p.auditionState()) == "off", "stopping an audition");
+
+    // The window closes while an audition runs on its own clock (the host stopped): it plays on.
+    ConsortCore q;
+    Host h2;
+    q.applyClip(clip({ note(0, 1, 72, 1), note(2, 1, 74, 1) }, 4, false));
+    q.setAudition(true, 120.0);
+    CHECK(! h2.ons(q, 100).empty(), "an audition on its own clock plays");
+    q.pageClosed();
+    CHECK(h2.ons(q, 200).count({ 1, 74 }) >= 1 && std::string(q.auditionState()) == "free", "  ...and plays on with the window closed");
+    // The kept clip, the host playing, window closed: it plays too.
+    ConsortCore k;
+    Host h3;
+    k.applyClip(clip({ note(0, 1, 60, 1) }, 4, true));
+    k.pageClosed();
+    h3.playing = true;
+    CHECK(h3.ons(k, 200).count({ 1, 60 }) >= 1, "the kept clip plays with the host, window closed");
+    k.storeUiState(Json::parse("{\"v\":1,\"chords\":\"C\"}"));
+    k.restoreSession("");
+    CHECK(k.hasKeptClip() && Json::parse(k.uiStateJson()).text("chords") == "C", "an empty session from the host leaves the clip and the page's state alone");
 }
 
 static void testExpression()

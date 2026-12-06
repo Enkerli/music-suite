@@ -158,7 +158,7 @@ const clean = (notes) => notes.map((n) => ({ pitch: n.pitch, startTick: n.startT
 
 /**
  * An arrangement as a score: a part per voice (transposing instruments in
- * their written keys), the chord symbols over the lead.
+ * their written keys), the chord symbols over the top staff.
  * opts: { result, sectionId, sheet, frames, exact, tonicPc, mode, bpm, ticksPerBeat, subtitle }
  */
 export function arrangementScore(opts) {
@@ -171,8 +171,9 @@ export function arrangementScore(opts) {
       notes: clean(p.notes),
     };
   });
-  const lead = opts.result.parts.find((p) => p.part.lead)?.part.id ?? parts[0]?.id;
-  return writeScore({ ...frame(opts), ...(lead && { harmonyPart: lead }), parts });
+  // The chord symbols over the top staff, where a score has them and where readers look first
+  // (the lead is not always on top: a barbershop tenor sings over it).
+  return writeScore({ ...frame(opts), ...(parts[0] && { harmonyPart: parts[0].id }), parts });
 }
 
 /** The melody and its chords: a lead sheet. opts: { notes, sheet, frames, exact, tonicPc, mode, bpm, ticksPerBeat, subtitle } */
