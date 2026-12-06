@@ -884,6 +884,8 @@ Made with the MTILT music suite player: https://enkerli.github.io/music-suite/ex
       const Ctx = window.AudioContext || window.webkitAudioContext, ctx = new Ctx();
       const dest = ctx.createMediaStreamDestination(), mix = ctx.createGain();
       mix.connect(dest); mix.connect(ctx.destination);   // heard while it records
+      // Safari ends the recording where the last sound stops: a silent source keeps its clock running.
+      const hold = ctx.createConstantSource(); hold.offset.value = 0; hold.connect(dest); hold.start();
       const sources = [];
       const add = async (buf, delay = 0, gain = 1) => {
         if (!buf) return;
@@ -895,29 +897,32 @@ Made with the MTILT music suite player: https://enkerli.github.io/music-suite/ex
       if (s.inBuf && !voice.muted) await add(s.inBuf);
       const cv = document.createElement("canvas"); cv.width = width; cv.height = height;
       drawFrame(cv, 0);
-      const stream = new MediaStream([...cv.captureStream(fps).getVideoTracks(), ...dest.stream.getAudioTracks()]);
+      // Each frame handed over as it is drawn: left to sample the canvas by itself, Safari takes about one a second.
+      const vtrack = cv.captureStream(0).getVideoTracks()[0], push = vtrack.requestFrame ? () => vtrack.requestFrame() : null;
+      const stream = new MediaStream([push ? vtrack : cv.captureStream(fps).getVideoTracks()[0], ...dest.stream.getAudioTracks()]);
       const rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 6e6, audioBitsPerSecond: 192e3 }), chunks = [];
       rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
       const done = new Promise((ok, no) => { rec.onstop = () => ok(new Blob(chunks, { type: rec.mimeType || type })); rec.onerror = (e) => no(e.error || Error("recording failed")); });
       if (ctx.state === "suspended") await ctx.resume();
       audio.pause();
       rec.start(1000);
-      const t0 = ctx.currentTime + 0.25, end = s.total + 0.5;
+      const t0 = ctx.currentTime + 0.25, end = s.total + 1;
       for (const { src, delay } of sources) src.start(t0 + Math.max(0, delay), Math.max(0, -delay));
       let stopped = false, timer = 0;
       recording = { cancel: () => { stopped = true; } };
       await new Promise((ok) => {
         const tick = () => {
           const t = Math.max(0, ctx.currentTime - t0);
-          drawFrame(cv, Math.min(t, s.total));
+          drawFrame(cv, Math.min(t, s.total)); push?.();
           onProgress?.(Math.min(1, t / end));
           if (stopped || t >= end) { clearInterval(timer); ok(); }
         };
         // A timer rather than animation frames: frames stop when the tab is hidden, a timer only slows down.
         timer = setInterval(tick, 1000 / fps); tick();
       });
-      rec.stop(); sources.forEach(({ src }) => { try { src.stop(); } catch {} });
-      const blob = await done; ctx.close(); recording = null;
+      // Safari drops what it has not yet handed over when stopped: ask for it, let it arrive, then stop.
+      if (rec.state === "recording") { rec.requestData(); await new Promise((ok) => setTimeout(ok, 400)); rec.stop(); }
+      const blob = await done; sources.forEach(({ src }) => { try { src.stop(); } catch {} }); hold.stop(); ctx.close(); recording = null;
       if (stopped) return null;
       return blob;
     }
