@@ -105,9 +105,15 @@ protected:
         fNeedsPanic = true;
     }
 
-    void run(const float**, float**, const uint32_t frames,
+    void run(const float**, float** outputs, const uint32_t frames,
              const MidiEvent* const in, const uint32_t inCount) override
     {
+       #if DISTRHO_PLUGIN_NUM_OUTPUTS > 0
+        for (uint32_t c = 0; c < DISTRHO_PLUGIN_NUM_OUTPUTS; ++c)   // the iPad's silent output (DistrhoPluginInfo.h)
+            std::memset(outputs[c], 0, sizeof(float) * frames);
+       #else
+        (void)outputs;
+       #endif
         const TimePosition& tp = getTimePosition();
         enkerli::Transport t;
         t.valid = tp.bbt.valid;
