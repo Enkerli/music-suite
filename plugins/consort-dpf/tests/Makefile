@@ -20,7 +20,7 @@ core-asan: core_test.cpp ../core/*.hpp | $(OUT)
 core-tsan: core_test.cpp ../core/*.hpp | $(OUT)
 	$(CXX) $(FLAGS) -O1 -g -fsanitize=thread $< -o $(OUT)/$@ -lpthread && $(OUT)/$@
 
-# The built CLAP, through a minimal host: make clap (Linux, bin/) or make clap CLAP="../build-mac/Consort Next.clap/Contents/MacOS/Consort Next"
-CLAP ?= ../bin/consort-next.clap
+# The built CLAP, through a minimal host: make clap (Linux: bin/consort-next.clap/consort-next.clap) or make clap CLAP="../build-mac/Consort Next.clap/Contents/MacOS/Consort Next"
+CLAP ?= ../bin/consort-next.clap/consort-next.clap
 clap: clap_host_test.cpp
 	$(CXX) $(FLAGS) -O1 -g $< -o $(OUT)/clap_host_test -ldl && $(OUT)/clap_host_test "$(CLAP)"

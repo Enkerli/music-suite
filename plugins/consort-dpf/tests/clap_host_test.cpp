@@ -175,7 +175,7 @@ static std::string dpfState(const std::string& json)
 
 int main(int argc, char** argv)
 {
-    const char* path = argc > 1 ? argv[1] : "bin/consort-next.clap";
+    const char* path = argc > 1 ? argv[1] : "bin/consort-next.clap/consort-next.clap";
     void* lib = dlopen(path, RTLD_NOW | RTLD_LOCAL);
     if (! lib) { std::printf("cannot load %s: %s\n", path, dlerror()); return 2; }
     auto* entry = (const clap_plugin_entry_t*) dlsym(lib, "clap_entry");
