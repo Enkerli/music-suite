@@ -21,6 +21,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -67,7 +68,9 @@ public:
     struct Impl;
 
 private:
-    Impl* const fImpl;
+    // Shared with every block queued for the main thread: one that runs after the page
+    // is gone finds Impl still there, closed, and does nothing (not a freed mutex).
+    const std::shared_ptr<Impl> fImpl;
 };
 
 /** The process's memory footprint in MB as the OS counts it (iPadOS's extension limit), or -1. */

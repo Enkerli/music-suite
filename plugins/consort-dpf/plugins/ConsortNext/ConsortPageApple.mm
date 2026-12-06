@@ -148,7 +148,7 @@ struct ConsortPage::Impl {
     dispatch_source_t idle = nil;
     __weak ConsortNativeView* parent = nil;
     unsigned width = kWidth, height = kHeight;
-    std::atomic<bool> ready { false }, started { false }, flushQueued { false };
+    std::atomic<bool> ready { false }, started { false }, flushQueued { false }, closed { false };
     std::mutex jsMutex;
     std::vector<std::string> js;
 
@@ -156,6 +156,8 @@ struct ConsortPage::Impl {
 
     void create(const std::string& initialJS)
     {
+        if (closed)
+            return;
         bridge = [ConsortPageBridge new];
         bridge.listener = &listener;
 
@@ -198,7 +200,7 @@ struct ConsortPage::Impl {
 
     void show(ConsortNativeView* const p)
     {
-        if (web == nil)
+        if (closed || web == nil)
             return;
         [web removeFromSuperview];
         web.frame = p.bounds;
@@ -213,7 +215,7 @@ struct ConsortPage::Impl {
     void flush()
     {
         flushQueued = false;
-        if (web == nil)
+        if (closed || web == nil)
             return;
         std::vector<std::string> todo;
         {
@@ -225,11 +227,12 @@ struct ConsortPage::Impl {
     }
 };
 
-ConsortPage::ConsortPage(Listener& listener) : fImpl(new Impl(listener)) {}
+ConsortPage::ConsortPage(Listener& listener) : fImpl(std::make_shared<Impl>(listener)) {}
 
 ConsortPage::~ConsortPage()
 {
-    Impl* const impl = fImpl;
+    const std::shared_ptr<Impl> impl = fImpl;
+    impl->closed = true;
     impl->bridge.listener = nullptr;
     onMainNow(^{
         if (impl->idle != nil)
@@ -238,15 +241,15 @@ ConsortPage::~ConsortPage()
         [impl->web stopLoading];
         [impl->web removeFromSuperview];
         impl->web = nil;
-        delete impl;
-    });
+        impl->idle = nil;
+    });   // Impl itself goes with the last block that holds it
 }
 
 void ConsortPage::start(const char*, const std::string& js)
 {
     if (fImpl->started.exchange(true))
         return;
-    Impl* const impl = fImpl;
+    const std::shared_ptr<Impl> impl = fImpl;
     const std::string initialJS = js;
     onMain(^{ impl->create(initialJS); });
 }
@@ -261,14 +264,14 @@ void ConsortPage::evaluate(const std::string& js)
     }
     if (! fImpl->flushQueued.exchange(true))
     {
-        Impl* const impl = fImpl;
+        const std::shared_ptr<Impl> impl = fImpl;
         dispatch_async(dispatch_get_main_queue(), ^{ impl->flush(); });
     }
 }
 
 void ConsortPage::attach(const uintptr_t view, const unsigned width, const unsigned height)
 {
-    Impl* const impl = fImpl;
+    const std::shared_ptr<Impl> impl = fImpl;
     onMainNow(^{
         impl->width = width;
         impl->height = height;
@@ -280,7 +283,7 @@ void ConsortPage::attach(const uintptr_t view, const unsigned width, const unsig
 
 void ConsortPage::detach()
 {
-    Impl* const impl = fImpl;
+    const std::shared_ptr<Impl> impl = fImpl;
     onMainNow(^{
         impl->parent = nil;
         [impl->web removeFromSuperview];
@@ -289,7 +292,7 @@ void ConsortPage::detach()
 
 void ConsortPage::resize(const unsigned width, const unsigned height)
 {
-    Impl* const impl = fImpl;
+    const std::shared_ptr<Impl> impl = fImpl;
     onMain(^{
         impl->width = width;
         impl->height = height;
@@ -302,7 +305,7 @@ void ConsortPage::saveFile(const std::string& name, const std::vector<uint8_t>& 
 {
     NSData* const data = [NSData dataWithBytes:bytes.data() length:bytes.size()];
     NSString* const fileName = [NSString stringWithUTF8String:name.c_str()];
-    Impl* const impl = fImpl;
+    const std::shared_ptr<Impl> impl = fImpl;
     onMain(^{
 #if TARGET_OS_IPHONE
         // Share sheets need a real file URL; the temporary folder is extension-safe.
@@ -341,7 +344,7 @@ void ConsortPage::openFile(const std::string& patterns,
                            std::function<void(const std::string&, const std::vector<uint8_t>&)> done)
 {
     NSArray<UTType*>* const types = typesFor(patterns);
-    Impl* const impl = fImpl;
+    const std::shared_ptr<Impl> impl = fImpl;
     auto deliver = [done](NSURL* url) {
         if (url == nil)
             return;
