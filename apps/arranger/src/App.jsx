@@ -612,7 +612,7 @@ export default function App() {
   const chordTrack = (fr, channel = PAD_CHANNEL) => ({
     name: "Chords", notes: padNotes(fr).map((n) => ({ pitch: n.pitch, startTick: n.startTick, durationTicks: n.durationTicks, velocity: 64, channel })),
   });
-  const smf = (tracks, fr) => createMultiTrackSMF(tracks, { bpm, ticksPerBeat: TPB, markers: markersOf(fr) });
+  const smf = (tracks, fr) => createMultiTrackSMF(tracks, { bpm, ticksPerBeat: TPB, markers: markersOf(fr), timeSignature: sheet?.time ?? { beats: 4, beatType: 4 } });
   const withChords = (tracks, fr) => (withPad ? [...tracks, chordTrack(fr)] : tracks);
   const partTracks = (r) => r.parts.map((p) => ({ name: p.part.name, notes: p.notes.map((n) => ({ ...n, channel: n.channel ?? p.part.channel })) }));
 

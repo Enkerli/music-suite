@@ -105,4 +105,12 @@ describe("createMultiTrackSMF (format 1, a lane per part)", () => {
     expect(text).toContain("Alto 1");
     expect(text).toContain("Baritone");
   });
+  it("writes the meter when given (a 3/4 tune opens in 3/4)", () => {
+    const has = (b: Uint8Array, seq: number[]) => b.some((_, i) => seq.every((x, k) => b[i + k] === x));
+    const notes = [{ pitch: 60, startTick: 0, durationTicks: 480, channel: 0 }];
+    expect(has(createMultiTrackSMF([{ name: "Lead", notes }], { timeSignature: { beats: 3, beatType: 4 } }), [0xff, 0x58, 0x04, 3, 2, 24, 8])).toBe(true);
+    expect(has(createMultiTrackSMF([{ name: "Lead", notes }], { timeSignature: { beats: 6, beatType: 8 } }), [0xff, 0x58, 0x04, 6, 3, 24, 8])).toBe(true);
+    expect(has(createMultiTrackSMF([{ name: "Lead", notes }]), [0xff, 0x58])).toBe(false);
+    expect(readSmfNotes(createMultiTrackSMF([{ name: "Lead", notes }], { timeSignature: { beats: 3, beatType: 4 } })).notes).toHaveLength(1);
+  });
 });

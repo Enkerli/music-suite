@@ -183,12 +183,18 @@ function trackChunk(events: Array<{ tick: number; order: number; data: number[] 
  * arrangement's horns, docs/ARRANGE.md). Notes keep their own channels.
  */
 export function createMultiTrackSMF(
-  tracks: SmfTrack[], options: { bpm?: number; ticksPerBeat?: number; markers?: MidiMarker[] } = {},
+  tracks: SmfTrack[],
+  options: { bpm?: number; ticksPerBeat?: number; markers?: MidiMarker[]; timeSignature?: { beats: number; beatType: number } } = {},
 ): Uint8Array {
-  const { bpm = 120, ticksPerBeat = 480, markers = [] } = options;
+  const { bpm = 120, ticksPerBeat = 480, markers = [], timeSignature } = options;
   const us = Math.round(60000000 / bpm);
+  // The meter, when known (a 3/4 tune otherwise opens in 4/4 in a DAW): FF 58 nn dd cc bb.
+  const meter = timeSignature && timeSignature.beats > 0 && Number.isInteger(Math.log2(timeSignature.beatType))
+    ? [{ tick: 0, order: 0, data: [0xff, 0x58, 0x04, timeSignature.beats & 0xff, Math.log2(timeSignature.beatType), 24, 8] }]
+    : [];
   const conductor = [
     { tick: 0, order: 0, data: [0xff, 0x51, 0x03, (us >> 16) & 0xff, (us >> 8) & 0xff, us & 0xff] },
+    ...meter,
     ...markers.map((m) => ({ tick: m.tick, order: 2, data: encodeTextMeta(0x06, m.text) })),
   ];
   const chunks = [trackChunk(conductor)];
