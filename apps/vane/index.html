@@ -3521,7 +3521,9 @@ function vKeepMore(){ vSheet('Keep more',`<div class="vrows">${[[0,'The last phr
   <p class="dline" style="margin-top:12px">A pedal or button can Keep too: set its CC in Settings › Keep.</p>`); }
 Bridge.on('takeKept',({take})=>{ if(!take) return; if(take.error){ showToast('Nothing kept: '+take.error); return; }
   V.takes.unshift(take); vPaintTakes(); showToast(`Kept ${(+take.seconds).toFixed(1)} s of ${take.sound}`,'Takes',()=>vOpenTakes(),7000); });
-Bridge.on('takes',({takes})=>{ V.takes=Array.isArray(takes)?takes:[]; vPaintTakes(); if(V.takesOpen) vTakesSheet(); });
+Bridge.on('takes',({takes,share})=>{ V.takes=Array.isArray(takes)?takes:[]; V.takeShare=!!share; vPaintTakes(); if(V.takesOpen) vTakesSheet(); });
+// iPad: the take's button saved a copy (a zip of its folder) where the person picked, or not.
+Bridge.on('takeSaved',({ok,cancelled})=>{ if(ok) showToast('Take saved: tap the zip in Files to open its folder.'); else if(!cancelled) showToast('The take could not be saved.'); });
 function vPaintTakes(){ const n=$('#vTakeN'); if(n) n.textContent=V.takes.length?String(V.takes.length):''; }
 function vOpenTakes(){ V.takesOpen=true; if(HAS_JUCE) Bridge.send('requestTakes'); vTakesSheet(); }
 function vTakesSheet(){ const q=x=>JSON.stringify(x).replace(/"/g,'&quot;');
@@ -3531,10 +3533,10 @@ function vTakesSheet(){ const q=x=>JSON.stringify(x).replace(/"/g,'&quot;');
     const title=names.length>1?names.join(' → '):(t.sound||'Take');
     return `<div class="vrow vtake"><div class="t"><b>${escH(title)}</b><span>${escH(when)} · ${(+t.seconds||0).toFixed(1)} s · ${t.notes||0} notes${ss.length>1?' · '+ss.length+' Sounds':''}</span></div>
       <button class="vb" onclick="vOpenTake(${q(t.path)})">Open in Design</button>
-      <button class="vb quiet" onclick="Bridge.send('revealTake',{path:${q(t.path)}})">Show in Finder</button>
+      <button class="vb quiet" onclick="Bridge.send('revealTake',{path:${q(t.path)}})">${V.takeShare?'Save to Files…':'Show in Finder'}</button>
       ${ss.length>1?`<div class="vtakesounds">${ss.map(x=>`<button class="vb quiet" onclick="vOpenTake(${q(t.path)},${q(x.file)})"><span class="n">${mss(x.at)}</span> ${escH(x.name||'Unsaved Sound')}${x.edit?' (edited)':''}</button>`).join('')}</div>`:''}</div>`; }).join('')}</div>`
     :`<p class="dline">${HAS_JUCE?'No takes yet. Play, then press Keep.':'Takes are kept by the plugin.'}</p>`)
-    +`<p class="dline" style="margin-top:12px">Each take is a folder with take.mid (the MIDI as it arrived), take.wav (Vane's output) and take.vanepreset (the Sound it starts with). If you changed Sound or edited it during the take, each one is in sounds/ and marked in take.mid where it happened. Drag take.mid into your host to play it again; load take.vanepreset as a preset to get its Sound back.</p>`);
+    +`<p class="dline" style="margin-top:12px">Each take is a folder with take.mid (the MIDI as it arrived), take.wav (Vane's output) and take.vanepreset (the Sound it starts with). If you changed Sound or edited it during the take, each one is in sounds/ and marked in take.mid where it happened. Drag take.mid into your host to play it again; load take.vanepreset as a preset to get its Sound back.${V.takeShare?' On iPad, Save to Files… puts a copy of the take (its folder, zipped) where you pick: On My iPad, iCloud Drive, another app.':''}</p>`);
   const close=$('#vsheet .bh .vb'); if(close) close.onclick=()=>{ V.takesOpen=false; vCloseSheet(); }; }
 function vOpenTake(path,file){ V.takesOpen=false; vCloseSheet(); Bridge.send('openTake',file?{path,file}:{path}); vSetMode('design'); vSection('source'); showToast('The take’s Sound is loaded: edit it here, then Save.'); }
 function vOpenSounds(){ const sets=V.sets.sets, cur=V.sets.cur, F=V.facet, cs=curSoundName(), S=soundSummary();
