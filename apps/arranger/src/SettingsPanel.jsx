@@ -4,7 +4,7 @@
  * of them and come back to it.
  */
 import React, { useState } from "react";
-import { SECTIONS, sectionStyle } from "@enkerli/arrange";
+import { SECTIONS, sectionStyle, leadIndex, ROLES, ROLE_WORDS } from "@enkerli/arrange";
 import { noteName } from "./Grid.jsx";
 import { TECHNIQUE_CHOICES, FORM_CHOICES, RHYTHM_CHOICES, SWING_PRESETS, DEFAULT_SETTINGS } from "./settings.js";
 
@@ -136,6 +136,35 @@ export function ExpressionSettings({ settings, edit, midi, inPlugin }) {
         <button className="es-btn es-small" onClick={() => edit((s) => { s.perform = { ...structuredClone(DEFAULT_SETTINGS.perform), on: s.perform.on, output: s.perform.output, take: s.perform.take }; })}>Back to the defaults</button>
       </p>
     </details>
+  );
+}
+
+/**
+ * Roles: what each part does with the notes it was voiced (the lead keeps the melody).
+ * They change the versions as they are, at once: no new versions needed.
+ */
+export function RoleSettings({ sectionId, parts, settings, edit }) {
+  if (!parts?.length) return null;
+  const roles = settings.roles[sectionId] ?? {};
+  const li = leadIndex(parts);
+  return (
+    <div className="ar-row ar-roles" role="group" aria-label="Roles">
+      <span className="ar-note">Roles</span>
+      {parts.map((p, i) => (
+        <label key={p.id} className="ar-field"><span>{p.name}</span>
+          {i === li ? <span className="ar-note">melody</span> : (
+            <select className="es-control" value={roles[p.id] ?? "voiced"}
+              onChange={(e) => edit((s) => {
+                const r = { ...(s.roles[sectionId] ?? {}) };
+                if (e.target.value === "voiced") delete r[p.id]; else r[p.id] = e.target.value;
+                if (Object.keys(r).length) s.roles[sectionId] = r; else delete s.roles[sectionId];
+              })}>
+              {ROLES.map((r) => <option key={r} value={r}>{ROLE_WORDS[r]}</option>)}
+            </select>
+          )}
+        </label>
+      ))}
+    </div>
   );
 }
 

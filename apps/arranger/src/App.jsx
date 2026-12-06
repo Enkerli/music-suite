@@ -24,7 +24,7 @@ import {
   framesFromLeadsheet, arrangeVersions, learnFromChoice, defaultWeights, monophonic, lineAndChords,
   createPreferenceModel, parsePreferenceModel, serializePreferenceModel, effectiveWeights, SECTIONS, sectionStyle,
   counterVersions, learnCounterChoice, defaultCounterWeights,
-  perform, controlEvents, setupMessages, assignMpeChannels, leadIndex, labelLine,
+  perform, controlEvents, setupMessages, assignMpeChannels, leadIndex, labelLine, applyRoles,
 } from "@enkerli/arrange";
 import { melodyVersions, learnMelodyChoice, learnFromExample, defaultMelodyWeights } from "@enkerli/melody";
 import { chordVersions, learnChordChoice, defaultHarmonyWeights, tonicPc } from "@enkerli/harmonize";
@@ -41,7 +41,7 @@ import {
   DEFAULT_SETTINGS, sanitizeSettings, sectionFor, withEmphasis, candidateOptions,
   loadSetups, saveSetups, mergeSetups, stampOf, fileName, snapTick,
 } from "./settings.js";
-import { MelodySettings, ArrangeSettings, Setups, PlayedSwitch, ExpressionSettings } from "./SettingsPanel.jsx";
+import { MelodySettings, ArrangeSettings, RoleSettings, Setups, PlayedSwitch, ExpressionSettings } from "./SettingsPanel.jsx";
 
 // One page, two homes. In a browser it plays through Web Audio and downloads
 // files. Inside the Consort plugin (plugins/arranger) the same page plays
@@ -262,7 +262,12 @@ export default function App() {
   const bars = clipBars(sheet, TPB);
 
   const melody = mPick !== null ? mVersions[mPick]?.melody.notes : null;
-  const arrangement = aPick !== null ? aVersions[aPick]?.result : null;
+  /** The versions as heard: each part in its role (roles.ts). aVersions stays as voiced, for learning and the session. */
+  const roleMap = TEXTURES[sectionId]?.lines || TEXTURES[sectionId]?.custom ? null : settings.roles[sectionId] ?? null;
+  const shown = useMemo(() => (roleMap
+    ? aVersions.map((v) => ({ ...v, result: applyRoles(v.result, roleMap, { frames, ticksPerBeat: TPB, beatsPerBar: bars.barTicks / TPB }) }))
+    : aVersions), [aVersions, roleMap, frames, bars.barTicks]);
+  const arrangement = aPick !== null ? shown[aPick]?.result : null;
 
   const pad = (fr = frames) => (withPad ? padNotes(fr).map((n) => ({ ...n, channel: PAD_CHANNEL })) : []);
 
@@ -636,7 +641,7 @@ export default function App() {
     };
   }
   function arrangementFile(i) {
-    const v = aVersions[i];
+    const v = shown[i];
     return {
       name: fileName({ stamp: stamps.a ?? stampOf(), what: `${textureFile} v${i + 1}`, key: keyLabel(), bpm }),
       data: () => smf(withChords(partTracks(v.result), frames), frames),
@@ -647,7 +652,7 @@ export default function App() {
   /** Scores (MusicXML): what every one shares; a sheet's own title, bars and chord symbols when there is one. */
   const scoreBase = () => ({ sheet, frames, exact, tonicPc: TONICS.indexOf(tonic), mode, bpm, ticksPerBeat: TPB });
   function arrangementScoreFile(i, stamp = stamps.a ?? stampOf()) {
-    const v = aVersions[i];
+    const v = shown[i];
     return {
       name: fileName({ stamp, what: `${textureFile} v${i + 1}`, key: keyLabel(), bpm, ext: "musicxml" }),
       score: () => arrangementScore({ ...scoreBase(), result: v.result, sectionId, subtitle: `${textureFile}, version ${i + 1}` }),
@@ -1143,6 +1148,7 @@ export default function App() {
         </div>
         <p className="ar-note">{texture.note}</p>
         <ArrangeSettings sectionId={sectionId} lines={lines} settings={settings} edit={edit} />
+        {!lines && <RoleSettings sectionId={sectionId} parts={section} settings={settings} edit={edit} />}
         {!melody && <p className="ar-note">Choose a melody first.</p>}
         {melody && aVersions[0]?.result.trace.header.options.leadShift
           ? <p className="ar-note">The melody moved {Math.abs(aVersions[0].result.trace.header.options.leadShift) / 12} octave{Math.abs(aVersions[0].result.trace.header.options.leadShift) === 12 ? "" : "s"} {aVersions[0].result.trace.header.options.leadShift < 0 ? "down" : "up"} to sit in the lead's range.</p>
@@ -1150,7 +1156,7 @@ export default function App() {
         {melody && (
           <>
             <ol className="ar-versions">
-              {aVersions.map((v, i) => (
+              {shown.map((v, i) => (
                 <li key={i} className={`ar-version${aPick === i ? " ar-picked" : ""}`}>
                   <div className="ar-version-head">
                     <span className="es-num">{i + 1}</span>
