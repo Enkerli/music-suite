@@ -1,0 +1,50 @@
+# Consort Next: Consort on DPF (plugins/consort-dpf). Linux: DPF's own JACK, LV2, CLAP and VST3, the core
+# tests (plain, ASan/UBSan, TSan) and the built CLAP through a minimal host. macOS: DPF's CLAP wrapped by
+# clap-wrapper (CLAP, VST3, AUv2 aumi), and the same host test on that CLAP.
+name: consort-dpf
+on:
+  push:
+    paths: [ "plugins/consort-dpf/**", "plugins/arranger/WebUI/index.html", ".github/workflows/consort-dpf.yml" ]
+  pull_request:
+    paths: [ "plugins/consort-dpf/**", "plugins/arranger/WebUI/index.html", ".github/workflows/consort-dpf.yml" ]
+  workflow_dispatch:
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: plugins/consort-dpf
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Packages
+        run: sudo apt-get update && sudo apt-get install -y libx11-dev libxext-dev libxrandr-dev libxcursor-dev libgl1-mesa-dev libdbus-1-dev pkg-config
+      - name: Build
+        run: make -j4
+      - name: Test
+        run: make test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: consort-next-linux
+          path: plugins/consort-dpf/bin/
+
+  macos:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: plugins/consort-dpf
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Build
+        run: |
+          make patch
+          cmake -S apple -B build-mac -DCMAKE_BUILD_TYPE=Release -DCONSORT_INSTALL=OFF
+          cmake --build build-mac --config Release -j4
+      - name: Test
+        run: |
+          make test-core
+          make -C tests clap CLAP="../build-mac/Consort Next.clap/Contents/MacOS/Consort Next"
