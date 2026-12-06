@@ -1,0 +1,89 @@
+# Roles as data (design, 2026-12-06)
+
+A **role** says what one part does with the harmony and the lead: when it sounds (rhythm), how long each
+note lasts (duration), and which pitches it takes (pitch). Today's roles (#104: held, pulse, root and fifth,
+steady) are code in `packages/arrange/src/roles.ts`. Here each becomes **data**, a JSON object checked
+against a schema. New roles (walking, funky, tamdilam, Éthiopiques horns) are then new data rather than new
+code, wherever the primitives below suffice.
+
+This is the first piece of the brief's Phase B (`docs/CONSORT_NEXT_BRIEF.md` §5): a role is that brief's
+"texture" for one voice, with its own rhythm. The recipes, rules and validator come next and reuse the same
+schema conventions:
+- versioned;
+- unknown fields rejected, with the field's path;
+- known but unimplemented features reported, never ignored.
+
+## Shape
+
+```jsonc
+{
+  "schemaVersion": 1,
+  "id": "barbershop-pulse",
+  "name": "Barbershop bass pulse",
+  "about": "The swung dm-dm under a held lead note; root and fifth take turns.",
+  "source": "Barbershop practice; Alex's own singing",   // where it comes from (named, never appropriated)
+  "rhythm":   { "kind": "answer", "swing": 0.667, "push": true },
+  "duration": { "kind": "gate", "fraction": 0.75 },
+  "pitch":    { "kind": "degrees", "cycle": ["R", "5"], "from": "voiced", "register": "comfortable" }
+}
+```
+
+### rhythm: when it sounds
+
+| kind | meaning | parameters |
+|---|---|---|
+| `voiced` | as the voicing gives it, with every melody note (today's default) | |
+| `changes` | only where its pitch or the chord changes | |
+| `beats` | every beat (or every `every` beats) | `every`, `swing` |
+| `answer` | the downbeat and each change; it fills the beats where the lead holds | `swing`, `push` |
+| `pattern` | a UPI pattern (`@enkerli/upi`'s `parseUPI`), cycling | `upi`, `cycleBeats`, `phase`, `reset: bar \| section \| none` |
+| `lead` | the lead's own onsets (homorhythm) | |
+
+### duration: how long each note lasts
+
+`gate` (a fraction of the time to the next onset), `steps` (a fixed length), `untilNext`, `untilChord`
+(held to the chord change), `hold` (one note for each run of a pitch). A rest is not a hold.
+
+### pitch: which pitches it takes
+
+| kind | meaning | parameters |
+|---|---|---|
+| `voiced` | the pitch the voicing chose (today's pulse) | |
+| `degrees` | chord degrees taking turns at each onset, nearest to the last note in the part's register | `cycle: ["R","5"]`, `from: voiced \| root` |
+| `walk` | chord tones on strong beats, and an approach into the next chord's root on the last beat before it changes | `approach: chromatic \| scale \| dominant`, `tones: ["R","3","5"]` |
+| `parallel` | a fixed interval from the lead, in the key's scale or chromatic | `interval: -3` (a third below), `scale: diatonic \| chromatic` |
+| `pcs` | any pitch of a pitch-class set (Suite LSB mask: Ionian 2741, Lydian 2773), nearest to the last note | `mask`, `relative: true` (to the chord root) |
+
+`register`: `comfortable` (default) or `range`, taken from the part.
+
+## Today's roles as data
+
+| role | rhythm | duration | pitch |
+|---|---|---|---|
+| held | `changes` | `hold` | `voiced` |
+| pulse | `answer` | `gate 0.75` | `voiced` |
+| root and fifth | `answer` | `gate 0.75` | `degrees [R, 5]` |
+| steady | `beats` | `gate 0.75` | `voiced` |
+
+These four must give the same notes as today's code (golden tests), before anything else changes.
+
+## First new roles (each judged by ear)
+
+- **Walking bass:** `beats` + `untilNext` + `walk (chromatic)`. Compare with GloriArp's bass adapter.
+- **Funky bass:** `pattern` (e.g. `x..x.xx.` over two beats) + `gate 0.5` + `degrees [R, R, ♭7, 8]`.
+- **Comping on two degrees:** `pattern` (offbeats) + `gate 0.4` + `degrees [3, 7]`, the guide tones.
+- **Tamdilam:** `lead` + `untilNext` + `parallel (-3, diatonic)`: parallel thirds under the lead, little motion.
+  Swung vocables and podorythmie are performance, not pitch: later.
+- **Éthiopiques horn line:** `lead` + `untilNext` + `parallel (-12)` with `pcs` set to the tizita mode as the
+  allowed set, unison or octave horns.
+
+## Where it lives
+
+- `packages/arrange/src/roles/`:
+  - `schema.ts`: types and validation, with errors that give the field's path;
+  - `realize.ts`: rhythm, then duration, then pitch;
+  - `library.json`: the shipped roles.
+- The page lists the library's roles per part, as today. A role can also be imported or exported as a file
+  (the start of recipes as artifacts).
+- The validator of Phase B will measure a role's output (onset Jaccard with the lead, leaps, density). Those
+  are the same numbers the sliders (voice movement, rhythmic independence, texture density) will steer.
