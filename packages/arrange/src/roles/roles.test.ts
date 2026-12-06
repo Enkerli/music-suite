@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyRoles, framesFromLeadsheet, pulseLine, sanitizeRoles, BARBERSHOP, type MelodyNote } from "./index.js";
+import { applyRoles, framesFromLeadsheet, pulseLine, sanitizeRoles, BARBERSHOP, type MelodyNote } from "../index.js";
 
 const T = 480, BAR = 3 * T;
 const n = (beat: number, beats: number, pitch: number, channel?: number) =>

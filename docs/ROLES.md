@@ -70,19 +70,34 @@ These four must give the same notes as today's code (golden tests), before anyth
 ## First new roles (each judged by ear)
 
 - **Walking bass:** `beats` + `untilNext` + `walk (chromatic)`. Compare with GloriArp's bass adapter.
-- **Funky bass:** `pattern` (e.g. `x..x.xx.` over two beats) + `gate 0.5` + `degrees [R, R, ♭7, 8]`.
+- **Funky bass:** `pattern` (UPI `10010110` over two beats) + `gate 0.5` + `degrees [R, R, ♭7, 8]`.
 - **Comping on two degrees:** `pattern` (offbeats) + `gate 0.4` + `degrees [3, 7]`, the guide tones.
 - **Tamdilam:** `lead` + `untilNext` + `parallel (-3, diatonic)`: parallel thirds under the lead, little motion.
   Swung vocables and podorythmie are performance, not pitch: later.
 - **Éthiopiques horn line:** `lead` + `untilNext` + `parallel (-12)` with `pcs` set to the tizita mode as the
   allowed set, unison or octave horns.
 
+## Built (2026-12-06, `consort/roles-as-data`)
+
+- All ten roles are data in `packages/arrange/src/roles/library.ts`. The golden tests (`golden.test.ts`, 32 cases) hold
+  held, pulse, root and fifth, and steady to the notes of the old code. Those tests cover 4/4 and 3/4, barbershop and
+  SATB, and default and straight swing.
+- UPI patterns are written as UPI reads them: `10010110`, `E(3,8)`. Strings like `x..x.xx.` are rejected with the
+  field's path.
+- A "7" over a triad reads as a jazz player would: major seventh over a major triad, minor over a minor one.
+- The walk keeps to the part's comfortable register: each tone is the octave nearest the last note, pulled toward the
+  middle of the register.
+- `parallel` with `scale: diatonic` counts `interval` as a degree number (-3 a third below), in the page's key.
+  Éthiopiques uses a chromatic octave for now: the tizita set as an allowed set is not built yet.
+- Not yet built: `pattern` with `reset: section`, and `degrees` `from: root`. A role can be imported through
+  `readRole` and `applyRoles(..., { extra })`, but the page has no button for it yet.
+
 ## Where it lives
 
 - `packages/arrange/src/roles/`:
   - `schema.ts`: types and validation, with errors that give the field's path;
   - `realize.ts`: rhythm, then duration, then pitch;
-  - `library.json`: the shipped roles.
+  - `library.ts`: the shipped roles (plain objects, so a file can hold one just as well).
 - The page lists the library's roles per part, as today. A role can also be imported or exported as a file
   (the start of recipes as artifacts).
 - The validator of Phase B will measure a role's output (onset Jaccard with the lead, leaps, density). Those

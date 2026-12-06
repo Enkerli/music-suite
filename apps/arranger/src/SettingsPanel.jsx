@@ -4,7 +4,7 @@
  * of them and come back to it.
  */
 import React, { useState } from "react";
-import { SECTIONS, sectionStyle, leadIndex, ROLES, ROLE_WORDS } from "@enkerli/arrange";
+import { SECTIONS, sectionStyle, leadIndex, ROLES, ROLE_WORDS, ROLE_LIBRARY } from "@enkerli/arrange";
 import { noteName } from "./Grid.jsx";
 import { TECHNIQUE_CHOICES, FORM_CHOICES, RHYTHM_CHOICES, SWING_PRESETS, DEFAULT_SETTINGS } from "./settings.js";
 
@@ -154,12 +154,13 @@ export function RoleSettings({ sectionId, parts, settings, edit }) {
         <label key={p.id} className="ar-field"><span>{p.name}</span>
           {i === li ? <span className="ar-note">melody</span> : (
             <select className="es-control" value={roles[p.id] ?? "voiced"}
+              title={ROLE_LIBRARY.find((r) => r.id === (roles[p.id] ?? "voiced"))?.about}
               onChange={(e) => edit((s) => {
                 const r = { ...(s.roles[sectionId] ?? {}) };
                 if (e.target.value === "voiced") delete r[p.id]; else r[p.id] = e.target.value;
                 if (Object.keys(r).length) s.roles[sectionId] = r; else delete s.roles[sectionId];
               })}>
-              {ROLES.map((r) => <option key={r} value={r}>{ROLE_WORDS[r]}</option>)}
+              {ROLES.map((r) => <option key={r} value={r} title={ROLE_LIBRARY.find((x) => x.id === r)?.about}>{ROLE_WORDS[r]}</option>)}
             </select>
           )}
         </label>
