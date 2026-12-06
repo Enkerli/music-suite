@@ -1,0 +1,175 @@
+{
+ "schemaVersion": 1,
+ "material": {
+  "ticksPerBeat": 480,
+  "melody": [
+   {
+    "startTick": 0,
+    "durationTicks": 480,
+    "pitch": 76,
+    "velocity": 96
+   },
+   {
+    "startTick": 480,
+    "durationTicks": 240,
+    "pitch": 74,
+    "velocity": 96
+   },
+   {
+    "startTick": 720,
+    "durationTicks": 240,
+    "pitch": 72,
+    "velocity": 96
+   },
+   {
+    "startTick": 960,
+    "durationTicks": 480,
+    "pitch": 71,
+    "velocity": 96
+   },
+   {
+    "startTick": 1440,
+    "durationTicks": 480,
+    "pitch": 72,
+    "velocity": 96
+   },
+   {
+    "startTick": 1920,
+    "durationTicks": 720,
+    "pitch": 74,
+    "velocity": 96
+   },
+   {
+    "startTick": 2640,
+    "durationTicks": 240,
+    "pitch": 72,
+    "velocity": 96
+   },
+   {
+    "startTick": 2880,
+    "durationTicks": 960,
+    "pitch": 69,
+    "velocity": 96
+   },
+   {
+    "startTick": 3840,
+    "durationTicks": 480,
+    "pitch": 71,
+    "velocity": 96
+   },
+   {
+    "startTick": 4320,
+    "durationTicks": 480,
+    "pitch": 74,
+    "velocity": 96
+   },
+   {
+    "startTick": 4800,
+    "durationTicks": 240,
+    "pitch": 77,
+    "velocity": 96
+   },
+   {
+    "startTick": 5040,
+    "durationTicks": 240,
+    "pitch": 76,
+    "velocity": 96
+   },
+   {
+    "startTick": 5280,
+    "durationTicks": 480,
+    "pitch": 74,
+    "velocity": 96
+   },
+   {
+    "startTick": 5760,
+    "durationTicks": 1440,
+    "pitch": 72,
+    "velocity": 96
+   }
+  ],
+  "harmony": {
+   "kind": "leadsheet",
+   "text": "Cmaj7 | Am7 | Dm7 G7 | Cmaj7",
+   "tonic": "C",
+   "mode": "major"
+  }
+ },
+ "seed": 42,
+ "versions": 3,
+ "texture": {
+  "kind": "block",
+  "parts": [
+   {
+    "id": "alto1",
+    "name": "Alto 1",
+    "transposition": 9,
+    "channel": 0,
+    "range": [
+     49,
+     80
+    ],
+    "comfortable": [
+     51,
+     75
+    ]
+   },
+   {
+    "id": "alto2",
+    "name": "Alto 2",
+    "transposition": 9,
+    "channel": 1,
+    "range": [
+     49,
+     80
+    ],
+    "comfortable": [
+     51,
+     75
+    ]
+   },
+   {
+    "id": "tenor1",
+    "name": "Tenor 1",
+    "transposition": 14,
+    "channel": 2,
+    "range": [
+     44,
+     75
+    ],
+    "comfortable": [
+     46,
+     70
+    ]
+   },
+   {
+    "id": "tenor2",
+    "name": "Tenor 2",
+    "transposition": 14,
+    "channel": 3,
+    "range": [
+     44,
+     75
+    ],
+    "comfortable": [
+     46,
+     70
+    ]
+   },
+   {
+    "id": "bari",
+    "name": "Baritone",
+    "transposition": 21,
+    "channel": 4,
+    "range": [
+     36,
+     68
+    ],
+    "comfortable": [
+     39,
+     63
+    ]
+   }
+  ]
+ }
+}

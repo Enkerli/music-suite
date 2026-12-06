@@ -1,0 +1,3 @@
+[submodule "plugins/consort-dpf/dpf"]
+	path = plugins/consort-dpf/dpf
+	url = https://github.com/DISTRHO/DPF

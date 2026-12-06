@@ -52,7 +52,7 @@ import { MelodySettings, ArrangeSettings, Setups, PlayedSwitch, ExpressionSettin
 // (and chords) can be recorded from the plugin's MIDI input; and the whole
 // state is kept in the DAW session.
 const bridge = createBridge();
-const inPlugin = bridge.kind === "juce";
+const inPlugin = bridge.inPlugin; // JUCE or DPF shell: the page needn't know which
 const PAD_CHANNEL = 15; // 0-based: the chords under it go out on MIDI channel 16
 let pendingOpen = null; // the handler waiting for a native file dialog's answer
 
