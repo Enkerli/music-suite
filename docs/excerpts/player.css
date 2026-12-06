@@ -77,3 +77,16 @@ a { color: var(--accent); }
 .vp-views canvas.vp-span { height: 64px; cursor: default; }
 .vp-span-key { font-size: 11px; color: var(--muted); padding: 0 4px 6px 44px; }
 @media (max-width: 600px) { .vp-span-key { padding-left: 4px; } }
+/* Lining up the MIDI with the sound; downloads; parts */
+.vp-align { margin-top: 10px; }
+.vp-more input.vp-ms { width: 76px; } .vp-more input.vp-bpm { width: 84px; }
+.vp button.vp-nudge, .vp button.vp-small { min-height: 30px; padding: 3px 10px; font-size: 13px; }
+.vp button.vp-nudge { min-width: 40px; font-family: var(--mono); font-weight: 500; }
+.vp-hint { color: var(--muted); font-size: 12px; }
+p.vp-hint { margin: 4px 0 0; }
+.vp-save { font: 12px/1.4 var(--mono); background: var(--sunken); border: 1px solid var(--border); border-radius: 6px; padding: 3px 8px; overflow-wrap: anywhere; }
+.vp-parts { padding: 0 4px 6px 44px; font-size: 12px; color: var(--muted); }
+.vp-parts[hidden] { display: none; }
+.vp-parts i { height: 10px; width: 10px; border-radius: 3px; }
+.vp-lane-part canvas { height: 34px; }
+@media (max-width: 600px) { .vp-parts { padding-left: 4px; } }

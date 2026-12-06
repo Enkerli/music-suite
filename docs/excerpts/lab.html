@@ -20,9 +20,10 @@
 <div class="lab">
   <p><a href="./">← Excerpts</a></p>
   <h1>Try the player with your own files</h1>
-  <p>Nothing is uploaded: the files stay in this browser tab. A MIDI file alone plays through a plain sketch synth; add the bounced audio, a screen capture, or the audio input that drove the sound for a before/after.</p>
+  <p>Nothing is uploaded: the files stay in this browser tab. A MIDI file alone plays through a plain sketch synth; add the bounced audio, a screen capture, or the audio input that drove the sound for a before/after. Several MIDI files (or one with a track per voice) become parts, each in its own colour.</p>
+  <p>If the notes and the sound drift apart, open <b>Line up the MIDI with the sound</b> under the player: <b>Guess from the sound</b> finds the offset and the tempo, and you can nudge them by ear. <b>Details → Download</b> keeps the excerpt, settings included, as one HTML file or as a folder for any web host.</p>
   <div class="lab-files">
-    <label><b>MIDI</b> (required)<input id="midi" type="file" accept=".mid,.midi,audio/midi"></label>
+    <label><b>MIDI</b> (required; several for parts)<input id="midi" type="file" multiple accept=".mid,.midi,audio/midi"></label>
     <label><b>Bounced audio</b> (optional)<input id="audio" type="file" accept="audio/*,.wav,.m4a,.mp3"></label>
     <label><b>Screen capture</b> (optional)<input id="screen" type="file" accept="video/*"></label>
     <label><b>Audio input</b> (optional, e.g. a voice)<input id="input" type="file" accept="audio/*,.wav,.m4a"></label>
@@ -32,6 +33,7 @@
 <script src="player.js"></script>
 <script>
 const pick = (id) => document.getElementById(id).files[0];
+const all = (id) => [...document.getElementById(id).files];
 const urls = [];
 function load() {
   const midi = pick("midi");
@@ -39,8 +41,10 @@ function load() {
   urls.splice(0).forEach(URL.revokeObjectURL);
   const u = (f) => { if (!f) return null; const x = URL.createObjectURL(f); urls.push(x); return x; };
   const audio = pick("audio");
+  const mids = all("midi"), stem = (f) => f.name.replace(/\.midi?$/i, "");
   VanePlayer.mount(document.getElementById("player"), {
-    title: midi.name.replace(/\.midi?$/i, ""), midi: u(midi), audio: u(audio), screen: u(pick("screen")), input: u(pick("input")),
+    title: mids.length > 1 ? mids.map(stem).join(" + ") : stem(midi), midi: u(midi), audio: u(audio), screen: u(pick("screen")), input: u(pick("input")),
+    parts: mids.length > 1 ? mids.map((f) => ({ name: stem(f), midi: u(f) })) : undefined,
     audioType: audio?.type, headingLevel: 2, indexHref: "./", suiteHref: "../",
   });
 }

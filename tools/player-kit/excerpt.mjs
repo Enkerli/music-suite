@@ -15,6 +15,15 @@
  *
  * Slugs are stable: a take already published keeps its slug (matched on the take folder name),
  * whatever the title becomes. --slug sets one by hand.
+ *
+ * The MIDI is made to line up with the audio, and the tool says what it did: --offset (seconds, later)
+ * and --bpm (the tempo it should have had: a file written at the wrong tempo) or --guess (both found
+ * from the sound, as the player's "Guess from the sound" does); then the MIDI is fitted to the audio's
+ * length (notes past the end cut, the end marker moved; --no-fit to leave it). The page's MIDI file is
+ * that fixed file, so it also lines up when imported into a DAW at its tempo.
+ *
+ *   --part "Lead=lead.mid"  --part "Tenor=tenor.mid,tenor.wav"   parts from separate files (repeat)
+ *   --package DIR      also write the excerpt as a folder (and DIR/<slug>.zip) for any web host
  */
 import { execFileSync, spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -22,6 +31,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import vm from "node:vm";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DOCS = resolve(HERE, "../../docs");
@@ -34,7 +44,8 @@ const { values: o, positionals } = parseArgs({
   options: {
     midi: { type: "string" }, audio: { type: "string" }, voice: { type: "string" }, screen: { type: "string" },
     title: { type: "string" }, slug: { type: "string" }, app: { type: "string" }, sound: { type: "string" }, preset: { type: "string" },
-    note: { type: "string" }, offset: { type: "string" }, "screen-offset": { type: "string" },
+    note: { type: "string" }, offset: { type: "string" }, "screen-offset": { type: "string" }, bpm: { type: "string" }, guess: { type: "boolean" },
+    fit: { type: "boolean", default: true }, "no-fit": { type: "boolean" }, part: { type: "string", multiple: true }, package: { type: "string" },
     "audio-start": { type: "string" }, "align-from": { type: "string" }, normalize: { type: "boolean" },
     video: { type: "boolean" }, index: { type: "boolean" }, standalone: { type: "string" }, bitrate: { type: "string", default: "192k" },
     help: { type: "boolean", short: "h" },
@@ -47,6 +58,110 @@ const slugify = (s) => s.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase()
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const json = (x) => JSON.stringify(x, null, 2).replace(/</g, "\\u003c");
 const list = () => (existsSync(LIST) ? JSON.parse(readFileSync(LIST, "utf8")) : []);
+
+// The player's own code (docs/excerpts/player.js) for parsing MIDI, guessing the alignment, pages and zips.
+export const Player = (() => {
+  const win = {};
+  vm.runInNewContext(readFileSync(join(OUT, "player.js"), "utf8"), { window: win, document: { readyState: "complete", querySelectorAll: () => [], currentScript: null }, TextDecoder, TextEncoder, Blob, console });
+  return win.VanePlayer;
+})();
+const parse = (file) => { const b = readFileSync(file); return Player.parseMIDI(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); };
+
+// Rewrite a MIDI file: k times as slow (its tempo becomes bpm / k) and `offset` seconds later, then, given
+// `length`, fitted to it: what starts after it is dropped, what lasts past it is cut, the end marker moved
+// there. Seconds are kept through any tempo map; the file gets one tempo. Returns the bytes and what changed.
+export function fixMidi(m, { k = 1, offset = 0, length = null } = {}) {
+  const { ppq, toSec, tracks } = m.raw, bpm = m.bpm / k, tick = (sec) => Math.round(sec * ppq * bpm / 60);
+  const T = (t) => toSec(t) * k + offset, L = length ?? Infinity, said = { dropped: 0, cut: 0, hanging: 0, controllers: 0, byTrack: [] };
+  let lastNote = 0;
+  const out = tracks.map((tr, i) => {
+    const evs = [], open = new Map();
+    for (const e of tr.events) {
+      const [st, a, b] = e.bytes, type = st >> 4, sec = T(e.tick);
+      if (st === 0xff) { evs.push({ sec: clampT(sec, L), bytes: e.bytes }); continue; }
+      if (type === 9 && b > 0) { const ev = { sec, bytes: e.bytes, on: true }; (open.get((st & 15) + ":" + a) || open.set((st & 15) + ":" + a, []).get((st & 15) + ":" + a)).push(ev); evs.push(ev); continue; }
+      if (type === 8 || type === 9) {
+        const on = open.get((st & 15) + ":" + a)?.shift(), ev = { sec, bytes: e.bytes };
+        if (on) { on.off = ev; ev.pairOf = on; }
+        evs.push(ev); continue;
+      }
+      if (sec >= L) { said.controllers++; said.byTrack[i] = (said.byTrack[i] || 0) + 1; continue; }
+      tr.kept = (tr.kept || 0) + 1;
+      evs.push({ sec: Math.max(0, sec), bytes: e.bytes });
+    }
+    for (const q of open.values()) for (const on of q) { said.hanging++; const ev = { sec: Math.max(on.sec, Math.min(L, T(tr.end))), bytes: [0x80 | (on.bytes[0] & 15), on.bytes[1], 0], pairOf: on }; on.off = ev; evs.push(ev); }
+    const keep = [];
+    for (const ev of evs) {
+      if (ev.on) {
+        const end = ev.off.sec;
+        if (ev.sec >= L || end <= 0) { said.dropped++; ev.gone = ev.off.gone = true; continue; }
+        if (ev.sec < 0 || end > L) said.cut++;
+        ev.sec = Math.max(0, ev.sec); ev.off.sec = Math.min(L, end); lastNote = Math.max(lastNote, ev.off.sec);
+      }
+      else if (!ev.pairOf && ev.bytes[0] !== 0xff && (ev.bytes[0] >> 4 === 8 || ev.bytes[0] >> 4 === 9)) ev.sec = clampT(ev.sec, L);   // a stray note-off
+      if (!ev.gone) keep.push(ev);
+    }
+    keep.sort((x, y) => x.sec - y.sec);   // stable: same-time events keep their order
+    const end = Number.isFinite(L) ? L : Math.max(T(tr.end), ...keep.map((e) => e.sec));
+    return { name: tr.name, events: keep.filter((e) => !e.gone), end, first: i === 0 };
+  });
+  // write it
+  const bytes = [], u32 = (v) => bytes.push((v >>> 24) & 255, (v >>> 16) & 255, (v >>> 8) & 255, v & 255), u16 = (v) => bytes.push((v >> 8) & 255, v & 255);
+  const vlq = (v, into) => { const s = [v & 127]; while ((v >>= 7)) s.unshift((v & 127) | 128); into.push(...s); };
+  bytes.push(..."MThd".split("").map((c) => c.charCodeAt(0))); u32(6); u16(out.length > 1 ? 1 : 0); u16(out.length); u16(ppq);
+  const us = Math.round(60e6 / bpm);
+  for (const tr of out) {
+    const body = []; let at = 0;
+    const put = (t, data) => { vlq(Math.max(0, t - at), body); at = Math.max(at, t); body.push(...data); };
+    if (tr.first) put(0, [0xff, 0x51, 3, (us >> 16) & 255, (us >> 8) & 255, us & 255]);
+    for (const e of tr.events) {
+      if (e.bytes[0] === 0xff) { const data = e.bytes.slice(2), len = []; vlq(data.length, len); put(tick(e.sec), [0xff, e.bytes[1], ...len, ...data]); }
+      else put(tick(e.sec), e.bytes);
+    }
+    put(tick(tr.end), [0xff, 0x2f, 0]);
+    bytes.push(..."MTrk".split("").map((c) => c.charCodeAt(0))); u32(body.length); bytes.push(...body);
+  }
+  return { bytes: Uint8Array.from(bytes), said, bpm, end: Math.max(...out.map((t) => t.end)), lastNote };
+}
+const clampT = (sec, L) => Math.min(Math.max(0, sec), L);
+// The sound's loudness 100 times a second (for the guess).
+function loudness(file) {
+  const R = 12000, x = pcm(file, R), hop = R / 100, env = new Float32Array(Math.ceil(x.length / hop));
+  for (let f = 0; f < env.length; f++) { let e = 0, n = 0; for (let j = f * hop; j < Math.min(x.length, (f + 1) * hop); j++) { e += x[j] * x[j]; n++; } env[f] = Math.sqrt(e / (n || 1)); }
+  return env;
+}
+// Put a MIDI file in place, lined up with the audio (if any): returns what was done, in words.
+function placeMidi(src, dest, { offset = 0, bpm = null, guess = false, audio = null, fit = true, label = "MIDI" }) {
+  const m = parse(src), words = [];
+  let k = bpm ? m.bpm / bpm : 1;
+  if (guess) {
+    if (!audio) throw Error("--guess needs audio to match against");
+    const g = Player.guessAlign(m, loudness(audio), 100);
+    k = g.k; offset = g.offset;
+    words.push(`guessed from the sound: ${offset >= 0 ? "+" : ""}${Math.round(offset * 1000)} ms${Math.abs(k - 1) > 1e-6 ? `, ${+g.bpm.toFixed(2)} BPM (the file says ${+m.bpm.toFixed(2)})` : ", tempo as in the file"} (match ${g.score.toFixed(2)}${g.score < 0.35 ? ", weak: check by ear" : ""})`);
+  }
+  const length = fit && audio ? seconds(audio) : null;
+  const changes = Math.abs(k - 1) > 1e-6 || offset || m.tempoChanges || (length != null && (Math.abs(m.duration * k + offset - length) > 0.01 || m.last * k + offset > length));
+  if (!changes) { copyFileSync(src, dest); return { words, offset: 0, bpm: m.bpm }; }
+  const f = fixMidi(m, { k, offset, length });
+  writeFileSync(dest, f.bytes);
+  if (Math.abs(k - 1) > 1e-6) words.push(`tempo ${+m.bpm.toFixed(2)} → ${+f.bpm.toFixed(2)} BPM (${k > 1 ? "slower" : "faster"}, ×${k.toFixed(4)} the time)`);
+  else if (m.tempoChanges) words.push(`its ${m.tempoChanges + 1} tempos written as one (${+f.bpm.toFixed(2)} BPM), times kept`);
+  if (offset) words.push(`moved ${offset > 0 ? "later" : "earlier"} by ${Math.abs(Math.round(offset * 1000))} ms`);
+  if (length != null) {
+    const was = m.duration * k + offset, s = f.said, d = (x) => `${x.toFixed(2)} s`;
+    words.push(Math.abs(was - length) > 0.01 ? `${was > length ? "trimmed" : "extended"} to the audio's ${d(length)} (the MIDI ran ${d(was)})` : `fits the audio's ${d(length)}`);
+    if (s.dropped) words.push(`${s.dropped} note${s.dropped > 1 ? "s" : ""} after the end dropped`);
+    if (s.cut) words.push(`${s.cut} note${s.cut > 1 ? "s" : ""} cut at an edge`);
+    s.byTrack.forEach((n, i) => {
+      if (!n) return;
+      const tr = m.raw.tracks[i], name = tr.name ? `“${tr.name}”` : `track ${i + 1}`;
+      words.push(`${n} controller event${n > 1 ? "s" : ""} after the end dropped from ${name}${!tr.kept ? " (all of them: they sit after its notes, as when a DAW exports a clip of the wrong length)" : ""}`);
+    });
+  }
+  if (f.said.hanging) words.push(`${f.said.hanging} note${f.said.hanging > 1 ? "s" : ""} without an end, ended`);
+  return { words: words.map((w) => `${label}: ${w}`), offset, bpm: f.bpm };
+}
 
 // The suite's apps, from the cards in docs/site.md (id → name, link, icon), so excerpts link back to them.
 export function apps() {
@@ -99,17 +214,18 @@ function seconds(file) {
   try { return +execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", file]).toString().trim(); } catch { return 0; }
 }
 
-export function pageHtml(e, { standalone = null } = {}) {
+export function pageHtml(e, { standalone = null, pkg = null } = {}) {
   const app = apps()[e.app] || {};
   const data = {
-    title: e.title, sound: e.sound, preset: e.preset, seconds: e.seconds, offset: e.offset || 0, screenOffset: e.screenOffset || 0,
-    midi: e.files.midi, audio: e.files.audio || null, input: e.files.voice || null, screen: e.files.screen || null, video: e.files.video || null,
+    title: e.title, sound: e.sound, preset: e.preset, seconds: e.seconds, screenOffset: e.screenOffset || 0, baked: e.offset || e.bpm ? { offset: e.offset || 0, bpm: e.bpm || undefined } : undefined,
+    midi: e.files.midi, parts: e.files.parts || undefined, audio: e.files.audio || null, input: e.files.voice || null, screen: e.files.screen || null, video: e.files.video || null,
     appName: app.name, appHref: fromDocs(app.link, 2), suiteHref: "../../", indexHref: "../", pageHref: `${SITE}excerpts/${e.slug}/`,
-    ...(standalone?.data || {}),
+    ...(standalone?.data || {}), ...(pkg || {}),
   };
+  const up = pkg ? "" : "../";
   const head = standalone
     ? `<style>${standalone.css}</style>`
-    : `<link rel="stylesheet" href="../player.css">`;
+    : `<link rel="stylesheet" href="${up}player.css">`;
   const desc = [e.sound && `Sound: ${e.sound}`, e.preset && e.preset !== e.sound && `preset: ${e.preset}`, app.name && `made with ${app.name}`].filter(Boolean).join(", ");
   return `<!doctype html>
 <html lang="en">
@@ -128,7 +244,7 @@ ${e.files.video ? `<meta property="og:video" content="${SITE}excerpts/${e.slug}/
 <script type="application/json">${json(data)}</script>
 <noscript><p>This player needs JavaScript. <a href="${esc(data.midi)}">MIDI</a>${data.audio ? ` · <a href="${esc(data.audio)}">audio</a>` : ""}</p></noscript>
 </main>
-${standalone ? `<script>${standalone.js}</script>` : `<script src="../player.js"></script>`}
+${standalone ? `<script>${standalone.js.replace(/<\/script/gi, "<\\/script")}</script>` : `<script src="${up}player.js"></script>`}
 </body>
 </html>
 `;
@@ -138,9 +254,9 @@ export function buildIndex() {
   const A = apps(), items = list().sort((a, b) => (b.date || "").localeCompare(a.date || ""));
   const row = (e) => {
     const app = A[e.app] || {}, url = `${SITE}excerpts/${e.slug}/`;
-    const iframe = `<iframe src="${url}" title="${esc(e.title)}" width="100%" height="${600 + (e.files.voice ? 80 : 0) + (e.files.screen ? 380 : 0)}" style="border:0;max-width:980px" loading="lazy" allow="autoplay"></iframe>`;
+    const iframe = `<iframe src="${url}" title="${esc(e.title)}" width="100%" height="${600 + (e.files.voice ? 80 : 0) + (e.files.screen ? 380 : 0) + 30 + 70 * (e.files.parts || []).filter((p) => p.audio).length}" style="border:0;max-width:980px" loading="lazy" allow="autoplay"></iframe>`;
     const bits = [e.sound && `Sound <b>${esc(e.sound)}</b>`, e.preset && e.preset !== e.sound && `Preset <b>${esc(e.preset)}</b>`, e.seconds && `${Math.round(e.seconds)} s`, e.date && e.date.slice(0, 10)].filter(Boolean);
-    const has = [e.files.audio ? "audio" : "MIDI sketch", e.files.screen && "screen capture", e.files.voice && "voice input (before/after)"].filter(Boolean).join(" · ");
+    const has = [e.files.audio || e.files.parts?.some((p) => p.audio) ? "audio" : "MIDI sketch", e.files.parts && `${e.files.parts.length} parts`, e.files.screen && "screen capture", e.files.voice && "voice input (before/after)"].filter(Boolean).join(" · ");
     return `<article class="ex">
   <h2><a href="${e.slug}/">${esc(e.title)}</a></h2>
   <p class="ex-meta">${bits.join(" · ")}</p>
@@ -214,19 +330,24 @@ async function main() {
     const vp = join(take, "take.vanepreset");
     if (!preset && existsSync(vp)) preset = (readFileSync(vp, "utf8").match(/presetName="([^"]*)"/) || [])[1];
   }
-  if (!midi) throw Error("Give a take folder or --midi FILE (see --help)");
-  if (readFileSync(midi).subarray(0, 4).toString("latin1") !== "MThd") throw Error(`${midi}: not a MIDI file`);
-  date ??= statSync(midi).mtime.toISOString();
+  // Parts from separate files: "Name=part.mid" or "Name=part.mid,part.wav"
+  const partsIn = (o.part || []).map((spec, i) => {
+    const m = spec.match(/^(?:([^=]+)=)?([^,]+)(?:,(.+))?$/);
+    if (!m) throw Error(`--part ${spec}: give "Name=file.mid" or "Name=file.mid,file.wav"`);
+    return { name: (m[1] || `Part ${i + 1}`).trim(), midi: tilde(m[2].trim()), audio: m[3] && tilde(m[3].trim()) };
+  });
+  if (!midi && !partsIn.length) throw Error("Give a take folder, --midi FILE or --part (see --help)");
+  for (const f of [midi, ...partsIn.map((p) => p.midi)].filter(Boolean)) if (readFileSync(f).subarray(0, 4).toString("latin1") !== "MThd") throw Error(`${f}: not a MIDI file`);
+  date ??= statSync(midi || partsIn[0].midi).mtime.toISOString();
   const all = list();
   const prior = (source && all.find((e) => e.source === source)) || (o.slug && all.find((e) => e.slug === o.slug));
-  const title = o.title || prior?.title || [sound, date.slice(0, 10)].filter(Boolean).join(", ") || basename(midi, ".mid");
+  const title = o.title || prior?.title || [sound, date.slice(0, 10)].filter(Boolean).join(", ") || basename(midi || partsIn[0].midi, ".mid");
   let slug = o.slug || prior?.slug || slugify(title);
   if (!prior) for (let k = 2; all.some((e) => e.slug === slug); k++) slug = `${slugify(title)}-${k}`;
   const dir = join(OUT, slug);
   mkdirSync(dir, { recursive: true });
 
-  const files = { midi: "take.mid" };
-  copyFileSync(midi, join(dir, files.midi));
+  const files = {};
   const enc = (src, name, filters = []) => { ffmpeg(["-i", src, "-vn", ...(filters.length ? ["-af", filters.join(",")] : []), "-c:a", "aac", "-b:a", o.bitrate, "-movflags", "+faststart", join(dir, name)]); return name; };
   // Audio recorded elsewhere (a DAW, after an effect) starts at another moment than the take: line it up.
   let start = o["audio-start"] != null ? +o["audio-start"] : 0;
@@ -249,6 +370,28 @@ async function main() {
     }
     files.audio = enc(audio, "audio.m4a", f);
   }
+
+  // The MIDI, lined up with the audio and fitted to it (see the top of this file). Offsets and tempos given
+  // before are kept on a rerun: they count from the original file.
+  const timing = { offset: o.offset != null ? +o.offset : prior?.offset || 0, bpm: o.bpm != null ? +o.bpm : prior?.bpm || null, guess: !!o.guess, fit: o.fit && !o["no-fit"] };
+  const said = [];
+  let applied = { offset: 0, bpm: null };
+  if (midi) {
+    const r = placeMidi(midi, join(dir, "take.mid"), { ...timing, audio: files.audio && join(dir, files.audio) });
+    files.midi = "take.mid"; said.push(...r.words); applied = { offset: r.offset, bpm: timing.bpm || timing.guess ? r.bpm : null };
+  }
+  if (partsIn.length) {
+    files.parts = partsIn.map((p, i) => {
+      const part = { name: p.name, midi: `part-${i + 1}.mid` };
+      if (p.audio) part.audio = enc(p.audio, `part-${i + 1}.m4a`);
+      const r = placeMidi(p.midi, join(dir, part.midi), { ...timing, audio: part.audio ? join(dir, part.audio) : files.audio && join(dir, files.audio), label: p.name });
+      said.push(...r.words);
+      return part;
+    });
+    files.midi ??= files.parts[0].midi;
+  } else if (prior?.files.parts && !midi) files.parts = prior.files.parts;
+  for (const w of said) console.log("  " + w);
+
   const voice = tilde(o.voice) || (prior?.files.voice && join(dir, prior.files.voice));
   if (o.voice) files.voice = enc(voice, "voice.m4a"); else if (prior?.files.voice) files.voice = prior.files.voice;
   if (o.screen) { // screen capture: H.264, no sound (the player's clock is the rendered audio), at most 1280 wide
@@ -257,10 +400,13 @@ async function main() {
   } else if (prior?.files.screen) files.screen = prior.files.screen;
   if (prior?.files.video) files.video = prior.files.video;
 
+  const firstAudio = files.audio || files.parts?.find((p) => p.audio)?.audio;
   const entry = {
     slug, title, source, app: o.app || prior?.app || "vane", sound: sound || null, preset: preset || null, date,
-    seconds: files.audio ? seconds(join(dir, files.audio)) : prior?.seconds || null,
-    audioSource: o.audio ? basename(o.audio) + (o.normalize ? ", normalized" : "") : keepAudio ? prior.audioSource : null, offset: +(o.offset ?? prior?.offset ?? 0), screenOffset: +(o["screen-offset"] ?? prior?.screenOffset ?? 0),
+    seconds: firstAudio ? seconds(join(dir, firstAudio)) : prior?.seconds || null,
+    audioSource: o.audio ? basename(o.audio) + (o.normalize ? ", normalized" : "") : keepAudio ? prior.audioSource : null,
+    offset: applied.offset || 0, bpm: applied.bpm || null, midiFixes: said.length ? said : null,
+    screenOffset: +(o["screen-offset"] ?? prior?.screenOffset ?? 0),
     note: o.note ?? prior?.note ?? null, files,
   };
   const write = () => {
@@ -275,17 +421,50 @@ async function main() {
     write();
   }
   buildIndex();
+  const media = [files.midi, files.audio, files.voice, files.screen, ...(files.parts || []).flatMap((p) => [p.midi, p.audio])].filter(Boolean);
+  const outside = { video: null, pageHref: null, suiteHref: SITE, indexHref: `${SITE}excerpts/`, appHref: fromDocs(apps()[entry.app]?.link, 0)?.replace(/^(?![a-z]+:)/, SITE) };
   if (o.standalone) {
-    const toData = (f, type) => f && `data:${type};base64,${readFileSync(join(dir, f)).toString("base64")}`;
+    const type = (f) => (/\.mid$/.test(f) ? "audio/midi" : /\.mp4$/.test(f) ? "video/mp4" : "audio/mp4");
+    const toData = (f) => f && `data:${type(f)};base64,${readFileSync(join(dir, f)).toString("base64")}`;
     const html = pageHtml(entry, { standalone: {
       css: readFileSync(join(OUT, "player.css"), "utf8"), js: readFileSync(join(OUT, "player.js"), "utf8"),
-      data: { midi: toData(files.midi, "audio/midi"), audio: toData(files.audio, "audio/mp4"), input: toData(files.voice, "audio/mp4"), screen: toData(files.screen, "video/mp4"), video: null, suiteHref: SITE, indexHref: `${SITE}excerpts/`, appHref: fromDocs(apps()[entry.app]?.link, 0)?.replace(/^(?![a-z]+:)/, SITE) },
+      data: { ...outside, midi: toData(files.midi), audio: toData(files.audio), input: toData(files.voice), screen: toData(files.screen), parts: files.parts?.map((p) => ({ ...p, midi: toData(p.midi), audio: toData(p.audio) })) },
     } });
     writeFileSync(tilde(o.standalone), html);
     console.log(`✓ ${o.standalone} (standalone, ${(html.length / 1048576).toFixed(1)} MB)`);
   }
-  const size = Object.values(files).reduce((n, f) => n + statSync(join(dir, f)).size, 0);
-  console.log(`✓ docs/excerpts/${slug}/ (${(size / 1048576).toFixed(2)} MB: ${Object.values(files).join(", ")})\n  ${SITE}excerpts/${slug}/`);
+  if (o.package) await writePackage(entry, dir, media, outside, tilde(o.package));
+  const size = [...new Set(media)].reduce((n, f) => n + statSync(join(dir, f)).size, 0);
+  console.log(`✓ docs/excerpts/${slug}/ (${(size / 1048576).toFixed(2)} MB: ${[...new Set(media)].join(", ")})\n  ${SITE}excerpts/${slug}/`);
+}
+
+// The excerpt as a folder for any web host (and a .zip of it): index.html, the player, the media, a README.
+async function writePackage(entry, dir, media, outside, to) {
+  const folder = join(to, entry.slug);
+  mkdirSync(folder, { recursive: true });
+  const html = pageHtml(entry, { pkg: outside });
+  const readme = `${entry.title}
+
+An excerpt player page: the MIDI, the expression and the sound on one time line.
+Made with the MTILT music suite: ${SITE}excerpts/
+
+Put this folder on any web host (GitHub Pages, Netlify, your own server, a WordPress
+site's uploads folder) and open index.html there. Opened straight from the disk
+(file://), most browsers will not let it load its media; for that, use the one-file
+version (excerpt.mjs --standalone, or Details → Download → One HTML file).
+
+To embed it in another page (a WordPress Custom HTML block, Ghost, any blog):
+
+<iframe src="https://YOUR-HOST/PATH/${entry.slug}/" title="${esc(entry.title)}" width="100%" height="${600 + (entry.files.voice ? 80 : 0) + (entry.files.screen ? 380 : 0)}" style="border:0;max-width:980px" loading="lazy"></iframe>
+
+Substack takes no iframes: link to the page, or upload a video of it.
+`;
+  const files = [["index.html", Buffer.from(html)], ["player.js", readFileSync(join(OUT, "player.js"))], ["player.css", readFileSync(join(OUT, "player.css"))], ["README.txt", Buffer.from(readme)],
+    ...[...new Set(media)].map((f) => [f, readFileSync(join(dir, f))])];
+  for (const [name, buf] of files) writeFileSync(join(folder, name), buf);
+  const zip = await Player.zip(files.map(([name, buf]) => ({ name: `${entry.slug}/${name}`, blob: new Blob([buf]) })));
+  writeFileSync(join(to, entry.slug + ".zip"), Buffer.from(await zip.arrayBuffer()));
+  console.log(`✓ ${join(to, entry.slug)}/ and ${entry.slug}.zip (${(zip.size / 1048576).toFixed(1)} MB), for any web host`);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) main().catch((e) => { console.error("excerpt: " + e.message); process.exit(1); });
