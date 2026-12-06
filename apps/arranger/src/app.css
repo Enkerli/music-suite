@@ -77,3 +77,8 @@ details.ar-note ul { margin: var(--es-space-1) 0 0; padding-left: 1.2em; }
 .ar-seg .es-btn + .es-btn { margin-left: -1px; }
 .ar-seg .es-btn[aria-pressed="true"] { background: var(--es-accent); border-color: var(--es-accent); color: var(--es-accent-fg); position: relative; }
 .ar-field-label { font-size: var(--es-text-sm); color: var(--es-fg-2); }
+/* Degree lanes under the grids (Grid.jsx): chord tones muted, tensions plain, non-chord tones in the accent. */
+.ar-grid-deg { fill: var(--es-fg-muted); font-family: var(--es-font-mono); font-size: 10px; }
+.ar-grid-deg-tension { fill: var(--es-fg-2); }
+.ar-grid-deg-nct { fill: var(--es-accent); font-weight: 600; }
+.ar-grid-nct-note { stroke: var(--es-fg); stroke-width: 1.5; stroke-dasharray: 3 2; }

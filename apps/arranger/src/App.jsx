@@ -24,7 +24,7 @@ import {
   framesFromLeadsheet, arrangeVersions, learnFromChoice, defaultWeights, monophonic, lineAndChords,
   createPreferenceModel, parsePreferenceModel, serializePreferenceModel, effectiveWeights, SECTIONS, sectionStyle,
   counterVersions, learnCounterChoice, defaultCounterWeights,
-  perform, controlEvents, setupMessages, assignMpeChannels, leadIndex,
+  perform, controlEvents, setupMessages, assignMpeChannels, leadIndex, labelLine,
 } from "@enkerli/arrange";
 import { melodyVersions, learnMelodyChoice, learnFromExample, defaultMelodyWeights } from "@enkerli/melody";
 import { chordVersions, learnChordChoice, defaultHarmonyWeights, tonicPc } from "@enkerli/harmonize";
@@ -720,6 +720,8 @@ export default function App() {
   const current = note !== null ? trace.find((t) => t.tick === note) : null;
   const melodyAsPart = (notes) => [{ name: "Melody", notes }];
   const partsOf = (r) => r.parts.map((p) => ({ name: p.part.name, notes: p.notes }));
+  /** Each part's notes labelled over the chords (degree, non-chord tone), for the grid's lanes; off: none. */
+  const degreesOf = (parts, fr) => (settings.degrees && fr?.length ? parts.map((p) => labelLine(p.notes, fr, { ticksPerBeat: TPB })) : undefined);
   const allNotes = (r) => {
     const li = leadIndex(r.parts.map((p) => p.part));
     return r.parts.flatMap((p, i) => p.notes.map((n) => ({
@@ -1005,7 +1007,7 @@ export default function App() {
                     <button className="es-btn es-small" onClick={() => saveMidi(chordVersionFile(i))} aria-label={`Save chords ${LETTER(i)} as MIDI`}>MIDI</button>
                   </div>
                   <p className="ar-note ar-mono">{v.suggestion.leadsheet}</p>
-                  <Grid parts={melodyAsPart(cLine.notes)} frames={v.suggestion.frames} height={110}
+                  <Grid parts={melodyAsPart(cLine.notes)} frames={v.suggestion.frames} height={110} degrees={degreesOf(melodyAsPart(cLine.notes), v.suggestion.frames)}
                     label={`Chords ${String.fromCharCode(65 + i)}: ${v.suggestion.leadsheet}`} />
                   <details>
                     <summary>Why these chords</summary>
@@ -1101,6 +1103,7 @@ export default function App() {
                 <button className="es-btn es-small" onClick={() => saveMidi(melodyFile(i))} aria-label={`Save melody ${LETTER(i)} as MIDI`}>MIDI</button>
               </div>
               <Grid parts={melodyAsPart(v.melody.notes)} frames={frames} barTicks={bars.barTicks} pickup={sheet?.pickup ?? 0} height={110}
+                degrees={degreesOf(melodyAsPart(v.melody.notes), frames)}
                 label={`Melody ${String.fromCharCode(65 + i)}: ${v.melody.notes.map((n) => noteName(n.pitch)).join(" ")}`} />
             </li>
           ))}
@@ -1133,6 +1136,9 @@ export default function App() {
             </label>
           )}
           {melody && <button className="es-btn" onClick={() => { const s = seed + 1; setSeed(s); voice(melody, s); }}>{aVersions.length ? `${settings.versions} more versions` : `${settings.versions} versions`}</button>}
+          <label className="ar-check" title="Under each grid: every note's degree over its chord (R, 3, ♭7, 9…) and its kind of non-chord tone (PT passing, NT neighbour, SUS suspension, RET retardation, APP appoggiatura, ESC escape, ANT anticipation), outlined in the grid">
+            <input type="checkbox" checked={settings.degrees} onChange={(e) => edit((s) => { s.degrees = e.target.checked; })} /> degrees
+          </label>
           <Legend names={partNames} />
         </div>
         <p className="ar-note">{texture.note}</p>
@@ -1159,6 +1165,7 @@ export default function App() {
                     <button className="es-btn es-small" onClick={() => saveScore(arrangementScoreFile(i))} aria-label={`Save version ${i + 1} as a score (MusicXML)`}>MusicXML</button>
                   </div>
                   <Grid parts={partsOf(v.result)} frames={frames} barTicks={bars.barTicks} pickup={sheet?.pickup ?? 0} height={200} label={`Voicing ${i + 1}`}
+                    degrees={degreesOf(partsOf(v.result), frames)}
                     highlight={aPick === i ? note : null} onPick={aPick === i ? setNote : undefined} />
                 </li>
               ))}

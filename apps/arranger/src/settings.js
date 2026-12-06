@@ -54,6 +54,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   ranges: {},             // { [sectionId]: { [partId]: [low, high] } }: comfortable ranges
   leaveOut: {},           // { [sectionId]: [partId, …] }: parts left out (saxes only)
   counter: { lines: [{ position: "above" }, { position: "below" }], beam: 96 },
+  degrees: true,          // under each grid: every note's degree over its chord, and its non-chord-tone kind
 });
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -68,6 +69,7 @@ export function sanitizeSettings(s) {
   const low = num(m.low, 36, 96, d.melody.low), high = num(m.high, 36, 96, d.melody.high);
   return {
     versions: Math.round(num(s.versions, 2, 6, d.versions)),
+    degrees: s.degrees !== false,
     melody: {
       form: FORM_CHOICES[m.form] ? m.form : "auto",
       density: num(m.density, 1, 8, d.melody.density),
