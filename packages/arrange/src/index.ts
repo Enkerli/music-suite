@@ -11,3 +11,4 @@ export * from "./ingest.js";
 export * from "./counterpoint.js";
 export * from "./perform.js";
 export * from "./labels.js";
+export * from "./pulse.js";
