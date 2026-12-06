@@ -159,6 +159,15 @@ describe("saving scores", () => {
     expect(parts[0].line.harmonies.filter((h) => h.symbol).map((h) => h.symbol)).toEqual(["Gm", "D7", "Gm"]);
   });
 
+  it("puts the chords over the top staff, where readers find them, even when the lead isn't on top (barbershop)", () => {
+    const [v] = arrangeVersions(sheet.notes, frames, { count: 1, seed: 1, ticksPerBeat: TPB, section: SECTIONS.barbershop });
+    const w = arrangementScore({ ...base, result: v.result, sectionId: "barbershop" });
+    const parts = readScoreParts(w.xml, { ticksPerBeat: TPB });
+    expect(parts[0].name).toBe("Tenor");
+    expect(parts[0].line.harmonies.filter((h) => h.symbol).map((h) => h.symbol)).toEqual(["Gm", "D7", "Gm"]);
+    expect(readLeadsheet(w.xml, { ticksPerBeat: TPB }).harmonies.filter((h) => h.symbol)).toHaveLength(3);
+  });
+
   it("writes saxes in their written keys, with a transpose element", () => {
     const [v] = arrangeVersions(sheet.notes, frames, { count: 1, seed: 1, ticksPerBeat: TPB, section: SECTIONS["sax-soli"] });
     const w = arrangementScore({ ...base, result: v.result, sectionId: "sax-soli" });

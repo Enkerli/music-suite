@@ -147,12 +147,28 @@ function scoreRoot(xml: string): XmlElement {
   return root;
 }
 
-/** The lead sheet: the first part (or the one at `part`, counting from 0). */
+/**
+ * The lead sheet: the first part (or the one at `part`, counting from 0).
+ * Its chords are its own; when it has none, those of the first part that has
+ * some (a score's chord symbols sit over one staff, not always this one).
+ */
 export function readLeadsheet(xml: string, opts: { ticksPerBeat?: number; part?: number } = {}): Leadsheet {
   const root = scoreRoot(xml);
-  const part = children(root, "part")[opts.part ?? 0];
+  const parts = children(root, "part");
+  const part = parts[opts.part ?? 0];
   if (!part) throw new Error(`musicxml: no part ${opts.part}`);
-  return readPart(root, part, opts.ticksPerBeat ?? 480);
+  const tpb = opts.ticksPerBeat ?? 480;
+  const sheet = readPart(root, part, tpb);
+  if (sheet.harmonies.some((h) => h.symbol)) return sheet;
+  for (const other of parts) {
+    if (other === part) continue;
+    const o = readPart(root, other, tpb);
+    if (!o.harmonies.some((h) => h.symbol)) continue;
+    sheet.harmonies = o.harmonies;
+    sheet.warnings.push(`the chord symbols are over another part (${other.attrs["id"] ?? "?"}); read from there`);
+    break;
+  }
+  return sheet;
 }
 
 /** Every part of a score, each read as a line (its first voice) with the score's bars: a chorale's four voices. */

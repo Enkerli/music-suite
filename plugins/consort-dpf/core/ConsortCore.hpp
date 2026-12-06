@@ -170,6 +170,9 @@ public:
     /** A session's state: the page's, and the kept clip, which plays at once, window open or not. */
     void restoreSession(const std::string& text)
     {
+        // Nothing to restore (DPF's default value, or a host sending the state it never got): keep what's here.
+        if (text.find_first_not_of(" \t\r\n") == std::string::npos)
+            return;
         bool ok = false;
         const Json s = Json::parse(text, &ok);
         const std::lock_guard<std::mutex> lock(fMutex);
