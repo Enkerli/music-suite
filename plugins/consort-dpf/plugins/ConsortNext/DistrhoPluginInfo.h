@@ -32,7 +32,18 @@
 #endif
 #define DISTRHO_PLUGIN_IS_RT_SAFE       1
 #define DISTRHO_PLUGIN_NUM_INPUTS       0
+// An AU MIDI processor (aumi) needs an output bus: hosts such as AUM fail to
+// initialize one without (OSStatus -10875). JUCE gives every MIDI effect a stereo
+// output in AU and AUv3; clap-wrapper does so for AUv2 but not for AUv3. So on the
+// iPad, Consort Next has a silent stereo output (run() clears it).
+#if defined(__APPLE__)
+# include <TargetConditionals.h>
+#endif
+#if defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE
+#define DISTRHO_PLUGIN_NUM_OUTPUTS      2
+#else
 #define DISTRHO_PLUGIN_NUM_OUTPUTS      0
+#endif
 #define DISTRHO_PLUGIN_WANT_MIDI_INPUT  1
 #define DISTRHO_PLUGIN_WANT_MIDI_OUTPUT 1
 #define DISTRHO_PLUGIN_WANT_TIMEPOS     1
