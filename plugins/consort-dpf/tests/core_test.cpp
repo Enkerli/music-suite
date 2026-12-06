@@ -27,6 +27,17 @@ void* operator new(std::size_t n)
 }
 void operator delete(void* p) noexcept { if (gCounting) gAllocs.fetch_add(1); std::free(p); }
 void operator delete(void* p, std::size_t) noexcept { operator delete(p); }
+// The nothrow forms too (libstdc++'s stable_sort uses them): every new here pairs with the delete above.
+void* operator new(std::size_t n, const std::nothrow_t&) noexcept
+{
+    if (gCounting) gAllocs.fetch_add(1);
+    return std::malloc(n ? n : 1);
+}
+void operator delete(void* p, const std::nothrow_t&) noexcept { operator delete(p); }
+void* operator new[](std::size_t n) { return operator new(n); }
+void* operator new[](std::size_t n, const std::nothrow_t&) noexcept { return operator new(n, std::nothrow); }
+void operator delete[](void* p) noexcept { operator delete(p); }
+void operator delete[](void* p, std::size_t) noexcept { operator delete(p); }
 
 static int gFailures = 0, gChecks = 0;
 #define CHECK(cond, ...) do { ++gChecks; if (!(cond)) { ++gFailures; std::printf("  FAIL %s:%d: ", __FILE__, __LINE__); std::printf(__VA_ARGS__); std::printf("\n"); } } while (0)
