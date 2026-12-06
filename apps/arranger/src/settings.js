@@ -6,7 +6,7 @@
  * section, busier lines, chords under it, tuning, harmony style). Setups are
  * kept on the device (like tastes) and in the plugin's session.
  */
-import { SECTIONS, DEFAULT_PERFORM, DEFAULT_VIBRATO } from "@enkerli/arrange";
+import { SECTIONS, DEFAULT_PERFORM, DEFAULT_VIBRATO, sanitizeRoles } from "@enkerli/arrange";
 
 /** Techniques each kind of section can use, with what they are on the page. */
 export const TECHNIQUE_CHOICES = {
@@ -55,6 +55,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   leaveOut: {},           // { [sectionId]: [partId, …] }: parts left out (saxes only)
   counter: { lines: [{ position: "above" }, { position: "below" }], beam: 96 },
   degrees: true,          // under each grid: every note's degree over its chord, and its non-chord-tone kind
+  roles: {},              // { [sectionId]: { [partId]: role } }: what a part does with its notes (voiced when absent)
 });
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -70,6 +71,7 @@ export function sanitizeSettings(s) {
   return {
     versions: Math.round(num(s.versions, 2, 6, d.versions)),
     degrees: s.degrees !== false,
+    roles: sanitizeRoles(s.roles),
     melody: {
       form: FORM_CHOICES[m.form] ? m.form : "auto",
       density: num(m.density, 1, 8, d.melody.density),
