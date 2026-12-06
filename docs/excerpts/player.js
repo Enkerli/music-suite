@@ -133,6 +133,12 @@
     for (const key of ["breath", "expr", "pressure", "slide", "bend"]) has[key] = list.some((x) => x.midi.has[key]);
     return { notes: notes.sort(by), cc: cc.sort(by), expr: expr.sort(by), duration: Math.max(...list.map((x) => x.midi.duration)), last: Math.max(...list.map((x) => x.midi.last)), mpe: list.some((x) => x.midi.mpe), has, parts, bpm: list[0].midi.bpm, tempoChanges: 0 };
   }
+  // A MIDI file's own name for the take: Vane's marker ("Vane take: …"), else the first track name.
+  function nameOf(m) {
+    const dec = (e) => new TextDecoder().decode(new Uint8Array(e.bytes.slice(2))).trim();
+    for (const t of m.raw?.tracks || []) for (const e of t.events) if (e.bytes[0] === 0xff && [1, 3, 6].includes(e.bytes[1]) && /^Vane take:/i.test(dec(e))) return dec(e).replace(/^Vane take:\s*/i, "").replace(/\s*\(settings:[^)]*\)\s*$/i, "");
+    return (m.raw?.tracks || []).find((t) => t.name)?.name || "";
+  }
   // A controller list for one part (its own events and the ones meant for every part).
   const partList = (m, list, part) => (m.parts.length > 1 ? (m._pl ||= new Map()).get(list + part) || m._pl.set(list + part, m[list].filter((p) => p.part === part || p.part === -1)).get(list + part) : m[list]);
 
@@ -553,7 +559,9 @@ Made with the MTILT music suite player: https://enkerli.github.io/music-suite/ex
     // offset, the tempo and the parts hidden. Drawing never offsets again (s.offset stays 0).
     const s = { base: null, midi: null, total: Math.max(1, data.seconds || 1), offset: 0, off: +data.offset || 0, bpm: +data.bpm || 0, hidden: new Set(), labels: true, out: null, inp: null, show: {} };
     const baked = { offset: +data.baked?.offset || 0, bpm: +data.baked?.bpm || 0 };   // what the excerpt tool already did to this MIDI file
-    const title = data.title || "Untitled excerpt";
+    // The take's name: data.title, else (once the MIDI is read) its sequence name, else a plain default.
+    // The reader can rename it (Details → Name); the heading, the page title and the downloads follow.
+    let title = data.title || "Untitled take", named = !!data.title;
     const metaBits = [];
     if (data.sound) metaBits.push(el("span", {}, "Sound ", el("b", { text: data.sound })));
     if (data.preset && data.preset !== data.sound) metaBits.push(el("span", {}, "Preset ", el("b", { text: data.preset })));
@@ -579,7 +587,7 @@ Made with the MTILT music suite player: https://enkerli.github.io/music-suite/ex
     if (screen) screen.muted = true;
     // What is sounding at the playhead, which parts show, and which expression sources the lane shows.
     const nowNotes = el("span", { class: "vp-now-notes" }), legend = el("span", { class: "vp-legend" }), partKey = el("span", { class: "vp-legend vp-parts" });
-    const nowRow = el("div", { class: "vp-now" }, el("span", {}, "Now: ", nowNotes), legend);
+    const nowRow = el("div", { class: "vp-now" }, el("span", { class: "vp-now-line" }, "Now: ", nowNotes), legend);
     const spanCv = el("canvas", { class: "vp-span", role: "img", "aria-label": "The span: what sounds now, across the range" });
     const spanKey = el("div", { class: "vp-span-key", text: "line: note and bend · width: pressure or breath, whichever is stronger · dot: slide" });
     const views = el("div", { class: "vp-views" }, screen, nowRow, partKey, spanCv, spanKey, roll, outLane, ...partLanes, inLane);
@@ -611,12 +619,15 @@ Made with the MTILT music suite player: https://enkerli.github.io/music-suite/ex
     const labels = el("input", { type: "checkbox", checked: true });
     const stats = el("span");
     const dlHtml = el("button", { type: "button", class: "vp-small", text: "One HTML file" }), dlZip = el("button", { type: "button", class: "vp-small", text: "Folder (.zip)" }), dlOut = el("span", { class: "vp-hint", role: "status" });
+    const nameIn = el("input", { type: "text", class: "vp-name", value: named ? title : "", placeholder: title, maxlength: 120, spellcheck: "false", "aria-label": "Name of this take (used in the downloads)" });
+    const dlVideo = el("button", { type: "button", class: "vp-small", text: "Video", hidden: !videoSupport() });
     const moreBody = el("div", { class: "vp-more-body" }, stats,
       el("label", { class: "vp-check" }, labels, "Pitch names"),
       data.midi && !/^(data|blob):/.test(data.midi) ? link(data.midi, "MIDI file") : null,
       data.video ? link(data.video, "Video (MP4)") : null);
-    const dlBody = el("div", { class: "vp-more-body" }, el("span", { text: "Download this excerpt:" }), dlHtml, dlZip, dlOut);
-    const more = el("details", { class: "vp-more" }, el("summary", { text: "Details" }), moreBody, dlBody);
+    const nameBody = el("div", { class: "vp-more-body" }, el("label", { class: "vp-check vp-name-label" }, "Name ", nameIn));
+    const dlBody = el("div", { class: "vp-more-body" }, el("span", { text: "Download this excerpt:" }), dlHtml, dlZip, dlVideo, dlOut);
+    const more = el("details", { class: "vp-more" }, el("summary", { text: "Details" }), moreBody, nameBody, dlBody);
     if (data.video) more.append(el("video", { class: "vp-video", src: data.video, controls: true, playsinline: true, preload: "none" }));
 
     const foot = el("p", { class: "vp-foot" });
@@ -628,10 +639,19 @@ Made with the MTILT music suite player: https://enkerli.github.io/music-suite/ex
     const status = el("p", { class: "vp-status", role: "status" });
     const audio = el("audio", { preload: "auto" }), voice = el("audio", { preload: "auto" });
     voice.muted = true;
-    root.append(el("header", { class: "vp-head" }, el("h1", { class: "vp-title", text: title }), meta), views, transport, align, more, status, foot, audio, voice, ...partAudio.map((p) => p.el));
-    if (data.headingLevel === 2) root.querySelector("h1").outerHTML = `<h2 class="vp-title">${title.replace(/[<&]/g, (m) => m === "<" ? "&lt;" : "&amp;")}</h2>`;
+    const heading = el(data.headingLevel === 2 ? "h2" : "h1", { class: "vp-title", text: title });
+    root.append(el("header", { class: "vp-head" }, heading, meta), views, transport, align, more, status, foot, audio, voice, ...partAudio.map((p) => p.el));
+    const ownsPage = root.hasAttribute("data-vane-player") && document.querySelectorAll("[data-vane-player]").length === 1;
+    function setTitle(name, byReader) {
+      if (byReader) named = !!name.trim();
+      title = name.trim() || title;
+      heading.textContent = title;
+      if (!named) nameIn.placeholder = title;
+      if (ownsPage) document.title = title;
+    }
+    nameIn.oninput = () => setTitle(nameIn.value || nameIn.placeholder, true);
 
-    let th = readTheme(root), raf = 0;
+    let th = readTheme(root), raf = 0, lastText = 0;
     const now = () => audio.currentTime || 0;
     function paint() {
       s.labels = labels.checked;
@@ -640,9 +660,15 @@ Made with the MTILT music suite player: https://enkerli.github.io/music-suite/ex
       const o = fit(outWave); drawWave(o.c, o.w, o.h, s.out, s.total, now(), th, clockPart >= 0 && s.base?.parts.length > 1 ? th[VOICES[clockPart % VOICES.length]] : th["vp-wave"]);
       for (const pa of partAudio) { const c = fit(pa.cv); drawWave(c.c, c.w, c.h, pa.wave, s.total, now(), th, th[VOICES[pa.i % VOICES.length]]); }
       if (!inLane.hidden) { const i = fit(inWave); drawWave(i.c, i.w, i.h, s.inp, s.total, now(), th, th["vp-wave-in"]); }
-      const playing = s.midi ? sounding(s.midi, now()) : [];
-      nowNotes.textContent = playing.length ? playing.map((p) => p.text).join(" · ") : "—";
-      seek.value = now(); seek.setAttribute("aria-valuetext", `${words(now())} of ${words(s.total)}${playing.length ? ", " + playing.map((p) => p.text).join(", ") : ""}`);
+      // The words under the views change ten times a second at most while playing: every frame is a blur.
+      const stamp = performance.now();
+      if (audio.paused || stamp - lastText > 100) {
+        lastText = stamp;
+        const playing = s.midi ? sounding(s.midi, now()) : [], text = playing.length ? playing.map((p) => p.text).join(" · ") : "—";
+        if (nowNotes.textContent !== text) { nowNotes.textContent = text; nowNotes.parentNode.title = text; }
+        seek.setAttribute("aria-valuetext", `${words(now())} of ${words(s.total)}${playing.length ? ", " + playing.map((p) => p.text).join(", ") : ""}`);
+      }
+      seek.value = now();
       clock.textContent = `${fmt(now())} / ${fmt(s.total)}`;
       if (!audio.paused) follow();
     }
@@ -711,16 +737,17 @@ Made with the MTILT music suite player: https://enkerli.github.io/music-suite/ex
         guessOut.textContent = `The notes span ${f.midiSpan.toFixed(2)} s, the sound ${f.soundSpan.toFixed(2)} s: ×${f.ratio.toFixed(3)}, so ${+f.bpm.toFixed(2)} BPM (the file says ${+s.base.bpm.toFixed(2)}), MIDI ${f.offset >= 0 ? "+" : "−"}${Math.abs(Math.round(f.offset * 1000))} ms; match ${f.score.toFixed(2)}.`;
       } catch (e) { guessOut.textContent = "Could not fit: " + e.message; }
     };
-    const exportData = () => ({ ...data, offset: s.off, bpm: s.base && s.bpm !== s.base.bpm ? s.bpm : undefined, video: null });
-    const fileStem = (title.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "excerpt").slice(0, 60);
+    const exportData = () => ({ ...data, title, offset: s.off, bpm: s.base && s.bpm !== s.base.bpm ? s.bpm : undefined, video: null });
+    // A file name from the take's name: "Pretty Much (Wet)" → PrettyMuchWet, like the ones on the site.
+    const fileStem = () => (title.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/['’]/g, "").split(/[^A-Za-z0-9]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join("") || "Take").slice(0, 60);
     const download = async (btn, make, name) => {
       btn.disabled = true; dlOut.textContent = "Packing…";
       try { const blob = await make(); save(blob, name); dlOut.textContent = `${name}, ${(blob.size / 1048576).toFixed(1)} MB`; }
       catch (e) { dlOut.textContent = "Could not pack it: " + e.message; }
       btn.disabled = false;
     };
-    dlHtml.onclick = () => download(dlHtml, () => exportHtml(exportData()), `${fileStem}.html`);
-    dlZip.onclick = () => download(dlZip, () => exportZip(exportData(), fileStem), `${fileStem}.zip`);
+    dlHtml.onclick = () => download(dlHtml, () => exportHtml(exportData()), `${fileStem()}.html`);
+    dlZip.onclick = () => download(dlZip, () => exportZip(exportData(), fileStem()), `${fileStem()}.zip`);
 
     play.onclick = () => { if (audio.paused) audio.play().catch((e) => (status.textContent = "Playback: " + e.message)); else audio.pause(); };
     stop.onclick = () => { audio.pause(); audio.currentTime = 0; follow(); redraw(); };
@@ -763,10 +790,12 @@ Made with the MTILT music suite player: https://enkerli.github.io/music-suite/ex
           parsed.push({ midi: retime(parseMIDI(await fetchBuf(p.midi)), 1, +p.offset || 0), name: p.name || (partsIn.length > 1 ? `Part ${i + 1}` : "") });
         }
         s.base = merge(parsed);
+        if (!named) { const seq = parsed.length > 1 ? parsed.map((p) => p.name).join(" + ") : nameOf(parsed[0].midi); if (seq) setTitle(seq); }
         fileBpm.textContent = `(the file says ${+s.base.bpm.toFixed(2)}${s.base.tempoChanges ? `, then ${s.base.tempoChanges} tempo change${s.base.tempoChanges > 1 ? "s" : ""}` : ""})`;
         setTiming(s.off, s.bpm || s.base.bpm);
         const clockUrl = data.audio || (clockPart >= 0 ? partsIn[clockPart].audio : null);
         const outBuf = clockUrl ? await fetchBuf(clockUrl) : await sketchOf(s.midi);
+        s.outBuf = outBuf;
         audio.src = URL.createObjectURL(new Blob([outBuf], { type: clockUrl ? (data.audio && data.audioType) || typeOf(clockUrl) : "audio/wav" }));
         const kinds = SOURCES.filter((src) => s.base.has[src.id]);
         const P = s.base.parts;
@@ -798,12 +827,12 @@ Made with the MTILT music suite player: https://enkerli.github.io/music-suite/ex
         if (!clockUrl) guessOut.textContent = "(no recorded sound to match against)";
       } catch (e) { status.textContent = "Could not load this excerpt: " + e.message; }
       for (const pa of partAudio) {
-        try { const buf = await fetchBuf(partsIn[pa.i].audio); pa.el.src = URL.createObjectURL(new Blob([buf], { type: typeOf(partsIn[pa.i].audio) })); pa.wave = await peaksOf(buf); redraw(); }
+        try { const buf = await fetchBuf(partsIn[pa.i].audio); pa.buf = buf; pa.el.src = URL.createObjectURL(new Blob([buf], { type: typeOf(partsIn[pa.i].audio) })); pa.wave = await peaksOf(buf); redraw(); }
         catch (e) { status.textContent = `Audio of ${partsIn[pa.i].name || "a part"} unavailable: ${e.message}`; }
       }
       if (data.input) {
         try {
-          const inBuf = await fetchBuf(data.input);
+          const inBuf = await fetchBuf(data.input); s.inBuf = inBuf;
           voice.src = URL.createObjectURL(new Blob([inBuf], { type: typeOf(data.input) }));
           inLane.hidden = false;
           s.inp = await peaksOf(inBuf); redraw();
@@ -811,12 +840,17 @@ Made with the MTILT music suite player: https://enkerli.github.io/music-suite/ex
       }
     })();
 
-    return {
+    const api = {
       state: s, audio, voice, setTiming, guess: () => guessAlign(s.base, s.out.env, 100), fit: () => fitAlign(s.base, s.out.env, 100),
-      exportHtml: () => exportHtml(exportData()), exportZip: () => exportZip(exportData(), fileStem),
+      exportHtml: () => exportHtml(exportData()), exportZip: () => exportZip(exportData(), fileStem()), setTitle: (n) => { nameIn.value = n; setTitle(n, true); }, recordVideo: (o) => recordVideo(o),
       // A video frame (1280×720 by default), light palette, drawn off-screen. Used by tools/player-kit/video.mjs.
-      frame(t, W = 1280, H = 720) {
-        const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+      frame(t, W = 1280, H = 720) { const cv = document.createElement("canvas"); cv.width = W; cv.height = H; return drawFrame(cv, t); },
+      ready: () => !!(s.midi && s.out && (!data.input || s.inp)),
+    };
+
+    // One video frame on a canvas of any size (laid out for 16:9), in the light palette.
+    function drawFrame(cv, t) {
+        const W = cv.width, H = cv.height;
         const c = cv.getContext("2d"), th = LIGHT, k = W / 1280;
         c.fillStyle = th.bg; c.fillRect(0, 0, W, H);
         c.fillStyle = th.ink; c.font = `700 ${30 * k}px system-ui, sans-serif`; c.fillText(title, 40 * k, 52 * k);
@@ -835,12 +869,81 @@ Made with the MTILT music suite player: https://enkerli.github.io/music-suite/ex
           c.fillStyle = th.ink; c.fillText(text, pad + LEFT + 230 * k, H - 24 * k, room);
         }
         c.fillStyle = th.muted; c.font = `${15 * k}px system-ui, sans-serif`; c.textAlign = "right";
-        c.fillText(url, W - pad, H - 24 * k);
+        c.fillText(url, W - pad, H - 24 * k); c.textAlign = "start";
         return cv;
-      },
-      ready: () => !!(s.midi && s.out && (!data.input || s.inp)),
+    }
+
+    // ── A video of the player, made in the page: the frames drawn on a canvas while the sound plays
+    // through Web Audio, both recorded by MediaRecorder. It takes as long as the take. MP4 where the
+    // browser records it (Safari, Chrome and Edge of 2024 on), else WebM (Firefox).
+    let recording = null;
+    async function recordVideo({ width = 1280, height = 720, fps = 30, onProgress } = {}) {
+      if (!s.outBuf || !s.midi) throw Error("the take is still loading");
+      const type = videoType();
+      if (!type) throw Error("this browser cannot record video");
+      const Ctx = window.AudioContext || window.webkitAudioContext, ctx = new Ctx();
+      const dest = ctx.createMediaStreamDestination(), mix = ctx.createGain();
+      mix.connect(dest); mix.connect(ctx.destination);   // heard while it records
+      // Safari ends the recording where the last sound stops: a silent source keeps its clock running.
+      const hold = ctx.createConstantSource(); hold.offset.value = 0; hold.connect(dest); hold.start();
+      const sources = [];
+      const add = async (buf, delay = 0, gain = 1) => {
+        if (!buf) return;
+        const src = ctx.createBufferSource(); src.buffer = await new Promise((ok, no) => ctx.decodeAudioData(buf.slice(0), ok, no));
+        const g = ctx.createGain(); g.gain.value = gain; src.connect(g).connect(mix); sources.push({ src, delay });
+      };
+      await add(s.outBuf, 0, audio.muted ? 0 : 1);
+      for (const pa of partAudio) if (pa.buf && !pa.el.muted) await add(pa.buf, pa.offset);
+      if (s.inBuf && !voice.muted) await add(s.inBuf);
+      const cv = document.createElement("canvas"); cv.width = width; cv.height = height;
+      drawFrame(cv, 0);
+      // Each frame handed over as it is drawn: left to sample the canvas by itself, Safari takes about one a second.
+      const vtrack = cv.captureStream(0).getVideoTracks()[0], push = vtrack.requestFrame ? () => vtrack.requestFrame() : null;
+      const stream = new MediaStream([push ? vtrack : cv.captureStream(fps).getVideoTracks()[0], ...dest.stream.getAudioTracks()]);
+      const rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 6e6, audioBitsPerSecond: 192e3 }), chunks = [];
+      rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+      const done = new Promise((ok, no) => { rec.onstop = () => ok(new Blob(chunks, { type: rec.mimeType || type })); rec.onerror = (e) => no(e.error || Error("recording failed")); });
+      if (ctx.state === "suspended") await ctx.resume();
+      audio.pause();
+      rec.start(1000);
+      const t0 = ctx.currentTime + 0.25, end = s.total + 1;
+      for (const { src, delay } of sources) src.start(t0 + Math.max(0, delay), Math.max(0, -delay));
+      let stopped = false, timer = 0;
+      recording = { cancel: () => { stopped = true; } };
+      await new Promise((ok) => {
+        const tick = () => {
+          const t = Math.max(0, ctx.currentTime - t0);
+          drawFrame(cv, Math.min(t, s.total)); push?.();
+          onProgress?.(Math.min(1, t / end));
+          if (stopped || t >= end) { clearInterval(timer); ok(); }
+        };
+        // A timer rather than animation frames: frames stop when the tab is hidden, a timer only slows down.
+        timer = setInterval(tick, 1000 / fps); tick();
+      });
+      // Safari drops what it has not yet handed over when stopped: ask for it, let it arrive, then stop.
+      if (rec.state === "recording") { rec.requestData(); await new Promise((ok) => setTimeout(ok, 400)); rec.stop(); }
+      const blob = await done; sources.forEach(({ src }) => { try { src.stop(); } catch {} }); hold.stop(); ctx.close(); recording = null;
+      if (stopped) return null;
+      return blob;
+    }
+    dlVideo.onclick = async () => {
+      if (recording) { recording.cancel(); return; }
+      const name = fileStem(), label = dlVideo.textContent;
+      dlVideo.textContent = "Stop"; dlHtml.disabled = dlZip.disabled = true;
+      dlOut.textContent = `Recording, as long as the take (${words(s.total)}): keep this tab in front…`;
+      try {
+        const blob = await recordVideo({ onProgress: (f) => (dlOut.textContent = `Recording the video… ${Math.round(f * 100)}% (keep this tab in front)`) });
+        if (blob) { const ext = /mp4/.test(blob.type) ? "mp4" : "webm", file = `${name}.${ext}`; save(blob, file); dlOut.textContent = `${file}, ${(blob.size / 1048576).toFixed(1)} MB (${blob.type.split(";")[0]})`; }
+        else dlOut.textContent = "Video stopped.";
+      } catch (e) { dlOut.textContent = "Could not make the video: " + e.message; }
+      dlVideo.textContent = label; dlHtml.disabled = dlZip.disabled = false;
     };
+    return api;
   }
+  // The best kind of file this browser's MediaRecorder makes, MP4 first.
+  const VIDEO_TYPES = ["video/mp4;codecs=avc1.640028,mp4a.40.2", "video/mp4;codecs=avc1,mp4a.40.2", "video/mp4;codecs=avc1,opus", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"];
+  const videoType = () => (typeof MediaRecorder === "undefined" ? "" : VIDEO_TYPES.find((t) => MediaRecorder.isTypeSupported(t)) || "");
+  const videoSupport = () => !!videoType() && !!HTMLCanvasElement.prototype.captureStream && !!(window.AudioContext || window.webkitAudioContext)?.prototype.createMediaStreamDestination;
 
   const players = [];
   function boot() {
