@@ -64,9 +64,15 @@ a { color: var(--accent); }
 /* Expression sources, in Vane's colours (apps/vane: --vn-breath, --vn-expr, --vn-pressure, --vn-slide) */
 :root { --vp-breath: #3f74ad; --vp-expr: #23806f; --vp-pressure: #b86b1d; --vp-slide: #8d47a8; }
 @media (prefers-color-scheme: dark) { :root { --vp-breath: #6fa6e0; --vp-expr: #4fc0aa; --vp-pressure: #e9a056; --vp-slide: #c286dc; } }
-.vp-now { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 14px; padding: 0 4px 6px 44px; font-size: 12px; color: var(--muted); min-height: 24px; }
-.vp-now-notes { font-family: var(--mono); color: var(--ink); }
+/* "Now" and the legend: the legend sits in its own column (its own row when narrow), so the notes
+   changing as the take plays never move it; the notes stay on one line and are cut, not wrapped. */
+.vp-now { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 14px; padding: 0 4px 6px 44px; font-size: 12px; color: var(--muted); min-height: 24px; }
+.vp-now-line { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vp-now-notes { font-family: var(--mono); color: var(--ink); font-variant-numeric: tabular-nums; }
 .vp-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.vp-now > .vp-legend { justify-content: flex-end; }
+.vp-legend:empty { display: none; }
+@media (max-width: 760px) { .vp-now { grid-template-columns: minmax(0, 1fr); } .vp-now > .vp-legend { justify-content: flex-start; grid-row: 1; } }
 .vp-legend label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; color: var(--ink2); }
 .vp-legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; }
 @media (max-width: 600px) { .vp-now { padding-left: 4px; } }
@@ -90,3 +96,6 @@ p.vp-hint { margin: 4px 0 0; }
 .vp-parts i { height: 10px; width: 10px; border-radius: 3px; }
 .vp-lane-part canvas { height: 34px; }
 @media (max-width: 600px) { .vp-parts { padding-left: 4px; } }
+/* The take's name (Details) */
+.vp-more input.vp-name { width: min(360px, 70vw); font: inherit; background: var(--raised); color: var(--ink); border: 1px solid var(--border-strong); border-radius: 6px; padding: 4px 8px; }
+.vp-more input.vp-name::placeholder { color: var(--muted); }
