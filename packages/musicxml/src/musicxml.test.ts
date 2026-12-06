@@ -192,6 +192,21 @@ describe("reading a lead sheet", () => {
   });
 });
 
+describe("chords over another part", () => {
+  it("a part with no chord symbols takes the first part's that has some", () => {
+    const notes = [{ pitch: 60, startTick: 0, durationTicks: 1920 }, { pitch: 62, startTick: 1920, durationTicks: 1920 }];
+    const { xml } = writeScore({
+      title: "Two", ticksPerBeat: 480, key: { fifths: 0, mode: "major" }, time: { beats: 4, beatType: 4 },
+      harmonies: [{ tick: 0, symbol: "C" }, { tick: 1920, symbol: "G7" }], harmonyPart: "b",
+      parts: [{ id: "a", name: "Top", transposition: 0, notes }, { id: "b", name: "Lead", transposition: 0, notes }],
+    });
+    const top = readLeadsheet(xml, { ticksPerBeat: 480 });
+    expect(top.harmonies.filter((h) => h.symbol).map((h) => [h.symbol, h.tick])).toEqual([["C", 0], ["G7", 1920]]);
+    expect(top.warnings.join(" ")).toContain("another part");
+    expect(readLeadsheet(xml, { ticksPerBeat: 480, part: 1 }).warnings.join(" ")).not.toContain("another part");
+  });
+});
+
 describe(".mxl", () => {
   /** A zip with a container and one deflated score, as MuseScore writes them. */
   function zip(files: [string, string, boolean][]): Uint8Array {
