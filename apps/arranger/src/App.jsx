@@ -262,11 +262,13 @@ export default function App() {
   const bars = clipBars(sheet, TPB);
 
   const melody = mPick !== null ? mVersions[mPick]?.melody.notes : null;
-  /** The versions as heard: each part in its role (roles.ts). aVersions stays as voiced, for learning and the session. */
+  /** The versions as heard: each part in its role (packages/arrange/src/roles/, docs/ROLES.md). aVersions stays as voiced, for learning and the session. */
   const roleMap = TEXTURES[sectionId]?.lines || TEXTURES[sectionId]?.custom ? null : settings.roles[sectionId] ?? null;
   const shown = useMemo(() => (roleMap
-    ? aVersions.map((v) => ({ ...v, result: applyRoles(v.result, roleMap, { frames, ticksPerBeat: TPB, beatsPerBar: bars.barTicks / TPB }) }))
-    : aVersions), [aVersions, roleMap, frames, bars.barTicks]);
+    ? aVersions.map((v) => ({ ...v, result: applyRoles(v.result, roleMap, {
+      frames, ticksPerBeat: TPB, beatsPerBar: bars.barTicks / TPB, key: { tonicPc: Math.max(0, TONICS.indexOf(tonic)), mode },
+    }) }))
+    : aVersions), [aVersions, roleMap, frames, bars.barTicks, tonic, mode]);
   const arrangement = aPick !== null ? shown[aPick]?.result : null;
 
   const pad = (fr = frames) => (withPad ? padNotes(fr).map((n) => ({ ...n, channel: PAD_CHANNEL })) : []);
