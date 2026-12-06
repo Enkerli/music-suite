@@ -18,7 +18,8 @@
  *
  * The MIDI is made to line up with the audio, and the tool says what it did: --offset (seconds, later)
  * and --bpm (the tempo it should have had: a file written at the wrong tempo) or --guess (both found
- * from the sound, as the player's "Guess from the sound" does); then the MIDI is fitted to the audio's
+ * from the sound, as the player's "Guess from the sound" does) or --fit-tempo (the notes stretched over the
+ * sound's length, as "Fit to the sound's length" does); then the MIDI is fitted to the audio's
  * length (notes past the end cut, the end marker moved; --no-fit to leave it). The page's MIDI file is
  * that fixed file, so it also lines up when imported into a DAW at its tempo.
  *
@@ -44,7 +45,7 @@ const { values: o, positionals } = parseArgs({
   options: {
     midi: { type: "string" }, audio: { type: "string" }, voice: { type: "string" }, screen: { type: "string" },
     title: { type: "string" }, slug: { type: "string" }, app: { type: "string" }, sound: { type: "string" }, preset: { type: "string" },
-    note: { type: "string" }, offset: { type: "string" }, "screen-offset": { type: "string" }, bpm: { type: "string" }, guess: { type: "boolean" },
+    note: { type: "string" }, offset: { type: "string" }, "screen-offset": { type: "string" }, bpm: { type: "string" }, guess: { type: "boolean" }, "fit-tempo": { type: "boolean" },
     fit: { type: "boolean", default: true }, "no-fit": { type: "boolean" }, part: { type: "string", multiple: true }, package: { type: "string" },
     "audio-start": { type: "string" }, "align-from": { type: "string" }, normalize: { type: "boolean" },
     video: { type: "boolean" }, index: { type: "boolean" }, standalone: { type: "string" }, bitrate: { type: "string", default: "192k" },
@@ -131,7 +132,7 @@ function loudness(file) {
   return env;
 }
 // Put a MIDI file in place, lined up with the audio (if any): returns what was done, in words.
-function placeMidi(src, dest, { offset = 0, bpm = null, guess = false, audio = null, fit = true, label = "MIDI" }) {
+function placeMidi(src, dest, { offset = 0, bpm = null, guess = false, fitTempo = false, audio = null, fit = true, label = "MIDI" }) {
   const m = parse(src), words = [];
   let k = bpm ? m.bpm / bpm : 1;
   if (guess) {
@@ -139,6 +140,12 @@ function placeMidi(src, dest, { offset = 0, bpm = null, guess = false, audio = n
     const g = Player.guessAlign(m, loudness(audio), 100);
     k = g.k; offset = g.offset;
     words.push(`guessed from the sound: ${offset >= 0 ? "+" : ""}${Math.round(offset * 1000)} ms${Math.abs(k - 1) > 1e-6 ? `, ${+g.bpm.toFixed(2)} BPM (the file says ${+m.bpm.toFixed(2)})` : ", tempo as in the file"} (match ${g.score.toFixed(2)}${g.score < 0.35 ? ", weak: check by ear" : ""})`);
+  }
+  if (fitTempo) {
+    if (!audio) throw Error("--fit-tempo needs audio to fit to");
+    const f = Player.fitAlign(m, loudness(audio), 100);
+    k = f.k; offset = f.offset;
+    words.push(`fitted to the sound's length: the notes span ${f.midiSpan.toFixed(2)} s, the sound ${f.soundSpan.toFixed(2)} s, ×${f.ratio.toFixed(3)}, so ${+f.bpm.toFixed(2)} BPM (the file says ${+m.bpm.toFixed(2)}), ${offset >= 0 ? "+" : ""}${Math.round(offset * 1000)} ms (match ${f.score.toFixed(2)})`);
   }
   const length = fit && audio ? seconds(audio) : null;
   const changes = Math.abs(k - 1) > 1e-6 || offset || m.tempoChanges || (length != null && (Math.abs(m.duration * k + offset - length) > 0.01 || m.last * k + offset > length));
@@ -373,12 +380,12 @@ async function main() {
 
   // The MIDI, lined up with the audio and fitted to it (see the top of this file). Offsets and tempos given
   // before are kept on a rerun: they count from the original file.
-  const timing = { offset: o.offset != null ? +o.offset : prior?.offset || 0, bpm: o.bpm != null ? +o.bpm : prior?.bpm || null, guess: !!o.guess, fit: o.fit && !o["no-fit"] };
+  const timing = { offset: o.offset != null ? +o.offset : prior?.offset || 0, bpm: o.bpm != null ? +o.bpm : prior?.bpm || null, guess: !!o.guess, fitTempo: !!o["fit-tempo"], fit: o.fit && !o["no-fit"] };
   const said = [];
   let applied = { offset: 0, bpm: null };
   if (midi) {
     const r = placeMidi(midi, join(dir, "take.mid"), { ...timing, audio: files.audio && join(dir, files.audio) });
-    files.midi = "take.mid"; said.push(...r.words); applied = { offset: r.offset, bpm: timing.bpm || timing.guess ? r.bpm : null };
+    files.midi = "take.mid"; said.push(...r.words); applied = { offset: r.offset, bpm: timing.bpm || timing.guess || timing.fitTempo ? r.bpm : null };
   }
   if (partsIn.length) {
     files.parts = partsIn.map((p, i) => {

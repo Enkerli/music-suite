@@ -430,6 +430,24 @@
     else { const bpm = m.bpm / best.k, whole = Math.round(bpm); if (Math.abs(bpm - whole) < 0.004 * bpm) best = refine({ ...best, k: m.bpm / whole }, false); }
     return { offset: +best.offset.toFixed(3), k: best.k, bpm: m.bpm / best.k, score: best.score, scoreAtFileTempo: same.score, offsetAtFileTempo: +same.offset.toFixed(3) };
   }
+  // Fit to the sound's length: stretch the notes (first start to last end) over the sound (first sound to
+  // where it falls away), on the idea that the file's beat grid is wrong, not the playing. The ratio is
+  // reported; a whole-number tempo within 1.5% is tried too, and the offset found by matching as in the guess.
+  function fitAlign(m, env, envRate = 100) {
+    if (!m.notes.length) throw Error("no notes");
+    let peak = 0; for (const v of env) peak = Math.max(peak, v);
+    let a = 0; while (a < env.length && env[a] < peak * 0.03) a++;
+    let b = env.length - 1; while (b > a && env[b] < peak * 0.1) b--;
+    const m0 = Math.min(...m.notes.map((n) => n.t)), m1 = Math.max(...m.notes.map((n) => n.end));
+    const soundSpan = (b + 1 - a) / envRate, midiSpan = m1 - m0, ratio = soundSpan / midiSpan, raw = m.bpm / ratio;
+    const A = audioCurves(env), M = midiCurves(m, envRate), score = (k, off) => 0.5 * corr(A.level, M.level, envRate, k, off) + 0.5 * corr(A.onset, M.onset, envRate, k, off);
+    const tries = [raw]; for (let w = Math.ceil(raw * 0.985); w <= raw * 1.015; w++) tries.push(w);
+    const at = (bpm) => { const k = m.bpm / bpm, start = a / envRate - m0 * k; let b = null; for (let off = start - 0.5; off <= start + 0.5; off += 0.01) { const sc = score(k, off); if (!b || sc > b.score) b = { k, bpm, offset: off, score: sc }; } return b; };
+    const found = tries.map(at), whole = found.slice(1).sort((x, y) => y.score - x.score)[0];
+    let best = found.reduce((x, y) => (y.score > x.score ? y : x));
+    if (whole && whole.score >= best.score - 0.01) best = whole;   // a whole-number tempo, unless clearly worse
+    return { ratio, midiSpan, soundSpan, k: best.k, bpm: best.bpm, offset: +best.offset.toFixed(3), score: best.score };
+  }
 
   // ── Taking an excerpt away: one HTML file with everything in it, or a folder (.zip) for any web host ──
   const SCRIPT = typeof document !== "undefined" ? document.currentScript : null;
@@ -579,13 +597,14 @@ Made with the MTILT music suite player: https://enkerli.github.io/music-suite/ex
     const bpmIn = el("input", { type: "number", step: 0.01, min: 20, max: 400, class: "vp-bpm", "aria-label": "MIDI tempo in BPM" });
     const fileBpm = el("span", { class: "vp-hint" });
     const guessBtn = el("button", { type: "button", disabled: true, text: "Guess from the sound" });
+    const fitBtn = el("button", { type: "button", disabled: true, text: "Fit to the sound's length" });
     const undoBtn = el("button", { type: "button", hidden: true, text: "Undo" });
     const resetBtn = el("button", { type: "button", text: "Reset" });
     const guessOut = el("span", { class: "vp-hint", role: "status" });
     const saveCode = el("code", { class: "vp-save" }), copyBtn = el("button", { type: "button", class: "vp-small", text: "Copy" });
     const align = el("details", { class: "vp-more vp-align" }, el("summary", { text: "Line up the MIDI with the sound" }),
       el("div", { class: "vp-more-body" }, el("label", { class: "vp-check" }, "Offset ", offMs, " ms"), ...nudges, el("label", { class: "vp-check" }, "Tempo ", bpmIn, " BPM"), fileBpm),
-      el("div", { class: "vp-more-body" }, guessBtn, undoBtn, resetBtn, guessOut),
+      el("div", { class: "vp-more-body" }, guessBtn, fitBtn, undoBtn, resetBtn, guessOut),
       el("div", { class: "vp-more-body" }, el("span", { text: "To keep it, give the excerpt tool:" }), saveCode, copyBtn),
       el("p", { class: "vp-hint", text: "Keys: [ and ] move the MIDI 10 ms (with Shift, 1 ms). Positive: the MIDI comes later. A download below keeps these settings." }));
 
@@ -683,6 +702,15 @@ Made with the MTILT music suite player: https://enkerli.github.io/music-suite/ex
       }, 30);
     };
 
+    fitBtn.onclick = () => {
+      if (!s.out?.env || !s.base) return;
+      try {
+        const f = fitAlign(s.base, s.out.env, 100);
+        before = { off: s.off, bpm: s.bpm }; undoBtn.hidden = false;
+        setTiming(f.offset, f.bpm);
+        guessOut.textContent = `The notes span ${f.midiSpan.toFixed(2)} s, the sound ${f.soundSpan.toFixed(2)} s: ×${f.ratio.toFixed(3)}, so ${+f.bpm.toFixed(2)} BPM (the file says ${+s.base.bpm.toFixed(2)}), MIDI ${f.offset >= 0 ? "+" : "−"}${Math.abs(Math.round(f.offset * 1000))} ms; match ${f.score.toFixed(2)}.`;
+      } catch (e) { guessOut.textContent = "Could not fit: " + e.message; }
+    };
     const exportData = () => ({ ...data, offset: s.off, bpm: s.base && s.bpm !== s.base.bpm ? s.bpm : undefined, video: null });
     const fileStem = (title.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "excerpt").slice(0, 60);
     const download = async (btn, make, name) => {
@@ -766,7 +794,7 @@ Made with the MTILT music suite player: https://enkerli.github.io/music-suite/ex
         play.disabled = stop.disabled = seek.disabled = false;
         setTotal();
         s.out = await peaksOf(outBuf); setTotal();
-        guessBtn.disabled = !clockUrl;
+        guessBtn.disabled = fitBtn.disabled = !clockUrl;
         if (!clockUrl) guessOut.textContent = "(no recorded sound to match against)";
       } catch (e) { status.textContent = "Could not load this excerpt: " + e.message; }
       for (const pa of partAudio) {
@@ -784,7 +812,7 @@ Made with the MTILT music suite player: https://enkerli.github.io/music-suite/ex
     })();
 
     return {
-      state: s, audio, voice, setTiming, guess: () => guessAlign(s.base, s.out.env, 100),
+      state: s, audio, voice, setTiming, guess: () => guessAlign(s.base, s.out.env, 100), fit: () => fitAlign(s.base, s.out.env, 100),
       exportHtml: () => exportHtml(exportData()), exportZip: () => exportZip(exportData(), fileStem),
       // A video frame (1280×720 by default), light palette, drawn off-screen. Used by tools/player-kit/video.mjs.
       frame(t, W = 1280, H = 720) {
@@ -822,6 +850,6 @@ Made with the MTILT music suite player: https://enkerli.github.io/music-suite/ex
       players.push(mount(root, JSON.parse(json.textContent)));
     }
   }
-  window.VanePlayer = { mount, parseMIDI, retime, merge, guessAlign, zip, pageOf, players };
+  window.VanePlayer = { mount, parseMIDI, retime, merge, guessAlign, fitAlign, zip, pageOf, players };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
 })();

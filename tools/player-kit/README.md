@@ -41,6 +41,12 @@ clearly better, with a dozen notes or more to go on (a tempo within 0.4% of a wh
 check it by ear. On Alex's Scarborough Fair, it found 132 BPM for a file written at 110, and 120 BPM for a
 Vane take that Bitwig had squeezed into a 132 BPM project.
 
+**Fit to the sound's length** is for a MIDI file whose beat grid is wrong but whose playing is right (a Vane
+take dragged into a project at another tempo, before Vane wrote the host's tempo): it stretches the notes,
+first start to last end, over the sound, from where it starts to where it falls away, and says by how much.
+On take 2026-12-05 23-51-01 against Bitwig's export of it (`track1.mid`, 132 BPM) it finds ×1.098, so 120
+BPM, with the MIDI 286 ms later: the take's own tempo and first note.
+
 The panel shows the options that keep the setting (`--offset 0.03 --bpm 132`): give them to the excerpt
 tool. A download (below) keeps them too.
 
@@ -77,6 +83,7 @@ From a Vane take folder it reads `take.mid`, `take.wav`, the Sound (`take.json`)
 | `--offset s` | Move the MIDI later (negative: earlier) against the audio, in seconds |
 | `--bpm N` | The tempo the MIDI should have had (a file written at the wrong tempo): its times scale by file tempo / N |
 | `--guess` | Find the offset and the tempo from the sound, as the player's **Guess** does |
+| `--fit-tempo` | Stretch the notes over the sound's length (the file's beat grid is wrong, the playing right), as **Fit to the sound's length** does; prints the ratio |
 | `--no-fit` | Leave the MIDI's length alone (otherwise it is fitted to the audio's, see below) |
 | `--part "Name=f.mid[,f.wav]"` | A part from separate files (repeat for each) |
 | `--package DIR` | Also write the excerpt as a folder for any web host, and its .zip |
