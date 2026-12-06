@@ -21,11 +21,12 @@
     p.i = 8 + hlen;
     if (format > 1) throw Error("Only MIDI format 0 and 1 are supported");
     if (ppq & 0x8000 || !ppq) throw Error("SMPTE MIDI timing is not supported");
-    const events = [], tempos = [{ tick: 0, tempo: 500000 }];
+    const events = [], tempos = [{ tick: 0, tempo: 500000 }], raw = [];
     let maxTick = 0;
     for (let tr = 0; tr < tracks && p.i < d.byteLength; tr++) {
       if (tag() !== "MTrk") throw Error("Expected MTrk");
-      const end = Math.min(d.byteLength, p.i + u32());
+      const len = u32(), end = Math.min(d.byteLength, p.i + len);   // (read the length first: p.i moves)
+      const track = { name: "", events: [] }; raw.push(track);
       let tick = 0, running = 0;
       while (p.i < end) {
         tick += vlq(end);
@@ -33,17 +34,23 @@
         if (st < 128) { if (!running) throw Error("Bad running status"); st = running; } else { p.i++; running = st < 0xf0 ? st : 0; }
         if (st === 0xff) {
           const typ = d.getUint8(p.i++), l = vlq(end);
-          if (typ === 0x51 && l === 3) tempos.push({ tick, tempo: (d.getUint8(p.i) << 16) | (d.getUint8(p.i + 1) << 8) | d.getUint8(p.i + 2) });
+          need(l);
+          const bytes = new Uint8Array(buffer, p.i, l);
+          if (typ === 0x51 && l === 3) tempos.push({ tick, tempo: (bytes[0] << 16) | (bytes[1] << 8) | bytes[2] });
+          else if (typ === 0x03 && !track.name) track.name = new TextDecoder().decode(bytes).trim();
+          if (typ !== 0x51 && typ !== 0x2f) track.events.push({ tick, bytes: [0xff, typ, ...bytes] });
           p.i += l;
           if (typ === 0x2f) { p.i = end; break; }
         } else if (st === 0xf0 || st === 0xf7) {
           p.i += vlq(end);
         } else {
           const type = st >> 4, ch = st & 15, a = d.getUint8(p.i++), b = type === 0xc || type === 0xd ? 0 : d.getUint8(p.i++);
-          if (type !== 0xc) events.push({ tick, type, ch, a, b, order: events.length });
+          track.events.push({ tick, bytes: type === 0xc || type === 0xd ? [st, a] : [st, a, b] });
+          if (type !== 0xc) events.push({ tick, type, ch, a, b, tr, order: events.length });
         }
       }
       maxTick = Math.max(maxTick, tick);
+      track.end = tick;
       p.i = end;
     }
     tempos.sort((x, y) => x.tick - y.tick);
@@ -53,31 +60,37 @@
     map.forEach((t, i) => { if (i) sec += (t.tick - map[i - 1].tick) * map[i - 1].tempo / 1e6 / ppq; t.sec = sec; });
     const toSec = (tick) => { let k = map.length - 1; while (k > 0 && map[k].tick > tick) k--; return map[k].sec + (tick - map[k].tick) * map[k].tempo / 1e6 / ppq; };
     events.sort((x, y) => x.tick - y.tick || x.order - y.order);
+    // Parts: in a type-1 file with notes on more than one track, each such track is a part (a voice of a
+    // quartet, say). A controller on a track without notes belongs to every part (part -1).
+    const noteTracks = [...new Set(events.filter((e) => e.type === 9 && e.b > 0).map((e) => e.tr))].sort((a, b) => a - b);
+    const partOf = new Map(noteTracks.length > 1 ? noteTracks.map((tr, i) => [tr, i]) : []);
+    const parts = noteTracks.length > 1 ? noteTracks.map((tr, i) => ({ name: raw[tr].name || `Part ${i + 1}` })) : [];
     const active = new Map(), notes = [], cc = [], expr = [];
     const bend = {}, press = {}, poly = {}, slide = {}, range = {}, rpn = {};
     const push = (o, k, t, v) => (o[k] ||= []).push({ t, v });
+    const chk = (e, part) => (parts.length ? part + "/" : "") + e.ch;   // a channel stream, per part
     for (const e of events) {
-      const t = toSec(e.tick), key = e.ch + ":" + e.a;
+      const t = toSec(e.tick), part = partOf.get(e.tr) ?? (parts.length ? -1 : 0), key = (parts.length ? part + "/" : "") + e.ch + ":" + e.a;
       if (e.type === 11) {
-        if (e.a === 2) cc.push({ t, v: e.b });
-        else if (e.a === 11) expr.push({ t, v: e.b });
-        else if (e.a === 74) push(slide, e.ch, t, e.b / 127);
-        else if (e.a === 101 || e.a === 100) (rpn[e.ch] ||= {})[e.a] = e.b;
-        else if (e.a === 6 && rpn[e.ch]?.[101] === 0 && rpn[e.ch]?.[100] === 0) range[e.ch] = e.b;
+        if (e.a === 2) cc.push({ t, v: e.b, part });
+        else if (e.a === 11) expr.push({ t, v: e.b, part });
+        else if (e.a === 74) push(slide, chk(e, part), t, e.b / 127);
+        else if (e.a === 101 || e.a === 100) (rpn[chk(e, part)] ||= {})[e.a] = e.b;
+        else if (e.a === 6 && rpn[chk(e, part)]?.[101] === 0 && rpn[chk(e, part)]?.[100] === 0) range[chk(e, part)] = e.b;
         continue;
       }
-      if (e.type === 14) { push(bend, e.ch, t, (((e.b << 7) | e.a) - 8192) / 8192); continue; }
-      if (e.type === 13) { push(press, e.ch, t, e.a / 127); continue; }
+      if (e.type === 14) { push(bend, chk(e, part), t, (((e.b << 7) | e.a) - 8192) / 8192); continue; }
+      if (e.type === 13) { push(press, chk(e, part), t, e.a / 127); continue; }
       if (e.type === 10) { push(poly, key, t, e.b / 127); continue; }
-      if (e.type === 9 && e.b > 0) { (active.get(key) || active.set(key, []).get(key)).push({ t, n: e.a, vel: e.b, ch: e.ch }); continue; }
+      if (e.type === 9 && e.b > 0) { (active.get(key) || active.set(key, []).get(key)).push({ t, n: e.a, vel: e.b, ch: e.ch, part: Math.max(0, part), k: chk(e, part) }); continue; }
       const q = active.get(key);
       if (q && q.length) { const n = q.shift(); n.end = Math.max(t, n.t + 0.005); notes.push(n); }
     }
     const duration = toSec(maxTick);
     for (const q of active.values()) for (const n of q) { n.end = Math.max(duration, n.t + 0.005); notes.push(n); }
     notes.sort((x, y) => x.t - y.t);
-    const noteChans = new Set(notes.map((n) => n.ch));
-    const mpe = noteChans.size > 1 && [...noteChans].some((ch) => bend[ch] || press[ch] || slide[ch]);
+    const noteChans = new Set(notes.map((n) => n.k));
+    const mpe = noteChans.size > 1 && [...noteChans].some((k) => bend[k] || press[k] || slide[k]);
     // A note's share of a channel stream: the value in force at its start, then every change until it ends.
     const span = (stream, n, scale = 1) => {
       if (!stream) return null;
@@ -87,23 +100,49 @@
       return out;
     };
     for (const n of notes) {
-      const r = range[n.ch] ?? (mpe && n.ch !== 0 && n.ch !== 15 ? 48 : 2);
-      n.bend = span(bend[n.ch], n, r);
+      const r = range[n.k] ?? (mpe && n.ch !== 0 && n.ch !== 15 ? 48 : 2);
+      n.bend = span(bend[n.k], n, r);
       if (n.bend && !n.bend.some((b) => Math.abs(b.v) > 0.005)) n.bend = null;
-      n.press = span(poly[n.ch + ":" + n.n] || press[n.ch], n);
-      n.slide = span(slide[n.ch], n);
+      n.press = span(poly[n.k + ":" + n.n] || press[n.k], n);
+      n.slide = span(slide[n.k], n);
     }
     const has = { breath: cc.length > 0, expr: expr.length > 0, pressure: notes.some((n) => n.press), slide: notes.some((n) => n.slide), bend: notes.some((n) => n.bend) };
-    return { notes, cc, expr, duration, mpe, has };
+    return { notes, cc, expr, duration, last: notes.reduce((x, n) => Math.max(x, n.end), 0), mpe, has, parts, bpm: 60e6 / map[0].tempo, tempoChanges: map.length - 1, raw: { ppq, toSec, tracks: raw } };
   }
+
+  // The same MIDI played `k` times as slow (k = file tempo / new tempo) and `offset` seconds later; parts
+  // from other files merged in. The drawing and the clock only ever see the result.
+  function retime(m, k = 1, offset = 0) {
+    if (k === 1 && !offset) return m;
+    const T = (t) => t * k + offset, L = (list) => list && list.map((p) => ({ ...p, t: T(p.t) }));
+    const notes = m.notes.map((n) => ({ ...n, t: T(n.t), end: T(n.end), bend: L(n.bend), press: L(n.press), slide: L(n.slide) }));
+    return { ...m, notes, cc: L(m.cc), expr: L(m.expr), duration: T(m.duration), last: T(m.last), voiceOf: null, _pl: null };
+  }
+  function merge(list) { // [{ midi, name }] → one midi, a part each
+    if (list.length === 1) return list[0].midi;
+    const parts = [], notes = [], cc = [], expr = [];
+    for (const { midi, name } of list) {
+      const base = parts.length, inner = midi.parts.length ? midi.parts : [{ name }];
+      inner.forEach((pt, i) => parts.push({ name: midi.parts.length ? `${name}: ${pt.name}` : name || `Part ${base + i + 1}` }));
+      const P = (p) => (p < 0 ? -1 : base + p);
+      for (const n of midi.notes) notes.push({ ...n, part: base + n.part, k: base + "/" + n.k });
+      for (const p of midi.cc) cc.push({ ...p, part: midi.parts.length ? P(p.part) : base });
+      for (const p of midi.expr) expr.push({ ...p, part: midi.parts.length ? P(p.part) : base });
+    }
+    const by = (a, b) => a.t - b.t, has = {};
+    for (const key of ["breath", "expr", "pressure", "slide", "bend"]) has[key] = list.some((x) => x.midi.has[key]);
+    return { notes: notes.sort(by), cc: cc.sort(by), expr: expr.sort(by), duration: Math.max(...list.map((x) => x.midi.duration)), last: Math.max(...list.map((x) => x.midi.last)), mpe: list.some((x) => x.midi.mpe), has, parts, bpm: list[0].midi.bpm, tempoChanges: 0 };
+  }
+  // A controller list for one part (its own events and the ones meant for every part).
+  const partList = (m, list, part) => (m.parts.length > 1 ? (m._pl ||= new Map()).get(list + part) || m._pl.set(list + part, m[list].filter((p) => p.part === part || p.part === -1)).get(list + part) : m[list]);
 
   // The last value at or before t in a {t, v} list (null before the first).
   const at = (list, t) => { if (!list || !list.length || t < list[0].t) return null; let lo = 0, hi = list.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (list[m].t <= t) lo = m; else hi = m - 1; } return list[lo].v; };
   // What is sounding at t: name, and how far the bend has taken it (named after the nearest pitch).
   function sounding(midi, t, offset = 0) {
-    return midi.notes.filter((n) => t >= n.t + offset && t < n.end + offset).map((n) => {
+    return midi.notes.filter((n) => t >= n.t + offset && t < n.end + offset).sort((a, b) => a.part - b.part || b.n - a.n).map((n) => {
       const semis = at(n.bend, t - offset) || 0, sung = n.n + semis, near = Math.round(sung), cents = Math.round((sung - near) * 100);
-      const text = pitch(near) + (cents ? ` ${cents > 0 ? "+" : "−"}${Math.abs(cents)}¢` : "") + (near !== n.n ? ` (${pitch(n.n)} bent)` : "");
+      const text = (midi.parts.length > 1 ? `${midi.parts[n.part]?.name}: ` : "") + pitch(near) + (cents ? ` ${cents > 0 ? "+" : "−"}${Math.abs(cents)}¢` : "") + (near !== n.n ? ` (${pitch(n.n)} bent)` : "");
       return { n, text, pressure: at(n.press, t - offset) };
     });
   }
@@ -134,7 +173,10 @@
       for (let j = i; j < Math.min(len, i + step); j++) for (const ch of chans) { const v = ch[j]; if (v < lo) lo = v; if (v > hi) hi = v; }
       peaks[k] = lo; peaks[k + 1] = hi; top = Math.max(top, hi, -lo);
     }
-    return { peaks, duration: audio.duration, top };
+    // and the loudness (RMS) 100 times a second, for lining the MIDI up with the sound
+    const hop = Math.round(audio.sampleRate / 100), env = new Float32Array(Math.ceil(len / hop));
+    for (let f = 0; f < env.length; f++) { let e = 0, n = 0; for (let j = f * hop; j < Math.min(len, (f + 1) * hop); j++) for (const ch of chans) { e += ch[j] * ch[j]; n++; } env[f] = Math.sqrt(e / (n || 1)); }
+    return { peaks, duration: audio.duration, top, env };
   }
 
   // Colours come from CSS custom properties, so the canvases follow light/dark like the page.
@@ -188,7 +230,7 @@
     const thick = (n, time) => { const pr = at(n.press, time); return pr == null ? Math.max(2, step * 0.45) : 1.5 * big + pr * Math.max(2, step * 0.9 - 1.5 * big); };
     for (const n of ns) {
       const x0 = x(n.t + offset), x1 = Math.max(x0 + 2, x(n.end + offset)), row = clamp(n.n, lo, hi);
-      const playing = t >= n.t + offset && t < n.end + offset, colour = midi.mpe ? voiceColour(midi, n, th) : n.ch % 2 ? th["vp-note2"] : th["vp-note"];
+      const playing = t >= n.t + offset && t < n.end + offset, colour = coloured(midi) ? voiceColour(midi, n, th) : n.ch % 2 ? th["vp-note2"] : th["vp-note"];
       if (row !== n.n) { c.strokeStyle = colour; c.lineWidth = 1; c.strokeRect(x0 + 0.5, y(row) + 1.5, Math.max(3, x1 - x0 - 1), Math.max(2, step - 3)); continue; }
       c.fillStyle = colour;
       c.globalAlpha = n.bend ? (playing ? 0.35 : 0.22) : playing ? 1 : 0.78;
@@ -222,13 +264,18 @@
     };
     for (const src of shown) {
       c.strokeStyle = th[src.token]; c.lineWidth = 1.6 * big;
-      if (src.id === "breath") stair(midi.cc.map((p) => ({ t: p.t, v: p.v / 127 })), 0, true);
-      else if (src.id === "expr") stair(midi.expr.map((p) => ({ t: p.t, v: p.v / 127 })), 0, true);
-      else {
-        // per note: in MPE each in its voice's colour (as on the roll and the span), slide dashed
+      if (src.id === "breath" || src.id === "expr") {
+        // one curve; with parts, one per part in its colour (expression dashed)
+        const list = src.id === "breath" ? "cc" : "expr";
+        if (midi.parts.length > 1 && src.id === "expr") c.setLineDash([5 * big, 3 * big]);
+        if (midi.parts.length > 1) midi.parts.forEach((pt, i) => { if (pt.hidden) return; c.strokeStyle = th[VOICES[i % VOICES.length]]; stair(partList(midi, list, i).map((p) => ({ t: p.t, v: p.v / 127 })), 0, true); });
+        else stair(midi[list].map((p) => ({ t: p.t, v: p.v / 127 })), 0, true);
+        c.setLineDash([]);
+      } else {
+        // per note: in MPE or with parts each in its voice's colour (as on the roll and the span), slide dashed
         const key = src.id === "pressure" ? "press" : "slide";
-        if (midi.mpe && src.id === "slide") c.setLineDash([5 * big, 3 * big]);
-        for (const n of ns) if (n[key]) { if (midi.mpe) c.strokeStyle = voiceColour(midi, n, th); stair(n[key], x(n.end + offset)); }
+        if (coloured(midi) && src.id === "slide") c.setLineDash([5 * big, 3 * big]);
+        for (const n of ns) if (n[key]) { if (coloured(midi)) c.strokeStyle = voiceColour(midi, n, th); stair(n[key], x(n.end + offset)); }
         c.setLineDash([]);
       }
     }
@@ -245,10 +292,13 @@
     const hi = ns.length ? Math.max(...ns.map((n) => n.n + Math.max(0, ...(n.bend || []).map((b) => b.v)))) : 72;
     return { lo: Math.min(36, Math.floor(lo) - 2), hi: Math.max(96, Math.ceil(hi) + 2) };
   }
+  // Colours: one per part when there are parts, else one per MPE voice (channel), else none.
+  const coloured = (midi) => midi.parts.length > 1 || midi.mpe;
   function voiceColour(midi, n, th) {
+    if (midi.parts.length > 1) return th[VOICES[n.part % VOICES.length]];
     if (!midi.mpe) return th.ink;
-    midi.voiceOf ||= new Map([...new Set(midi.notes.map((x) => x.ch))].sort((a, b) => a - b).map((ch, i) => [ch, i]));
-    return th[VOICES[midi.voiceOf.get(n.ch) % VOICES.length]];
+    midi.voiceOf ||= new Map([...new Set(midi.notes.map((x) => x.k))].sort((a, b) => String(a).localeCompare(String(b), undefined, { numeric: true })).map((k, i) => [k, i]));
+    return th[VOICES[midi.voiceOf.get(n.k) % VOICES.length]];
   }
   function drawSpan(c, w, h, s, t, th, big = 1) {
     const { midi, offset } = s;
@@ -266,7 +316,7 @@
     c.textAlign = "start";
     for (const p of now) {
       const n = p.n, tt = t - offset, sung = n.n + (at(n.bend, tt) || 0);
-      const press = Math.max(p.pressure ?? 0, (at(midi.cc, tt) ?? 0) / 127, (at(midi.expr, tt) ?? 0) / 127);
+      const press = Math.max(p.pressure ?? 0, (at(partList(midi, "cc", n.part), tt) ?? 0) / 127, (at(partList(midi, "expr", n.part), tt) ?? 0) / 127);
       const slide = at(n.slide, tt) ?? 0.5, col = voiceColour(midi, n, th), mx = cx(clamp(sung, R.lo, R.hi)), mw = (3 + clamp(press, 0, 1) * 9) * big;
       c.globalAlpha = 0.9; c.fillStyle = col; c.fillRect(mx - mw / 2, 0, mw, cellsH);
       c.globalAlpha = 1; const dy = 3 * big + (1 - clamp(slide, 0, 1)) * (cellsH - 6 * big), r = 7 * big;
@@ -332,10 +382,177 @@
   async function fetchBuf(url) { const r = await fetch(url); if (!r.ok) throw Error(`${url}: HTTP ${r.status}`); return r.arrayBuffer(); }
   const typeOf = (url) => /\.m4a$|^data:audio\/mp4/.test(url) ? "audio/mp4" : /\.mp3$/.test(url) ? "audio/mpeg" : /\.ogg$|\.opus$/.test(url) ? "audio/ogg" : "audio/wav";
 
+  // ── Lining the MIDI up with the sound: how late the MIDI should start (offset, s) and how many times
+  // slower it should run (k, so the tempo becomes bpm / k). It matches the MIDI's loudness (breath, or
+  // velocity, with pressure) and its note starts against the sound's loudness and its jumps in loudness.
+  function midiCurves(m, R) {
+    const n = Math.ceil((m.duration + 1) * R), level = new Float32Array(n), onset = new Float32Array(n);
+    for (const note of m.notes) {
+      const i0 = Math.max(0, Math.floor(note.t * R)), i1 = Math.min(n, Math.ceil(note.end * R));
+      const breath = m.has.breath ? partList(m, "cc", note.part) : null;
+      for (let i = i0; i < i1; i++) {
+        const t = i / R; let v = breath ? (at(breath, t) ?? 0) / 127 : note.vel / 127;
+        if (note.press) v *= 0.3 + 0.7 * (at(note.press, t) ?? 1);
+        level[i] += v;
+      }
+      if (i0 < n) onset[i0] += note.vel / 127;
+    }
+    return { level, onset: smooth(onset, 3) };
+  }
+  function audioCurves(env) {
+    const onset = new Float32Array(env.length);
+    for (let i = 1; i < env.length; i++) onset[i] = Math.max(0, Math.log(env[i] + 1e-3) - Math.log(env[i - 1] + 1e-3));
+    return { level: env, onset: smooth(onset, 3) };
+  }
+  function smooth(x, r) { const y = new Float32Array(x.length); for (let i = 0; i < x.length; i++) { let s = 0; for (let j = -r; j <= r; j++) { const v = x[i + j]; if (v) s += v * (r + 1 - Math.abs(j)); } y[i] = s; } return y; }
+  function down(x, f, fn) { const y = new Float32Array(Math.ceil(x.length / f)); for (let i = 0; i < y.length; i++) { let v = fn === "max" ? 0 : 0; for (let j = i * f; j < Math.min(x.length, (i + 1) * f); j++) v = fn === "max" ? Math.max(v, x[j]) : v + x[j] / f; y[i] = v; } return y; }
+  // Pearson correlation of the sound's curve with the MIDI's, read at (t − offset) / k.
+  function corr(a, b, R, k, off) {
+    let sa = 0, sb = 0, saa = 0, sbb = 0, sab = 0; const N = a.length;
+    for (let i = 0; i < N; i++) { const j = Math.floor((i / R - off) / k * R), y = j >= 0 && j < b.length ? b[j] : 0, x = a[i]; sa += x; sb += y; saa += x * x; sbb += y * y; sab += x * y; }
+    const va = saa - sa * sa / N, vb = sbb - sb * sb / N;
+    return va > 0 && vb > 0 ? (sab - sa * sb / N) / Math.sqrt(va * vb) : 0;
+  }
+  function guessAlign(m, env, envRate = 100) {
+    const A = audioCurves(env), M = midiCurves(m, envRate), dur = env.length / envRate;
+    const f = dur > 40 ? 10 : 4, R = envRate / f;
+    const a = { level: down(A.level, f), onset: down(A.onset, f, "max") }, b = { level: down(M.level, f), onset: down(M.onset, f, "max") };
+    const both = (a, b, R, k, off) => 0.5 * corr(a.level, b.level, R, k, off) + 0.5 * corr(a.onset, b.onset, R, k, off);
+    const span = Math.min(8, Math.max(3, 0.1 * dur));
+    const search = (ks, offs, a, b, R) => { let best = { score: -2 }; for (const k of ks) for (const off of offs) { const sc = both(a, b, R, k, off); if (sc > best.score) best = { k, offset: off, score: sc }; } return best; };
+    const range = (lo, hi, step) => { const out = []; for (let v = lo; v <= hi + 1e-9; v += step) out.push(v); return out; };
+    const offs = range(-span, span, 1 / R), ks = range(-0.29, 0.29, 0.0025).map(Math.exp);
+    const refine = (g, kSpread) => search(kSpread ? range(-0.006, 0.006, 0.0005).map((e) => g.k * Math.exp(e)) : [g.k], range(g.offset - 0.08, g.offset + 0.08, 0.01), A, M, envRate);
+    let best = refine(search(ks, offs, a, b, R), true);
+    const same = refine(search([1], offs, a, b, R), false);
+    // Another tempo only when it is clearly better, and there are notes enough to tell (a few long notes fit any tempo).
+    if (m.notes.length < 12 || best.score - same.score < 0.08) best = same;
+    else { const bpm = m.bpm / best.k, whole = Math.round(bpm); if (Math.abs(bpm - whole) < 0.004 * bpm) best = refine({ ...best, k: m.bpm / whole }, false); }
+    return { offset: +best.offset.toFixed(3), k: best.k, bpm: m.bpm / best.k, score: best.score, scoreAtFileTempo: same.score, offsetAtFileTempo: +same.offset.toFixed(3) };
+  }
+  // Fit to the sound's length: stretch the notes (first start to last end) over the sound (first sound to
+  // where it falls away), on the idea that the file's beat grid is wrong, not the playing. The ratio is
+  // reported; a whole-number tempo within 1.5% is tried too, and the offset found by matching as in the guess.
+  function fitAlign(m, env, envRate = 100) {
+    if (!m.notes.length) throw Error("no notes");
+    let peak = 0; for (const v of env) peak = Math.max(peak, v);
+    let a = 0; while (a < env.length && env[a] < peak * 0.03) a++;
+    let b = env.length - 1; while (b > a && env[b] < peak * 0.1) b--;
+    const m0 = Math.min(...m.notes.map((n) => n.t)), m1 = Math.max(...m.notes.map((n) => n.end));
+    const soundSpan = (b + 1 - a) / envRate, midiSpan = m1 - m0, ratio = soundSpan / midiSpan, raw = m.bpm / ratio;
+    const A = audioCurves(env), M = midiCurves(m, envRate), score = (k, off) => 0.5 * corr(A.level, M.level, envRate, k, off) + 0.5 * corr(A.onset, M.onset, envRate, k, off);
+    const tries = [raw]; for (let w = Math.ceil(raw * 0.985); w <= raw * 1.015; w++) tries.push(w);
+    const at = (bpm) => { const k = m.bpm / bpm, start = a / envRate - m0 * k; let b = null; for (let off = start - 0.5; off <= start + 0.5; off += 0.01) { const sc = score(k, off); if (!b || sc > b.score) b = { k, bpm, offset: off, score: sc }; } return b; };
+    const found = tries.map(at), whole = found.slice(1).sort((x, y) => y.score - x.score)[0];
+    let best = found.reduce((x, y) => (y.score > x.score ? y : x));
+    if (whole && whole.score >= best.score - 0.01) best = whole;   // a whole-number tempo, unless clearly worse
+    return { ratio, midiSpan, soundSpan, k: best.k, bpm: best.bpm, offset: +best.offset.toFixed(3), score: best.score };
+  }
+
+  // ── Taking an excerpt away: one HTML file with everything in it, or a folder (.zip) for any web host ──
+  const SCRIPT = typeof document !== "undefined" ? document.currentScript : null;
+  const EXT = { "audio/wav": "wav", "audio/x-wav": "wav", "audio/wave": "wav", "audio/vnd.wave": "wav", "audio/mpeg": "mp3", "audio/mp4": "m4a", "audio/x-m4a": "m4a", "audio/aac": "m4a", "audio/ogg": "ogg", "audio/flac": "flac", "video/mp4": "mp4", "video/quicktime": "mov", "video/webm": "webm" };
+  async function playerSources() {
+    if (SCRIPT?.src) {
+      const get = async (u) => { const r = await fetch(u); if (!r.ok) throw Error(`${u}: HTTP ${r.status}`); return r.text(); };
+      return { js: await get(SCRIPT.src), css: await get(new URL("player.css", SCRIPT.src)) };
+    }
+    return { js: SCRIPT?.textContent || "", css: [...document.querySelectorAll("style")].map((x) => x.textContent).find((t) => t.includes(".vp-views")) || "" };
+  }
+  // The excerpt's media as files: [{ key, name, blob }] and a copy of the data naming them.
+  async function gather(data) {
+    const out = { ...data, video: null, pageHref: null, parts: data.parts && data.parts.map((p) => ({ ...p })) }, files = [];
+    const abs = (h) => (h && !/^[a-z]+:/i.test(h) ? new URL(h, location.href).href : h);
+    for (const k of ["appHref", "suiteHref", "indexHref"]) out[k] = abs(out[k]);
+    const take = async (obj, key, stem, fallback) => {
+      if (!obj[key]) return;
+      const r = await fetch(obj[key]); if (!r.ok) throw Error(`${stem}: HTTP ${r.status}`);
+      const blob = await r.blob(), type = blob.type || fallback, ext = stem.endsWith(".mid") ? "" : "." + (EXT[type.split(";")[0]] || (obj[key].match(/\.(\w{2,4})(?:$|\?)/) || [0, "bin"])[1]);
+      const name = stem + ext; files.push({ name, blob: type === blob.type ? blob : new Blob([blob], { type }) }); obj[key] = name;
+    };
+    await take(out, "midi", "take.mid", "audio/midi");
+    const hadAudio = !!out.audio; await take(out, "audio", "audio", out.audioType || "audio/wav"); if (hadAudio) out.audioType = files.at(-1).blob.type || out.audioType;
+    await take(out, "input", "voice", "audio/wav");
+    await take(out, "screen", "screen", "video/mp4");
+    for (const [i, p] of (out.parts || []).entries()) { await take(p, "midi", `part-${i + 1}.mid`, "audio/midi"); await take(p, "audio", `part-${i + 1}`, "audio/wav"); }
+    return { data: out, files };
+  }
+  const dataUrl = (blob) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(r.error); r.readAsDataURL(blob); });
+  function pageOf(data, { css, js } = {}) {
+    const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+    const json = JSON.stringify(data, null, 1).replace(/</g, "\\u003c");
+    return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(data.title || "Excerpt")}</title>
+${css != null ? `<style>${css}</style>` : `<link rel="stylesheet" href="player.css">`}
+</head>
+<body>
+<main class="vp" data-vane-player>
+<script type="application/json">${json}</script>
+</main>
+${js != null ? `<script>${js.replace(/<\/script/gi, "<\\/script")}</script>` : `<script src="player.js"></script>`}
+</body>
+</html>
+`;
+  }
+  const embedHeight = (data) => 600 + (data.input ? 80 : 0) + (data.screen ? 380 : 0) + 70 * ((data.parts || []).filter((p) => p.audio).length);
+  async function exportHtml(data) {
+    const { data: d, files } = await gather(data), src = await playerSources();
+    const byName = new Map(files.map((f) => [f.name, f.blob]));
+    const inline = async (obj, key) => { if (obj[key] && byName.has(obj[key])) obj[key] = await dataUrl(byName.get(obj[key])); };
+    for (const k of ["midi", "audio", "input", "screen"]) await inline(d, k);
+    for (const p of d.parts || []) { await inline(p, "midi"); await inline(p, "audio"); }
+    return new Blob([pageOf(d, src)], { type: "text/html" });
+  }
+  async function exportZip(data, folder) {
+    const { data: d, files } = await gather(data), src = await playerSources();
+    const readme = `${d.title || "Excerpt"}
+
+An excerpt player page: the MIDI, the expression and the sound on one time line.
+
+Put this folder on any web host (GitHub Pages, Netlify, your own server, a WordPress
+site's uploads folder) and open index.html there. Opened straight from the disk
+(file://), most browsers will not let it load its media: for that, download the
+excerpt as one HTML file instead.
+
+To embed it in another page (a WordPress Custom HTML block, Ghost, any blog):
+
+<iframe src="https://YOUR-HOST/PATH/${folder}/" title="${(d.title || "Excerpt").replace(/"/g, "&quot;")}" width="100%" height="${embedHeight(d)}" style="border:0;max-width:980px" loading="lazy"></iframe>
+
+Substack takes no iframes: link to the page, or upload a video of it.
+Made with the MTILT music suite player: https://enkerli.github.io/music-suite/excerpts/
+`;
+    const all = [{ name: "index.html", blob: new Blob([pageOf(d)]) }, { name: "player.js", blob: new Blob([src.js]) }, { name: "player.css", blob: new Blob([src.css]) }, { name: "README.txt", blob: new Blob([readme]) }, ...files];
+    return zip(all.map((f) => ({ ...f, name: `${folder}/${f.name}` })));
+  }
+  const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  const crc32 = (u8) => { let c = ~0; for (let i = 0; i < u8.length; i++) c = CRC[(c ^ u8[i]) & 255] ^ (c >>> 8); return ~c >>> 0; };
+  async function zip(files) { // stored, not deflated: the media are compressed already
+    const enc = new TextEncoder(), body = [], dir = []; let off = 0;
+    for (const f of files) {
+      const data = new Uint8Array(await f.blob.arrayBuffer()), name = enc.encode(f.name), crc = crc32(data);
+      const h = new DataView(new ArrayBuffer(30));
+      [[0, 0x04034b50, 4], [4, 20, 2], [6, 0x0800, 2], [12, 0x21, 2], [14, crc, 4], [18, data.length, 4], [22, data.length, 4], [26, name.length, 2]].forEach(([o, v, n]) => (n === 4 ? h.setUint32(o, v, true) : h.setUint16(o, v, true)));
+      const c = new DataView(new ArrayBuffer(46));
+      [[0, 0x02014b50, 4], [4, 20, 2], [6, 20, 2], [8, 0x0800, 2], [14, 0x21, 2], [16, crc, 4], [20, data.length, 4], [24, data.length, 4], [28, name.length, 2], [42, off, 4]].forEach(([o, v, n]) => (n === 4 ? c.setUint32(o, v, true) : c.setUint16(o, v, true)));
+      body.push(h, name, data); dir.push(c, name); off += 30 + name.length + data.length;
+    }
+    const size = dir.reduce((n, x) => n + x.byteLength, 0), e = new DataView(new ArrayBuffer(22));
+    e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, size, true); e.setUint32(16, off, true);
+    return new Blob([...body, ...dir, e], { type: "application/zip" });
+  }
+  function save(blob, name) { const a = el("a", { href: URL.createObjectURL(blob), download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
+
   // ── One player ──
   function mount(root, data) {
     root.replaceChildren();
-    const s = { midi: null, total: Math.max(1, data.seconds || 1), offset: +data.offset || 0, labels: true, out: null, inp: null, show: {} };
+    // s.base: the MIDI as parsed (parts merged); s.midi: what is drawn and heard against, after the
+    // offset, the tempo and the parts hidden. Drawing never offsets again (s.offset stays 0).
+    const s = { base: null, midi: null, total: Math.max(1, data.seconds || 1), offset: 0, off: +data.offset || 0, bpm: +data.bpm || 0, hidden: new Set(), labels: true, out: null, inp: null, show: {} };
+    const baked = { offset: +data.baked?.offset || 0, bpm: +data.baked?.bpm || 0 };   // what the excerpt tool already did to this MIDI file
     const title = data.title || "Untitled excerpt";
     const metaBits = [];
     if (data.sound) metaBits.push(el("span", {}, "Sound ", el("b", { text: data.sound })));
@@ -344,21 +561,28 @@
     const meta = el("p", { class: "vp-meta" });
     metaBits.forEach((b, i) => { if (i) meta.append(" · "); meta.append(b); });
 
+    const partsIn = data.parts?.length ? data.parts : [{ midi: data.midi, name: "" }];
+    const clockPart = !data.audio ? partsIn.findIndex((p) => p.audio) : -1;   // no mix: the first part with audio is the clock
+    const clockUrl0 = data.audio || (clockPart >= 0 ? partsIn[clockPart].audio : null);
     const roll = el("canvas", { class: "vp-roll", role: "img", "aria-label": "Piano roll and CC2 breath curve" });
     const outWave = el("canvas", { role: "img", "aria-label": "Waveform of the rendered sound" });
     const inWave = el("canvas", { role: "img", "aria-label": "Waveform of the voice input" });
     const hear = el("input", { type: "checkbox" });
-    const outLane = el("div", { class: "vp-lane" }, el("div", { class: "vp-lane-head" }, el("span", { class: "vp-out-label", text: data.audio ? `Rendered sound${data.appName ? ` (${data.appName})` : ""}` : "MIDI sketch (a plain built-in synth)" })), outWave);
+    const outName = data.audio ? `Rendered sound${data.appName ? ` (${data.appName})` : ""}` : clockPart >= 0 ? partsIn[clockPart].name || "Part 1" : "MIDI sketch (a plain built-in synth)";
+    const outLane = el("div", { class: "vp-lane" }, el("div", { class: "vp-lane-head" }, el("span", { class: "vp-out-label", text: outName })), outWave);
     const inLane = el("div", { class: "vp-lane", hidden: true },
       el("div", { class: "vp-lane-head" }, el("span", { class: "vp-in-label", text: "Voice input (muted unless you turn it on)" }), el("label", { class: "vp-hear" }, hear, "Hear input")), inWave);
+    // Each part with its own audio (other than the clock): an audio element that follows, and a lane.
+    const partAudio = partsIn.map((p, i) => (p.audio && i !== clockPart ? { i, el: el("audio", { preload: "auto" }), cv: el("canvas", { role: "img", "aria-label": `Waveform of ${p.name || "part " + (i + 1)}` }), wave: null, offset: +p.audioOffset || 0 } : null)).filter(Boolean);
+    const partLanes = partAudio.map((pa) => el("div", { class: "vp-lane vp-lane-part" }, el("div", { class: "vp-lane-head" }, el("span", { text: partsIn[pa.i].name || `Part ${pa.i + 1}` })), pa.cv));
     const screen = data.screen ? el("video", { class: "vp-screen", src: data.screen, muted: true, playsinline: true, preload: "auto", "aria-label": "Screen capture, in sync with the sound" }) : null;
     if (screen) screen.muted = true;
-    // What is sounding at the playhead, and which expression sources the lane shows.
-    const nowNotes = el("span", { class: "vp-now-notes" }), legend = el("span", { class: "vp-legend" });
+    // What is sounding at the playhead, which parts show, and which expression sources the lane shows.
+    const nowNotes = el("span", { class: "vp-now-notes" }), legend = el("span", { class: "vp-legend" }), partKey = el("span", { class: "vp-legend vp-parts" });
     const nowRow = el("div", { class: "vp-now" }, el("span", {}, "Now: ", nowNotes), legend);
     const spanCv = el("canvas", { class: "vp-span", role: "img", "aria-label": "The span: what sounds now, across the range" });
     const spanKey = el("div", { class: "vp-span-key", text: "line: note and bend · width: pressure or breath, whichever is stronger · dot: slide" });
-    const views = el("div", { class: "vp-views" }, screen, nowRow, spanCv, spanKey, roll, outLane, inLane);
+    const views = el("div", { class: "vp-views" }, screen, nowRow, partKey, spanCv, spanKey, roll, outLane, ...partLanes, inLane);
 
     const play = el("button", { class: "vp-play", type: "button", disabled: true, text: "▶ Play" });
     const stop = el("button", { type: "button", disabled: true, text: "■ Stop" });
@@ -367,15 +591,32 @@
     const loop = el("input", { type: "checkbox" });
     const transport = el("div", { class: "vp-transport" }, play, stop, seek, clock, el("label", { class: "vp-check" }, loop, "Loop"));
 
+    // Lining up, by ear or by eye: the MIDI's offset and tempo, a guess from the sound, and how to keep them.
+    const offMs = el("input", { type: "number", step: 1, class: "vp-ms", "aria-label": "MIDI offset in milliseconds (positive: later)" });
+    const nudges = [-10, -1, 1, 10].map((d) => { const b = el("button", { type: "button", class: "vp-nudge", text: (d > 0 ? "+" : "−") + Math.abs(d), "aria-label": `MIDI ${Math.abs(d)} ms ${d > 0 ? "later" : "earlier"}` }); b.onclick = () => setTiming(s.off + d / 1000, s.bpm); return b; });
+    const bpmIn = el("input", { type: "number", step: 0.01, min: 20, max: 400, class: "vp-bpm", "aria-label": "MIDI tempo in BPM" });
+    const fileBpm = el("span", { class: "vp-hint" });
+    const guessBtn = el("button", { type: "button", disabled: true, text: "Guess from the sound" });
+    const fitBtn = el("button", { type: "button", disabled: true, text: "Fit to the sound's length" });
+    const undoBtn = el("button", { type: "button", hidden: true, text: "Undo" });
+    const resetBtn = el("button", { type: "button", text: "Reset" });
+    const guessOut = el("span", { class: "vp-hint", role: "status" });
+    const saveCode = el("code", { class: "vp-save" }), copyBtn = el("button", { type: "button", class: "vp-small", text: "Copy" });
+    const align = el("details", { class: "vp-more vp-align" }, el("summary", { text: "Line up the MIDI with the sound" }),
+      el("div", { class: "vp-more-body" }, el("label", { class: "vp-check" }, "Offset ", offMs, " ms"), ...nudges, el("label", { class: "vp-check" }, "Tempo ", bpmIn, " BPM"), fileBpm),
+      el("div", { class: "vp-more-body" }, guessBtn, fitBtn, undoBtn, resetBtn, guessOut),
+      el("div", { class: "vp-more-body" }, el("span", { text: "To keep it, give the excerpt tool:" }), saveCode, copyBtn),
+      el("p", { class: "vp-hint", text: "Keys: [ and ] move the MIDI 10 ms (with Shift, 1 ms). Positive: the MIDI comes later. A download below keeps these settings." }));
+
     const labels = el("input", { type: "checkbox", checked: true });
-    const offset = el("input", { type: "number", step: 0.01, value: s.offset });
     const stats = el("span");
+    const dlHtml = el("button", { type: "button", class: "vp-small", text: "One HTML file" }), dlZip = el("button", { type: "button", class: "vp-small", text: "Folder (.zip)" }), dlOut = el("span", { class: "vp-hint", role: "status" });
     const moreBody = el("div", { class: "vp-more-body" }, stats,
       el("label", { class: "vp-check" }, labels, "Pitch names"),
-      el("label", { class: "vp-check" }, "MIDI offset (s) ", offset),
-      data.midi && !/^data:/.test(data.midi) ? link(data.midi, "MIDI file") : null,
+      data.midi && !/^(data|blob):/.test(data.midi) ? link(data.midi, "MIDI file") : null,
       data.video ? link(data.video, "Video (MP4)") : null);
-    const more = el("details", { class: "vp-more" }, el("summary", { text: "Details" }), moreBody);
+    const dlBody = el("div", { class: "vp-more-body" }, el("span", { text: "Download this excerpt:" }), dlHtml, dlZip, dlOut);
+    const more = el("details", { class: "vp-more" }, el("summary", { text: "Details" }), moreBody, dlBody);
     if (data.video) more.append(el("video", { class: "vp-video", src: data.video, controls: true, playsinline: true, preload: "none" }));
 
     const foot = el("p", { class: "vp-foot" });
@@ -387,56 +628,120 @@
     const status = el("p", { class: "vp-status", role: "status" });
     const audio = el("audio", { preload: "auto" }), voice = el("audio", { preload: "auto" });
     voice.muted = true;
-    root.append(el("header", { class: "vp-head" }, el("h1", { class: "vp-title", text: title }), meta), views, transport, more, status, foot, audio, voice);
+    root.append(el("header", { class: "vp-head" }, el("h1", { class: "vp-title", text: title }), meta), views, transport, align, more, status, foot, audio, voice, ...partAudio.map((p) => p.el));
     if (data.headingLevel === 2) root.querySelector("h1").outerHTML = `<h2 class="vp-title">${title.replace(/[<&]/g, (m) => m === "<" ? "&lt;" : "&amp;")}</h2>`;
 
     let th = readTheme(root), raf = 0;
     const now = () => audio.currentTime || 0;
     function paint() {
-      s.labels = labels.checked; s.offset = +offset.value || 0;
+      s.labels = labels.checked;
       const sp = fit(spanCv); drawSpan(sp.c, sp.w, sp.h, s, now(), th);
       const r = fit(roll); drawRoll(r.c, r.w, r.h, s, now(), th);
-      const o = fit(outWave); drawWave(o.c, o.w, o.h, s.out, s.total, now(), th, th["vp-wave"]);
+      const o = fit(outWave); drawWave(o.c, o.w, o.h, s.out, s.total, now(), th, clockPart >= 0 && s.base?.parts.length > 1 ? th[VOICES[clockPart % VOICES.length]] : th["vp-wave"]);
+      for (const pa of partAudio) { const c = fit(pa.cv); drawWave(c.c, c.w, c.h, pa.wave, s.total, now(), th, th[VOICES[pa.i % VOICES.length]]); }
       if (!inLane.hidden) { const i = fit(inWave); drawWave(i.c, i.w, i.h, s.inp, s.total, now(), th, th["vp-wave-in"]); }
-      const playing = s.midi ? sounding(s.midi, now(), s.offset) : [];
+      const playing = s.midi ? sounding(s.midi, now()) : [];
       nowNotes.textContent = playing.length ? playing.map((p) => p.text).join(" · ") : "—";
       seek.value = now(); seek.setAttribute("aria-valuetext", `${words(now())} of ${words(s.total)}${playing.length ? ", " + playing.map((p) => p.text).join(", ") : ""}`);
       clock.textContent = `${fmt(now())} / ${fmt(s.total)}`;
-      if (!audio.paused) followVoice();
+      if (!audio.paused) follow();
     }
     function frame() { paint(); raf = audio.paused ? 0 : requestAnimationFrame(frame); }
     const redraw = () => { if (!raf) paint(); };
-    // The voice follows the rendered sound, which is the clock.
-    // The voice and the screen capture follow the rendered sound, which is the clock.
-    function followVoice() {
-      for (const m of [s.inp && voice.src ? voice : null, screen]) {
+    // The voice, the screen capture and the parts' own audio follow the rendered sound, which is the clock.
+    function follow() {
+      const list = [[s.inp && voice.src ? voice : null, 0], [screen, +data.screenOffset || 0], ...partAudio.map((p) => [p.el.src ? p.el : null, -p.offset])];
+      for (const [m, shift] of list) {
         if (!m) continue;
-        const t = Math.min(now() + (m === screen ? +data.screenOffset || 0 : 0), m.duration || Infinity);
+        const t = Math.min(now() + shift, m.duration || Infinity);
         if (Math.abs(m.currentTime - t) > (m.paused ? 0.02 : 0.08)) try { m.currentTime = Math.max(0, t); } catch {}
       }
     }
-    const setTotal = () => { s.total = Math.max(1, Number.isFinite(audio.duration) ? audio.duration : 0, s.out?.duration || 0, s.midi ? s.midi.duration + Math.max(0, s.offset) : 0); seek.max = s.total; redraw(); };
+    const followers = () => [s.inp ? voice : null, screen, ...partAudio.map((p) => (p.el.src ? p.el : null))].filter(Boolean);
+    const setTotal = () => { s.total = Math.max(1, Number.isFinite(audio.duration) ? audio.duration : 0, s.out?.duration || 0, s.midi ? (s.out && clockUrl0 ? s.midi.last : s.midi.duration) : 0); seek.max = s.total; redraw(); };
+
+    // The MIDI as heard: offset, tempo, hidden parts.
+    function view() {
+      const m = retime(s.base, s.bpm ? s.base.bpm / s.bpm : 1, s.off);
+      if (!s.hidden.size) return m;
+      const keep = (p) => !s.hidden.has(p.part);
+      return { ...m, notes: m.notes.filter(keep), cc: m.cc.filter((p) => p.part < 0 || keep(p)), expr: m.expr.filter((p) => p.part < 0 || keep(p)), parts: m.parts.map((p, i) => ({ ...p, hidden: s.hidden.has(i) })), voiceOf: null, _pl: null };
+    }
+    function setTiming(off, bpm) {
+      s.off = Math.round(clamp(off, -60, 60) * 1000) / 1000; s.bpm = bpm > 0 ? Math.round(bpm * 1000) / 1000 : s.base?.bpm || 0;
+      if (s.base && Math.abs(s.bpm - s.base.bpm) < 0.0005) s.bpm = s.base.bpm;   // the file's own tempo, exactly
+      if (document.activeElement !== offMs) offMs.value = Math.round(s.off * 1000);
+      if (document.activeElement !== bpmIn) bpmIn.value = +s.bpm.toFixed(2);
+      if (!s.base) return;
+      s.midi = view();
+      const k = s.base.bpm / s.bpm, changed = s.bpm !== s.base.bpm, keepBpm = changed ? s.bpm : baked.bpm;
+      // Kept as the excerpt tool's options: the offset counted from the original MIDI, the tempo as it should be.
+      const abs = Math.round((baked.offset * k + s.off) * 1000) / 1000;
+      saveCode.textContent = [abs ? `--offset ${abs}` : "", keepBpm ? `--bpm ${+keepBpm.toFixed(3)}` : ""].filter(Boolean).join(" ") || "(nothing to change)";
+      setTotal();
+    }
+    offMs.oninput = () => setTiming((+offMs.value || 0) / 1000, s.bpm);
+    bpmIn.oninput = () => { if (+bpmIn.value >= 20) setTiming(s.off, +bpmIn.value); };
+    offMs.onchange = bpmIn.onchange = () => setTiming(s.off, s.bpm);
+    resetBtn.onclick = () => { setTiming(+data.offset || 0, +data.bpm || s.base?.bpm); guessOut.textContent = ""; undoBtn.hidden = true; };
+    copyBtn.onclick = async () => { try { await navigator.clipboard.writeText(saveCode.textContent); copyBtn.textContent = "Copied"; } catch { copyBtn.textContent = "Select it"; } setTimeout(() => (copyBtn.textContent = "Copy"), 1500); };
+    let before = null;
+    undoBtn.onclick = () => { if (before) setTiming(before.off, before.bpm); undoBtn.hidden = true; guessOut.textContent = ""; };
+    guessBtn.onclick = () => {
+      if (!s.out?.env || !s.base) return;
+      guessOut.textContent = "Listening…"; guessBtn.disabled = true;
+      setTimeout(() => {
+        try {
+          const g = guessAlign(s.base, s.out.env, 100);
+          before = { off: s.off, bpm: s.bpm }; undoBtn.hidden = false;
+          setTiming(g.offset, g.bpm);
+          const tempo = Math.abs(g.k - 1) > 1e-6 ? `, at ${+g.bpm.toFixed(2)} BPM (the file says ${+s.base.bpm.toFixed(2)})` : "";
+          guessOut.textContent = `Best match: MIDI ${g.offset >= 0 ? "+" : "−"}${Math.abs(Math.round(g.offset * 1000))} ms${tempo}; match ${g.score.toFixed(2)}${g.score < 0.35 ? ", weak: check by ear" : ""}.`;
+        } catch (e) { guessOut.textContent = "Could not guess: " + e.message; }
+        guessBtn.disabled = false;
+      }, 30);
+    };
+
+    fitBtn.onclick = () => {
+      if (!s.out?.env || !s.base) return;
+      try {
+        const f = fitAlign(s.base, s.out.env, 100);
+        before = { off: s.off, bpm: s.bpm }; undoBtn.hidden = false;
+        setTiming(f.offset, f.bpm);
+        guessOut.textContent = `The notes span ${f.midiSpan.toFixed(2)} s, the sound ${f.soundSpan.toFixed(2)} s: ×${f.ratio.toFixed(3)}, so ${+f.bpm.toFixed(2)} BPM (the file says ${+s.base.bpm.toFixed(2)}), MIDI ${f.offset >= 0 ? "+" : "−"}${Math.abs(Math.round(f.offset * 1000))} ms; match ${f.score.toFixed(2)}.`;
+      } catch (e) { guessOut.textContent = "Could not fit: " + e.message; }
+    };
+    const exportData = () => ({ ...data, offset: s.off, bpm: s.base && s.bpm !== s.base.bpm ? s.bpm : undefined, video: null });
+    const fileStem = (title.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "excerpt").slice(0, 60);
+    const download = async (btn, make, name) => {
+      btn.disabled = true; dlOut.textContent = "Packing…";
+      try { const blob = await make(); save(blob, name); dlOut.textContent = `${name}, ${(blob.size / 1048576).toFixed(1)} MB`; }
+      catch (e) { dlOut.textContent = "Could not pack it: " + e.message; }
+      btn.disabled = false;
+    };
+    dlHtml.onclick = () => download(dlHtml, () => exportHtml(exportData()), `${fileStem}.html`);
+    dlZip.onclick = () => download(dlZip, () => exportZip(exportData(), fileStem), `${fileStem}.zip`);
 
     play.onclick = () => { if (audio.paused) audio.play().catch((e) => (status.textContent = "Playback: " + e.message)); else audio.pause(); };
-    stop.onclick = () => { audio.pause(); audio.currentTime = 0; followVoice(); redraw(); };
-    seek.oninput = () => { audio.currentTime = +seek.value; followVoice(); redraw(); };
+    stop.onclick = () => { audio.pause(); audio.currentTime = 0; follow(); redraw(); };
+    seek.oninput = () => { audio.currentTime = +seek.value; follow(); redraw(); };
     hear.onchange = () => { voice.muted = !hear.checked; root.querySelector(".vp-in-label").textContent = hear.checked ? "Voice input (you hear it with the sound)" : "Voice input (muted unless you turn it on)"; };
-    labels.onchange = redraw; offset.oninput = () => { setTotal(); };
-    audio.addEventListener("play", () => { play.textContent = "Ⅱ Pause"; play.setAttribute("aria-label", "Pause"); followVoice(); if (s.inp) voice.play().catch(() => {}); if (screen) screen.play().catch(() => {}); cancelAnimationFrame(raf); raf = requestAnimationFrame(frame); });
-    audio.addEventListener("pause", () => { play.textContent = "▶ Play"; play.removeAttribute("aria-label"); voice.pause(); if (screen) screen.pause(); redraw(); });
-    audio.addEventListener("seeked", () => { followVoice(); redraw(); });
+    labels.onchange = redraw;
+    audio.addEventListener("play", () => { play.textContent = "Ⅱ Pause"; play.setAttribute("aria-label", "Pause"); follow(); for (const m of followers()) m.play().catch(() => {}); cancelAnimationFrame(raf); raf = requestAnimationFrame(frame); });
+    audio.addEventListener("pause", () => { play.textContent = "▶ Play"; play.removeAttribute("aria-label"); for (const m of followers()) m.pause(); redraw(); });
+    audio.addEventListener("seeked", () => { follow(); redraw(); });
     audio.addEventListener("ended", () => { if (loop.checked) { audio.currentTime = 0; audio.play(); } else redraw(); });
     audio.addEventListener("durationchange", setTotal);
 
     // Click or drag on any lane to move the playhead.
-    for (const cv of [roll, outWave, inWave]) {
+    for (const cv of [roll, outWave, inWave, ...partAudio.map((p) => p.cv)]) {
       cv.addEventListener("pointerdown", (e) => {
-        const go = (ev) => { const r = cv.getBoundingClientRect(); audio.currentTime = tOf(ev.clientX - r.left, r.width, s.total); followVoice(); redraw(); };
+        const go = (ev) => { const r = cv.getBoundingClientRect(); audio.currentTime = tOf(ev.clientX - r.left, r.width, s.total); follow(); redraw(); };
         go(e); cv.setPointerCapture(e.pointerId);
         cv.onpointermove = go; cv.onpointerup = () => { cv.onpointermove = null; };
       });
     }
-    // Keyboard, when focus is in the player and not in a field: Space/K play-pause, ←/→ 2 s, Home/End.
+    // Keyboard, when focus is in the player and not in a field: Space/K play-pause, ←/→ 2 s, Home/End, [ ] nudge the MIDI.
     document.addEventListener("keydown", (e) => {
       if (!(root.contains(e.target) || (e.target === document.body && document.querySelectorAll("[data-vane-player]").length === 1))) return;
       const tag = e.target.tagName;
@@ -445,30 +750,57 @@
       else if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); audio.currentTime = clamp(now() + (e.key === "ArrowLeft" ? -2 : 2), 0, s.total); redraw(); }
       else if (e.key === "Home") { e.preventDefault(); audio.currentTime = 0; redraw(); }
       else if (e.key === "End") { e.preventDefault(); audio.currentTime = s.total; redraw(); }
+      else if (e.code === "BracketLeft" || e.code === "BracketRight") { e.preventDefault(); setTiming(s.off + (e.code === "BracketLeft" ? -1 : 1) * (e.shiftKey ? 0.001 : 0.01), s.bpm); }
     });
     matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { th = readTheme(root); redraw(); });
     new ResizeObserver(() => redraw()).observe(views);
 
     (async () => {
       try {
-        const midiBuf = await fetchBuf(data.midi);
-        s.midi = parseMIDI(midiBuf);
-        const outBuf = data.audio ? await fetchBuf(data.audio) : await sketchOf(s.midi);
-        audio.src = URL.createObjectURL(new Blob([outBuf], { type: data.audio ? data.audioType || typeOf(data.audio) : "audio/wav" }));
-        const kinds = SOURCES.filter((src) => s.midi.has[src.id]);
-        stats.textContent = `${s.midi.notes.length} notes${s.midi.mpe ? " · MPE" : ""}${s.midi.has.bend ? " · pitch bend" : ""}${kinds.length ? " · " + kinds.map((k) => k.label).join(", ") : ""}`;
-        roll.setAttribute("aria-label", `Piano roll: ${s.midi.notes.length} notes${s.midi.has.bend ? ", bent notes drawn as pitch lines" : ""}; below it, ${kinds.length ? kinds.map((k) => k.label).join(", ") : "no breath or expression"}`);
+        const parsed = [];
+        for (const [i, p] of partsIn.entries()) {
+          if (!p.midi) throw Error(`no MIDI for ${p.name || "part " + (i + 1)}`);
+          parsed.push({ midi: retime(parseMIDI(await fetchBuf(p.midi)), 1, +p.offset || 0), name: p.name || (partsIn.length > 1 ? `Part ${i + 1}` : "") });
+        }
+        s.base = merge(parsed);
+        fileBpm.textContent = `(the file says ${+s.base.bpm.toFixed(2)}${s.base.tempoChanges ? `, then ${s.base.tempoChanges} tempo change${s.base.tempoChanges > 1 ? "s" : ""}` : ""})`;
+        setTiming(s.off, s.bpm || s.base.bpm);
+        const clockUrl = data.audio || (clockPart >= 0 ? partsIn[clockPart].audio : null);
+        const outBuf = clockUrl ? await fetchBuf(clockUrl) : await sketchOf(s.midi);
+        audio.src = URL.createObjectURL(new Blob([outBuf], { type: clockUrl ? (data.audio && data.audioType) || typeOf(clockUrl) : "audio/wav" }));
+        const kinds = SOURCES.filter((src) => s.base.has[src.id]);
+        const P = s.base.parts;
+        stats.textContent = `${s.base.notes.length} notes${P.length > 1 ? ` · ${P.length} parts` : ""}${s.base.mpe ? " · MPE" : ""}${s.base.has.bend ? " · pitch bend" : ""}${kinds.length ? " · " + kinds.map((k) => k.label).join(", ") : ""}`;
+        roll.setAttribute("aria-label", `Piano roll: ${s.base.notes.length} notes${P.length > 1 ? " in " + P.map((p) => p.name).join(", ") : ""}${s.base.has.bend ? ", bent notes drawn as pitch lines" : ""}; below it, ${kinds.length ? kinds.map((k) => k.label).join(", ") : "no breath or expression"}`);
+        if (P.length > 1) {
+          partKey.append(el("span", { text: "Parts:" }));
+          P.forEach((pt, i) => {
+            const box = el("input", { type: "checkbox", checked: true });
+            box.onchange = () => {
+              if (box.checked) s.hidden.delete(i); else s.hidden.add(i);
+              const own = partAudio.find((pa) => pa.i === i); if (own) own.el.muted = !box.checked; if (i === clockPart) audio.muted = !box.checked;
+              setTiming(s.off, s.bpm);
+            };
+            partKey.append(el("label", {}, box, el("i", { style: `background:var(--${VOICES[i % VOICES.length]})` }), pt.name));
+          });
+        } else partKey.hidden = true;
         for (const src of kinds) {
           const box = el("input", { type: "checkbox", checked: true });
           box.onchange = () => { s.show[src.id] = box.checked; redraw(); };
-          const perVoice = s.midi.mpe && (src.id === "pressure" || src.id === "slide");
-          const swatch = perVoice ? `border-top:3px ${src.id === "slide" ? "dashed" : "solid"} var(--ink2);height:0` : `background:var(--${src.token})`;
-          legend.append(el("label", {}, box, el("i", { style: swatch }), src.label + (perVoice ? " (per note)" : "")));
+          const perVoice = coloured(s.base) && (src.id === "pressure" || src.id === "slide" || (P.length > 1 && (src.id === "breath" || src.id === "expr")));
+          const swatch = perVoice ? `border-top:3px ${src.id === "slide" || src.id === "expr" ? "dashed" : "solid"} var(--ink2);height:0` : `background:var(--${src.token})`;
+          legend.append(el("label", {}, box, el("i", { style: swatch }), src.label + (perVoice ? (P.length > 1 ? " (per part)" : " (per note)") : "")));
         }
         play.disabled = stop.disabled = seek.disabled = false;
         setTotal();
         s.out = await peaksOf(outBuf); setTotal();
+        guessBtn.disabled = fitBtn.disabled = !clockUrl;
+        if (!clockUrl) guessOut.textContent = "(no recorded sound to match against)";
       } catch (e) { status.textContent = "Could not load this excerpt: " + e.message; }
+      for (const pa of partAudio) {
+        try { const buf = await fetchBuf(partsIn[pa.i].audio); pa.el.src = URL.createObjectURL(new Blob([buf], { type: typeOf(partsIn[pa.i].audio) })); pa.wave = await peaksOf(buf); redraw(); }
+        catch (e) { status.textContent = `Audio of ${partsIn[pa.i].name || "a part"} unavailable: ${e.message}`; }
+      }
       if (data.input) {
         try {
           const inBuf = await fetchBuf(data.input);
@@ -480,7 +812,8 @@
     })();
 
     return {
-      state: s, audio, voice,
+      state: s, audio, voice, setTiming, guess: () => guessAlign(s.base, s.out.env, 100), fit: () => fitAlign(s.base, s.out.env, 100),
+      exportHtml: () => exportHtml(exportData()), exportZip: () => exportZip(exportData(), fileStem),
       // A video frame (1280×720 by default), light palette, drawn off-screen. Used by tools/player-kit/video.mjs.
       frame(t, W = 1280, H = 720) {
         const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
@@ -494,9 +827,15 @@
         c.save(); c.translate(pad, 108 * k + spanH); drawRoll(c, W - 2 * pad, rollH, { ...s, labels: true }, t, th, k); c.restore();
         c.save(); c.translate(pad, 118 * k + spanH + rollH); drawWave(c, W - 2 * pad, waveH, s.out, s.total, t, th, th["vp-wave"], k); c.restore();
         c.fillStyle = th.ink2; c.font = `${17 * k}px ui-monospace, monospace`; c.fillText(`${fmt(t)} / ${fmt(s.total)}`, pad + LEFT, H - 24 * k);
-        if (s.midi) { c.fillStyle = th.ink; c.fillText(sounding(s.midi, t, s.offset).map((p) => p.text).join("  ·  "), pad + LEFT + 230 * k, H - 24 * k); }
+        c.font = `${15 * k}px system-ui, sans-serif`;
+        const url = data.pageHref || "enkerli.github.io/music-suite/excerpts/", room = W - pad - c.measureText(url).width - 24 * k - (pad + LEFT + 230 * k);
+        if (s.midi) {   // what sounds, smaller if it must be, so it never runs into the address
+          const text = sounding(s.midi, t).map((p) => p.text).join("  ·  ");
+          let size = 17; do { c.font = `${size * k}px ui-monospace, monospace`; } while (c.measureText(text).width > room && --size > 10);
+          c.fillStyle = th.ink; c.fillText(text, pad + LEFT + 230 * k, H - 24 * k, room);
+        }
         c.fillStyle = th.muted; c.font = `${15 * k}px system-ui, sans-serif`; c.textAlign = "right";
-        c.fillText(data.pageHref || "enkerli.github.io/music-suite/excerpts/", W - pad, H - 24 * k);
+        c.fillText(url, W - pad, H - 24 * k);
         return cv;
       },
       ready: () => !!(s.midi && s.out && (!data.input || s.inp)),
@@ -511,6 +850,6 @@
       players.push(mount(root, JSON.parse(json.textContent)));
     }
   }
-  window.VanePlayer = { mount, parseMIDI, players };
+  window.VanePlayer = { mount, parseMIDI, retime, merge, guessAlign, fitAlign, zip, pageOf, players };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
 })();
