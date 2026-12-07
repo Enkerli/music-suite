@@ -165,6 +165,10 @@ public:
     void setFallbackBpm(double bpm) noexcept { if (bpm > 0.0) fFallbackBpm.store(bpm, std::memory_order_relaxed); }
     void setRunWithoutTransport(bool run) noexcept { fFreeRun.store(run, std::memory_order_relaxed); }
 
+    /** Move the free-running clock to `beat` (clip beats) at the next block: the page's scrubbing.
+        While the host plays, its position rules and this is dropped. */
+    void seek(double beat) noexcept { fSeek.store(beat < 0.0 ? 0.0 : beat, std::memory_order_relaxed); }
+
     /** Clip-relative beat for the page's chord-following; -1 when not running. */
     double clipBeat() const noexcept { return fClipBeat.load(std::memory_order_relaxed); }
 
@@ -210,11 +214,21 @@ public:
             // A jump (loop, relocate) invalidates held notes.
             if (fPositionValid && std::abs(t.ppq - fExpectedNext) > blockBeats)
                 flushActive(out, 0);
+            fSeek.store(-1.0, std::memory_order_relaxed);
         }
         else
         {
-            if (! fPositionValid)
+            // A new clip while running (a change heard at once) keeps its place; a new start begins at 0.
+            if (! fPositionValid && ! fWasRunning)
                 fInternalBeat = 0.0;
+            const double to = fSeek.exchange(-1.0, std::memory_order_relaxed);
+            if (to >= 0.0)
+            {
+                flushActive(out, 0);
+                fInternalBeat = to;
+            }
+            if (fCurrent->loop && fInternalBeat >= fCurrent->lengthBeats)
+                fInternalBeat = std::fmod(fInternalBeat, fCurrent->lengthBeats);
             blockStart = fInternalBeat;
         }
         const double blockEnd = blockStart + blockBeats;
@@ -346,7 +360,7 @@ private:
     Active fActive[kMaxActive];
     int fActiveCount = 0;
 
-    std::atomic<double> fFallbackBpm { 120.0 }, fClipBeat { -1.0 }, fRunningBpm { 120.0 };
+    std::atomic<double> fFallbackBpm { 120.0 }, fClipBeat { -1.0 }, fRunningBpm { 120.0 }, fSeek { -1.0 };
     std::atomic<bool> fFreeRun { false };
     double fInternalBeat = 0.0, fExpectedNext = 0.0;
     bool fPositionValid = false, fWasRunning = false;

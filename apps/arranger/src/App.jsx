@@ -32,6 +32,7 @@ import Grid, { Legend, noteName } from "./Grid.jsx";
 import { play, padNotes, tuned, TUNINGS } from "./audio.js";
 import { midiSchedule, midiOutputs, playMidi, hasWebMidi } from "./midiout.js";
 import { createBridge } from "./bridge.js";
+import { playhead, follow, fromTick, pluginTick } from "./playhead.js";
 import { makeZip } from "./zip.js";
 import {
   readSheet, framesFor, exactFrames, clipBars, tonicPcOf, arrangementScore, leadsheetScore,
@@ -155,6 +156,18 @@ function toClip(notes, frames, { barTicks = 4 * TPB, lead = 0 } = {}) {
       pitch: n.pitch, velocity: Math.round(n.velocity ?? 96), channel: (n.channel ?? 0) + 1,
     })),
   };
+}
+
+/** A Web MIDI schedule ({ tick, bytes }) heard from `from` on: later events move back; earlier
+ *  controllers and setup come at once (the synth's state there); earlier notes are skipped. */
+function scheduleFrom(schedule, from) {
+  if (!(from > 0)) return schedule;
+  const out = [];
+  for (const e of schedule) {
+    if (e.tick >= from) out.push({ ...e, tick: e.tick - from });
+    else if ((e.bytes[0] & 0xf0) !== 0x90 && (e.bytes[0] & 0xf0) !== 0x80) out.push({ ...e, tick: 0 });
+  }
+  return out;
 }
 
 /**
@@ -318,8 +331,10 @@ export default function App() {
   function sendClip(notes, keep, fr = frames) {
     const { all, events, setup } = midiOf(notes, fr);
     if (!all.length) { bridge.send("enkerliClearClip", {}); return; }
+    const clip = toClip(all, fr, bars);
+    clipLength.current = clip.lengthBeats;
     bridge.send("enkerliSetClip", {
-      ...toClip(all, fr, bars), loop: true, keep,
+      ...clip, loop: true, keep,
       events: events.map((e) => [e.tick / TPB, ...e.bytes]),
       setup,
     });
@@ -331,16 +346,25 @@ export default function App() {
   };
   /** What is playing, so a change to how it's played can be heard at once. */
   const nowPlaying = useRef(null);
-  /** Play notes over chords: the current ones, or a suggestion's (fr). */
-  const start = (id, notes, fr = frames) => {
+  /** The playhead's clock: the plugin's last transport ({ beat, at, bpm }), the clip's length in
+   *  beats, and the page's own preview ({ startedAt, from }, ms and ticks). */
+  const transportAt = useRef({ beat: -1, at: 0, bpm: 120 });
+  const clipLength = useRef(0);
+  const previewClock = useRef({ startedAt: 0, from: 0 });
+  const lastSeek = useRef(0);
+  /** Play notes over chords: the current ones, or a suggestion's (fr), from the cue (`from`, ticks). */
+  const start = (id, notes, fr = frames, from = playhead.get().cue) => {
     stop();
     nowPlaying.current = { id, notes, fr };
     if (inPlugin) {
       // Audition through the host: locked to its beats while it plays (and
       // from whenever it starts); while it's stopped, on the plugin's own
       // clock at the page's tempo, or silent until its Play (waitForHost).
+      // The seek starts its own clock at the cue (the host's position rules while it plays).
       sendClip(notes, false, fr);
       bridge.send("consortAudition", { on: true, bpm });
+      bridge.send("consortSeek", { beat: (from + (bars.lead ?? 0)) / TPB });
+      transportAt.current = { beat: (from + (bars.lead ?? 0)) / TPB, at: performance.now(), bpm };
       setPlaying(id);
       return;
     }
@@ -348,14 +372,52 @@ export default function App() {
     let h;
     if (midiOut) {
       const m = midiOf(notes, fr);
-      h = playMidi(midiOut, midiSchedule(m.all, m), { bpm, ticksPerBeat: TPB });
-    } else h = play(tuned([...playedOf(notes), ...(withPad ? padNotes(fr) : [])], fr, tuning).notes, { bpm, ticksPerBeat: TPB });
+      h = playMidi(midiOut, scheduleFrom(midiSchedule(m.all, m), from), { bpm, ticksPerBeat: TPB });
+    } else h = play(fromTick(tuned([...playedOf(notes), ...(withPad ? padNotes(fr) : [])], fr, tuning).notes, from), { bpm, ticksPerBeat: TPB });
     if (!h) { setMessage("That MIDI output is gone: choose another, or this page's sound."); setMidiOut(""); return; }
     player.current = h;
+    previewClock.current = { startedAt: performance.now() + 80, from }; // play() and playMidi() start 80 ms ahead
     setPlaying(id);
     h.done.then(() => { if (player.current === h) { player.current = null; setPlaying(null); } });
   };
   const toggle = (id, notes, fr = frames) => (playing === id ? stop() : start(id, notes, fr));
+
+  /** The playhead follows what plays: the plugin's transport, or the page's own preview. */
+  useEffect(() => {
+    if (!playing) { follow(null); return undefined; }
+    follow({
+      id: playing,
+      tick: () => {
+        const now = performance.now();
+        if (inPlugin) {
+          const t = pluginTick(transportAt.current, now, clipLength.current, TPB);
+          return t === null ? null : Math.max(0, t - (bars.lead ?? 0));
+        }
+        const c = previewClock.current;
+        return c.from + Math.max(0, now - c.startedAt) / 60000 * bpm * TPB;
+      },
+    });
+    return () => follow(null);
+  }, [playing, bpm]); // eslint-disable-line react-hooks/exhaustive-deps -- the clock reads refs
+
+  /** Scrubbing (a grid's chord row): the cue moves; what plays jumps there, a few times a second while dragging. */
+  function seek(tick, final) {
+    playhead.set({ cue: tick });
+    const c = nowPlaying.current;
+    if (!playing || !c || c.id !== playing) return;
+    const now = performance.now();
+    if (!final && now - lastSeek.current < 120) return;
+    lastSeek.current = now;
+    if (inPlugin) {
+      if (host?.audition === "host") {
+        if (final) setMessage("While the host plays, its playhead decides where Consort is: move the host's.");
+        return;
+      }
+      const beat = (tick + (bars.lead ?? 0)) / TPB;
+      bridge.send("consortSeek", { beat });
+      transportAt.current = { beat, at: now, bpm: transportAt.current.bpm || bpm };
+    } else start(c.id, c.notes, c.fr, tick);
+  }
 
   function newProgression() {
     const s = progSeed + 1;
@@ -743,8 +805,11 @@ export default function App() {
     const offs = [
       // The session's state (null in a new instance): restore, then start sending.
       bridge.on("state", (s) => { if (s && s.v === 1) restore(s); setHydrated(true); }),
-      bridge.on("transport", (t) => setHost((h) => (h && h.bpm === t.bpm && h.playing === t.playing && h.audition === t.audition
-        ? h : { bpm: t.bpm, playing: !!t.playing, audition: t.audition ?? "off" }))),
+      bridge.on("transport", (t) => {
+        transportAt.current = { beat: t.beat, at: performance.now(), bpm: t.bpm };
+        setHost((h) => (h && h.bpm === t.bpm && h.playing === t.playing && h.audition === t.audition
+        ? h : { bpm: t.bpm, playing: !!t.playing, audition: t.audition ?? "off" }));
+      }),
       bridge.on("consortCapture", (d) => {
         if (!rec.current) return;
         rec.current.events.push(...(d?.events ?? []));
@@ -826,7 +891,7 @@ export default function App() {
   useEffect(() => {
     const c = nowPlaying.current;
     if (!playing || !c || c.id !== playing) return undefined;
-    const t = setTimeout(() => { if (inPlugin) sendClip(c.notes, false, c.fr); else start(c.id, c.notes, c.fr); }, inPlugin ? 100 : 300);
+    const t = setTimeout(() => { if (inPlugin) sendClip(c.notes, false, c.fr); else start(c.id, c.notes, c.fr, playhead.get().tick ?? undefined); }, inPlugin ? 100 : 300);
     return () => clearTimeout(t);
   }, [performKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -1015,6 +1080,7 @@ export default function App() {
                   </div>
                   <p className="ar-note ar-mono">{v.suggestion.leadsheet}</p>
                   <Grid parts={melodyAsPart(cLine.notes)} frames={v.suggestion.frames} height={110} degrees={degreesOf(melodyAsPart(cLine.notes), v.suggestion.frames)}
+                    playId={`c${i}`} onSeek={seek}
                     label={`Chords ${String.fromCharCode(65 + i)}: ${v.suggestion.leadsheet}`} />
                   <details>
                     <summary>Why these chords</summary>
@@ -1110,7 +1176,7 @@ export default function App() {
                 <button className="es-btn es-small" onClick={() => saveMidi(melodyFile(i))} aria-label={`Save melody ${LETTER(i)} as MIDI`}>MIDI</button>
               </div>
               <Grid parts={melodyAsPart(v.melody.notes)} frames={frames} barTicks={bars.barTicks} pickup={sheet?.pickup ?? 0} height={110}
-                degrees={degreesOf(melodyAsPart(v.melody.notes), frames)}
+                degrees={degreesOf(melodyAsPart(v.melody.notes), frames)} playId={`m${i}`} onSeek={seek}
                 label={`Melody ${String.fromCharCode(65 + i)}: ${v.melody.notes.map((n) => noteName(n.pitch)).join(" ")}`} />
             </li>
           ))}
@@ -1173,7 +1239,7 @@ export default function App() {
                     <button className="es-btn es-small" onClick={() => saveScore(arrangementScoreFile(i))} aria-label={`Save version ${i + 1} as a score (MusicXML)`}>MusicXML</button>
                   </div>
                   <Grid parts={partsOf(v.result)} frames={frames} barTicks={bars.barTicks} pickup={sheet?.pickup ?? 0} height={200} label={`Voicing ${i + 1}`}
-                    degrees={degreesOf(partsOf(v.result), frames)}
+                    degrees={degreesOf(partsOf(v.result), frames)} playId={`a${i}`} onSeek={seek}
                     highlight={aPick === i ? note : null} onPick={aPick === i ? setNote : undefined} />
                 </li>
               ))}

@@ -5,8 +5,14 @@
  * `degrees`, a lane per part runs underneath: each note's degree over its
  * chord, and the kind of non-chord tone it is (PT, NT, SUS…), whose notes
  * are also outlined in the grid.
+ *
+ * With `playId`, the playhead runs across it while that version plays, and the
+ * cue (where the next Play starts) shows while nothing plays. With `onSeek`,
+ * the chord row is a scrub strip: click or drag along it (or focus it and use
+ * the arrow keys) to move the playhead.
  */
-import React from "react";
+import React, { useSyncExternalStore } from "react";
+import { playhead } from "./playhead.js";
 import { NCT_SHORT, NCT_WORDS } from "@enkerli/arrange";
 
 export const PART_COLORS = [
@@ -20,9 +26,10 @@ export const noteName = (n) => `${NAMES[((n % 12) + 12) % 12]}${Math.floor(n / 1
  *           frames: {start,end,chord:{symbol}}[], ticksPerBeat?: number,
  *           beatsPerBar?: number, barTicks?: number, pickup?: number, height?: number, label: string,
  *           highlight?: number|null, onPick?: (tick:number)=>void,
+ *           playId?: string, onSeek?: (tick:number, final:boolean)=>void,
  *           degrees?: ({degree,chordTone,nct,chord}|null)[][] }} props   (labelLine's, a list per part)
  */
-export default function Grid({ parts, frames, ticksPerBeat = 480, beatsPerBar = 4, barTicks, pickup = 0, height = 180, label, highlight = null, onPick, degrees }) {
+export default function Grid({ parts, frames, ticksPerBeat = 480, beatsPerBar = 4, barTicks, pickup = 0, height = 180, label, highlight = null, onPick, degrees, playId, onSeek }) {
   const all = parts.flatMap((p) => p.notes);
   if (!all.length) return null;
   const end = Math.max(frames[frames.length - 1]?.end ?? 0, ...all.map((n) => n.startTick + n.durationTicks));
@@ -59,6 +66,8 @@ export default function Grid({ parts, frames, ticksPerBeat = 480, beatsPerBar = 
       {highlight !== null && (
         <rect x={x(highlight)} y={top - 4} width={6} height={gridH - top + 4} className="ar-grid-now" />
       )}
+      {playId && <Playhead id={playId} x={x} y1={top - 4} y2={gridH} end={end} />}
+      {onSeek && <Scrub W={W} left={left} top={top} end={end} beat={ticksPerBeat} onSeek={onSeek} label={label} />}
       {parts.map((p, pi) => p.notes.map((n, i) => {
         const d = degrees?.[pi]?.[i];
         return (
@@ -79,6 +88,45 @@ export default function Grid({ parts, frames, ticksPerBeat = 480, beatsPerBar = 
 }
 
 /** " — 3 over C7", " — 11 over C, passing tone", or "" without a label. */
+/** The playhead while this grid's version plays; the cue (dashed) while nothing plays. */
+function Playhead({ id, x, y1, y2, end }) {
+  const s = useSyncExternalStore(playhead.subscribe, playhead.get);
+  const here = s.id === id && s.tick !== null;
+  const t = here ? s.tick : s.id === null && s.cue > 0 ? s.cue : null;
+  if (t === null || t > end) return null;
+  return <line x1={x(t)} x2={x(t)} y1={y1} y2={y2} className={here ? "ar-grid-playhead" : "ar-grid-cue"} />;
+}
+
+/** The chord row as a strip to scrub along: pointer, or arrow keys (a beat; Shift: a bar's worth of 4). */
+function Scrub({ W, left, top, end, beat, onSeek, label }) {
+  const s = useSyncExternalStore(playhead.subscribe, playhead.get);
+  const at = (e) => {
+    const r = e.currentTarget.ownerSVGElement.getBoundingClientRect();
+    const vx = ((e.clientX - r.left) / r.width) * W;
+    return Math.round(Math.max(0, Math.min(end, ((vx - left) / (W - left - 4)) * end)));
+  };
+  const now = s.tick ?? s.cue ?? 0;
+  return (
+    <rect
+      x={left} y={0} width={W - left} height={top} className="ar-grid-scrub" tabIndex={0}
+      role="slider" aria-label={`Playhead, ${label}`} aria-valuemin={0} aria-valuemax={Math.round(end / beat)}
+      aria-valuenow={Math.round(now / beat)} aria-valuetext={`beat ${Math.floor(now / beat) + 1}`}
+      onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); onSeek(at(e), false); }}
+      onPointerMove={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) onSeek(at(e), false); }}
+      onPointerUp={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) onSeek(at(e), true); }}
+      onKeyDown={(e) => {
+        const step = e.shiftKey ? 4 * beat : beat;
+        const k = { ArrowLeft: now - step, ArrowRight: now + step, Home: 0, End: end }[e.key];
+        if (k === undefined) return;
+        e.preventDefault();
+        onSeek(Math.max(0, Math.min(end, Math.round(k / beat) * beat)), true);
+      }}
+    >
+      <title>Click or drag along the chords to move the playhead</title>
+    </rect>
+  );
+}
+
 function describe(d) {
   if (!d) return "";
   return ` — ${d.degree} over ${d.chord}${d.nct ? `, ${NCT_WORDS[d.nct]}` : d.chordTone ? "" : " (a tension)"}`;
