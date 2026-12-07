@@ -20,12 +20,27 @@ export interface RealizeContext {
   beatsPerBar?: number;
   /** Swing when the role gives none: 2/3 a triplet swing (default), 0.5 straight. */
   swing?: number;
-  /** The key, for diatonic motion: tonic pitch class and mode (default C major). */
-  key?: { tonicPc: number; mode: "major" | "minor" };
+  /** The key, for diatonic motion: tonic pitch class and mode (default C major). A church
+   *  mode on the tonic (A mixolydian: A B C# D E F# G) suits a modal tune whose chords are
+   *  read in major or minor. */
+  key?: RoleKey;
 }
 
+/** Scales for diatonic motion: major and minor, and the church modes on the tonic. */
+export const ROLE_MODES = ["major", "minor", "ionian", "dorian", "phrygian", "lydian", "mixolydian", "aeolian", "locrian"] as const;
+export type RoleMode = (typeof ROLE_MODES)[number];
+export interface RoleKey { tonicPc: number; mode: RoleMode }
+
 const mod12 = (n: number) => ((n % 12) + 12) % 12;
-const SCALES = { major: [0, 2, 4, 5, 7, 9, 11], minor: [0, 2, 3, 5, 7, 8, 10] } as const;
+const MAJOR = [0, 2, 4, 5, 7, 9, 11] as const;
+/** The major scale started on its k-th degree, as steps above that degree. */
+const rotate = (k: number) => MAJOR.map((_, i) => mod12(MAJOR[(i + k) % 7]! - MAJOR[k]!));
+const SCALES: Record<RoleMode, readonly number[]> = {
+  major: MAJOR, ionian: MAJOR, dorian: rotate(1), phrygian: rotate(2), lydian: rotate(3),
+  mixolydian: rotate(4), minor: rotate(5), aeolian: rotate(5), locrian: rotate(6),
+};
+/** A mode's scale, as semitones above its tonic. */
+export const modeScale = (mode: RoleMode): readonly number[] => SCALES[mode] ?? MAJOR;
 /** Semitones above the root for degrees that are not the chord's own. */
 const INTERVALS: Record<string, number> = {
   "♭2": 1, "2": 2, "9": 2, "♭3": 3, "3": 4, "4": 5, "11": 5, "♯11": 6, "♭5": 6, "5": 7, "♯5": 8,
@@ -258,9 +273,9 @@ function pitchesOf(spec: RoleSpec, onsets: readonly Onset[], voiced: readonly Me
 }
 
 /** A degree-number interval (-3 a third below, 2 a second above) in the key's scale. */
-function diatonicStep(pitch: number, interval: number, key: { tonicPc: number; mode: "major" | "minor" }): number {
+function diatonicStep(pitch: number, interval: number, key: RoleKey): number {
   if (interval === 0 || Math.abs(interval) === 1) return pitch;
-  const scale = SCALES[key.mode];
+  const scale = modeScale(key.mode);
   const rel = mod12(pitch - key.tonicPc);
   // The scale degree at or just below the pitch (a chromatic note moves from there).
   let idx = 0;
@@ -273,11 +288,11 @@ function diatonicStep(pitch: number, interval: number, key: { tonicPc: number; m
 }
 
 /** The scale tone next to `target`, on the side `from` (-1 below, 1 above). */
-function scaleNeighbour(target: number, from: number, key: { tonicPc: number; mode: "major" | "minor" }): number {
-  const scale = SCALES[key.mode];
+function scaleNeighbour(target: number, from: number, key: RoleKey): number {
+  const scale = modeScale(key.mode);
   for (let d = 1; d <= 2; d++) {
     const q = target + from * d;
-    if ((scale as readonly number[]).includes(mod12(q - key.tonicPc))) return q;
+    if (scale.includes(mod12(q - key.tonicPc))) return q;
   }
   return target + from * 2;
 }

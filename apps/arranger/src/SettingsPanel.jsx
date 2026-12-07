@@ -4,7 +4,7 @@
  * of them and come back to it.
  */
 import React, { useState } from "react";
-import { SECTIONS, sectionStyle, leadIndex, ROLES, ROLE_WORDS, ROLE_LIBRARY } from "@enkerli/arrange";
+import { SECTIONS, sectionStyle, leadIndex, ROLES, ROLE_WORDS, ROLE_LIBRARY, ROLE_MODES } from "@enkerli/arrange";
 import { noteName } from "./Grid.jsx";
 import { TECHNIQUE_CHOICES, FORM_CHOICES, RHYTHM_CHOICES, SWING_PRESETS, DEFAULT_SETTINGS } from "./settings.js";
 
@@ -143,7 +143,10 @@ export function ExpressionSettings({ settings, edit, midi, inPlugin }) {
  * Roles: what each part does with the notes it was voiced (the lead keeps the melody).
  * They change the versions as they are, at once: no new versions needed.
  */
-export function RoleSettings({ sectionId, parts, settings, edit }) {
+/** The modes on the tonic a diatonic role may move in, beside the key's own major or minor. */
+const SCALE_MODES = ROLE_MODES.filter((m) => m !== "major" && m !== "minor");
+
+export function RoleSettings({ sectionId, parts, settings, edit, tonic, mode }) {
   if (!parts?.length) return null;
   const roles = settings.roles[sectionId] ?? {};
   const li = leadIndex(parts);
@@ -165,6 +168,13 @@ export function RoleSettings({ sectionId, parts, settings, edit }) {
           )}
         </label>
       ))}
+      <label className="ar-field" title="The scale the diatonic roles (tamdilam thirds, walking) move in: the key's major or minor, or a mode on its tonic, for a modal tune (A mixolydian takes G, not G#)">
+        <span>Scale</span>
+        <select className="es-control" value={settings.roleScale} onChange={(e) => edit((s) => { s.roleScale = e.target.value; })}>
+          <option value="key">the key's ({tonic ? `${tonic} ` : ""}{mode ?? "major"})</option>
+          {SCALE_MODES.map((m) => <option key={m} value={m}>{tonic ? `${tonic} ` : ""}{m}</option>)}
+        </select>
+      </label>
     </div>
   );
 }

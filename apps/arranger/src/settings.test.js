@@ -14,3 +14,12 @@ describe("recording's grid", () => {
     expect(sanitizeSettings({ melody: { recordGrid: "quintuplets" } }).melody.recordGrid).toBe("sixteenths");
   });
 });
+
+describe("the roles' scale", () => {
+  it("is the key's unless a known mode is saved", () => {
+    expect(sanitizeSettings({}).roleScale).toBe("key");
+    expect(sanitizeSettings({ roleScale: "mixolydian" }).roleScale).toBe("mixolydian");
+    expect(sanitizeSettings({ roleScale: "blues" }).roleScale).toBe("key");
+    expect(sanitizeSettings({ roleScale: "minor" }).roleScale).toBe("key");
+  });
+});

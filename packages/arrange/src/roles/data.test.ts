@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  applyRoles, framesFromLeadsheet, readRole, realizeRole, sanitizeRoles, ROLE_LIBRARY, ROLES, ROLE_WORDS, BARBERSHOP,
+  applyRoles, framesFromLeadsheet, modeScale, readRole, realizeRole, sanitizeRoles, ROLE_LIBRARY, ROLE_MODES, ROLES, ROLE_WORDS, BARBERSHOP,
   type MelodyNote, type RoleSpec,
 } from "../index.js";
 
@@ -91,6 +91,22 @@ describe("new roles", () => {
     expect(t.map((x) => x.pitch)).toEqual([69, 71, 72, 71, 69, 67, 69]);
   });
 
+  it("tamdilam above: a third above in the mode, not the chords' key", () => {
+    const wide = { range: [40, 90] as [number, number], comfortable: [40, 90] as [number, number] };
+    // C5 D5 E5 D5 C5 B4 C5, a third above in G mixolydian (G A B C D E F): E5 F5 G5 F5 E5 D5 E5.
+    const mixo = realizeRole(spec("tamdilam-above"), [n(0, 16, 76)], { ...ctx, part: wide, key: { tonicPc: 7, mode: "mixolydian" } });
+    expect(mixo.map((x) => x.pitch)).toEqual([76, 77, 79, 77, 76, 74, 76]);
+    // In G major the same line takes F#.
+    const major = realizeRole(spec("tamdilam-above"), [n(0, 16, 76)], { ...ctx, part: wide, key: { tonicPc: 7, mode: "major" } });
+    expect(major.map((x) => x.pitch)).toEqual([76, 78, 79, 78, 76, 74, 76]);
+  });
+
+  it("unison: the lead's notes, an octave or two away in a lower part", () => {
+    const u = realizeRole(spec("unison"), voicedBass, ctx);
+    expect(u.map((x) => x.startTick)).toEqual(lead.map((x) => x.startTick));
+    expect(u.map((x) => x.pitch)).toEqual(lead.map((x) => x.pitch - 24));
+  });
+
   it("Éthiopiques: the lead an octave below", () => {
     const e = realizeRole(spec("ethiopiques"), [n(0, 16, 60)], { ...ctx, part: mid });
     expect(e.map((x) => x.pitch)).toEqual(lead.map((x) => x.pitch - 12));
@@ -103,5 +119,19 @@ describe("new roles", () => {
     const r = applyRoles({ parts }, { bass: "pedal" }, { frames, beatsPerBar: 4, extra: [pedal] });
     const b = r.parts.find((p) => p.part.id === "bass")!.notes;
     expect(new Set(b.map((x) => x.pitch % 12))).toEqual(new Set([0]));
+  });
+});
+
+describe("modes for diatonic roles", () => {
+  it("the church modes are the major scale from each degree; minor is aeolian", () => {
+    expect(ROLE_MODES).toContain("mixolydian");
+    expect(modeScale("major")).toEqual([0, 2, 4, 5, 7, 9, 11]);
+    expect(modeScale("dorian")).toEqual([0, 2, 3, 5, 7, 9, 10]);
+    expect(modeScale("phrygian")).toEqual([0, 1, 3, 5, 7, 8, 10]);
+    expect(modeScale("lydian")).toEqual([0, 2, 4, 6, 7, 9, 11]);
+    expect(modeScale("mixolydian")).toEqual([0, 2, 4, 5, 7, 9, 10]);
+    expect(modeScale("minor")).toEqual([0, 2, 3, 5, 7, 8, 10]);
+    expect(modeScale("aeolian")).toEqual(modeScale("minor"));
+    expect(modeScale("locrian")).toEqual([0, 1, 3, 5, 6, 8, 10]);
   });
 });
