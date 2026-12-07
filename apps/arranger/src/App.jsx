@@ -308,7 +308,7 @@ export default function App() {
     const parts = chans.map((c) => ({ notes: groups.get(c), lead: c === leadCh, channel: c }));
     const played = perform(parts, {
       ticksPerBeat: TPB, beatsPerBar: bars.barTicks / TPB, barStart: sheet?.pickup ?? 0, bpm, seed: p.take,
-      swing: p.swing, accents: p.accents, jazzAccents: p.jazzAccents, blend: p.blend,
+      swing: p.swing, lilt: p.lilt, drift: p.drift, accents: p.accents, jazzAccents: p.jazzAccents, blend: p.blend,
       timing: p.timing, dynamics: p.dynamics, vibrato: p.vibrato, tremolo: p.tremolo, scoop: p.scoop,
       output: mpe ? "mpe" : "section",
     });

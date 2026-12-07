@@ -4,7 +4,7 @@
  * of them and come back to it.
  */
 import React, { useState } from "react";
-import { SECTIONS, sectionStyle, leadIndex, ROLES, ROLE_WORDS, ROLE_LIBRARY, ROLE_MODES } from "@enkerli/arrange";
+import { SECTIONS, sectionStyle, leadIndex, ROLES, ROLE_WORDS, ROLE_LIBRARY, ROLE_MODES, FEELS } from "@enkerli/arrange";
 import { noteName } from "./Grid.jsx";
 import { TECHNIQUE_CHOICES, FORM_CHOICES, RHYTHM_CHOICES, SWING_PRESETS, DEFAULT_SETTINGS } from "./settings.js";
 
@@ -62,6 +62,15 @@ export function MelodySettings({ settings, edit, inPlugin }) {
   );
 }
 
+/** Sets the performance to a feel (FEELS in perform.ts) and plays it. */
+export function applyFeel(s, id) {
+  const f = FEELS[id];
+  if (!f) return;
+  Object.assign(s.perform, { swing: f.swing, lilt: f.lilt, drift: f.drift, timing: f.timing, on: true });
+}
+const FEEL_WORDS = { turlutte: "turlutte" };
+const feelIs = (p, id) => { const f = FEELS[id]; return !!f && p.swing === f.swing && p.lilt === f.lilt && p.drift === f.drift; };
+
 /**
  * How what is written is played (docs/CONSORT_EXPRESSION.md): the A/B switch and the swing
  * presets in the open, everything else under "Expression settings". The written notes don't
@@ -84,6 +93,14 @@ export function PlayedSwitch({ settings, edit }) {
             disabled={!p.on} onClick={() => edit((s) => { s.perform.swing = r; })}>{label}</button>
         ))}
       </div>
+      <span className="ar-field-label">Feel</span>
+      <div className="ar-seg" role="group" aria-label="Feel">
+        {Object.keys(FEELS).map((id) => (
+          <button key={id} className="es-btn es-small" aria-pressed={feelIs(p, id)} disabled={!p.on}
+            title="The singers' lilt: swing at about 1.38:1, moving from beat to beat; the tempo breathing a little; looser timing"
+            onClick={() => edit((s) => { applyFeel(s, id); })}>{FEEL_WORDS[id] ?? id}</button>
+        ))}
+      </div>
       <button className="es-btn es-small" disabled={!p.on} title="The same settings, other microtiming and dynamics"
         onClick={() => edit((s) => { s.perform.take += 1; })}>Another take</button>
     </div>
@@ -99,6 +116,8 @@ export function ExpressionSettings({ settings, edit, midi, inPlugin }) {
       <summary>Expression settings</summary>
       <div className="ar-row">
         <Slider label="Swing (long:short)" value={p.swing} min={1} max={3} step={0.05} show={(x) => x.toFixed(2)} onChange={(x) => set((q) => { q.swing = x; })} />
+        <Slider label="Lilt (swing moving beat to beat)" value={p.lilt} min={0} max={1} step={0.05} show={pct} onChange={(x) => set((q) => { q.lilt = x; })} />
+        <Slider label="Tempo drift" value={p.drift} min={0} max={1} step={0.05} show={pct} onChange={(x) => set((q) => { q.drift = x; })} />
         <Slider label="Strong-beat accents" value={p.accents} min={0} max={1} step={0.05} show={pct} onChange={(x) => set((q) => { q.accents = x; })} />
         <Slider label="Jazz accents (top notes, syncopations)" value={p.jazzAccents} min={0} max={1} step={0.05} show={pct} onChange={(x) => set((q) => { q.jazzAccents = x; })} />
         <Slider label="Blend (melody forward)" value={p.blend} min={0} max={1} step={0.05} show={pct} onChange={(x) => set((q) => { q.blend = x; })} />
@@ -162,6 +181,9 @@ export function RoleSettings({ sectionId, parts, settings, edit, tonic, mode }) 
                 const r = { ...(s.roles[sectionId] ?? {}) };
                 if (e.target.value === "voiced") delete r[p.id]; else r[p.id] = e.target.value;
                 if (Object.keys(r).length) s.roles[sectionId] = r; else delete s.roles[sectionId];
+                // A role that names a feel brings it: the turlutte roles, the singers' lilt and swing.
+                const feel = ROLE_LIBRARY.find((x) => x.id === e.target.value)?.feel;
+                if (feel) applyFeel(s, feel);
               })}>
               {ROLES.map((r) => <option key={r} value={r} title={ROLE_LIBRARY.find((x) => x.id === r)?.about}>{ROLE_WORDS[r]}</option>)}
             </select>

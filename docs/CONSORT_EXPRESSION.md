@@ -51,6 +51,8 @@ Every piece below is its own exported function with its own tests.
 | piece | what it does | control on the page | default |
 |---|---|---|---|
 | **Swing** | eighth pairs become long-short at a ratio: the offbeat eighth moves to r/(1+r) of the beat. Notes on the binary grid move (sixteenths proportionally); tuplets stay where they are. Ends move with the next onset. | slider 1–3 plus presets: straight, 1.5, 2:1, 2.5, 3 | 1 (straight) |
+| **Lilt** | the swing moves from beat to beat, every part together (a correlated walk of the offbeat around its swing point), as singers' lilt does | 0–100% (100% ≈ ±6% of the beat) | 0 |
+| **Tempo drift** | the tempo breathes, a percent or so from bar to bar, every part together; the offset is pulled back each bar, so it stays within ±80 ms of the set tempo (and of a host's grid) | 0–100% (100% = the turlutte singers' drift) | 0 |
 | **Strong-beat accents** | velocity follows metric weight: bar downbeat > beat 3 > beats 2 and 4 > offbeat eighths > the rest | 0–100% | 50% |
 | **Jazz accents** | on the lead line: its top notes (a peak above both neighbours), syncopations (an offbeat note held across the next beat), the first note after a rest; offbeat notes lower than both neighbours in a run of short notes are ghosted. Every part follows the lead's accent at that onset, as a section phrases together. | 0–100% | 40% |
 | **Blend** | the lead forward, the inner voices beneath it, the bottom voice in between (it carries the harmony's floor) | 0–100% | 50% |
@@ -63,6 +65,19 @@ Every piece below is its own exported function with its own tests.
 | **Slide (CC74)** | brightness that follows the pressure and the accent | follows the above | |
 
 Defaults are a place to start; Alex sets them by ear.
+
+## Feels
+
+A feel is settings that go together, learned from players or singers (`FEELS` in `perform.ts`).
+The page shows them as buttons beside the swing presets, and a role can name one (`RoleSpec.feel`):
+picking the role applies it.
+
+| feel | swing | lilt | drift | timing | learned from |
+|---|---|---|---|---|---|
+| **turlutte** | 1.38 (the offbeat at 0.58) | 100% | 100% | 60% | the lead singer of a *Turlutte des 33 voleurs* recording: offbeat at 0.58 of the beat (IQR 0.085), tempo moving about 3 bpm from bar to bar at about 209, onsets within about 23 ms |
+
+The turlutte roles (`tamdilam`, `tamdilam-above`, `unison`) bring the turlutte feel.
+On the singer's own line, the feel plays the offbeat at 0.575 (IQR 0.095) and moves the tempo 2.5–3.5 bpm from bar to bar.
 
 ## Output: section or MPE
 

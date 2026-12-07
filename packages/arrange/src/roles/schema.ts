@@ -5,6 +5,8 @@
  * the field's path, never ignoring them (docs/CONSORT_NEXT_BRIEF.md §5).
  */
 
+import { FEELS, type FeelId } from "../perform.js";
+
 export const ROLE_SCHEMA_VERSION = 1;
 
 export type RoleRhythm =
@@ -40,6 +42,8 @@ export interface RoleSpec {
   duration: RoleDuration;
   pitch: RolePitch;
   register?: "comfortable" | "range";
+  /** How it is played when picked: a feel from FEELS (perform.ts), e.g. "turlutte". */
+  feel?: FeelId;
 }
 
 /** Chord degrees a role may name: R, 3, 5 and 7 are the chord's own (a minor chord's 3 is its ♭3). */
@@ -116,7 +120,7 @@ const TOP: Fields = {
   duration: (v, p, e) => checkKind(v, p, DURATIONS, e),
   pitch: (v, p, e) => checkKind(v, p, PITCHES, e),
 };
-const TOP_OPTIONAL: Fields = { about: str, source: str, register: oneOf("comfortable", "range") };
+const TOP_OPTIONAL: Fields = { about: str, source: str, register: oneOf("comfortable", "range"), feel: oneOf(...Object.keys(FEELS)) };
 
 /** A role from anything (a file, a host, an agent): the spec, or every problem with its path. */
 export function validateRole(x: unknown, parse?: (upi: string) => { ok: boolean; steps: number[]; error?: string }):
