@@ -77,6 +77,7 @@ export const PAGE_TO_SHELL = {
   enkerliOpenFile: { check: fields({ patterns: [str, "a string", true] }), doc: "Open through the native picker; answer comes as `fileOpened`." },
   consortFreeRun: { check: onBpm, doc: "Run the clip on the shell's own clock (recording over the chords)." },
   consortAudition: { check: onBpm, doc: "Audition on/off: with the host while it plays, else own clock unless waiting." },
+  consortSeek: { check: fields({ beat: [(v) => num(v) && v >= 0, "a number ≥ 0 (clip beats)"] }), doc: "Move a free-running audition to this clip beat (scrubbing). Ignored while the host plays." },
   consortWaitForHost: { check: fields({ on: [bool, "a boolean"] }), doc: "Auditions wait for the host's Play instead of the own clock." },
   consortRecord: { check: onBpm, doc: "Start/stop a recording; the free clock restarts at beat 0." },
 };

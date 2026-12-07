@@ -355,6 +355,7 @@ static void testMessages()
     CHECK(opened.text("name") == "x.mxl" && enkerli::base64Decode(opened.text("b64"), back) && back == std::vector<uint8_t>({ 1, 2, 3, 250 }), "fileOpened round-trips");
 
     CHECK(wire("enkerli {\"id\":\"consortAudition\",\"payload\":{\"on\":true,\"bpm\":90}}") && std::string(p.auditionState()) == "free", "consortAudition");
+    CHECK(wire("enkerli {\"id\":\"consortSeek\",\"payload\":{\"beat\":2.5}}"), "consortSeek");
     CHECK(wire("enkerli {\"id\":\"consortWaitForHost\",\"payload\":{\"on\":true}}") && std::string(p.auditionState()) == "waiting", "consortWaitForHost");
     CHECK(wire("enkerli {\"id\":\"consortFreeRun\",\"payload\":{\"on\":true,\"bpm\":100}}"), "consortFreeRun");
     CHECK(wire("enkerli {\"id\":\"consortRecord\",\"payload\":{\"on\":true}}"), "consortRecord");

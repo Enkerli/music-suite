@@ -32,6 +32,11 @@ body { margin: 0; background: var(--es-bg); }
 .ar-grid-label, .ar-grid-chord { fill: var(--es-fg-muted); font-family: var(--es-font-mono); font-size: 11px; }
 .ar-grid-chord { fill: var(--es-fg-2); }
 .ar-grid-now { fill: var(--es-accent); opacity: 0.35; }
+.ar-grid-playhead { stroke: var(--es-fg); stroke-width: 2; pointer-events: none; }
+.ar-grid-cue { stroke: var(--es-fg-2); stroke-width: 1.5; stroke-dasharray: 4 3; pointer-events: none; }
+.ar-grid-scrub { fill: transparent; cursor: col-resize; touch-action: none; }
+.ar-grid-scrub:hover { fill: var(--es-border-soft); opacity: 0.5; }
+.ar-grid-scrub:focus-visible { outline: none; fill: var(--es-accent); opacity: 0.2; }
 .ar-grid rect[style] { cursor: default; }
 .ar-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--es-space-3); font-size: var(--es-text-sm); color: var(--es-fg-2); }
 .ar-legend li { display: inline-flex; align-items: center; gap: var(--es-space-1); }

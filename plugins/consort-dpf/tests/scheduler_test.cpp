@@ -189,6 +189,32 @@ static void testFreeRunWithoutHost()
     CHECK(ons == 4, "4 ons at 90 bpm, got %d", ons);
 }
 
+static void testSeekAndSwapKeepPlace()
+{
+    std::puts("free run: a seek moves the clock; a new clip while running keeps its place");
+    ClipScheduler s; s.setClip(fourNotes()); s.setFallbackBpm(120.0); s.setRunWithoutTransport(true);
+    Host h(s); h.bpm = 120.0;
+    h.run(h.beatToFrame(0.5), false, false, 64, 64);
+    s.seek(2.0);
+    const long at = h.frame;
+    h.run(64, false, false, 64, 64);
+    bool onAt2 = false;
+    for (const Out& e : h.events) if (isOn(e) && e.frame == at && e.d1 == 68) onAt2 = true;
+    CHECK(onAt2, "the note at beat 2 starts at the seek");
+    CHECK(std::abs(s.clipBeat() - 2.0) < 0.01, "clip beat after seek: %f", s.clipBeat());
+    h.run(h.beatToFrame(0.5), false, false, 64, 64);           // now about beat 2.5
+    s.setClip(fourNotes(0.4));
+    h.run(64, false, false, 64, 64);
+    CHECK(s.clipBeat() > 2.4 && s.clipBeat() < 2.7, "a swap keeps its place: %f", s.clipBeat());
+    s.seek(9.0);                                                  // past the 4-beat loop: wraps
+    h.run(64, false, false, 64, 64);
+    CHECK(std::abs(s.clipBeat() - 1.0) < 0.01, "a seek past the end wraps: %f", s.clipBeat());
+    s.setRunWithoutTransport(false);
+    h.run(2048, false, false);
+    s.reclaim();
+    CHECK(checkBalance(h.events, "seek") == 0, "left sounding after seeks and stop");
+}
+
 static void testPageChannels()
 {
     std::puts("page channels 1-16 become 0-15, clamped");
@@ -224,6 +250,7 @@ int main()
     testRetrigger();
     testJumpAndStop();
     testFreeRunWithoutHost();
+    testSeekAndSwapKeepPlace();
     testPageChannels();
     testSwapStress();
     CHECK(gAllocsWhileCounting.load() == 0, "process() allocated or freed %ld times", gAllocsWhileCounting.load());

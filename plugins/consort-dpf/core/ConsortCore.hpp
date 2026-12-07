@@ -105,6 +105,7 @@ public:
         if (id == "enkerliOpenFile") { shell.openFile(p.text("patterns", "*")); return true; }
         if (id == "consortFreeRun") { setFreeRun(p.flag("on", false), p.number("bpm", 0.0)); return true; }
         if (id == "consortAudition") { setAudition(p.flag("on", false), p.number("bpm", 0.0)); return true; }
+        if (id == "consortSeek") { fScheduler.seek(p.number("beat", 0.0)); return true; }
         if (id == "consortWaitForHost") { setWaitForHost(p.flag("on", false)); return true; }
         if (id == "consortRecord") { setRecording(p.flag("on", false), p.number("bpm", 0.0)); return true; }
         return false;
