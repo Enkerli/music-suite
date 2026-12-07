@@ -243,6 +243,25 @@ French, no sideways scroll at 390 px. The guide in French
 the strings by `tools/i18n/concord.mjs` (914 uses, 40 straying), a terms
 page with Termium, Vitrine linguistique and Wiktionnaire links.
 
+**Surge XT patches for Music box, Foley and the shakers** (2026-10-27;
+Alex: "Surge XT patches from these"): 13 more. Music box's three (the tine's
+partials, its scenes an octave up, as its 6.27 is past an oscillator's
+reach); Foley's six (the duck a square bending up; the spoon's board an
+untuned snare; the pot lid struck partials at 520 Hz whatever the note); and
+the four new shakers, *Twirl Maraca*, *Cabasa*, *Tambourine* and *Rainstick*
+(any pack's: a loop's own). Scores: Music box 1.2 to 1.3; Foley 1.2 to 3.8,
+its snare 5.2 (brightness 5 semitones off); maraca and cabasa 5.4 to 5.6,
+the tambourine 2.8: their grains fall at random in Twirl, so 10 ms frames
+meet a grain against a gap. The rain stick's grains outlast Twirl's 80 ms
+note, and Surge ends an LFO's envelope at the note-off, so it is a falling
+saw LFO, a grain every 45 ms, fading after the note; fitted on 50 ms frames
+(9.5), it follows Twirl within a few dB for 0.4 s, then tails off over
+0.2 s where Twirl's stops. On the way, Alex: "make some of these shakers
+more audible": the cabasa, tambourine and rain stick were 2 to 4 dB quieter
+than the egg at their loudest; each kind now has a level (1.5, 1.8, 1.6),
+in the page and the plugin, and a test keeps every kind within a dB of the
+egg or louder.
+
 ## 2026-10-31: layers, and the ground
 
 **Layers** ([LAYERS.md](LAYERS.md)): the sheet as a stack (room, ground,
