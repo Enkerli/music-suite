@@ -101,6 +101,30 @@ The processor plays the events in step with the notes: `enkerli::MidiClipSchedul
 in enkerli-juce) plays the notes into a scratch buffer; its clip position for the block places the events,
 which go out first, so a note's starting bend and pressure arrive before its note-on. A clip with no `events` plays as before.
 
+## Synthesizer V projects (.svp)
+
+MIDI and MusicXML lose two things a singer needs: the timing as played and the tuning. A
+Synthesizer V Studio project keeps both, so each arrangement has a **SynthV** button, and step 4
+**Save for SynthV (.svp)** for the chosen one; **Download all** puts one in the zip per version.
+
+- **What it holds**: a track per part, named after it. With **Played** on, each note's onset and length
+  come from `perform` (swing, accents in time, the microtiming walks), in fractions of a tick; with
+  **As written**, the score's. The tempo and the metre are the page's; a pickup moves the notes so the
+  first full bar starts on a bar line. Each note is sung on "la" until Consort writes syllables.
+- **Tuning**: with a just tuning chosen in step 2, each note's cents from equal temperament go into
+  SynthV's `detune` (the nearest key, then the rest in cents). SynthV follows it note by note.
+  Vibrato, scoops and dynamics are not written: SynthV sings its own.
+- **Voices**: **SynthV voices** in step 4 names the voice database for every part, and for any part
+  its own (Choir Voices #1 unless changed; the list offers a few, any name can be typed). If the voice
+  isn't installed, SynthV sings with another one when the project opens; choose the one you want there.
+  The names are kept with the settings and setups.
+- **Where**: the writer is `writeSvp` in `packages/midi/src/svp.ts`, a pure function (tests in
+  `svp.test.ts`: the JSON's shape, the blick arithmetic, the detune); `apps/arranger/src/synthv.js`
+  gathers a version's parts. The file is JSON as SynthV Studio 2 writes it (version 204): `time`
+  (meter, tempo), a `library` of note groups and `tracks`, each track naming its voice in
+  `mainRef.database` and holding its notes in one library group. Time is in blicks, 705,600,000 to a
+  quarter note.
+
 ## A/B
 
 - **Played / As written**, one switch above the versions; flipping it while something plays

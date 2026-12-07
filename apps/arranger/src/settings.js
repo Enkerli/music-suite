@@ -57,9 +57,13 @@ export const DEFAULT_SETTINGS = Object.freeze({
   degrees: true,          // under each grid: every note's degree over its chord, and its non-chord-tone kind
   roles: {},              // { [sectionId]: { [partId]: role } }: what a part does with its notes (voiced when absent)
   roleScale: "key",       // the scale diatonic roles move in: "key" (the chords' major or minor) or a mode on the tonic
+  // Synthesizer V projects (.svp): the voice database every part sings with, and any part's own (by part name).
+  synthv: { voice: "Choir Voices #1", parts: {} },
 });
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
+/** A voice database's name as typed: trimmed, at most 64 characters, "" if not a string. */
+const voiceName = (v) => (typeof v === "string" ? v.trim().slice(0, 64) : "");
 const num = (v, lo, hi, d) => (Number.isFinite(Number(v)) ? Math.min(hi, Math.max(lo, Number(v))) : d);
 
 /** Settings from anything (a session, a file, an older version): defaults where missing or wrong. */
@@ -67,6 +71,7 @@ export function sanitizeSettings(s) {
   const d = clone(DEFAULT_SETTINGS);
   if (!s || typeof s !== "object") return d;
   const m = s.melody ?? {}, v = s.voicing ?? {}, c = s.counter ?? {}, p = s.perform ?? {}, vib = p.vibrato ?? {};
+  const sv = s.synthv ?? {};
   const dp = d.perform, dv = dp.vibrato;
   const low = num(m.low, 36, 96, d.melody.low), high = num(m.high, 36, 96, d.melody.high);
   return {
@@ -112,6 +117,11 @@ export function sanitizeSettings(s) {
         ? c.lines.slice(0, 3).map((l) => ({ position: l?.position === "above" ? "above" : "below" }))
         : d.counter.lines,
       beam: Math.round(num(c.beam, 16, 256, d.counter.beam)),
+    },
+    synthv: {
+      voice: voiceName(sv.voice) || d.synthv.voice,
+      parts: Object.fromEntries(Object.entries(sv.parts && typeof sv.parts === "object" ? sv.parts : {})
+        .map(([k, x]) => [k, voiceName(x)]).filter(([, x]) => x)),
     },
   };
 }

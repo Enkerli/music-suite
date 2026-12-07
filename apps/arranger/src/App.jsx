@@ -19,7 +19,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createGlobalCluster } from "@enkerli/ui/global-cluster";
 import table from "@enkerli/proggen/data/transitions.json";
 import { generateLabels, realizeLabel } from "@enkerli/proggen";
-import { createMultiTrackSMF, readSmfNotes } from "@enkerli/midi";
+import { createMultiTrackSMF, readSmfNotes, writeSvp } from "@enkerli/midi";
 import {
   framesFromLeadsheet, arrangeVersions, learnFromChoice, defaultWeights, monophonic, lineAndChords,
   createPreferenceModel, parsePreferenceModel, serializePreferenceModel, effectiveWeights, SECTIONS, sectionStyle,
@@ -34,6 +34,7 @@ import { midiSchedule, midiOutputs, playMidi, hasWebMidi } from "./midiout.js";
 import { createBridge } from "./bridge.js";
 import { playhead, follow, fromTick, pluginTick } from "./playhead.js";
 import { makeZip } from "./zip.js";
+import { svpTracks, SYNTHV_VOICES } from "./synthv.js";
 import {
   readSheet, framesFor, exactFrames, clipBars, tonicPcOf, arrangementScore, leadsheetScore,
   MUSICXML_ACCEPT, MUSICXML_PATTERNS, isMusicXmlName,
@@ -738,6 +739,32 @@ export default function App() {
     setMessage(`Saved ${f.name}.${w.warnings.length ? ` Notes from the writer: ${w.warnings.join("; ")}.` : ""}`);
   }
 
+  /**
+   * Synthesizer V projects (.svp): a track per part, the notes as they are heard. Played, their
+   * performed onsets and lengths (swing, lilt, drift); as written, the score's. A tuning gives
+   * each note its cents (SynthV's detune). Each part sings with its voice from the settings.
+   */
+  function arrangementSvpFile(i, stamp = stamps.a ?? stampOf()) {
+    const v = shown[i];
+    return {
+      name: fileName({ stamp, what: `${textureFile} v${i + 1}`, key: keyLabel(), bpm, ext: "svp" }),
+      svp: () => {
+        const parts = v.result.parts.map((p) => ({ name: p.part.name, channel: p.part.channel }));
+        const written = partTracks(v.result).flatMap((t) => t.notes);
+        const heard = tuned(settings.perform.on ? playedOf(written, false) : written, frames, tuning).notes;
+        return writeSvp(svpTracks(parts, heard, settings.synthv), {
+          ticksPerBeat: TPB, bpm, timeSignature: sheet?.time ?? { beats: 4, beatType: 4 }, barStart: sheet?.pickup ?? 0,
+        });
+      },
+    };
+  }
+  function saveSvp(f) {
+    let w;
+    try { w = f.svp(); } catch (e) { setMessage(`Couldn't write the SynthV project: ${e.message ?? e}`); return; }
+    save(f.name, w.text, "application/json");
+    setMessage(`Saved ${f.name} (${settings.perform.on ? "as played" : "as written"}${tuning !== "equal" ? ", tuned" : ""}).${w.warnings.length ? ` Notes from the writer: ${w.warnings.join("; ")}.` : ""}`);
+  }
+
   /** Everything on the page as one zip: chords, each version of each step, the tastes and the settings. */
   function downloadAll() {
     const stamp = stampOf();
@@ -754,11 +781,16 @@ export default function App() {
     for (const f of scores) {
       try { entries.push({ name: `${root}/${f.name}`, data: f.score().xml }); } catch { /* a score that can't be written: the MIDI is there */ }
     }
+    // Each arrangement as a SynthV project.
+    const projects = aVersions.map((_, i) => arrangementSvpFile(i));
+    for (const f of projects) {
+      try { entries.push({ name: `${root}/${f.name}`, data: f.svp().text }); } catch { /* the MIDI is there */ }
+    }
     const tastes = { chord: chordModel, melody: melodyModel, voicing: arrangeModel, counterpoint: counterModel };
     for (const [k, m] of Object.entries(tastes)) entries.push({ name: `${root}/tastes/${k}-taste.json`, data: serializePreferenceModel(m) });
     entries.push({ name: `${root}/setup.json`, data: JSON.stringify(currentSetup("(the page when saved)"), null, 2) });
     save(`${root} - ${keyLabel()}, ${bpm} bpm.zip`.replace(/[/\\:*?"<>|]/g, "-"), makeZip(entries), "application/zip");
-    setMessage(`Saved ${files.length} MIDI file${files.length === 1 ? "" : "s"}${scores.length ? `, ${scores.length} score${scores.length === 1 ? "" : "s"} (MusicXML)` : ""}, the four tastes and the settings, in one zip.`);
+    setMessage(`Saved ${files.length} MIDI file${files.length === 1 ? "" : "s"}${scores.length ? `, ${scores.length} score${scores.length === 1 ? "" : "s"} (MusicXML)` : ""}${projects.length ? `, ${projects.length} SynthV project${projects.length === 1 ? "" : "s"}` : ""}, the four tastes and the settings, in one zip.`);
   }
 
   // ── Setups ──
@@ -1238,6 +1270,7 @@ export default function App() {
                     </button>
                     <button className="es-btn es-small" onClick={() => saveMidi(arrangementFile(i))} aria-label={`Save version ${i + 1} as MIDI`}>MIDI</button>
                     <button className="es-btn es-small" onClick={() => saveScore(arrangementScoreFile(i))} aria-label={`Save version ${i + 1} as a score (MusicXML)`}>MusicXML</button>
+                    <button className="es-btn es-small" onClick={() => saveSvp(arrangementSvpFile(i))} aria-label={`Save version ${i + 1} for Synthesizer V (.svp)`}>SynthV</button>
                   </div>
                   <Grid parts={partsOf(v.result)} frames={frames} barTicks={bars.barTicks} pickup={sheet?.pickup ?? 0} height={200} label={`Voicing ${i + 1}`}
                     degrees={degreesOf(partsOf(v.result), frames)} playId={`a${i}`} onSeek={seek}
@@ -1269,7 +1302,8 @@ export default function App() {
         <h3 id="s4" className="es-eyebrow">4 · Take it with you</h3>
         <p className="ar-note">
           Each version above has its own MIDI button, and each arrangement a MusicXML one: a score with a part per voice,
-          transposing instruments in their own keys, the chord symbols over the lead. Files are named for when they were made, what they are, the key and the tempo
+          transposing instruments in their own keys, the chord symbols over the lead. Each arrangement also has a SynthV one:
+          a Synthesizer V Studio project with a track per part, sung as heard, its timing as played and its tuning in cents. Files are named for when they were made, what they are, the key and the tempo
           (“Consort 2026-12-05 1432 - Five saxes v2 - Bb major, 132 bpm.mid”), a track per part{withPad ? ", the chords on their own track" : ""}.
         </p>
         <div className="ar-row">
@@ -1285,7 +1319,11 @@ export default function App() {
           <button className="es-btn" disabled={mPick === null || !frames.length} onClick={() => saveScore(leadsheetScoreFile(mPick))}>
             Lead sheet: the chosen melody and the chords (MusicXML)
           </button>
+          <button className="es-btn" disabled={aPick === null} onClick={() => saveSvp(arrangementSvpFile(aPick))}>
+            Save for SynthV (.svp)
+          </button>
         </div>
+        <SynthVVoices parts={partNames} synthv={settings.synthv} edit={edit} played={settings.perform.on} tuned={tuning !== "equal"} />
         <h4 className="es-eyebrow">Your taste</h4>
         <p className="ar-note">
           Chords: {chordModel.choices} lesson{chordModel.choices === 1 ? "" : "s"} · Melody: {melodyModel.choices} lesson{melodyModel.choices === 1 ? "" : "s"} · Voicing: {arrangeModel.choices} lesson{arrangeModel.choices === 1 ? "" : "s"}
@@ -1326,6 +1364,38 @@ const signed = (c) => `${c >= 0 ? "+" : "\u2212"}${Math.abs(c).toFixed(0)}`;
  * Each chord as the preview tunes it: its root's offset from equal temperament (the pitch level, which drifts
  * freely), and, on hover, every note's offset and harmonic of the chord's fundamental.
  */
+/** The voice each part sings with in a SynthV project: one for all, and any part's own. */
+function SynthVVoices({ parts, synthv, edit, played, tuned }) {
+  const set = (name, value) => edit((s) => {
+    if (name === null) s.synthv.voice = value;
+    else if (value) s.synthv.parts[name] = value;
+    else delete s.synthv.parts[name];
+  });
+  return (
+    <details className="ar-settings">
+      <summary>SynthV voices</summary>
+      <p className="ar-note">
+        A Synthesizer V Studio project has a track per part, each note sung on “la”, {played ? "as played (Played is on: swing, accents in time, the drift)" : "as written (Played is off)"}
+        {tuned ? ", each note's tuning in its detune" : ", in equal temperament (choose a tuning in step 2 to put just intonation in each note's detune)"}.
+        Name the voice database each part sings with. If it isn't installed, SynthV sings with another voice when the project opens; choose the one you want there.
+      </p>
+      <datalist id="synthv-voices">{SYNTHV_VOICES.map((v) => <option key={v} value={v} />)}</datalist>
+      <div className="ar-row">
+        <label className="ar-field"><span>Every part</span>
+          <input className="es-control" list="synthv-voices" value={synthv.voice} placeholder="Choir Voices #1"
+            onChange={(e) => set(null, e.target.value)} />
+        </label>
+        {parts.map((name) => (
+          <label key={name} className="ar-field"><span>{name}</span>
+            <input className="es-control" list="synthv-voices" value={synthv.parts[name] ?? ""} placeholder={synthv.voice}
+              onChange={(e) => set(name, e.target.value)} />
+          </label>
+        ))}
+      </div>
+    </details>
+  );
+}
+
 function Readings({ frames, tuning }) {
   const { readings } = tuned([], frames, tuning);
   if (!readings.length) return null;
