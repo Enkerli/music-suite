@@ -24,12 +24,12 @@ import {
   framesFromLeadsheet, arrangeVersions, learnFromChoice, defaultWeights, monophonic, lineAndChords,
   createPreferenceModel, parsePreferenceModel, serializePreferenceModel, effectiveWeights, SECTIONS, sectionStyle,
   counterVersions, learnCounterChoice, defaultCounterWeights,
-  perform, controlEvents, setupMessages, assignMpeChannels, leadIndex, labelLine, applyRoles,
+  perform, controlEvents, setupMessages, assignMpeChannels, leadIndex, labelLine, applyRoles, adaptiveTuning,
 } from "@enkerli/arrange";
 import { melodyVersions, learnMelodyChoice, learnFromExample, defaultMelodyWeights } from "@enkerli/melody";
 import { chordVersions, learnChordChoice, defaultHarmonyWeights, tonicPc } from "@enkerli/harmonize";
 import Grid, { Legend, noteName } from "./Grid.jsx";
-import { play, padNotes, tuned, TUNINGS } from "./audio.js";
+import { play, padNotes, tuned, adaptiveOf, noteCents, soundCents, TUNINGS } from "./audio.js";
 import { midiSchedule, midiOutputs, playMidi, hasWebMidi } from "./midiout.js";
 import { createBridge } from "./bridge.js";
 import { playhead, follow, fromTick, pluginTick } from "./playhead.js";
@@ -302,6 +302,7 @@ export default function App() {
   function playedOf(notes, toMidi = inPlugin) {
     const p = settings.perform;
     const mpe = toMidi && p.output === "mpe";
+    const adaptive = adaptiveOf(tuning);
     const groups = new Map();
     for (const n of notes) {
       const ch = n.channel ?? 0;
@@ -317,22 +318,27 @@ export default function App() {
       if (!x) return n;
       return { ...n, ...(p.singerTuning && x.detune && { cents: x.detune }), ...(p.asSung && x.sung && { sung: x.sung }) };
     };
-    if (!p.on) {
-      if (mpe) return assignMpeChannels(notes.map((n) => ({ ...n, channel: n.channel ?? 0 })));
-      // As written, the page's own sound still keeps the singer's tuning (MIDI out has no bends without Played).
-      if (toMidi || !sm.size || !p.singerTuning) return notes;
-      return notes.map((n) => {
-        if ((n.channel ?? 0) !== leadCh) return n;
-        const x = singer(n);
-        return x.cents ? { ...x, singer: true } : x;
-      });
-    }
     const parts = chans.map((c) => ({ notes: c === leadCh && sm.size ? groups.get(c).map(singer) : groups.get(c), lead: c === leadCh, channel: c }));
+    if (!p.on) {
+      // As written, the page's own sound keeps the singer's tuning and adaptive tuning (as each
+      // note's cents); MIDI out has no bends without Played. A singer's note keeps its own cents.
+      if (toMidi) return mpe ? assignMpeChannels(notes.map((n) => ({ ...n, channel: n.channel ?? 0 }))) : notes;
+      const lines = parts.map((x) => [...x.notes].sort((a, b) => a.startTick - b.startTick));
+      const t = adaptive && lines.length
+        ? adaptiveTuning(lines, Math.max(0, chans.indexOf(leadCh)), { ...adaptive, ticksPerBeat: TPB, beatsPerBar: bars.barTicks / TPB, bpm })
+        : null;
+      if (!t && !(sm.size && p.singerTuning)) return notes;
+      return lines.flatMap((l, pi) => l.map((n, i) => {
+        const { sung: _, ...m } = n;
+        if (m.cents) return { ...m, singer: true };
+        return t ? { ...m, cents: t.cents[pi][i] } : m;
+      }));
+    }
     const played = perform(parts, {
       ticksPerBeat: TPB, beatsPerBar: bars.barTicks / TPB, barStart: sheet?.pickup ?? 0, bpm, seed: p.take,
       swing: p.swing, lilt: p.lilt, drift: p.drift, accents: p.accents, jazzAccents: p.jazzAccents, blend: p.blend,
       timing: p.timing, dynamics: p.dynamics, vibrato: p.vibrato, tremolo: p.tremolo, scoop: p.scoop,
-      output: mpe ? "mpe" : "section", asSung: p.asSung,
+      output: mpe ? "mpe" : "section", tuning: adaptive, asSung: p.asSung,
     });
     return played.map((n) => ({ ...n, pan: groups.get(chans[n.part])[0].pan ?? 0 }));
   }
@@ -399,8 +405,7 @@ export default function App() {
     } else {
       const heard = [...playedOf(notes), ...(withPad ? padNotes(fr) : [])];
       // A singer's notes keep their own tuning (in their bend when played, else their cents), not the chords' tuning.
-      const t = tuned(heard, fr, tuning).notes.map((n, i) => (heard[i].singer ? { ...n, cents: heard[i].cents ?? 0 } : n));
-      h = play(fromTick(t, from), { bpm, ticksPerBeat: TPB });
+      h = play(fromTick(soundCents(heard, tuned(heard, fr, tuning).notes), from), { bpm, ticksPerBeat: TPB });
     }
     if (!h) { setMessage("That MIDI output is gone: choose another, or this page's sound."); setMidiOut(""); return; }
     player.current = h;
@@ -808,7 +813,8 @@ export default function App() {
       svp: () => {
         const parts = v.result.parts.map((p) => ({ name: p.part.name, channel: p.part.channel }));
         const written = partTracks(v.result).flatMap((t) => t.notes);
-        const heard = tuned(settings.perform.on ? playedOf(written, false) : written, frames, tuning).notes;
+        const played = settings.perform.on ? playedOf(written, false) : written;
+        const heard = noteCents(played, tuned(played, frames, tuning).notes);
         return writeSvp(svpTracks(parts, heard, settings.synthv), {
           ticksPerBeat: TPB, bpm, timeSignature: sheet?.time ?? { beats: 4, beatType: 4 }, barStart: sheet?.pickup ?? 0,
         });
@@ -1140,7 +1146,7 @@ export default function App() {
         )}
         {parsed.error && <p className="ar-error" role="alert">{parsed.error}</p>}
         {!parsed.error && <p className="ar-note ar-mono">{frames.map((f) => f.chord.symbol).join("  ·  ")}</p>}
-        {!parsed.error && tuning !== "equal" && <Readings frames={frames} tuning={tuning} />}
+        {!parsed.error && tuning !== "equal" && !adaptiveOf(tuning) && <Readings frames={frames} tuning={tuning} />}
         <div className="ar-row">
           <FileButton label="Chords for a line (MIDI or SynthV)" accept={LINE_ACCEPT} patterns={LINE_PATTERNS} onFile={chordsForLine} />
           <label className="ar-field"><span>Harmony</span>
@@ -1213,7 +1219,7 @@ export default function App() {
           <label className="ar-check"><input type="checkbox" checked={withPad} onChange={(e) => setWithPad(e.target.checked)} /> chords under it</label>
           <label className="ar-field"><span>Tuning</span>
             <select className="es-control" value={tuning} onChange={(e) => setTuning(e.target.value)}
-              title={inPlugin ? "Heard in the page's preview; the host still gets equal-tempered MIDI" : "Each chord a slice of one harmonic series"}>
+              title={adaptiveOf(tuning) ? "The voices tune to one another as they sound; with Played, MIDI out carries it on the pitch bends" : inPlugin ? "Heard in the page's preview; the host still gets equal-tempered MIDI" : "Each chord a slice of one harmonic series"}>
               {Object.entries(TUNINGS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
             </select>
           </label>

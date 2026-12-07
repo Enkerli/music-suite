@@ -14,6 +14,7 @@
 
 import type { MidiNote } from "@enkerli/midi";
 import { rng } from "./preference.js";
+import { adaptiveTuning, tuningCurve, DEFAULT_TUNING, type AdaptiveTuningOptions } from "./tune.js";
 
 export interface PerformNote {
   pitch: number;
@@ -89,6 +90,11 @@ export interface PerformOptions {
    * small leads and lags.
    */
   asSung?: boolean;
+  /**
+   * Adaptive tuning (tune.ts): voices tune to one another. Off when absent (equal temperament).
+   * Each note's cents ride on its bend: from its melodic pitch, settling into the chord over `glideMs`.
+   */
+  tuning?: (Omit<AdaptiveTuningOptions, "ticksPerBeat" | "beatsPerBar" | "bpm"> & { glideMs?: number }) | null;
 }
 
 export const DEFAULT_VIBRATO: VibratoOptions = Object.freeze({ depth: 15, rate: 5.3, delay: 0.28, grow: 0.45, drift: 0.4 });
@@ -130,8 +136,10 @@ export interface PlayedNote extends MidiNote {
   /** 0-1: how accented the line makes it (drives scoops and brightness). */
   accent: number;
   curve: NoteCurve;
-  /** The note's own tuning (PerformNote.cents) is in its bend. */
+  /** The note's own tuning (PerformNote.cents) is in its bend, and in `cents`. */
   singer?: boolean;
+  /** Adaptive tuning or the singer's own: where the note settles, in cents from equal temperament (already in its bend). */
+  cents?: number;
 }
 
 /** The member channels of an MPE lower zone used here (0-based: MIDI channels 2-15); 16 stays for the chords. */
@@ -373,6 +381,8 @@ export function perform(parts: readonly PerformPart[], opts: PerformOptions = {}
   const li = Math.max(0, parts.findIndex((p) => p.lead));
   const lines = parts.map((p) => [...p.notes].sort((a, b) => a.startTick - b.startTick));
   const lead = lines[li]!;
+  const tune = opts.tuning ? adaptiveTuning(lines, li, { ...opts.tuning, ticksPerBeat: tpb, beatsPerBar: bpb, bpm }) : null;
+  const glide = (opts.tuning?.glideMs ?? DEFAULT_TUNING.glideMs) / 1000;
 
   // Accents: the lead's, where a part starts with the lead (a section phrases together); its own elsewhere.
   const leadAccent = new Map<number, number>();
@@ -463,13 +473,20 @@ export function perform(parts: readonly PerformPart[], opts: PerformOptions = {}
         seconds, velocity: vel, accent, lead: pi === li, scoopCents, vibrato, tremolo: o.tremolo,
         seed: seed * 7919 + pi * 104729 + i * 31,
       }, stepSeconds);
+      // The singer's own tuning (a converted take) rides on the bend; adaptive tuning leaves those notes alone.
       const own = nt.cents ?? 0;
       if (own) curves.bend = curves.bend.map((b) => b + own);
+      let cents: number | undefined;
+      if (tune && !own) {
+        cents = tune.cents[pi]![i]!;
+        const t = tuningCurve(tune.melodic[pi]![i]!, cents, seconds, stepSeconds, glide);
+        curves.bend = curves.bend.map((b, k) => b + t[k]!);
+      }
       out.push({
         pitch: nt.pitch, startTick: start, durationTicks: dur,
         velocity: Math.round(clamp(vel, 1, 127)), channel: parts[pi]!.channel, part: pi, accent,
         curve: { stepTicks: stepSeconds / secPerTick, ...curves },
-        ...(own && { singer: true }),
+        ...(own ? { singer: true, cents: own } : cents !== undefined ? { cents } : {}),
       });
     });
   });

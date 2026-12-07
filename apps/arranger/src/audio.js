@@ -16,24 +16,46 @@ function audio() {
 
 /**
  * Tunings for the preview (docs/INTONATION.md): equal temperament, or adaptive just intonation, each chord a
- * slice of one harmonic series, with the three settings of its seventh rule.
+ * slice of one harmonic series, with the three settings of its seventh rule; or the voices tuning to one
+ * another as they sound (docs/CONSORT_TUNING.md), which also reaches MIDI out on the bends.
  */
 export const TUNINGS = {
   equal: "Equal temperament",
   all: "Just: minor sevenths 7/4",
   dominant: "Just: dominant sevenths 7/4",
   none: "Just: sevenths free (9/5 in m7)",
+  adaptive: "Adaptive: voices tune to each other (lead holds)",
+  "adaptive-bass": "Adaptive: voices tune to each other (bass holds)",
 };
+
+/** Adaptive tunings (@enkerli/arrange tune.ts): listening to what sounds, not to the chord symbols; the
+ *  performance carries them on its bends. Their option for `perform`, or null. */
+export function adaptiveOf(tuning) {
+  return tuning === "adaptive" ? { reference: "lead" } : tuning === "adaptive-bass" ? { reference: "bass" } : null;
+}
 
 /**
  * Notes (parts and pad together, so they tune to one another) with each one's offset from equal
  * temperament in cents, over the frames' chords. Equal temperament: the notes as they are.
  */
 export function tuned(notes, frames, tuning) {
-  if (tuning === "equal" || !TUNINGS[tuning] || !frames.length) return { notes, readings: [] };
+  if (tuning === "equal" || adaptiveOf(tuning) || !TUNINGS[tuning] || !frames.length) return { notes, readings: [] };
   const spans = frames.map((f) => ({ start: f.start, end: f.end, rootPc: f.chord.rootPc, pcs: f.chord.pcs }));
   const { cents, readings } = tuneNotes(notes, spans, { harmonicSeventh: tuning });
   return { notes: notes.map((n, i) => ({ ...n, cents: cents[i] })), readings };
+}
+
+/**
+ * Each note's cents away from equal temperament, after a chord tuning (tuned): a singer's note
+ * (a converted take) keeps its own, and a played note's adaptive or singer cents stay as perform
+ * gave them; the others take the chord tuning's.
+ */
+export function noteCents(heard, tunedNotes) {
+  return tunedNotes.map((n, i) => (heard[i].singer || (heard[i].curve && heard[i].cents !== undefined) ? { ...n, cents: heard[i].cents } : n));
+}
+/** For the page's sound: as noteCents, but cents already in a played note's bend aren't added to its pitch again. */
+export function soundCents(heard, tunedNotes) {
+  return noteCents(heard, tunedNotes).map((n, i) => (heard[i].curve && heard[i].cents !== undefined ? { ...n, cents: 0 } : n));
 }
 
 /**

@@ -68,7 +68,9 @@ gets them back by start tick.
   *Played*, each lead note's cents ride on its bend (`PerformNote.cents`), so they reach MIDI out
   as pitch bend: per part channel for a section (range ±2 semitones), per note in MPE. The page's
   sound plays them too. With *As written*, only the page's sound has them, because MIDI out sends no
-  bends then. A chord tuning (just intonation) leaves the singer's notes alone.
+  bends then. A chord tuning (just intonation) and adaptive tuning (docs/CONSORT_TUNING.md) leave
+  the singer's notes alone. A Played note's cents are in its bend, so the page's sound doesn't add
+  them to its pitch again. The .svp export writes them as the note's detune.
 - **Play it as sung** (off by default; *Played* only). The lead plays where it was sung
   (`PerformOptions.asSung`), and every part follows: a written tick goes where the lead's sung
   places put it, in proportion between them. This replaces swing, lilt, drift and the timing walk.
