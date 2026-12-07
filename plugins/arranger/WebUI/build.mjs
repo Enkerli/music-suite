@@ -39,6 +39,18 @@ const appDir = (() => {
   return found;
 })();
 const monorepoModules = resolve(appDir, "../../node_modules");
+
+// The app imports the workspace packages' built dist/, not their sources: build
+// them first (tsc -b, incremental, so a no-op when current), or a stale dist
+// ends up in the page. CI builds them before checking the page, so a page
+// built here against an old dist differs from CI's and misses recent fixes.
+const monorepo = resolve(appDir, "../..");
+const rootPkg = join(monorepo, "package.json");
+if (existsSync(rootPkg) && JSON.parse(readFileSync(rootPkg, "utf8")).scripts?.["build-packages"]) {
+  console.log("building the packages (npm run build-packages)");
+  execSync("npm run -s build-packages", { cwd: monorepo, stdio: "inherit" });
+}
+
 console.log("building", appDir);
 execSync(`npx vite build${process.env.ARRANGER_DEBUG ? " --minify false" : ""}`, { cwd: appDir, stdio: "inherit" });
 
