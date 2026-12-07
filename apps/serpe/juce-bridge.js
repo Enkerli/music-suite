@@ -48,6 +48,18 @@ export const PARAM_MAP = [
   ['midiNote',     'midiNote'],
   ['subdivision',  'subdivision'],
   ['hostTransport','useHostTransport'],
+  // Poly lanes (docs/SERPE_POLY.md §8 milestone 3): 6 fixed lane slots +
+  // the base lag, always declared on the C++ side. reactField === paramId
+  // here, so these entries are really just documentation — sendParamActual
+  // already falls back to the field name when PARAM_MAP has no entry — but
+  // listing them keeps this file the one place that names every bridged param.
+  ['polyLagMs', 'polyLagMs'],
+  ['polyLock', 'polyLock'],
+  ...[0, 1, 2, 3, 4, 5].flatMap(i => [
+    [`laneNote${i}`,    `laneNote${i}`],
+    [`laneChannel${i}`, `laneChannel${i}`],
+    [`laneMute${i}`,    `laneMute${i}`],
+  ]),
 ];
 
 // ── Initialisers / senders ────────────────────────────────────────────────────
@@ -57,6 +69,14 @@ export function initJuceBridge(onEvent) {
   juceOn('paramChange',   ({ id, value }) => onEvent({ type: 'paramChange', id, value }));
   juceOn('transport',     t => onEvent({ type: 'transport', ...t }));
   juceOn('engineState',   s => onEvent({ type: 'engineState', ...s }));  // C++ is authoritative
+  // Per-lane poly state: playheads, and each lane's actual pattern + scene
+  // position. This subscription was MISSING — the C++ emitted polyState and
+  // main.jsx handled it, but nothing joined them, so every poly lane event has
+  // been dropped since the feature was added. The visible symptoms were a lane
+  // panel frozen on the first scene and per-lane playheads that never moved
+  // (Alex, 2026-07-29; found by logging the C++ side and seeing correct pushes
+  // arrive nowhere).
+  juceOn('polyState',     p => onEvent({ type: 'polyState', ...p }));
   juceEmit('uiReady', {});
 }
 

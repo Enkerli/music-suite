@@ -2,9 +2,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { createPcsRing, maskToPcs, pcsToMask } from "./pcs-ring.js";
 import { createPitchGrid, layoutCells } from "./pitch-grid.js";
+import { describeLanes } from "./rhythm-views.js";
 import { layoutNotes } from "./piano-roll.js";
 import { createSection } from "./section.js";
 import { createRangeSlider, midiName } from "./range-slider.js";
+import { createKnob } from "./knob.js";
 import { PITCH_CLASS_COLORS, padColor, padInk } from "./pitch-class-colors.js";
 import { createGlobalCluster } from "./global-cluster.js";
 
@@ -189,6 +191,102 @@ describe("range slider (dual-thumb output range)", () => {
   });
 });
 
+describe("knob (docs/DESIGN_AGENT_ANSWERS.md §3 — a slider that looks like a knob)", () => {
+  it("renders role=slider with aria values and a visible readout + label", () => {
+    const el = document.createElement("div");
+    createKnob(el, { min: 0, max: 1, value: 0.3, label: "pocket", format: (v) => `${Math.round(v * 100)}%` });
+    const body = el.querySelector('[role="slider"]');
+    expect(body).not.toBeNull();
+    expect(body.getAttribute("aria-label")).toBe("pocket");
+    expect(body.getAttribute("aria-valuenow")).toBe("0.3");
+    expect(body.getAttribute("aria-valuetext")).toBe("30%");
+    expect(el.querySelector(".es-knob-readout").value).toBe("30%");
+    expect(el.querySelector(".es-knob-label").textContent).toBe("pocket");
+  });
+
+  it("emits onChange and exposes value; update() re-renders", () => {
+    const el = document.createElement("div");
+    const onChange = vi.fn();
+    const knob = createKnob(el, { min: 0, max: 100, value: 25, onChange });
+    expect(knob.value).toBe(25);
+    knob.update({ value: 60 });
+    expect(knob.value).toBe(60);
+    expect(el.querySelector(".es-knob-readout").value).toBe("60");
+  });
+
+  it("keyboard: arrows step, PageUp/Down jump, Home/End clamp to range", () => {
+    const el = document.createElement("div");
+    const onChange = vi.fn();
+    const knob = createKnob(el, { min: 0, max: 10, step: 1, value: 5, onChange });
+    const body = el.querySelector('[role="slider"]');
+    body.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+    expect(knob.value).toBe(6);
+    body.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    expect(knob.value).toBe(5);
+    body.dispatchEvent(new KeyboardEvent("keydown", { key: "PageUp", bubbles: true }));
+    expect(knob.value).toBe(10); // big step = step*10 (5+10=15), clamped to max
+    body.dispatchEvent(new KeyboardEvent("keydown", { key: "PageDown", bubbles: true }));
+    expect(knob.value).toBe(0); // 10-10=0, clamped to min (same value, different route)
+    body.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true }));
+    expect(knob.value).toBe(10);
+    body.dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true }));
+    expect(knob.value).toBe(0);
+    expect(onChange).toHaveBeenCalled();
+  });
+
+  it("double-click resets to the default value (initial value, unless overridden)", () => {
+    const el = document.createElement("div");
+    const knob = createKnob(el, { min: 0, max: 1, value: 0.2, default: 0.5 });
+    knob.update({ value: 0.9 });
+    expect(knob.value).toBe(0.9);
+    el.querySelector(".es-knob-body").dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    expect(knob.value).toBe(0.5);
+  });
+
+  it("click-to-type: the readout is a real editable input that commits on change", () => {
+    const el = document.createElement("div");
+    const onChange = vi.fn();
+    const knob = createKnob(el, { min: 0, max: 1, step: 0.01, value: 0.2, onChange });
+    const readout = el.querySelector(".es-knob-readout");
+    readout.value = "0.77";
+    readout.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(knob.value).toBe(0.77);
+    expect(onChange).toHaveBeenLastCalledWith(0.77);
+  });
+
+  it("garbage typed into the readout is rejected, not silently coerced to 0", () => {
+    const el = document.createElement("div");
+    const knob = createKnob(el, { min: 0, max: 1, value: 0.4 });
+    const readout = el.querySelector(".es-knob-readout");
+    readout.value = "not a number";
+    readout.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(knob.value).toBe(0.4); // unchanged
+  });
+
+  it("the readout is a real <input> that can hold a FORMATTED string, not just a bare number — " +
+     "a type=number input would silently empty itself on a value like \"50%\"", () => {
+    const el = document.createElement("div");
+    const onChange = vi.fn();
+    const knob = createKnob(el, {
+      min: 0, max: 1, value: 0.2, onChange, format: (v) => `${Math.round(v * 100)}%`,
+    });
+    const readout = el.querySelector(".es-knob-readout");
+    expect(readout.type).toBe("text");
+    expect(readout.value).toBe("20%"); // survives, unlike type=number
+    // Re-typing the formatted percent string itself parses back correctly.
+    readout.value = "75%";
+    readout.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(knob.value).toBe(0.75);
+    expect(onChange).toHaveBeenLastCalledWith(0.75);
+  });
+
+  it("carries a per-dial hue through as a CSS custom property, for color-coded dial rows", () => {
+    const el = document.createElement("div");
+    createKnob(el, { hue: "var(--es-dim-pressure)" });
+    expect(el.querySelector(".es-knob").style.getPropertyValue("--es-knob-hue")).toBe("var(--es-dim-pressure)");
+  });
+});
+
 describe("collapsible section", () => {
   it("builds the es-section shell and reports toggles", () => {
     const host = document.createElement("div");
@@ -251,6 +349,30 @@ describe("global cluster (the shared frame)", () => {
     expect(el.querySelector("#midi-chip").dataset.state).toBe("unavailable");
   });
 
+  it("build-id slot: non-interactive rightmost chip, only when configured", () => {
+    const el = document.createElement("div");
+    const c = createGlobalCluster(el, { build: "web·1a2b3c" });
+    const chip = el.querySelector("#build-chip");
+    expect(chip.textContent).toBe("web·1a2b3c");
+    expect(chip.tagName).toBe("SPAN"); // not a button — nothing to press
+    expect([...el.querySelectorAll(".es-cluster > *")].at(-1).id).toBe("build-chip");
+    c.update({ build: null });
+    expect(el.querySelector("#build-chip")).toBeNull();
+  });
+
+  it("MIDI chip native state: JUCE standalone/plugin reads 'native', never 'No Web MIDI'", () => {
+    const el = document.createElement("div");
+    document.body.appendChild(el);
+    createGlobalCluster(el, { midi: { native: true, badge: "Standalone" } });
+    const chip = el.querySelector("#midi-chip");
+    expect(chip.textContent).toContain("MIDI · native");
+    expect(chip.textContent).not.toContain("No Web MIDI");
+    expect(chip.dataset.state).toBe("connected");
+    chip.click();
+    expect(document.body.textContent).toContain("MIDI is handled by the app itself");
+    el.remove();
+  });
+
   it("chip opens the device panel; only provided directions render", () => {
     const el = document.createElement("div");
     document.body.appendChild(el);
@@ -282,3 +404,41 @@ describe("global cluster (the shared frame)", () => {
 // save/recall surface — see components.css's note above the LibraryBrowser
 // block. library-drawer.js is retired; the cluster's Library slot (tested
 // above) now opens the browser in every adopting app.
+
+/**
+ * The rings' text alternative.
+ *
+ * `role="img"` + this string is the ONLY way the visualisation reaches someone
+ * not looking at it, so what it leaves out is not available anywhere else.
+ * Duration arcs are the identity view — an arc's length is how long that onset
+ * sounds — and until 2026-08-02 the description listed onsets and accents only.
+ * With `LS(r){mask}` in the notation that omission is the difference between an
+ * open hat and a closed one.
+ */
+describe("describeLanes — what the rings say when you cannot see them", () => {
+  it("names the lane, its density and where the onsets fall", () => {
+    const d = describeLanes([{ steps: [1, 0, 0, 1, 0, 0, 1, 0] }]);
+    expect(d).toBe("1 lane. Lane 1: 3 of 8 steps, on 1, 4, 7.");
+  });
+
+  it("reports SUSTAINED onsets — the arcs' own information", () => {
+    const d = describeLanes([{ steps: [1, 0, 1, 0], longs: [1, 0, 0, 0] }]);
+    expect(d).toContain("sustained on 1");
+  });
+
+  it("says nothing about duration when the pattern carries none", () => {
+    expect(describeLanes([{ steps: [1, 0, 1, 0] }])).not.toContain("sustained");
+  });
+
+  it("uses a lane's real label, and ignores the positional default", () => {
+    // `kick=E(3,8)` should say kick; a bare lane should not say "lane1" twice.
+    expect(describeLanes([{ label: "kick", steps: [1, 0] }])).toContain("Lane 1 (kick)");
+    expect(describeLanes([{ label: "lane1", steps: [1, 0] }])).toBe("1 lane. Lane 1: 1 of 2 steps, on 1.");
+  });
+
+  it("still reports accents and mute", () => {
+    const d = describeLanes([{ steps: [1, 0, 1, 0], accents: [0, 0, 1, 0] }], [true]);
+    expect(d).toContain("accented on 3");
+    expect(d).toContain("muted");
+  });
+});

@@ -9,6 +9,8 @@ import { IN_PLUGIN, IS_PLUGIN_BUILD, bridge } from '../lib/juce-bridge';
 import { GlobalClusterMount, type ClusterMidi } from './SharedFrame';
 import { ClipBrowser } from './ClipBrowser';
 import { ProgressionGenerator } from './ProgressionGenerator';
+import { GrooveGenerator } from './GrooveGenerator';
+import type { GrooveClipRequest } from '../lib/gloriarp-clip';
 
 interface SidebarProps {
   clips: Clip[];
@@ -28,6 +30,20 @@ interface SidebarProps {
   onLoadSamples?: () => void;
   loadingSamples?: boolean;
   onGenerateProgression?: (progressionIndex: number, keyOffset: number, voicing: VoicingShape) => void;
+  /** GloriArp: build an accompaniment clip from a progression (bar notation). */
+  onGenerateGroove?: (req: GrooveClipRequest) => void;
+  /** Learn the selected clip as a GloriArp style; returns the saved name. */
+  onLearnGrooveStyle?: (name: string) => string;
+  /** Learn the selected clip's WHOLE variant family as one style model;
+   *  returns the saved name (docs/KNOWLEDGE_TRANSFER.md item 4). */
+  onLearnFamilyStyle?: (name: string) => string;
+  /** Size of the selected clip's variant family (1 = no siblings yet). */
+  familySize?: number;
+  /** Generate a density family from a style model, saved as sibling clips;
+   *  resolves to a summary, throws with a reason (e.g. not a model). */
+  onGenerateGrooveVariants?: (req: GrooveClipRequest) => Promise<string>;
+  /** Leadsheet text of the selected clip, offered as the groove's progression. */
+  selectedLeadsheet?: string;
   /** Called when the user picks a loop DB file (.db). */
   onLoadLoopDb?: (file: File) => void;
   /** Filename of the currently-loaded loop DB, or null. */
@@ -43,6 +59,34 @@ interface SidebarProps {
   onBulkLeadsheetUpdate?: (symbol: string) => void;
   /** Cluster slot 2 — the shared MIDI chip's state (null omits the slot). */
   clusterMidi: ClusterMidi | null;
+}
+
+
+/**
+ * Build tag — which bundle, and which binary carrying it. The UI half has been
+ * here a while; the `bin` half arrived 2026-07-30, because the UI stamp alone is
+ * ambiguous in the case that matters. A bundle newer than the binary means it was
+ * rebuilt but never embedded and relinked, so what is running is not what was
+ * built — that shipped a two-day-old Serpe UI on 2026-07-29, and nothing on
+ * screen could say so.
+ */
+function BuildTag() {
+  const ui = typeof __BUILD_TAG__ === 'undefined' ? null : __BUILD_TAG__;
+  const bin = typeof __CPP_BUILD_TAG__ === 'undefined' ? undefined : __CPP_BUILD_TAG__;
+  if (!ui) return null;
+  const stale = !!bin && bin !== 'unknown' && ui.slice(0, 16) > bin.slice(0, 16);
+  return (
+    <span
+      style={{ fontSize: '0.6em', fontWeight: 400, color: 'var(--es-fg-muted)', fontVariantNumeric: 'tabular-nums' }}
+      title={bin
+        ? `WebUI bundle built ${ui}\nBinary produced ${bin}` +
+          (typeof __CPP_COMPILED__ === 'undefined' ? '' : `\nThis TU compiled ${__CPP_COMPILED__}`) +
+          (stale ? '\n\nWARNING: the bundle is newer than the binary running it — rebuild and reinstall.' : '')
+        : `Build tag — confirms which bundle is running (${ui})`}
+    >
+      {bin ? `UI ${ui} · bin ${bin}${stale ? ' ⚠' : ''}` : `build ${ui}`}
+    </span>
+  );
 }
 
 export function Sidebar({
@@ -63,6 +107,12 @@ export function Sidebar({
   onLoadSamples,
   loadingSamples,
   onGenerateProgression,
+  onGenerateGroove,
+  onLearnGrooveStyle,
+  onLearnFamilyStyle,
+  familySize,
+  onGenerateGrooveVariants,
+  selectedLeadsheet,
   onLoadLoopDb,
   loopDbFileName,
   loopDbStatus = 'idle',
@@ -177,7 +227,7 @@ export function Sidebar({
   return (
     <div className="mc-sidebar">
       <div className="mc-sidebar-header">
-        <h2>MIDI Curator <span style={{ fontSize: '0.6em', fontWeight: 400, color: 'var(--es-fg-muted)' }} title="Build tag — confirms which bundle is running">build {__BUILD_TAG__}</span></h2>
+        <h2>MIDI Curator <BuildTag /></h2>
         {/* The shared frame's global cluster (theme · MIDI · density) —
             archetype A: it lives in the rail header. No Library slot here:
             the ClipBrowser below IS the library, always visible — a
@@ -257,6 +307,18 @@ export function Sidebar({
 
       {onGenerateProgression && (
         <ProgressionGenerator onGenerate={onGenerateProgression} />
+      )}
+
+      {onGenerateGroove && (
+        <GrooveGenerator
+          onGenerate={onGenerateGroove}
+          {...(selectedLeadsheet !== undefined && { selectedLeadsheet })}
+          {...(onLearnGrooveStyle !== undefined && { onLearnStyle: onLearnGrooveStyle })}
+          {...(onLearnFamilyStyle !== undefined && { onLearnFamilyStyle })}
+          {...(onGenerateGrooveVariants !== undefined && { onGenerateVariants: onGenerateGrooveVariants })}
+          familySize={familySize ?? 0}
+          hasSelectedClip={selectedClipId !== null}
+        />
       )}
 
       {/* Samples fetch from /samples/ — not served by the plugin's

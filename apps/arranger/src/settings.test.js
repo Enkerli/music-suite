@@ -1,0 +1,37 @@
+import { describe, expect, it } from "vitest";
+import { snapTick, sanitizeSettings, DEFAULT_SETTINGS } from "./settings.js";
+
+describe("recording's grid", () => {
+  it("sixteenths: everything to the nearest sixteenth", () => {
+    expect([0, 70, 150, 170, 330].map((t) => snapTick(t, "sixteenths", 480))).toEqual([0, 120, 120, 120, 360]);
+  });
+  it("with triplets: the nearer of a sixteenth and a triplet eighth, ties to the sixteenth", () => {
+    expect([150, 170, 330, 300, 140].map((t) => snapTick(t, "triplets", 480))).toEqual([160, 160, 320, 320, 120]);
+  });
+  it("settings keep the choice, and default to sixteenths", () => {
+    expect(sanitizeSettings({}).melody.recordGrid).toBe("sixteenths");
+    expect(sanitizeSettings({ melody: { recordGrid: "triplets" } }).melody.recordGrid).toBe("triplets");
+    expect(sanitizeSettings({ melody: { recordGrid: "quintuplets" } }).melody.recordGrid).toBe("sixteenths");
+  });
+});
+
+describe("the roles' scale", () => {
+  it("is the key's unless a known mode is saved", () => {
+    expect(sanitizeSettings({}).roleScale).toBe("key");
+    expect(sanitizeSettings({ roleScale: "mixolydian" }).roleScale).toBe("mixolydian");
+    expect(sanitizeSettings({ roleScale: "blues" }).roleScale).toBe("key");
+    expect(sanitizeSettings({ roleScale: "minor" }).roleScale).toBe("key");
+  });
+});
+
+describe("the lilt and the drift", () => {
+  it("default to off and stay within 0-1", () => {
+    expect(DEFAULT_SETTINGS.perform.lilt).toBe(0);
+    expect(DEFAULT_SETTINGS.perform.drift).toBe(0);
+    const s = sanitizeSettings({ perform: { lilt: 3, drift: -1 } });
+    expect(s.perform.lilt).toBe(1);     // clamped, as the other sliders are
+    expect(s.perform.drift).toBe(0);
+    expect(sanitizeSettings({ perform: { lilt: "x" } }).perform.lilt).toBe(0);
+    expect(sanitizeSettings({ perform: { lilt: 0.5, drift: 1 } }).perform).toMatchObject({ lilt: 0.5, drift: 1 });
+  });
+});

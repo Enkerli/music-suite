@@ -97,6 +97,46 @@ ${dot(688, 690, 56, INK, INK, 0)}`),
   <line x1="312" y1="720" x2="600" y2="720" stroke="${BORDER}" stroke-width="14"/>
   <text x="512" y="500" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="300" fill="${INK}">C<tspan fill="${ACCENT.vel}">∆</tspan></text>`),
 
+  // DrawnQurve — a drawn gesture curve: ink stroke, fingertip at the live
+  // end. (First pass in the family grammar; flag for the design pass.)
+  drawnqurve: tile(`
+  <path d="M 216 736 C 340 736 330 420 470 420 C 610 420 570 620 700 560 C 762 531 790 452 800 372"
+        fill="none" stroke="${INK}" stroke-width="34" stroke-linecap="round"/>
+${dot(216, 736, 40, RAISED)}
+${dot(800, 372, 58, ACCENT.slide)}`),
+
+  // Workspace — movable module tiles wired to one bus. (Glyph is a first
+  // pass in the family grammar; flag for the design pass.)
+  workspace: tile(`
+  <g stroke="${INK}" stroke-width="16">
+    <line x1="496" y1="332" x2="560" y2="332"/>
+    <line x1="332" y1="432" x2="332" y2="496"/>
+    <line x1="676" y1="552" x2="676" y2="616"/>
+    <line x1="432" y1="704" x2="496" y2="704"/>
+  </g>
+  <g stroke="${INK}" stroke-width="16">
+    <rect x="232" y="232" width="264" height="200" rx="40" fill="${RAISED}"/>
+    <rect x="560" y="232" width="232" height="320" rx="40" fill="${RAISED}"/>
+    <rect x="232" y="496" width="200" height="296" rx="40" fill="${ACCENT.breath}"/>
+    <rect x="496" y="616" width="296" height="176" rx="40" fill="${RAISED}"/>
+  </g>`),
+
+  // Consort (formerly the Arranger) — one line in, a consort out: it fans
+  // into four voices, the melody (top) in the accent, the others in ink.
+  consort: tile(`
+  <line x1="200" y1="512" x2="420" y2="512" stroke="${INK}" stroke-width="34" stroke-linecap="round"/>
+  <g fill="none" stroke-width="30" stroke-linecap="round">
+    <path d="M 420 512 C 520 512 520 300 620 300 L 790 300" stroke="${ACCENT.bend}" stroke-width="38"/>
+    <path d="M 420 512 C 520 512 520 442 620 442 L 790 442" stroke="${INK}"/>
+    <path d="M 420 512 C 520 512 520 582 620 582 L 790 582" stroke="${INK}"/>
+    <path d="M 420 512 C 520 512 520 724 620 724 L 790 724" stroke="${INK}"/>
+  </g>
+${dot(420, 512, 40, INK, INK, 0)}
+${dot(800, 300, 56, ACCENT.bend)}
+${dot(800, 442, 42, RAISED)}
+${dot(800, 582, 42, RAISED)}
+${dot(800, 724, 42, RAISED)}`),
+
   // Style gallery — the palette itself.
   "style-gallery": tile(`
   <g stroke="${INK}" stroke-width="14">

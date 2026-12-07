@@ -104,18 +104,20 @@ function JuceIPadStudio({ width = 1024, height = 768 }) {
   });
   React.useEffect(() => {
     document.documentElement.setAttribute('data-theme', useDark ? 'dark' : 'light');
-  }, [useDark]);
+    // Lane display colours follow the theme HERE (mount + change), not only
+    // in the toggle handler — a persisted dark load was keeping the light
+    // lane hues (navy-on-near-black readouts, 1.6:1).
+    const lanes = window.LANES || [];
+    lanes.forEach((ldef, i) => {
+      const newColor = useDark ? (ldef.colorDark || ldef.color) : ldef.color;
+      eng.updateLane(i, { color: newColor });
+    });
+  }, [useDark, eng]);
   const setUseDark = React.useCallback((next) => {
     const dark = typeof next === 'function' ? next(useDark) : next;
     setUseDarkRaw(dark);
     try { localStorage.setItem('enkerli.theme', dark ? 'dark' : 'light'); } catch (_) {}
-    // Update lane display colours in engine state without reinitialising.
-    const lanes = window.LANES || [];
-    lanes.forEach((ldef, i) => {
-      const newColor = dark ? (ldef.colorDark || ldef.color) : ldef.color;
-      eng.updateLane(i, { color: newColor });
-    });
-  }, [useDark, eng]);
+  }, [useDark]);
 
   const paper = useDark ? (window.PAPER_DARK || window.PAPER) : window.PAPER;
   const focusLane = eng.lanes.find(l => l.id === eng.focus);
@@ -325,6 +327,8 @@ function JuceIPadStudio({ width = 1024, height = 768 }) {
                 width={canvasSize.w} height={canvasSize.h}
                 lanes={eng.lanes} focus={eng.focus} phase={eng.phase}
                 lanePhases={eng.lanePhases}
+                qurvePhases={eng.qurvePhases}
+                activeQurve={eng.activeQurves?.[eng.focus] ?? 0}
                 setCurve={eng.setCurve}
                 variant="studio"
                 showScaleBanding={focusLane?.target === 'Note'}
@@ -468,7 +472,7 @@ function JuceIPadStudio({ width = 1024, height = 768 }) {
                   </div>
 
                   {/* Editable decimal bitmask — type a value 0..4095 (e.g.
-                      2773 = C Ionian) to set the pitch-class set directly. */}
+                      2741 = C Ionian) to set the pitch-class set directly. */}
                   <ScaleMaskInput lane={focusLane} updateLane={eng.updateLane} paper={paper} />
 
                   <div style={{
@@ -631,11 +635,13 @@ function JuceTopBar({ eng, paper, h, helpOpen, setHelpOpen, useDark, setUseDark,
         onClick={() => setHelpOpen(!helpOpen)} title="Quick reference (? key)">
         <span style={{ fontSize: 14 }}>?</span>
       </IconBtn>
-      {/* Theme — canonical suite control: names the TARGET mode */}
+      {/* Theme — canonical suite control: names the TARGET mode. Text label
+          (not a single glyph like the other IconBtns here), so it needs its
+          own width — the shared 36px SQUARE clipped "● Dark"/"☀︎ Light". */}
       <IconBtn paper={paper} size={36} active={useDark} id="theme-toggle"
         onClick={() => setUseDark(d => !d)}
-        title="Switch theme">
-        <span style={{ fontSize: 12, whiteSpace: 'nowrap', padding: '0 6px' }}>{useDark ? '☀\uFE0E Light' : '● Dark'}</span>
+        title="Switch theme" style={{ width: 'auto', minWidth: 36, padding: '0 10px' }}>
+        <span style={{ fontSize: 12, whiteSpace: 'nowrap' }}>{useDark ? '☀\uFE0E Light' : '● Dark'}</span>
       </IconBtn>
     </div>
   );
@@ -1099,7 +1105,6 @@ function JuceLanePanel({ eng, paper, width, height, open, setOpen, recorder }) {
         const focused = eng.focus === l.id;
         return (
           <div key={l.id}
-            role="button" tabIndex={0}
             onClick={() => eng.setFocus(l.id)}
             style={{
               padding: '14px 12px',
@@ -1112,6 +1117,11 @@ function JuceLanePanel({ eng, paper, width, height, open, setOpen, recorder }) {
               userSelect: 'none',
             }}
           >
+            {/* A11y (nested-interactive): the row is a pointer convenience,
+                not a button — mute/eye/clear are real buttons inside it, and
+                a button-in-button tree is unreachable for AT. The keyboard/
+                screen-reader path to "focus this lane" is the lane-name
+                button below. */}
             {/* Row 1: mute dot · lane name · eye ──────────────────────────── */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               {/* Mute dot — solid = active, hollow = muted (MIDI output). */}
@@ -1129,13 +1139,18 @@ function JuceLanePanel({ eng, paper, width, height, open, setOpen, recorder }) {
                   cursor: 'pointer', padding: 0,
                   transition: 'background 120ms, opacity 120ms',
                 }} />
-              <span style={{
-                fontFamily: '"Instrument Serif", Georgia, serif',
-                fontStyle: 'italic', fontSize: 17,
-                color: focused ? paper.ink : paper.ink70, lineHeight: 1,
-                flex: 1,
-                textDecoration: l.enabled ? 'none' : `line-through ${paper.ink30}`,
-              }}>Lane {l.id + 1}</span>
+              <button
+                onClick={e => { e.stopPropagation(); eng.setFocus(l.id); }}
+                title={`Focus lane ${l.id + 1}`}
+                style={{
+                  fontFamily: '"Instrument Serif", Georgia, serif',
+                  fontStyle: 'italic', fontSize: 17,
+                  color: focused ? paper.ink : paper.ink70, lineHeight: 1,
+                  flex: 1, textAlign: 'left',
+                  background: 'transparent', border: 'none', padding: 0,
+                  cursor: 'pointer',
+                  textDecoration: l.enabled ? 'none' : `line-through ${paper.ink30}`,
+                }}>Lane {l.id + 1}</button>
               {/* Eye — toggles curve visibility on canvas (independent of mute). */}
               <button
                 onPointerDown={e => e.stopPropagation()}
@@ -1237,6 +1252,54 @@ function JuceLanePanel({ eng, paper, width, height, open, setOpen, recorder }) {
                 );
               })()}
             </div>
+            {/* Qurve chips — NOTE lanes hold up to MAX_QURVES independent
+                curves (polyphony).  Tap a chip to select the draw/record
+                target; ✕ on the selected chip removes it; '+' adds one.
+                CC/PB/AT lanes stay monophonic — no chips, no '+'. */}
+            {focused && l.target === 'Note' && (() => {
+              const curves = (l.curves && l.curves.length) ? l.curves : [l.curve];
+              const sel = Math.min(eng.activeQurves?.[l.id] ?? 0, curves.length - 1);
+              const max = window.MAX_QURVES ?? 4;
+              const chip = (on) => ({
+                minWidth: 22, height: 20, padding: '0 5px',
+                display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 3,
+                borderRadius: 5, cursor: 'pointer', boxSizing: 'border-box',
+                fontFamily: 'Inter Tight', fontSize: 11, fontWeight: on ? 700 : 500,
+                border: on ? `2px solid ${l.color}` : `1px solid ${paper.rule}`,
+                background: on ? `${l.color}22` : 'transparent',
+                color: on ? paper.ink : paper.ink50,
+              });
+              return (
+                <div style={{ display: 'flex', gap: 4, marginTop: 4, alignItems: 'center', flexWrap: 'wrap' }}>
+                  {curves.map((c, q) => (
+                    <button key={q}
+                      onPointerDown={e => e.stopPropagation()}
+                      onClick={e => { e.stopPropagation(); eng.selectQurve(l.id, q); }}
+                      title={`Qurve ${q + 1}${c ? '' : ' — empty, draw or record into it'}`}
+                      style={{ ...chip(sel === q), opacity: c ? 1 : 0.55 }}>
+                      {q + 1}
+                      {sel === q && curves.length > 1 && (
+                        <span
+                          title="Remove this qurve"
+                          onClick={ev => { ev.stopPropagation(); eng.removeQurve(l.id, q); }}
+                          style={{ fontSize: 11, lineHeight: 1, padding: '0 1px', color: paper.ink50 }}>
+                          ✕
+                        </span>
+                      )}
+                    </button>
+                  ))}
+                  {curves.length < max && (
+                    <button
+                      onPointerDown={e => e.stopPropagation()}
+                      onClick={e => { e.stopPropagation(); eng.addQurve(l.id); }}
+                      title="Add a qurve — another curve looping in this lane (polyphonic)"
+                      style={{ ...chip(false), fontWeight: 700, fontSize: 13 }}>
+                      +
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
             {focused && (
               <div style={{ display: 'flex', gap: 5, marginTop: 2 }}>
                 <ConfirmChip paper={paper}
@@ -1269,12 +1332,15 @@ function JuceLanePanel({ eng, paper, width, height, open, setOpen, recorder }) {
           }
           // Audit F-15: emphasise the focused lane's readout so the active
           // lane reads at a glance even when several lanes are running.
+          // A11y: emphasis comes from SIZE/WEIGHT, not an opacity fade —
+          // faded lane hues fell under AA. The dot carries the lane colour
+          // (full strength); non-focused value text uses readable ink, the
+          // focused one keeps its lane hue at large-text size (≥3:1).
           const isFocus = l.id === eng.focus;
           return (
             <div key={l.id} style={{
               display: 'flex', alignItems: 'baseline', gap: 6,
               marginBottom: isFocus ? 6 : 3,
-              opacity: isFocus ? 1 : 0.7,
             }}>
               <span style={{
                 width: isFocus ? 9 : 7, height: isFocus ? 9 : 7,
@@ -1285,7 +1351,7 @@ function JuceLanePanel({ eng, paper, width, height, open, setOpen, recorder }) {
                 fontStyle: 'italic',
                 fontSize: isFocus ? 26 : 16, lineHeight: 1,
                 fontWeight: isFocus ? 600 : 400,
-                color: l.color,
+                color: isFocus ? l.color : paper.ink70,
                 fontVariantNumeric: 'tabular-nums',
               }}>{val}</span>
             </div>
@@ -2365,14 +2431,16 @@ function MidiInputSelector({ recorder, paper }) {
     textTransform: 'uppercase',
   };
 
+  {/* ink50, not ink30: these are readable status chips, not disabled
+      controls — faint ink is reserved for true disabled state (a11y). */}
   if (!hasAccess) return (
-    <div style={{ ...baseStyle, color: paper.ink30 }}>
+    <div style={{ ...baseStyle, color: paper.ink50 }}>
       <span style={{ fontSize: 8 }}>●</span> MIDI in
     </div>
   );
 
   if (inputs.length === 0) return (
-    <div style={{ ...baseStyle, color: paper.ink30 }}>
+    <div style={{ ...baseStyle, color: paper.ink50 }}>
       <span style={{ fontSize: 8 }}>●</span> No MIDI
     </div>
   );
@@ -2414,7 +2482,8 @@ function MidiOutputSelector({ recorder, paper }) {
     background: paper.card, border: `1px solid ${paper.rule}`,
     borderRadius: 2, flexShrink: 0,
     fontFamily: 'Inter Tight', fontSize: 10, letterSpacing: 0.8,
-    color: paper.ink30, display: 'flex', alignItems: 'center', gap: 5,
+    // ink50, not ink30: a readable status chip, not a disabled control (a11y)
+    color: paper.ink50, display: 'flex', alignItems: 'center', gap: 5,
     textTransform: 'uppercase',
   };
   if (!outputs || outputs.length === 0) return (

@@ -5,6 +5,24 @@ another person, another agent, another toolchain — without access to any
 prior conversation history. Everything here was verified against the repos
 on that date.*
 
+> **Currency note 2026-10-24.** The map below is still the right map, but
+> its numbers have moved, so trust these over the body:
+>
+> - **Apps:** thirteen directories under `apps/`, twelve on Pages (Twirl
+>   joined 2026-10-24; RND Companion's UI is plugin-only). All their source
+>   is in this repo now, so **every** app auto-deploys on push, the plugin
+>   WebUIs included (BUILD.md §2). The "ten web UIs / ten apps" below is
+>   July's count.
+> - **Packages:** sixteen, not the six listed in §2. One line each in
+>   [docs/INVENTORY.md](docs/INVENTORY.md), which `npm run check-inventory`
+>   holds to the tree (now including the webapp list).
+> - **Plugin repos:** eight (`rnd-companion` joined the seven).
+> - **Tests:** 2242, all green, on 2026-10-24 (847 on 2026-07-01). Twirl's
+>   run in headless Chromium: `npx playwright install chromium` once.
+> - **The live check on all of this** is `node tools/doc-audit.mjs` (links,
+>   paths, commands, counts) and `npm run check-inventory` (packages,
+>   modules, commands, webapps). Prose is still checked by people.
+
 ## 1. What this is
 
 A suite of music tools (harmony, rhythm, gesture, pitch-collection,
@@ -38,10 +56,17 @@ Three principles that override habit:
 | **PitchFold** | github.com/Enkerli/PitchFold (local: `~/Desktop/PitchFold`) | PCS quantizer; the WebView-pattern pathfinder |
 | **progression-studio-plugin** (ProgGenie) | github.com/Enkerli/progression-studio-plugin | Thin shell (~1.1k LOC) over `apps/progression-studio` |
 | **midicurator-plugin** | github.com/Enkerli/midicurator-plugin | Thin shell (~1.1k LOC) over `apps/MIDIcurator` |
+| **workspace-plugin** | github.com/Enkerli/workspace-plugin (local: `~/Desktop/workspace-plugin`) | Thin shell (~450 LOC) over `apps/workspace`: the bus's edges become host MIDI (docs/WORKSPACE_PLUGIN.md). Promoted from staging 2026-07-19 |
+| **rnd-companion** | github.com/Enkerli/rnd-companion | Companion for the Cymaforma RND Synth hardware (AUv3/AU/VST3/CLAP/LV2 + standalone). Its `docs/PROTOCOL.md` documents the device's undocumented SysEx, confirmed against hardware captures; `packages/rnd` here is the TypeScript twin of its C++ codec, checked against shared vectors |
 | manifold, vane-wavetable-library, JazzPatterns | GitHub (Enkerli) | Data repos: controller capabilities (YAML), wavetable bank + provenance metadata, melodic vocabulary (ODbL — keep the notice) |
 | **Jazz Progs and Gen** | **local only, no remote — by design** | See §5. The planning document of record lives here |
 
 ## 3. Build, test, deploy
+
+**The full build/deploy guide, with real commands for every piece
+(monorepo, webapps, the seven JUCE plugin repos incl. exact `cmake`
+invocations and Xcode signing), lives in [BUILD.md](BUILD.md). Summary
+below; BUILD.md wins if the two disagree.**
 
 **Monorepo:** `npm install && npm test` (Vitest; 847 tests green as of
 2026-07-01). The TS packages must be compiled before app tests/builds can
@@ -148,8 +173,9 @@ material:
   WCAG-AA contrast contracts over the token themes — run after any token
   change.
 - **Design commitments:** `packages/ui/DESIGN.md` (a11y/personas/
-  localization/theming checklist), `docs/personas.md` (five personas,
-  including an accessibility-first performer), `packages/ui/HANDOFF.md`
+  localization/theming checklist), `docs/personas.md` (seven personas
+  since the 2026-07-15 reconciliation, including an accessibility-first
+  performer), `packages/ui/HANDOFF.md`
   (component-level notes).
 - **Component semantics:** the shared components (pcs-ring, pitch-grid,
   piano-roll, section, range-slider, leadsheet-editor) are keyboard-
@@ -162,6 +188,14 @@ material:
 - Live app URLs for testing: the Pages site serves all ten apps from
   `docs/apps/` (chord-dictionary, drawnqurve, exquisite, midicurator,
   pickpcs, pitchfold, proggenie, serpe, style-gallery, vane).
+
+## 7b. Picking up the 2026-07-19 triage plan?
+
+Read **[docs/KNOWLEDGE_TRANSFER.md](docs/KNOWLEDGE_TRANSFER.md)** — the
+agent-to-agent handoff for the nine ranked items in the private plan
+doc's §10: per-item code seams, first steps, verified state, and the
+trap index. Written at that session's end specifically for a successor
+agent.
 
 ## 8. If you only read one thing
 

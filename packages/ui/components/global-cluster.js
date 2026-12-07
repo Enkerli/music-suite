@@ -39,7 +39,14 @@ function el(tag, className, html) {
 
 /** One .es-device-select endpoint (In or Out) inside the MIDI panel. */
 function endpoint({ label, kind, ports, selectedId, sysex, noneOption, onSelect }) {
-  const connected = ports.length > 0 && (!!selectedId || !noneOption);
+  // A port that is SELECTED is not necessarily a port that is THERE. Hardware
+  // MIDI ports are exclusive on ALSA and WinMM, so a DAW taking the device
+  // makes it disappear from the list while our selection still names it. The
+  // old test was "is anything selected", which in that state reported
+  // "Connected · SysEx" over a <select> rendering blank -- confident and wrong,
+  // about the one device the panel exists to talk to.
+  const present = ports.some((p) => p.id === selectedId);
+  const connected = ports.length > 0 && (noneOption ? present : true);
   const box = el("div", "es-device-select");
   box.dataset.state = ports.length ? (connected ? "connected" : "available") : "empty";
   const head = el("div", "es-device-select-head");
@@ -60,7 +67,10 @@ function endpoint({ label, kind, ports, selectedId, sysex, noneOption, onSelect 
     const opt = (text, value) => Object.assign(document.createElement("option"), { textContent: text, value });
     if (noneOption) sel.append(opt(noneOption, ""));
     for (const p of ports) sel.append(opt(p.name, p.id));
-    sel.value = selectedId ?? "";
+    // Same reason: assigning an id with no matching <option> leaves the select
+    // showing nothing at all. Fall back to the none option so a vanished
+    // device reads as disconnected rather than as an empty box.
+    sel.value = present ? selectedId : "";
     sel.addEventListener("change", () => onSelect?.(sel.value || null));
     box.append(sel);
   } else {
@@ -75,13 +85,20 @@ function endpoint({ label, kind, ports, selectedId, sysex, noneOption, onSelect 
  * @param {object} opts
  * @param {(theme:"light"|"dark")=>void} [opts.onThemeChange] app hook after the shared toggle runs
  * @param {object|null} [opts.midi] omit/null to skip slot 2 (apps with no MIDI).
- *   { unavailable?:boolean, sysex?:boolean,
+ *   { unavailable?:boolean, native?:boolean, sysex?:boolean,
+ *     // native: MIDI is handled by the app/host itself (JUCE standalone,
+ *     // plugin) — the chip reads "MIDI · native" instead of the misleading
+ *     // "No Web MIDI", and the popover says where routing actually lives.
  *     inputs?:{id,name}[]|null, outputs?:{id,name}[]|null,   // null = app has no such direction
  *     selectedInId?, selectedOutId?, noneOption?:string,     // e.g. "Internal (Web Audio)"
  *     onSelectIn?, onSelectOut?, badge?:string }             // e.g. "Standalone"
  * @param {Element|null} [opts.densityTarget] gets .es-dense toggled; omit/null to skip slot 3
  * @param {object|null} [opts.library] omit/null to skip slot 4.
  *   { count?:number, onToggle:()=>void }
+ * @param {string|null} [opts.build] omit/null to skip slot 5 — a rightmost,
+ *   non-interactive build-id chip ("which build am I looking at?" — the Vane
+ *   diagnostic blessed suite-wide; design audit 2026-07-19 D3). Pass the id
+ *   your build stamps (e.g. a __BUILD_ID__ sed step).
  * @returns {{ root:HTMLElement, update(next?:object):void, destroy():void }}
  */
 export function createGlobalCluster(host, opts = {}) {
@@ -124,7 +141,7 @@ export function createGlobalCluster(host, opts = {}) {
       const m = state.midi;
       const ins = m.inputs ?? null, outs = m.outputs ?? null;
       const n = (ins?.length ?? 0) + (outs?.length ?? 0);
-      const chipState = m.unavailable ? "unavailable" : n > 0 ? "connected" : "none";
+      const chipState = m.native ? "connected" : m.unavailable ? "unavailable" : n > 0 ? "connected" : "none";
       const anchor = el("div", "pop-anchor");
       const chip = el("button", "es-btn es-small midi-chip");
       chip.id = "midi-chip";
@@ -133,7 +150,7 @@ export function createGlobalCluster(host, opts = {}) {
       chip.setAttribute("aria-haspopup", "dialog");
       chip.setAttribute("aria-expanded", "false");
       chip.innerHTML = `<span class="midi-led"></span>${DIN5_SVG}${
-        m.unavailable ? "No Web MIDI" : `MIDI · ${n}`}`;
+        m.native ? "MIDI · native" : m.unavailable ? "No Web MIDI" : `MIDI · ${n}`}`;
       chip.addEventListener("click", () => {
         if (popover) { closePopover(); chip.setAttribute("aria-expanded", "false"); return; }
         popover = el("div", "es-popover");
@@ -144,7 +161,10 @@ export function createGlobalCluster(host, opts = {}) {
         if (m.badge) head.append(el("span", "feat-badge standalone", m.badge));
         popover.append(head);
         const bar = el("div", "es-device-bar");
-        if (m.unavailable) {
+        if (m.native) {
+          bar.append(el("div", "es-device-empty",
+            "MIDI is handled by the app itself — choose devices in its audio/MIDI settings (standalone) or route in the host (plugin)."));
+        } else if (m.unavailable) {
           const empty = el("div", "es-device-empty", "MIDI unavailable — use Chrome, Edge or Brave");
           empty.style.borderColor = "var(--es-danger)";
           bar.append(empty);
@@ -157,6 +177,11 @@ export function createGlobalCluster(host, opts = {}) {
         }
         popover.append(bar);
         anchor.append(popover);
+        // Keep the popover on-screen: it's right-anchored (opens leftward), but
+        // when the chip sits near the left edge (e.g. exquisite-fingerings) that
+        // runs off the viewport — flip it to open rightward instead.
+        const rect = popover.getBoundingClientRect?.();
+        if (rect && rect.left < 8) { popover.style.right = "auto"; popover.style.left = "0"; }
         chip.setAttribute("aria-expanded", "true");
       });
       anchor.append(chip);
@@ -191,6 +216,20 @@ export function createGlobalCluster(host, opts = {}) {
         state.library.count != null ? `<span class="lib-count-badge">${state.library.count}</span>` : ""}`;
       lBtn.addEventListener("click", () => state.library.onToggle?.());
       root.append(lBtn);
+    }
+
+    // slot 5 · build-id — rightmost of all, non-interactive (D3): the
+    // "which build am I looking at?" chip, generalized from Vane.
+    if (state.build) {
+      const bChip = el("span", "es-btn es-small es-build-chip");
+      bChip.id = "build-chip";
+      bChip.title = "Build id";
+      bChip.setAttribute("aria-label", `Build ${state.build}`);
+      bChip.style.cursor = "default";
+      bChip.style.pointerEvents = "none";
+      bChip.style.opacity = "0.75";
+      bChip.textContent = state.build;
+      root.append(bChip);
     }
   }
 

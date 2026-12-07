@@ -3,21 +3,21 @@
  * sync-apps — rebuild every suite app's web UI into docs/apps/<slug>/ so the
  * GitHub Pages showcase stays in step with the apps, wherever they're developed.
  *
- * Six apps live in this monorepo (built via npm workspaces). Four are JUCE
- * plugins in *separate* repos (PitchFold, DrawnQurve, Vane, Serpe) whose
- * WebView UIs are built/copied in. Each app keeps being developed independently;
- * running this brings its latest web build into the shared repo with one command.
+ * Every app's source lives in this monorepo under apps/ (the four plugin
+ * WebUIs — PitchFold, DrawnQurve, Vane, Serpe — were consolidated here; their
+ * JUCE repos read them at CMake time). CI runs this with --monorepo on every
+ * deploy, so pushing source is enough; run it locally to commit matching builds.
+ * An entry marked `external: true` (none today) is source kept outside the repo,
+ * skipped when not found.
  *
  *   node scripts/sync-apps.mjs              # all apps
  *   node scripts/sync-apps.mjs pitchfold serpe   # a subset by slug
  *   node scripts/sync-apps.mjs --monorepo  # only the in-repo workspace apps
  *   node scripts/sync-apps.mjs --external   # only the separate-repo plugin UIs
  *
- * External repo locations: defaults below are the maintainer's layout. Override
- * per machine with scripts/apps.local.json (gitignored), mapping slug → source
- * path, e.g. { "pitchfold": "/Users/you/code/PitchFold/Source/WebUI" }. Apps
- * whose source can't be found are skipped with a warning, so the script still
- * works for someone who only has this repo checked out.
+ * Per-machine overrides: scripts/apps.local.json (gitignored) maps slug →
+ * source path, e.g. { "pitchfold": "/Users/you/code/PitchFold/Source/WebUI" },
+ * to build a slug from somewhere else.
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, rmSync, mkdirSync, cpSync, copyFileSync, readFileSync } from "node:fs";
@@ -36,6 +36,7 @@ const MANIFEST = [
   { slug: "midicurator",      title: "MIDIcurator",          kind: "workspace", workspace: "midi-curator" },
   { slug: "pickpcs",          title: "PickPCS",              kind: "workspace", workspace: "concentric-pcs-picker" },
   { slug: "chord-dictionary", title: "Chord Dictionary",     kind: "workspace", workspace: "chord-dictionary" },
+  { slug: "arranger",         title: "Consort",              kind: "workspace", workspace: "arranger" },
   { slug: "exquisite",        title: "Exquisite Fingerings", kind: "workspace", workspace: "exquisite-fingerings" },
   { slug: "style-gallery",    title: "Style Gallery",        kind: "vite",      dir: join(ROOT, "apps", "style-gallery") },
   // Consolidated plugin WebUIs: source lives here; each JUCE plugin (separate
@@ -52,6 +53,17 @@ const MANIFEST = [
   // the plugin (separate repo) reads index.html via a configurable CMake path and
   // ignores synth.js (it makes sound in C++).
   { slug: "vane",             title: "Vane",                 kind: "esbuild",   dir: join(ROOT, "apps", "vane"), dist: "dist" },
+  // Suite Workspace: the single-page, movable-module projection of the control
+  // & interop plane (docs/CONTROL_PLANE.md). In-repo only (no plugin twin).
+  { slug: "workspace",        title: "Suite Workspace",      kind: "esbuild",   dir: join(ROOT, "apps", "workspace"), dist: "dist" },
+  // Twirl: a gesture toy, one self-contained HTML file (no build step, no
+  // dependencies). In-repo only for now; a plugin/standalone twin is on its
+  // roadmap (apps/twirl/ROADMAP.md).
+  { slug: "twirl",            title: "Twirl",                kind: "static-file", file: join(ROOT, "apps", "twirl", "index.html") },
+  // Breath Router: between a breath controller and a synth (examples/breath-router; Flue's panel is this page).
+  // build.mjs writes one self-contained index.html; it is rebuilt here so the site never serves a stale copy.
+  { slug: "breath-router",    title: "Breath Router",        kind: "built-file",  script: join(ROOT, "examples", "breath-router", "build.mjs"),
+    file: join(ROOT, "examples", "breath-router", "index.html") },
 ];
 
 // Per-machine source overrides for the external apps.
@@ -94,6 +106,9 @@ function build(app) {
       mkdirSync(dest, { recursive: true });
       cpSync(src, dest, { recursive: true });
       break;
+    case "built-file": // run its build script, then copy the one file it writes
+      run("node", [app.script], ROOT);
+    // falls through
     case "static-file":
       rmSync(dest, { recursive: true, force: true });
       mkdirSync(dest, { recursive: true });

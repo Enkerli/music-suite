@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <rect x="16" y="16" width="992" height="992" rx="208" fill="#f5f2eb"></rect>
+  <rect x="16" y="16" width="992" height="992" rx="208" fill="none" stroke="#ddd6ca" stroke-width="12"></rect>
+  <!-- a line of notes over three chords -->
+  <g stroke="#ddd6ca" stroke-width="12"><line x1="200" y1="760" x2="824" y2="760"></line><line x1="408" y1="230" x2="408" y2="790"></line><line x1="616" y1="230" x2="616" y2="790"></line></g>
+  <g fill="#ece5d8" stroke="#c8bda8" stroke-width="8"><rect x="220" y="680" width="168" height="50" rx="12"></rect><rect x="428" y="680" width="168" height="50" rx="12"></rect><rect x="636" y="680" width="168" height="50" rx="12"></rect></g>
+  <polyline points="240,520 300,430 360,470 440,330 510,390 570,300 650,420 720,480 790,400" fill="none" stroke="#9b59b6" stroke-width="22" stroke-linejoin="round" stroke-linecap="round"></polyline>
+  <g fill="#9b59b6" stroke="#2d2b27" stroke-width="12">
+    <circle cx="240" cy="520" r="30"></circle><circle cx="300" cy="430" r="30"></circle><circle cx="360" cy="470" r="30"></circle><circle cx="440" cy="330" r="30"></circle><circle cx="510" cy="390" r="30"></circle>
+    <circle cx="570" cy="300" r="30"></circle><circle cx="650" cy="420" r="30"></circle><circle cx="720" cy="480" r="30"></circle><circle cx="790" cy="400" r="30"></circle>
+  </g>
+</svg>

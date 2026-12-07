@@ -26,7 +26,9 @@
  */
 
 const NS_ICON = {
-  search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
+  // Decorative — the field it sits beside is labelled. aria-hidden so it is not
+  // announced, focusable=false so it adds no empty tab stop.
+  search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
   plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>',
   import: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M5 21h14"/></svg>',
   open: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg>',
@@ -319,7 +321,12 @@ export function createLibraryBrowser(host, options = {}) {
         (it[keys.source] ? `<span class="src-tag">${esc(it[keys.source])}</span>` : "") +
         (dateOf(it) != null ? `<span class="row-date">${esc(relTime(dateOf(it)))}</span>` : "") +
         (actionsFor(it).length
-          ? `<div class="row-actions"><button class="kebab" type="button" aria-haspopup="menu" aria-expanded="${state.menuOpen === it.id}" title="Actions" data-menu="${esc(it.id)}">⋯</button>` +
+          // NAMED PER ROW. Every kebab used to announce as just "⋯", so a
+          // library of 30 clips gave a screen-reader user thirty identical
+          // "⋯ button" stops with no way to tell which row each belonged to.
+          // Axe passes this — the button HAS a name — which is exactly the
+          // class of thing an automated run cannot see (a11y pass 2026-08-02).
+          ? `<div class="row-actions"><button class="kebab" type="button" aria-haspopup="menu" aria-expanded="${state.menuOpen === it.id}" aria-label="Actions for ${esc(nameOf(it) || it.id)}" title="Actions" data-menu="${esc(it.id)}">⋯</button>` +
             (state.menuOpen === it.id ? menuHtml(it) : "") + `</div>`
           : "") +
       `</div></div>`;

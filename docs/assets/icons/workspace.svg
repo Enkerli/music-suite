@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <rect x="16" y="16" width="992" height="992" rx="208" fill="#f5f2eb"></rect>
+  <rect x="16" y="16" width="992" height="992" rx="208" fill="none" stroke="#ddd6ca" stroke-width="12"></rect>
+  <!-- modules on one page, wired to a shared bus -->
+  <line x1="200" y1="512" x2="824" y2="512" stroke="#2d2b27" stroke-width="22" stroke-linecap="round"></line>
+  <g stroke="#2d2b27" stroke-width="14"><line x1="330" y1="400" x2="330" y2="512"></line><line x1="694" y1="400" x2="694" y2="512"></line><line x1="410" y1="512" x2="410" y2="624"></line><line x1="624" y1="512" x2="624" y2="624"></line></g>
+  <rect x="220" y="230" width="220" height="170" rx="30" fill="#fcfbf7" stroke="#4a86c8" stroke-width="22"></rect>
+  <rect x="584" y="230" width="220" height="170" rx="30" fill="#fcfbf7" stroke="#2a9d8f" stroke-width="22"></rect>
+  <rect x="315" y="624" width="190" height="170" rx="30" fill="#fcfbf7" stroke="#d9822b" stroke-width="22"></rect>
+  <rect x="529" y="624" width="190" height="170" rx="30" fill="#fcfbf7" stroke="#9b59b6" stroke-width="22"></rect>
+  <g fill="#2d2b27"><circle cx="330" cy="512" r="20"></circle><circle cx="694" cy="512" r="20"></circle><circle cx="410" cy="512" r="20"></circle><circle cx="624" cy="512" r="20"></circle></g>
+</svg>

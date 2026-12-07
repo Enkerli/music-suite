@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <rect x="16" y="16" width="992" height="992" rx="208" fill="#f5f2eb"></rect>
+  <rect x="16" y="16" width="992" height="992" rx="208" fill="none" stroke="#ddd6ca" stroke-width="12"></rect>
+  <!-- a breath curve in, jagged; through the router; out smooth -->
+  <path d="M170 600 L215 600 L235 430 L255 640 L285 400 L305 600 L330 380 L350 420 L360 700 L380 410 L420 430" fill="none" stroke="#9b958a" stroke-width="22" stroke-linejoin="round" stroke-linecap="round"></path>
+  <rect x="430" y="380" width="164" height="264" rx="34" fill="#fcfbf7" stroke="#2d2b27" stroke-width="22"></rect>
+  <path d="M470 560 C500 560 510 470 554 470" fill="none" stroke="#2d2b27" stroke-width="16" stroke-linecap="round"></path>
+  <path d="M604 560 C660 560 670 420 730 420 S800 470 854 470" fill="none" stroke="#2a9d8f" stroke-width="30" stroke-linecap="round"></path>
+</svg>

@@ -1,0 +1,28 @@
+{
+  "name": "arranger",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Consort (formerly the Arranger): chords, a melody, a sax soli: versions to hear and pick from, each pick teaching a taste kept on this device (docs/ARRANGE.md)",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@enkerli/arrange": "*",
+    "@enkerli/harmonize": "*",
+    "@enkerli/melody": "*",
+    "@enkerli/midi": "*",
+    "@enkerli/musicxml": "*",
+    "@enkerli/proggen": "*",
+    "@enkerli/theory": "*",
+    "@enkerli/ui": "*",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.4",
+    "vite": "^6.0.0"
+  }
+}

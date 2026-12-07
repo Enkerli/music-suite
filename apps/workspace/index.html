@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Suite Workspace — Enkerli music suite</title>
+  <meta name="description" content="A single-page, movable-module workspace: suite tools as modules on one shared message bus." />
+  <style>
+    .es-sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px;
+      overflow:hidden; clip:rect(0 0 0 0); clip-path:inset(50%); white-space:nowrap; border:0; }
+  </style>
+</head>
+<body>
+  <noscript>The Suite Workspace needs JavaScript — it hosts live modules on a shared message bus.</noscript>
+  <!-- __BUILD_ID__ is stamped by the build. Without it the browser serves a
+       cached bundle.js after every rebuild, and the fix looks like it did not
+       land — Vane already learned this. -->
+  <script src="bundle.js?v=__BUILD_ID__"></script>
+</body>
+</html>

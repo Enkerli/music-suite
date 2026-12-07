@@ -1,0 +1,108 @@
+--- a/distrho/extra/WebViewImpl.cpp
++++ b/distrho/extra/WebViewImpl.cpp
+@@ -317,6 +317,41 @@
+     char* initialJS;
+ };
+ 
++// Keyboard focus, on the child's side. The web view is a window of this process
++// inside the plugin's window; X gives keys to the focused window, which stays
++// the host's after a click on the web view, so the page never got them. The
++// page says when it's pressed ("__dpf_focus", from the initial JS) and the
++// web view takes the focus: allowed, being inside the host's focused window.
++static ::Display* s_focusDisplay = nullptr;
++static ::Window s_focusParent = 0;
++static ::Window s_focusWindow = 0; // the web view's own window, where known (Qt): it may be moved to another parent
++
++static bool webview_focus_message(const char* const msg)
++{
++    if (std::strcmp(msg, "__dpf_focus") != 0)
++        return false;
++
++    if (s_focusDisplay != nullptr && s_focusWindow != 0)
++    {
++        XSetInputFocus(s_focusDisplay, s_focusWindow, RevertToParent, CurrentTime);
++        XFlush(s_focusDisplay);
++        return true;
++    }
++
++    ::Window root = 0, parent = 0, *children = nullptr;
++    uint count = 0;
++    if (s_focusDisplay != nullptr && s_focusParent != 0 &&
++        XQueryTree(s_focusDisplay, s_focusParent, &root, &parent, &children, &count) != 0)
++    {
++        if (count != 0)
++            XSetInputFocus(s_focusDisplay, children[count - 1], RevertToParent, CurrentTime);
++        if (children != nullptr)
++            XFree(children);
++        XFlush(s_focusDisplay);
++    }
++    return true;
++}
++
+ static void webview_wake(ipc_sem_t* const sem)
+ {
+    #ifdef __linux__
+@@ -1276,6 +1311,12 @@
+     char* const string = jsc_value_to_string(value);
+     DISTRHO_SAFE_ASSERT_RETURN(string != nullptr, false);
+ 
++    if (webview_focus_message(string))
++    {
++        g_free(string);
++        return 0;
++    }
++
+     d_debug("js call received with data '%s'", string);
+ 
+     const size_t len = std::strlen(string) + 1;
+@@ -2041,13 +2082,16 @@
+ 
+         d_debug("js call received with data '%s'", value);
+ 
+-        const size_t len = std::strlen(value) + 1;
+-        RingBufferControl<WebViewSharedBuffer> rbctrl2;
+-        rbctrl2.setRingBuffer(&_rb->server, false);
+-        rbctrl2.writeUInt(kWebViewMessageCallback) &&
+-        rbctrl2.writeUInt(len) &&
+-        rbctrl2.writeCustomData(value, len);
+-        rbctrl2.commitWrite();
++        if (! webview_focus_message(value))
++        {
++            const size_t len = std::strlen(value) + 1;
++            RingBufferControl<WebViewSharedBuffer> rbctrl2;
++            rbctrl2.setRingBuffer(&_rb->server, false);
++            rbctrl2.writeUInt(kWebViewMessageCallback) &&
++            rbctrl2.writeUInt(len) &&
++            rbctrl2.writeCustomData(value, len);
++            rbctrl2.commitWrite();
++        }
+ 
+        #ifndef WEB_VIEW_INCLUDE_QTx_EXPLICITLY
+         // QByteArray and QString destructors are inlined and can't be called from here, call their next closest thing
+@@ -2456,6 +2500,7 @@
+ 
+     const uintptr_t webviewWinId = QWebEngineView_winId(&webview);
+     eventFilter.setWinId(webviewWinId);
++    s_focusWindow = static_cast<::Window>(webviewWinId);
+ 
+     // FIXME Qt6 seems to need some forcing..
+     if (qtVersion >= 6)
+@@ -2692,6 +2737,8 @@
+ 
+             hasInitialData = running = true;
+             options.winId = rbctrl.readULong();
++            s_focusDisplay = display;
++            s_focusParent = options.winId;
+             options.width = rbctrl.readUInt();
+             options.height = rbctrl.readUInt();
+             options.scaleFactor = rbctrl.readDouble();
+--- a/distrho/src/DistrhoUI.cpp
++++ b/distrho/src/DistrhoUI.cpp
+@@ -210,6 +210,7 @@
+ 
+         WebViewOptions opts;
+         opts.initialJS = ""
++"addEventListener('pointerdown', function(){ postMessage('__dpf_focus') }, true);"
+ "editParameter = function(index, started){ postMessage('editparam ' + index + ' ' + (started ? '1' : '0')) };"
+ "setParameterValue = function(index, value){ postMessage('setparam ' + index + ' ' + value) };"
+ #if DISTRHO_PLUGIN_WANT_STATE

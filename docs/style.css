@@ -3,8 +3,10 @@
 
 :root {
   --bg: #f4efe6; --raised: #fbf8f1; --sunken: #ece5d8; --ink: #2a2620;
-  --ink2: #4a443a; --muted: #8a8170; --border: #ddd4c4; --border-strong: #c8bda8;
-  --accent: #b5532b; --accent-fg: #fbf8f1;
+  /* a11y: muted ≥4.5:1 and accent-as-link-text ≥4.5:1 on bg AND raised
+     (were #8a8170 @3.4 and #b5532b @4.3) */
+  --ink2: #4a443a; --muted: #6b665b; --border: #ddd4c4; --border-strong: #c8bda8;
+  --accent: #9c4423; --accent-fg: #fbf8f1;
   --sans: "Inter Tight", system-ui, sans-serif; --body: "Inter", system-ui, sans-serif;
   --mono: "JetBrains Mono", ui-monospace, monospace; --radius: 14px;
 }
@@ -32,6 +34,11 @@ code { font-family: var(--mono); font-size: .88em; background: var(--sunken); bo
 .brand:hover { text-decoration: none; }
 .topnav { margin-left: auto; display: flex; gap: 18px; font-size: 14px; flex-wrap: wrap; }
 .topnav a { color: var(--ink2); }
+/* Touch targets: bare text links measure ~15-22px tall — pad the tap box on
+   coarse pointers (the visual line stays where it is). */
+@media (pointer: coarse) {
+  .topnav a, footer a, .ctas a { display: inline-block; padding: 10px 4px; margin: -10px -4px; }
+}
 
 /* Hero */
 .hero { padding: 64px 0 36px; }
@@ -70,6 +77,25 @@ h2 { font-family: var(--sans); font-weight: 700; font-size: 26px; letter-spacing
 .chip.soon { opacity: .5; }
 a.chip:hover { text-decoration: none; border-color: var(--accent); }
 
+/* Threads: tools that work together, each with the line of how they connect */
+.threads-nav { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 4px; padding-bottom: 4px; }
+.threads-nav a { font-size: 13.5px; font-weight: 600; padding: 6px 13px; border-radius: 999px; border: 1px solid var(--border-strong); color: var(--ink2); background: var(--raised); }
+.threads-nav a:hover { text-decoration: none; border-color: var(--accent); }
+.thread { scroll-margin-top: 64px; }
+.flow { font-size: 14.5px; color: var(--ink2); background: var(--sunken); border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 0 10px 10px 0; padding: 10px 14px; margin: -8px 0 22px; }
+.shot-icon { background: var(--sunken); }
+.shot-icon img { width: 34%; height: auto; object-fit: contain; display: block; opacity: .9; }
+
+/* Side quests: compact rows */
+#side-quests { scroll-margin-top: 64px; }
+.sides { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px 22px; }
+.sides li { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.sides img, .side-dot { width: 26px; height: 26px; flex: none; margin-top: 2px; }
+.side-dot { border-radius: 8px; background: var(--sunken); border: 1px solid var(--border); }
+.side-name { font-family: var(--sans); font-weight: 600; font-size: 15px; }
+.side-code { font-size: 12.5px; color: var(--muted); margin-left: 6px; text-decoration: underline; }
+.sides span { display: block; font-size: 13.5px; color: var(--ink2); }
+
 /* Doc cards */
 .docs { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
 .doc { background: var(--raised); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; }
@@ -80,6 +106,8 @@ a.chip:hover { text-decoration: none; border-color: var(--accent); }
 .note { background: var(--sunken); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 18px; font-size: 14px; color: var(--ink2); }
 
 footer { border-top: 1px solid var(--border); margin-top: 40px; padding: 24px 0 60px; color: var(--muted); font-size: 13px; }
+/* a11y: a link inside running text must not rely on colour alone */
+footer a { text-decoration: underline; }
 
 /* Rendered-markdown doc pages */
 .prose { padding: 40px 0 60px; max-width: 760px; }
@@ -88,6 +116,7 @@ footer { border-top: 1px solid var(--border); margin-top: 40px; padding: 24px 0 
 .prose h3 { font-size: 17px; margin: 26px 0 6px; font-family: var(--sans); }
 .prose p, .prose li { font-size: 16px; }
 .prose ul, .prose ol { padding-left: 22px; }
+.prose img { max-width: 100%; height: auto; border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 6px 22px rgba(28,25,20,.06); }
 .prose blockquote { margin: 16px 0; padding: 2px 16px; border-left: 3px solid var(--accent); color: var(--ink2); background: var(--sunken); border-radius: 0 8px 8px 0; }
 .prose table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 14px; }
 .prose th, .prose td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
@@ -97,3 +126,8 @@ footer { border-top: 1px solid var(--border); margin-top: 40px; padding: 24px 0 
 .doc-nav { display: flex; gap: 14px; flex-wrap: wrap; font-size: 14px; margin-bottom: 8px; }
 
 @media (max-width: 600px) { h1 { font-size: 34px; } .hero { padding: 40px 0 24px; } }
+/* A table too wide for a phone scrolls inside itself rather than widening the whole page. */
+@media (max-width: 700px) { .prose table { display: block; overflow-x: auto; } }
+
+/* An embedded page (a thread's embed=): the excerpt player */
+.embed { display: block; width: 100%; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); margin: 0 0 18px; }

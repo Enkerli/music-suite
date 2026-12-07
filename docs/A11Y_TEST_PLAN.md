@@ -1,5 +1,18 @@
 # Accessibility test plan — Enkerli Music Suite
 
+> **Currency pass 2026-10-24.** Twirl added to the app table (twelve apps on
+> Pages now). It has had an automated pass, recorded in its own
+> `apps/twirl/A11Y.md`; like `workspace`, it has had no manual pass.
+>
+> **Currency pass 2026-07-30.** The app table below listed ten apps. There are
+> now **eleven** — `workspace` landed 2026-07-15, four days *after* the
+> automated sweep in [A11Y_AUDIT](A11Y_AUDIT.md), and has never been through
+> either. It is added to the table below and flagged as unaudited.
+>
+> The rest of this plan was verified against the source on 2026-07-01 and has
+> not been re-verified since. Treat component claims older than that date as
+> claims, not findings.
+
 *Prepared 2026-07-01 for testing carried out through specialized means
 (external testers, assistive-technology users, and/or audit tooling).
 This document is intended to be self-sufficient: no prior knowledge of
@@ -8,7 +21,7 @@ verified against the source on the preparation date.*
 
 ## 1. What you are testing
 
-A suite of ten music web applications sharing one design system
+A suite of eleven music web applications sharing one design system
 (`@enkerli/ui`: design tokens, CSS components, and a small set of
 framework-agnostic interactive components). The same UI code also runs
 inside audio-plugin windows (JUCE WebViews) on macOS and iPadOS — §6
@@ -45,16 +58,28 @@ Live apps (GitHub Pages): `https://enkerli.github.io/music-suite/apps/<name>/`
 | `pitchfold` | PCS quantizer UI | PCS controls, range sliders, collapsible sections |
 | `drawnqurve` | Gesture/automation curve editor | Canvas curve drawing (pointer-heavy), MIDI out |
 | `vane` | Synth UI + browser-playable voice | Tabbed panels, knobs/sliders, WebAudio playback, MIDI in (Chromium only) |
+| `workspace` | **NEVER AUDITED** — cross-app control surface: binds keys and MIDI to commands in the other apps | Key-capture field ("press a key…"), MIDI learn, per-module sliders/pads, a global key listener |
+| `twirl` | Gesture toy: draw a stroke, it plays and keeps looping. **Automated pass done 2026-10-24** (axe, keyboard, focus, gesture alternatives; [apps/twirl/A11Y.md](../apps/twirl/A11Y.md)); **no manual or AT pass yet** | Full-screen canvas drawing (path-dependent; multi-touch drag, pinch-turn, hold), loop settings panel (incl. one-tap Place: move/turn), Toybox/Scenes/Takes tabs, a document-level key listener (single keys, like `workspace`), WebAudio, MIDI out (Chromium only) |
 | `style-gallery` | **Design-system reference page** | Every token, control style, and shared component in one place — the best first stop to test components in isolation |
 
 Notes for testers:
 - **WebMIDI works only in desktop Chromium.** In Safari/Firefox the apps
   must degrade gracefully (MIDI as progressive enhancement) — absence of
   MIDI is expected there, broken layout or dead-end UI is a finding.
-- `drawnqurve` and `serpe` render heavily to `<canvas>`; these are the
-  highest-risk apps for screen-reader users and deserve extra attention.
+- `drawnqurve`, `serpe` and `twirl` render heavily to `<canvas>`; these are
+  the highest-risk apps for screen-reader users and deserve extra attention.
+  Twirl's sheet is the whole app: its keyboard routes (Toybox, digits, loop
+  settings) give the music without the drawing, and whether that's a good
+  experience is the question to answer, not just whether it's possible.
+- **`workspace` is the highest-risk app for keyboard users, and untested.** It
+  installs a document-level key listener and binds bare single keys (`]`, `[`,
+  `m`) to commands in other apps. The only guard is `isTyping(e.target)`, which
+  covers text fields — it does not obviously cover a focused button, select, or
+  a screen reader's own navigation keys. Whether that steals keystrokes from
+  assistive technology is exactly the kind of thing this plan exists to find
+  out, and nobody has checked. Please test it early and report generously.
 
-## 3. Test lenses — the five personas
+## 3. Test lenses — the seven personas
 
 Full text in [personas.md](personas.md); use them as lenses, not scripts:
 
@@ -68,9 +93,17 @@ Full text in [personas.md](personas.md); use them as lenses, not scripts:
 4. **Producer in a DAW** — speed: keyboard shortcuts, batch operations,
    never losing work.
 5. **Accessibility-first performer** — switch access, limited fine
-   motor, low vision: full keyboard operability, generous targets,
-   density modes, reduced motion. *The suite's collapsible-density
+   motor, low vision, blindness: full keyboard operability, generous
+   targets, density modes, reduced motion, and screen-reader-voiceable
+   structure/labels/live regions. *The suite's collapsible-density
    layout grammar exists chiefly for this persona.*
+6. **Curious newcomer** — by-ear, no theory vocabulary: an approachable
+   first screen, sound-first exploration, plain-language explanation
+   offered but never forced (no jargon walls, no "you're behind").
+7. **Systematic maker** — systematic thinker, often neurodivergent,
+   command-line comfortable: **visible state**, predictable and
+   reversible actions, **specific error messages** (what's wrong *and*
+   how to fix it), no color-only or implicit-state encoding.
 
 ## 4. What automation already covers (do not re-test by hand)
 

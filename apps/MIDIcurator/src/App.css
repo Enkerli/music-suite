@@ -16,6 +16,15 @@
   --mc-selected: color-mix(in srgb, var(--es-accent) 22%, var(--es-bg));
   --mc-selected-border: var(--es-accent);
   --mc-success: var(--es-dim-expr);
+  /* The same teal, darkened until WHITE TEXT on it clears WCAG AA (4.5:1).
+     --es-dim-expr is the suite's expression-dimension colour and is used
+     across Vane and Serpe as a FILL, where nothing sits on top of it; white on
+     it measures 3.33:1, which Axe flagged as a serious violation on
+     MIDIcurator's Download All button (a11y pass 2026-08-02). Darkening the
+     shared token would have moved that dimension's colour everywhere, so this
+     is a separate surface value for the case where text sits on the fill.
+     Hue and saturation preserved; only lightness moves. 4.59:1. */
+  --mc-success-surface: #268373;
   --mc-danger: var(--es-danger);
   --mc-green-muted: var(--es-dim-expr);
   --mc-green-bg: color-mix(in srgb, var(--es-dim-expr) 16%, var(--es-bg));
@@ -126,6 +135,10 @@ body {
     opacity: 1;
     transform: translateY(0);
   }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mc-error-message { animation: none; }
 }
 
 /* Layout */
@@ -742,7 +755,7 @@ body {
 }
 
 .mc-btn--success {
-  background: var(--mc-success);
+  background: var(--mc-success-surface);
 }
 
 .mc-btn--danger {
@@ -766,7 +779,7 @@ body {
 
 .mc-btn--download-all {
   padding: 4px 10px;
-  background: var(--mc-success);
+  background: var(--mc-success-surface);
   border: none;
   border-radius: 4px;
   color: white;
@@ -1014,7 +1027,9 @@ body {
   margin-top: 20px;
   padding: 10px 24px;
   background: var(--mc-accent);
-  color: white;
+  /* the token pair, not hardcoded white — dark theme's accent is LIGHT
+     blue, where white text fell to 2.6:1 */
+  color: var(--es-accent-fg);
   border: none;
   border-radius: 6px;
   font-size: 14px;
@@ -1101,6 +1116,76 @@ body {
   gap: 6px;
 }
 
+/* GloriArp panel — shares the progression-gen shell, adds text/number rows */
+.mc-groove-gen__text {
+  flex: 1;
+  padding: 5px 8px;
+  background: var(--mc-bg);
+  border: 1px solid var(--mc-border);
+  border-radius: 4px;
+  color: var(--mc-text);
+  font-size: 12px;
+  min-width: 0;
+}
+
+.mc-groove-gen__feel {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--mc-text-dim, var(--mc-text));
+  min-width: 0;
+}
+
+.mc-groove-gen__num {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  padding: 4px 6px;
+  background: var(--mc-bg);
+  border: 1px solid var(--mc-border);
+  border-radius: 4px;
+  color: var(--mc-text);
+  font-size: 12px;
+}
+
+/* Morph dials (continuous mutation) — docs/DESIGN_AGENT_ANSWERS.md §3:
+   .es-knob itself is fully styled by @enkerli/ui/components.css; this row
+   just lays several out together with room for the label underneath. */
+.mc-knob-row {
+  gap: 18px;
+  flex-wrap: wrap;
+}
+.mc-knob-field {
+  flex: 0 0 auto;
+}
+
+.mc-groove-gen__from-clip {
+  flex: 1;
+  padding: 4px 8px;
+  background: transparent;
+  border: 1px dashed var(--mc-border);
+  border-radius: 4px;
+  color: var(--mc-text);
+  font-size: 11px;
+  cursor: pointer;
+  text-align: left;
+}
+.mc-groove-gen__from-clip:hover {
+  border-color: var(--mc-accent);
+  color: var(--mc-accent);
+}
+.mc-groove-gen__from-clip:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.mc-groove-gen__msg {
+  font-size: 11px;
+  color: var(--mc-text-dim, var(--mc-text));
+}
+
 .mc-btn--generate {
   flex: 1;
   padding: 6px 12px;
@@ -1143,6 +1228,7 @@ body {
 
 .mc-kbd {
   background: var(--mc-border);
+  color: var(--es-fg-2); /* muted-on-border sat at 3.5:1 — under AA */
   padding: 2px 6px;
   border-radius: 3px;
 }

@@ -1,5 +1,7 @@
 # UX consistency audit — the divergence matrix (Track E4)
 
+> **Superseded** by the 2026-07-19 divergence matrix v2: [UX_AUDIT_2026-07-19.html](UX_AUDIT_2026-07-19.html) (implementation report: [DESIGN_AUDIT_JULY19_REPORT.md](DESIGN_AUDIT_JULY19_REPORT.md)). Kept for the Track-E4 record.
+
 *Written 2026-07-06, verified against the repos (grep + firsthand from the
 integration work). This is an AUDIT for the planned Claude Design pass —
 it names what diverges and what already exists to converge on. It makes no
@@ -77,7 +79,7 @@ device-bar family, badges, buttons, standalone-chrome gating), `theme.js`,
 (pcs-ring · pitch-grid · piano-roll · section · range-slider ·
 leadsheet-editor), the pc-color identity (`pitch-class-colors.js`,
 hardware-validated Exquis palette), 51-contract contrast audit, DESIGN.md
-checklist, five personas. Plus `@enkerli/library`'s query layer as the
+checklist, seven personas. Plus `@enkerli/library`'s query layer as the
 substrate for any library-browser UI.
 
 ## 4. Questions for the Design pass (the brief)

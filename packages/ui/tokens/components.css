@@ -12,6 +12,25 @@
   margin: 0;
 }
 
+/* ── MTILT wordmark (interim lockup; docs/DESIGN_AGENT_ANSWERS.md §5) ──
+   The suite's name, decided but not yet given a real identity pass —
+   deliberately monochrome, Inter Tight at weight 700, so every interim
+   appearance (README badge, app header, ...) is consistent until the
+   actual contexts (favicon, splash, light/dark) exist to design against.
+   .mtilt-wordmark--tilt is the optional literal nod to the name; ship
+   upright by default. */
+.mtilt-wordmark {
+  font-family: var(--es-font-sans);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--es-fg);
+}
+.mtilt-wordmark--tilt {
+  display: inline-block;
+  transform: skewX(-6deg);
+}
+
 .es-panel {
   background: var(--es-bg-raised);
   border: 1px solid var(--es-border);
@@ -49,6 +68,16 @@
   min-width: 32px;
   font-size: var(--es-text-sm);
   padding: 0 var(--es-space-2);
+}
+/* House rule (DESIGN.md): touch targets ≥44px on coarse pointers — "small"
+   is a visual density for fine pointers, not a licence for tiny touch
+   targets. Native checks/radios/ranges get real target boxes too (they
+   default 13-16px, under even the WCAG 2.5.8 24px floor). */
+@media (pointer: coarse) {
+  .es-btn.es-small { min-height: 44px; min-width: 44px; }
+  input[type="checkbox"], input[type="radio"] { width: 24px; height: 24px; }
+  input[type="range"] { min-height: 44px; }
+  .es-link { min-height: 24px; } /* inline text-buttons clear the WCAG floor */
 }
 
 .es-control:focus-visible,
@@ -255,6 +284,33 @@ select.es-control option { background: var(--es-bg-raised); color: var(--es-fg);
   .es-range-thumb::after { width: 32px; height: 32px; }
 }
 
+/* ── Knob ("a slider that looks like a knob"; see components/knob.js,
+   docs/DESIGN_AGENT_ANSWERS.md §3) — circular body, VERTICAL-drag
+   interaction identical to a range slider (never angular/circular drag),
+   an indicator arc instead of a fill bar. Visual only. */
+.es-knob { display: inline-flex; flex-direction: column; align-items: center; gap: 4px; user-select: none; -webkit-user-select: none; }
+.es-knob-body {
+  position: relative; width: var(--es-touch-target); height: var(--es-touch-target);
+  padding: 0; border: none; background: transparent; cursor: grab; touch-action: none;
+  display: grid; place-items: center;
+}
+.es-knob-body.grab { cursor: grabbing; }
+.es-knob-face { width: 100%; height: 100%; }
+.es-knob-well { fill: var(--es-bg-sunken); stroke: var(--es-border-strong); stroke-width: 1.5; transition: stroke var(--es-motion-fast); }
+.es-knob-arc { fill: none; stroke: var(--es-knob-hue, var(--es-accent)); stroke-width: 3; stroke-linecap: round; }
+.es-knob-body:hover .es-knob-well, .es-knob-body.grab .es-knob-well { stroke: var(--es-knob-hue, var(--es-accent)); }
+.es-knob-body:focus-visible { outline: none; }
+.es-knob-body:focus-visible .es-knob-well { outline: var(--es-focus-ring); outline-offset: 2px; }
+.es-knob-readout {
+  width: 3.6em; text-align: center; font-family: var(--es-font-mono); font-size: 11px;
+  background: transparent; border: none; color: var(--es-fg); padding: 0;
+}
+.es-knob-readout:focus { outline: var(--es-focus-ring); outline-offset: 1px; border-radius: 2px; }
+.es-knob-label { font-size: 10px; color: var(--es-fg-muted); text-align: center; white-space: nowrap; }
+@media (pointer: coarse) {
+  .es-knob-body { width: max(var(--es-touch-target), 48px); height: max(var(--es-touch-target), 48px); }
+}
+
 /* ── Leadsheet editor (components/leadsheet-editor.js) ────────────────
    Bars in a wrapping grid (left-rule = the barline), each holding 1..n
    editable chord chips. The shared editor for ProgGenie & MIDIcurator. */
@@ -315,6 +371,13 @@ select.es-control option { background: var(--es-bg-raised); color: var(--es-fg);
   border: 1px dashed transparent; border-radius: var(--es-radius-sm);
   background: transparent; color: var(--es-border-strong); cursor: pointer;
   font-size: var(--es-text-md); line-height: 1;
+}
+/* On touch the caret's hit box widens (the negative margins keep its FLOW
+   width at 10px, so bars don't reflow) — the promised coarse-pointer hit
+   zone; 32px box rather than the full 44 so taps near a chord's edge still
+   land on the chord. */
+@media (pointer: coarse) {
+  .es-ls-caret { width: 32px; margin: 0 -11px; }
 }
 .es-ls-caret:hover, .es-ls-caret:focus-visible {
   border-color: var(--es-accent); color: var(--es-accent);
@@ -521,12 +584,16 @@ select.es-control option { background: var(--es-bg-raised); color: var(--es-fg);
   border-radius: 999px;
   margin-left: auto;
 }
-.feat-badge.web { background: var(--es-dim-breath-tint); color: var(--es-dim-breath); }
-.feat-badge.host { background: var(--es-dim-pressure-tint); color: var(--es-dim-pressure); }
-.feat-badge.standalone { background: var(--es-dim-slide-tint); color: var(--es-dim-slide); }
-[data-theme="dark"] .feat-badge.web { background: color-mix(in oklab, var(--es-dim-breath) 24%, transparent); }
-[data-theme="dark"] .feat-badge.host { background: color-mix(in oklab, var(--es-dim-pressure) 26%, transparent); }
-[data-theme="dark"] .feat-badge.standalone { background: color-mix(in oklab, var(--es-dim-slide) 26%, transparent); }
+/* Badge TEXT is a darkened take on each dimension hue (a11y pass): the raw
+   dim colours sit ~3:1 on their own tints — under AA for 9px text. Same hue
+   family, deepened until ≥4.5:1 on the tint. Dark theme reverts to the raw
+   hues (they clear 4.5:1 on the dark mixes). */
+.feat-badge.web { background: var(--es-dim-breath-tint); color: #2b619f; }
+.feat-badge.host { background: var(--es-dim-pressure-tint); color: #8a561d; }
+.feat-badge.standalone { background: var(--es-dim-slide-tint); color: #71407f; }
+[data-theme="dark"] .feat-badge.web { background: color-mix(in oklab, var(--es-dim-breath) 24%, transparent); color: #8db9ea; }
+[data-theme="dark"] .feat-badge.host { background: color-mix(in oklab, var(--es-dim-pressure) 26%, transparent); color: #e9a95e; }
+[data-theme="dark"] .feat-badge.standalone { background: color-mix(in oklab, var(--es-dim-slide) 26%, transparent); color: #cf9ce2; }
 
 /* ── Standalone chrome: device selectors ─────────────────────────────
    .es-device-bar  — a stack of device endpoints (the surface)
@@ -898,3 +965,31 @@ select.es-control option { background: var(--es-bg-raised); color: var(--es-fg);
 .lib-filters > summary:focus-visible { outline: var(--es-focus-ring); outline-offset: -2px; border-radius: 6px; }
 .lib-filters-body { padding: 2px 10px 10px; }
 .lib-filters-body .facet-search-hint { display: none; }
+
+/* ── Tabs — the ONE tab idiom (design audit 2026-07-19 · F10) ─────────────────
+   Ink-filled active tab, quiet outline otherwise; CSS-only (bring your own
+   state). First adopter: PitchFold; Vane's segmented bar converges at its
+   next UI touch. */
+.es-tabs{display:inline-flex;gap:6px}
+.es-tabs .es-tab{
+  padding:4px 12px;font-size:11px;border-radius:5px;cursor:pointer;
+  font-family:inherit;transition:background 100ms;
+  border:1px solid var(--es-border);background:transparent;color:var(--es-fg);
+}
+.es-tabs .es-tab[aria-selected="true"]{
+  background:var(--es-fg);color:var(--es-bg-raised);border-color:var(--es-fg);
+}
+.es-tabs .es-tab:focus-visible{outline:var(--es-focus-ring);outline-offset:2px}
+
+/* ── .es-sr-only — visually hidden, still in the accessibility tree ──────────
+   For the page's structural heading when the visible design has no room for
+   one (WCAG 1.3.1 / axe `page-has-heading-one`). NOT `display:none` and NOT
+   `visibility:hidden` — both remove the element from the a11y tree, which is
+   the opposite of the point. The clip+1px technique keeps it announced.
+   Paired with a landmark (`<header class="es-sr-only"><h1>…`) so the heading
+   itself doesn't then land outside any landmark (axe `region`). */
+.es-sr-only{
+  position:absolute;width:1px;height:1px;padding:0;margin:-1px;
+  overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);
+  white-space:nowrap;border:0;
+}

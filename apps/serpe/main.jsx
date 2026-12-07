@@ -21,13 +21,19 @@ import serpeCss from './styles/serpe.css';
   document.head.appendChild(el);
 }
 
-import { parseUPI, euclid, polygon, rotate, complement,
-         barlowTransform, indispensabilityWeights, onsetCount } from './engine/upi.js';
-import { analyse } from './engine/analysis.js';
-import { analyzeSyncopation } from './engine/syncopation.js';
-import { funkyEuclidean, bellCurveRandomSteps } from './engine/rhythm.js';
-import { mutatePattern } from './engine/mutate.js';
-import { createCircleView, createStepView } from './engine/render.js';
+import { parseUPI, euclid, polygon, rotate, complement, invert,
+         barlowTransform, indispensabilityWeights, onsetCount,
+         analyse, analyzeSyncopation, funkyEuclidean, bellCurveRandomSteps,
+         mutatePattern, parsePolyUPI, splitLanes, polyLaneAt, formatPolyUPI,
+         longShort, durations, dynamicDurations, identify,
+         microtiming, timingScales,
+         parseNamedPatterns, parseProgressive, progressiveAt } from '@enkerli/upi';
+import { createCircleView, createStepView, createPolyCircleView } from '@enkerli/ui/rhythm-views';
+import { upiFamily, patternFacets } from './library-facets.js';
+import { soundingPattern } from './engine/sounding.js';
+import { laneStepMs as computeLaneStepMs, laneOffsetMs as computeLaneOffsetMs } from './engine/poly-clock.js';
+import serpeManifest from './manifest.json';
+import { connectSerpe } from './control.js';
 import { initJuceBridge, sendParamActual, sendUPI, sendPlaying, sendBPM, sendToggleAccent, juceAvailable } from './juce-bridge.js';
 import { startWebMidi, selectMidiInput, selectMidiOutput, sendMidiNoteOn, sendMidiNoteOff, allMidiNotesOff, midiSupported } from './webmidi-bridge.js';
 import { initTheme } from '@enkerli/ui/theme';
@@ -50,7 +56,10 @@ initTheme();
 
 // Inline SVG mark — a data-URL <img> with unescaped '#' hex colours renders in
 // Chrome but breaks in macOS WKWebView, so inject the markup directly.
-const ICON_SVG = `<svg viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg" aria-label="Serpe">
+// Decorative: the word "Serpe" is rendered next to it, so announcing the mark
+// as well would just repeat. Was aria-label="Serpe" with no role, which is the
+// worst of both — unreliable across engines AND duplicated when it did work.
+const ICON_SVG = `<svg viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
 <rect x="16" y="16" width="992" height="992" rx="208" fill="#f5f2eb"/>
 <rect x="16" y="16" width="992" height="992" rx="208" fill="none" stroke="#ddd6ca" stroke-width="12"/>
 <circle cx="512" cy="512" r="300" fill="none" stroke="#ddd6ca" stroke-width="14"/>
@@ -94,6 +103,30 @@ const PLEN_VAL = ['0.125', '0.25', '0.5', '0.75', '1', '2', '3', '4', '5', '6', 
   '9', '10', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20', '21', '22', '23',
   '24', '25', '26', '27', '28', '29', '30', '31', '32'];
 
+// Onset index of step `idx` within its cycle — how many onsets precede it.
+function onsetIndexAt(steps, idx) {
+  let n = 0;
+  for (let i = 0; i < idx; i++) if (steps[i]) n++;
+  return n;
+}
+
+// Re-project each lane's accents at its current precession. Lanes carry the
+// FIRST-CYCLE projection from the parser; mono advances its phase every cycle
+// (see tick()) and poly did not, so a lane whose accent layer is not the same
+// length as its onset count disagreed with the engine from cycle 2 — `{10}E(5,8)`
+// has 2 accents over 5 onsets and only repeats every 10. Fixed 2026-08-01.
+//
+// Done here rather than inside PolyLanesPanel so the rows AND the circle view
+// both get it: they each read `lane.accents`.
+function withPrecessedAccents(poly, offsets) {
+  if (!poly || !Array.isArray(poly.lanes)) return poly;
+  return { ...poly, lanes: poly.lanes.map((l, i) => {
+    const pat = l.accentPattern;
+    if (!pat || !pat.length || !(offsets[i] > 0)) return l;
+    return { ...l, accents: applyAccents(l.steps, pat, offsets[i]) };
+  }) };
+}
+
 // Apply a raw accent pattern to a step array's onsets, offset by `off` onsets
 // (the precession). Onset k is accented when pattern[(k + off) % len] is set.
 function applyAccents(steps, pattern, off = 0) {
@@ -108,16 +141,6 @@ function applyAccents(steps, pattern, off = 0) {
 
 // An imperative SVG view (render.js) wrapped as a React component.
 /** Generator family of a UPI string (for the browser's badge + facet). */
-function upiFamily(u) {
-  const s = (u || '').trim();
-  if (/^E\(/i.test(s)) return 'Euclidean';
-  if (/^P\(/i.test(s)) return 'Polygon';
-  if (/^R\(/i.test(s)) return 'Random';
-  if (/^[BWD]\(/i.test(s)) return 'Barlow';
-  if (/^0x|:\d/.test(s)) return 'Numeric';
-  if (/^[[{]/.test(s)) return 'Explicit';
-  return 'Other';
-}
 
 /** The pattern library as the shared @enkerli/ui LibraryBrowser (Design pass ·
  *  Q2), in compact mode for Serpe's 340px rail. Consolidates the old three tabs
@@ -132,7 +155,7 @@ function PatternLibrary({ items, onOpen, onDelete }) {
       keys: { name: 'name', source: 'source' },
       sorts: [{ value: 'recent', label: 'Added' }, { value: 'name', label: 'UPI A–Z' }],
       facets: [
-        { key: 'source', label: 'Source', kind: 'multi', values: ['Saved', 'Preset', 'Recent'], accessor: (it) => it.source },
+        { key: 'source', label: 'Source', kind: 'multi', values: ['Named', 'Saved', 'Preset', 'Recent'], accessor: (it) => it.source },
         { key: 'family', label: 'Generator', kind: 'multi', badge: true, accessor: (it) => it.family },
         { key: 'tags', label: 'Tags', kind: 'multi', tag: true, defaultOpen: false, limit: 20, accessor: (it) => it.tags },
       ],
@@ -147,6 +170,30 @@ function PatternLibrary({ items, onOpen, onDelete }) {
   return h('div', { ref: host });
 }
 
+/* Named-pattern import — one line or a pasted block. Collapsed by default so
+   the rail stays a picker; the syntax is shown in the placeholder because it
+   is the whole interface (docs/SERPE_RECOVERY.md). */
+function NamedImport({ onImport }) {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState('');
+  const [errs, setErrs] = useState([]);
+  if (!open) {
+    return h('button', { className: 'es-btn es-small ghost', style: { width: '100%', marginBottom: 8 },
+      onClick: () => setOpen(true) }, 'import named…');
+  }
+  return h('div', { className: 'named-import' },
+    h('textarea', { className: 'es-control', rows: 3, value: text, spellCheck: false,
+      'aria-label': 'Named patterns to import',
+      placeholder: 'Fume-Fume: [0,2,4,7,9]/12\nBembé: 0x5BA:12\nGahu: E(7,12)',
+      onChange: e => setText(e.target.value) }),
+    h('div', { style: { display: 'flex', gap: 6, margin: '6px 0' } },
+      h('button', { className: 'es-btn es-small', disabled: !text.trim(),
+        onClick: () => { const e = onImport(text); setErrs(e); if (!e.length) { setText(''); setOpen(false); } } }, 'import'),
+      h('button', { className: 'es-btn es-small ghost', onClick: () => { setOpen(false); setErrs([]); } }, 'cancel')),
+    errs.length > 0 && h('ul', { className: 'named-errs' },
+      errs.map((e, i) => h('li', { key: i }, `line ${e.line}: ${e.error}`))));
+}
+
 function EngineView({ create, opts, data }) {
   const host = useRef(null), view = useRef(null);
   useEffect(() => { view.current = create(host.current, opts || {}); }, []);
@@ -154,7 +201,149 @@ function EngineView({ create, opts, data }) {
   return h('div', { ref: host });
 }
 
+// ── Poly lanes view (docs/SERPE_POLY.md §4, semantics revised after field
+// testing 2026-07-18) ────────────────────────────────────────────────────────
+// Each row shows ONE cycle of its lane, stretched to the full width — so a
+// 15-step lane's cells are visibly wider than a 16-step lane's: in the
+// default cycle lock (POLYRHYTHM) that IS the timing. Per-lane playheads
+// sweep at their own rates. The lock toggle switches to step lock
+// (POLYMETER: equal steps, lanes drift); the kit menu sets note defaults
+// (a lane's own note input always wins). Routing stays UI state.
+//
+// Rows/Circle (KT item 9): a second, purely visual reading of the SAME
+// lanes as nested rings (@enkerli/ui rhythm-views createPolyCircleView). Works
+// under EITHER lock — the ring geometry comes from the parsed pattern
+// (lane.steps/accents), not from how it's scheduled, so it's just as valid
+// under step lock as cycle lock (v2: the earlier cycle-lock-only gate is
+// gone — see the doc comment on createPolyCircleView for why it was never
+// actually needed). Per-lane controls (mute/note/chan/offset) stay in the
+// rows either way; Circle only swaps out the flat cell-strip for one
+// shared ring graphic above them.
+/**
+ * What this lane's progressive operator has done by trigger N. Trigger 1 always
+ * reads "base" and says nothing further: it IS the untransformed pattern
+ * (INTENT D6), and claiming "rotated 0" would suggest otherwise.
+ */
+function triggerConsequence(lane) {
+  const n = lane.triggerIndex || 0;
+  const g = lane.progressive;
+  if (n <= 1 || !g) return 'base';
+  if (g.kind === 'offset')   return `rotated ${g.step * (n - 1)}`;
+  if (g.kind === 'lengthen') return `+${g.step * (n - 1)} steps`;
+  if (g.kind === 'transform') return `step ${n}`;
+  return `trigger ${n}`;
+}
+
+function PolyLanesPanel({ poly, lanePh, lanePolys, setLanePoly, polyLock, setPolyLock, polyView, setPolyView, drumKit, setDrumKit, kitNames,
+                          laneNote, laneChan, laneMuted, setLaneUi, isHost, polyLagMs, setPolyLagMs }) {
+  const fmtOff = (o) => o == null ? '' : o.kind === 'ms'
+    ? `@${o.ms >= 0 ? '+' : ''}${o.ms}ms` : `@${o.num >= 0 ? '+' : ''}${o.num}/${o.den}`;
+  // 'both' shows the rings AND the per-lane step cells, matching what mono has
+  // offered all along (Alex, 2026-08-02). The two views answer different
+  // questions — the rings show how lanes interlock, the cells show which step
+  // is which — and having to choose was the odd part.
+  const showCircle = polyView === 'circle' || polyView === 'both';
+  const showRows = polyView === 'rows' || polyView === 'both';
+  return h('div', { className: 'viz poly-lanes' },
+    h('div', { className: 'viz-head' },
+      h('span', { className: 'es-eyebrow' }, 'Lanes'),
+      // Named by WHAT IT DOES, not by the mechanism. This read 'Timing lock'
+      // with options 'Cycle' and 'Step' — neither word said polyrhythm or
+      // polymeter, and Alex concluded from a DAW session that polymeter was
+      // not implemented at all when it was simply the non-default choice of a
+      // control naming neither mode (DESIGN_BRIEF §3.3). Values are unchanged:
+      // 'cycle'/'step' still go to state, localStorage and the host parameter,
+      // so this is a label change and nothing else.
+      h('div', { className: 'seg seg-2line', role: 'group', 'aria-label': 'Lane alignment' },
+        [['cycle', 'Polyrhythm', 'one shared cycle'],
+         ['step', 'Polymeter', 'shared step · drifts']].map(([v, t, sub]) =>
+          h('button', { key: v, 'aria-pressed': polyLock === v,
+            'aria-label': `${t} — ${sub}`, title: sub,
+            onClick: () => setPolyLock(v) },
+            h('span', { className: 'seg-name' }, t),
+            h('span', { className: 'seg-sub' }, sub)))),
+      // The interlock demo lives HERE more than in mono — a triangle against a
+      // square across two rings is the thing polygons are good for — so the
+      // toggle has to be reachable without switching back to a single lane.
+      h('button', { className: 'poly-mute', style: { width: 'auto', padding: '0 8px' },
+        'aria-pressed': poly.lanes.every((l, i) => lanePolys[i]),
+        title: 'Polygon overlay on every lane at once — each lane also has its own toggle below',
+        onClick: () => { const all = poly.lanes.every((l, i) => lanePolys[i]);
+                         poly.lanes.forEach((l, i) => setLanePoly(i, !all)); } }, '△ all'),
+      h('div', { className: 'seg', role: 'group', 'aria-label': 'Lane view',
+        title: 'Rows: stacked step lanes. Circle: the same lanes as nested rings — under Step lock the rings still draw correctly, they just won’t stay lined up between realignments.' },
+        [['both', 'Both'], ['circle', 'Circle'], ['rows', 'Rows']].map(([v, t]) =>
+          h('button', { key: v, 'aria-pressed': polyView === v,
+            onClick: () => setPolyView(v) }, t))),
+      h('label', { className: 'poly-ctl', title: 'Drumkit note defaults by lane label; a lane’s own note input wins' }, 'kit ',
+        h('select', { className: 'es-control', value: drumKit, 'aria-label': 'Drumkit',
+          onChange: e => setDrumKit(e.target.value) },
+          kitNames.map(k => h('option', { key: k, value: k }, k)))),
+      // The plugin's base scheduling lag (docs/SERPE_POLY.md §3b/§8.1): an
+      // automatable host parameter, so it's only meaningful — and only
+      // shown — running in the plugin. The webapp preview uses a fixed
+      // constant (POLY_LAG_MS) since it has no host automation to expose.
+      isHost && h('label', { className: 'poly-ctl', title: 'Base scheduling lag: every onset is delayed this many ms so a negative (push-early) micro-timing offset has room to land before it' }, 'lag ',
+        h('input', { className: 'es-control poly-num', type: 'number', min: 0, max: 200,
+          value: polyLagMs, 'aria-label': 'Poly lane lag (ms)',
+          onChange: e => setPolyLagMs(Math.max(0, Math.min(200, +e.target.value))) }), 'ms'),
+      h('span', { className: 'poly-meta' },
+        polyLock === 'cycle' ? `polyrhythm · cycle = ${poly.lanes[0].steps.length} steps of lane 1`
+                             : `polymeter · realigns every ${poly.lcm} steps`)),
+    showCircle && h('div', { className: 'poly-rings' },
+      h(EngineView, { create: createPolyCircleView, opts: {},
+        data: { lanes: poly.lanes, lanePh, muted: poly.lanes.map((l, i) => laneMuted(l, i)),
+                showPolygon: poly.lanes.map((l, i) => !!lanePolys[i]) } })),
+    poly.lanes.map((lane, i) => {
+      const muted = laneMuted(lane, i);
+      return h('div', { key: lane.label, className: 'poly-lane' + (muted ? ' muted' : '') },
+        h('div', { className: 'poly-lane-head' },
+          h('button', { className: 'poly-mute', 'aria-pressed': muted,
+            title: muted ? 'Unmute lane' : 'Mute lane', 'aria-label': `Mute ${lane.label}`,
+            onClick: () => setLaneUi(lane.label, i, { mute: !muted }) }, muted ? '◌' : '●'),
+          h('span', { className: 'poly-label' }, lane.label),
+          h('span', { className: 'poly-src es-num' }, lane.parsedLabel),
+          lane.offset && h('span', { className: 'poly-off es-num', title: 'Micro-timing (Keil) offset' }, fmtOff(lane.offset)),
+          h('label', { className: 'poly-ctl', style: { gap: 4 },
+            title: `Join ${lane.label}\u2019s onsets into a figure — a teaching overlay, the arcs stay the pattern` },
+            h('input', { type: 'checkbox', checked: !!lanePolys[i],
+              'aria-label': `${lane.label} polygon overlay`,
+              onChange: e => setLanePoly(i, e.target.checked) }), '\u25b3'),
+          h('label', { className: 'poly-ctl' }, 'note ',
+            h('input', { className: 'es-control poly-num', type: 'number', min: 0, max: 127,
+              value: laneNote(lane, i), 'aria-label': `${lane.label} MIDI note`,
+              onChange: e => setLaneUi(lane.label, i, { note: +e.target.value }) })),
+          h('label', { className: 'poly-ctl' }, 'ch ',
+            h('input', { className: 'es-control poly-num', type: 'number', min: 1, max: 16,
+              value: laneChan(lane, i), 'aria-label': `${lane.label} MIDI channel`,
+              onChange: e => setLaneUi(lane.label, i, { chan: +e.target.value }) }))),
+        // Trigger readout — the ordinal the engine is on, plus what this
+        // lane's operator does with it. Absent (not zero) when the engine has
+        // not reported one, so it never invents a number.
+        lane.triggerIndex > 0 && h('span', { className: 'trig-chip', title: 'Trigger the engine is on for this lane' },
+          h('span', { className: 'trig-n' }, `\u27F3 ${lane.triggerIndex}`),
+          h('span', { className: 'trig-what' }, triggerConsequence(lane))),
+        showRows && h('div', { className: 'poly-cells', role: 'img',
+          'aria-label': `${lane.label}: ${lane.steps.join('')} over ${lane.steps.length} steps` },
+          lane.steps.map((s, c) =>
+            h('span', {
+              key: c,
+              className: 'poly-cell' + (s ? ' on' : '') + (lane.accents[c] ? ' acc' : '')
+                + (c === lanePh[i] ? ' ph' : ''),
+            }))));
+    }));
+}
+
 function SerpeApp() {
+  // Per-lane accent precession, the poly counterpart of mono's accentOffset.
+  // The ref is what the scheduler reads (synchronously, like lanePhRef); the
+  // state is what the display re-renders from.
+  // Shared trigger ordinal for poly progression in the WEBAPP. In a plugin the
+  // engine owns this and reports it back via polyState; here the app is the
+  // engine, so it counts — and feeds the same trigger chip.
+  const [polyTrig, setPolyTrig] = useState(1);
+  const laneAccOffRef = useRef([]);
+  const [laneAccOff, setLaneAccOff] = useState([]);
   const [steps, setSteps]     = useState(() => euclid(5, 8));
   // Accents are derived: the raw {…} pattern re-applied to the onsets with a
   // live offset, so they precess across playback cycles (offset from the C++
@@ -182,6 +371,23 @@ function SerpeApp() {
   const [lenUnit, setLenUnit] = useState(0);   // patternLengthUnit (0 Steps,1 Beats,2 Bars,3 Auto)
   const [lenVal, setLenVal]   = useState(4);   // patternLengthValue index (4 = "1")
   const [view, setView]       = useState('both');
+  // Polygon overlay: OFF by default and stored separately from the view mode,
+  // because it is a teaching layer over whichever view is showing, not a fourth
+  // view (DESIGN_BRIEF §3.1 / plan B3).
+  // Mono keeps one boolean; poly keeps one per lane, because with three lanes
+  // up you usually want the figure on one or two — three overlaid dashed
+  // polygons are the noise the idiom was dropped for (Alex, 2026-08-02).
+  const [showPolygonRaw, setShowPolygonRaw] = useState(() => LS.get('polygon', '0') === '1');
+  const showPolygon = showPolygonRaw;
+  const setShowPolygon = (v) => { setShowPolygonRaw(v); LS.set('polygon', v ? '1' : '0'); };
+  const [lanePolys, setLanePolys] = useState(() => {
+    try { return JSON.parse(LS.get('lanePolys', '[]')) || []; } catch { return []; }
+  });
+  const setLanePoly = (i, v) => setLanePolys((prev) => {
+    const next = prev.slice(); next[i] = v;
+    LS.set('lanePolys', JSON.stringify(next));
+    return next;
+  });
   const [showLabels, setShowLabels] = useState(false);
 
   const [runtime, setRuntime] = useState(juceAvailable() ? 'plugin' : 'webapp');
@@ -197,6 +403,18 @@ function SerpeApp() {
   const [mutStyle, setMutStyle] = useState('balanced');   // mutation style
   const [mutAmount, setMutAmount] = useState(50);         // mutation amount %
 
+  // Long/short durations + the pattern library (docs/SERPE_RECOVERY.md).
+  const [lsMin, setLsMin] = useState(+LS.get('lsMin', 1.5));
+  const [lsMax, setLsMax] = useState(+LS.get('lsMax', 1.5));
+  const [lsDepth, setLsDepth] = useState(+LS.get('lsDepth', 0));
+  // Microtiming (Keil participatory discrepancies): push/pull around the beat.
+  const [pdDepth, setPdDepth] = useState(+LS.get('pdDepth', 0));
+  const [pdSeed, setPdSeed] = useState(1);
+  const [pdCycle, setPdCycle] = useState(0);   // bumped each cycle so passes differ
+  useEffect(() => { LS.set('lsMin', lsMin); LS.set('lsMax', lsMax); LS.set('lsDepth', lsDepth);
+                    LS.set('pdDepth', pdDepth); },
+            [lsMin, lsMax, lsDepth, pdDepth]);
+
   const [accVel, setAccVel] = useState(112);
   const [unaccVel, setUnaccVel] = useState(72);
   const [accPitch, setAccPitch] = useState(0);
@@ -211,6 +429,13 @@ function SerpeApp() {
   const [progOff, setProgOff] = useState(1);
   const [progLeng, setProgLeng] = useState(false);
   const [cycle, setCycle] = useState(0);
+  // Notation-driven progression (`E(1,8)>8`, `E(3,8)%2`, `E(3,8)*3`) as opposed
+  // to the slider-driven one below. The webapp had NEITHER until 2026-08-01:
+  // parseUPI is the single-body parser and rejects every progressive form, so
+  // standalone answered "Unrecognised" for notation the plugin plays. In the
+  // plugin the string goes straight to C++ (engine-authoritative, INTENT D3),
+  // which is why this only ever bit outside a host.
+  const progNotationRef = useRef(null);   // { desc, index } or null
   const baseRef = useRef(null);
   const lenRef = useRef(null);   // accumulating pattern for progressive lengthening
 
@@ -236,9 +461,146 @@ function SerpeApp() {
     : `${analyse(s).hex}:${s.length}`;
 
   // live mirror for the audio loop (avoids stale closures)
+  // ── Poly lanes (docs/SERPE_POLY.md; the C++ engine plays them too now —
+  // SERPE_POLY §8 milestone 2). `poly` is the parsed PolyResult when the UPI
+  // field holds `/`-separated lanes, else null (mono mode, everything as
+  // before). Routing lives in UI state per the design note: the notation
+  // says WHEN, this rack says WHAT.
+  const [poly, setPoly] = useState(null);
+  const [polyUi, setPolyUi] = useState(() => LS.get('polyUi', {}));
+  // Playback lock (user call, 2026-07-18): 'cycle' = POLYRHYTHM, the default —
+  // every lane spans the SAME cycle, so 15 against 16 is a true cross-rhythm
+  // (steps of different sizes). 'step' = POLYMETER — equal step sizes, lanes
+  // drift and realign at the lcm. The first lane defines the cycle length.
+  const [polyLock, setPolyLock] = useState(() => LS.get('polyLock', 'cycle'));
+  // Lane VISUALIZATION mode (KT item 9): 'rows' (default, stacked strips) or
+  // 'circle' (nested rings — see PolyLanesPanel). Works under either timing
+  // lock; no fallback needed (v2 dropped the earlier cycle-lock-only gate).
+  const [polyView, setPolyView] = useState(() => LS.get('polyView', 'rows'));
+  // Per-lane playheads (each lane cycles its own length at its own rate). In
+  // the plugin these come from the C++ engine (the 'polyState' bridge event,
+  // real playback); in the webapp the JS scheduler (polyPlayStart) drives them.
+  const [lanePh, setLanePh] = useState([]);
+  // Plugin-only: what the C++ engine says each lane is ACTUALLY sounding —
+  // rotated by its progressive offset, grown by its lengthening, and resolved
+  // to the scene that lane is on. The panel used to draw from the JS parse of
+  // the typed text, so a lane with a `|` chain displayed its first scene
+  // forever while the engine cycled behind it (Alex, 2026-07-29). The webapp's
+  // own scheduler below still uses the JS parse — it IS the engine there.
+  const [engineLanes, setEngineLanes] = useState(null);
+  // ── Plugin-only: lane note/channel/mute mirror the automatable APVTS
+  // params (laneNote0-5/laneChannel0-5/laneMute0-5), not local-only state —
+  // a host can automate them, and a saved session recalls them. Index-keyed
+  // (a lane's C++ param slot is its position, not its label). polyUi (above)
+  // stays the webapp's label-keyed, localStorage-persisted routing.
+  const [hostLaneParams, setHostLaneParams] = useState(() => Array.from({ length: 6 }, () => ({})));
+  const [polyLagMs, setPolyLagMs] = useState(60);
+  // The engine's lane patterns win for DISPLAY when the plugin is reporting
+  // them; the parsed lane keeps its label, offset and routing. Falls back to
+  // the JS parse in the webapp, or before the first polyState arrives.
+  const displayPoly = useMemo(() => {
+    if (!poly) return poly;
+    // STANDALONE: no engine to report lane state, so derive it here. Each lane
+    // resolves its own progression at the shared trigger ordinal.
+    //
+    // polyLaneAt is pure in that index, so replaying the same number always
+    // gives the same pattern and the chip below can show the number it was
+    // derived from rather than a tally kept beside it.
+    //
+    // True of `*N` too, but only since 2026-08-02: lengthening appended
+    // Math.random material, so this comment was wrong when it was first
+    // written — the same trigger re-rolled on every recompute and useMemo was
+    // the only thing hiding it. The generated material is now seeded from the
+    // base pattern, and progressive.test.js pins both the reproducibility and
+    // the fact that each trigger EXTENDS the last instead of rewriting it.
+    if (!engineLanes || !Array.isArray(engineLanes.patterns)) {
+      if (!poly.lanes.some((l) => l.progressive)) return poly;
+      return {
+        ...poly,
+        lanes: poly.lanes.map((lane) => (lane.progressive
+          ? { ...lane, steps: polyLaneAt(lane, polyTrig), triggerIndex: polyTrig }
+          : { ...lane, triggerIndex: polyTrig })),
+      };
+    }
+    return {
+      ...poly,
+      lanes: poly.lanes.map((lane, i) => {
+        const bits = engineLanes.patterns[i];
+        if (typeof bits !== 'string' || bits.length === 0) return lane;
+        const si = engineLanes.sceneIndices[i] ?? 0;
+        const sc = engineLanes.sceneCounts[i] ?? 1;
+        const steps = Array.from(bits, (c) => c === '1');
+        return {
+          ...lane,
+          steps,
+          // Accents came from the parsed scene; a lengthened lane is longer
+          // than they are, and an absent entry just reads as unaccented.
+          accents: lane.accents ?? [],
+          sceneIndex: si,
+          sceneCount: sc,
+          triggerIndex: engineLanes.triggers?.[i] ?? 0,
+          // Label the scene actually sounding, with its position in the chain.
+          // Showing the first scene's text forever was half of what looked
+          // like a frozen display (Alex, 2026-07-29).
+          parsedLabel: sc > 1 && Array.isArray(lane.scenes) && lane.scenes[si]
+            ? `${lane.scenes[si]}  (${si + 1}/${sc})`
+            : lane.parsedLabel,
+        };
+      }),
+    };
+  }, [poly, engineLanes, polyTrig]);
+
+  const setLaneUi = (label, i, patch) => {
+    if (cfg.host && juceAvailable()) {
+      setHostLaneParams(prev => {
+        const next = prev.slice();
+        next[i] = { ...next[i], ...patch };
+        return next;
+      });
+      if ('note' in patch) sendParamActual(`laneNote${i}`, patch.note);
+      if ('chan' in patch) sendParamActual(`laneChannel${i}`, patch.chan);
+      if ('mute' in patch) sendParamActual(`laneMute${i}`, patch.mute ? 1 : 0);
+      return;
+    }
+    setPolyUi(u => {
+      const next = { ...u, [label]: { ...u[label], ...patch } };
+      LS.set('polyUi', next);
+      return next;
+    });
+  };
+  // Drumkit note maps: label → MIDI note. A kit sets the DEFAULTS; a lane's
+  // own note input always wins. 'Chromatic C2' maps lanes 36, 37, 38… by index.
+  const KITS = {
+    'GM': { kick: 36, snare: 38, rim: 37, clap: 39, hat: 42, hihat: 42, openhat: 46,
+            pedal: 44, tom: 45, tomhi: 50, crash: 49, ride: 51, cow: 56, clave: 75 },
+    'Volca Beats': { kick: 36, snare: 38, tom: 43, tomhi: 50, hat: 42, hihat: 42,
+                     openhat: 46, clap: 39, clave: 75, agogo: 67, crash: 49 },
+    'Chromatic C2': null,
+  };
+  const [drumKit, setDrumKit] = useState(() => LS.get('drumKit', 'GM'));
+  // In the plugin, a lane's routing is the automatable APVTS param
+  // (hostLaneParams, synced via the bridge); the kit/polyUi chain below is
+  // only the pre-first-snapshot default while that arrives.
+  const laneNote = (lane, i) => (cfg.host ? hostLaneParams[i]?.note : undefined) ?? polyUi[lane.label]?.note
+    ?? (KITS[drumKit] ? KITS[drumKit][lane.label.toLowerCase()] : undefined)
+    ?? (KITS[drumKit] === null ? 36 + i : 60 + i * 2);
+  const laneChan = (lane, i) => (cfg.host ? hostLaneParams[i]?.channel : undefined) ?? polyUi[lane.label]?.chan
+    ?? (KITS[drumKit] && KITS[drumKit][lane.label.toLowerCase()] !== undefined ? 10 : midiChan);
+  const laneMuted = (lane, i) => cfg.host ? !!hostLaneParams[i]?.mute : !!polyUi[lane.label]?.mute;
+  // Advance-on-note-in is a SPECIAL CASE, not the default (user call: an IAC
+  // echo or any incoming note shouldn't silently rotate the pattern).
+  const [midiAdvance, setMidiAdvance] = useState(() => LS.get('midiAdvance', false));
+
   const live = useRef({});
-  live.current = { steps, accents, accentPattern, accText, editAccent, tempo, group, swing, waOn, waVol,
-                   midiNote, accVel, unaccVel, accPitch, midiChan, midiInId, midiOutId };
+  // What is SOUNDING — see engine/sounding.js for why this is one named source
+  // and not three fields assembled here. The scheduler below and the views
+  // above both read it; nothing else builds its own idea of "the pattern".
+  const sounding = soundingPattern({ steps, accents, poly, displayPoly });
+
+  live.current = { ...sounding,
+                   accentPattern, accText, editAccent, tempo, group, swing, waOn, waVol,
+                   midiNote, accVel, unaccVel, accPitch, midiChan, midiInId, midiOutId,
+                   polyUi, polyLock, drumKit, midiAdvance, pdDepth, pdSeed, pdCycle };
 
   // Notes we've sent out recently, so we can drop their echo when the same port
   // is routed back into our input (e.g. IAC In == Out) — otherwise each output
@@ -260,6 +622,10 @@ function SerpeApp() {
       if (i >= 0) { sentEcho.current.splice(i, 1); return; }
     }
     setMidiNote(Math.max(0, Math.min(127, e.note)));
+    // Advancing the pattern from a note-in is opt-in (Timing & output →
+    // "advance on note-in") — the special case, not the default. Without the
+    // gate, any routed-back note (IAC loops, monitoring) swirls the pattern.
+    if (!L.midiAdvance) return;
     const filled = scenes.map((s, i) => (s ? i : -1)).filter(i => i >= 0);
     if (filled.length) { const c = filled.indexOf(activeScene); sceneClick(filled[(c + 1 + filled.length) % filled.length]); }
     else progAdvance();
@@ -298,11 +664,18 @@ function SerpeApp() {
   // pattern (type, load, generate, one-shot transform/mutate/dilute, scene) so
   // no stale base/length/cycle leaks into the next progression. progAdvance is
   // the one action that does NOT call this — it deliberately continues.
-  function resetProgressive() { baseRef.current = null; lenRef.current = null; setCycle(0); }
+  function resetProgressive() { baseRef.current = null; lenRef.current = null; progNotationRef.current = null; setCycle(0); }
 
   function applyPattern(p, { syncField = true } = {}) {
     setSteps(p.steps); setAccentPattern(p.accentPattern); setAccentOffset(0); setLabel(p.label);
     if (syncField && p.label) setUpiText(p.label);
+    // An LS(…) suffix in the notation drives the Durations controls, so the
+    // text field is a complete way to state a rhythm INCLUDING how it breathes
+    // — not just which steps sound.
+    if (p.longShort) {
+      setLsMin(p.longShort.min); setLsMax(p.longShort.max); setLsDepth(p.longShort.depth);
+    }
+    if (p.microtiming) { setPdDepth(p.microtiming.depth); setPdSeed(p.microtiming.seed); }
   }
 
   // The full engine string: the Accents field prepends as {…} unless the
@@ -319,6 +692,38 @@ function SerpeApp() {
   const ENGINE_ADVANCE_RE = /[|>]|[%+*]\s*-?\d+\s*$/;
 
   function parseField(text = upiText, acc = accText) {
+    // Poly lanes (top-level `/`): the C++ engine plays these too now
+    // (SERPE_POLY.md §8 milestone 2) — send the raw text same as mono's
+    // engine-authoritative path below. Accents are inline per lane ({…}
+    // inside each lane); the Accents field is mono's, never merged in here.
+    // Scenes ('|') come here too, even with no top-level '/'. parsePolyUPI
+    // handles the one-lane case and returns the scene chain; the mono path
+    // below uses the single-body parser, which rejects '|' outright — so
+    // standalone answered "unrecognised" for notation the plugin plays, while
+    // ENGINE_ADVANCE_RE above already listed '|' as engine notation. Same
+    // one-line root cause fixed in `msuite upi` on 2026-08-01.
+    //
+    // FOR THE DESIGN PASS: a scene chain with no '/' now renders through the
+    // POLY panel as a single lane. That is correct but not obviously right —
+    // see docs/DESIGN_BRIEF.md §3.1.
+    if (splitLanes(text).length > 1 || text.includes('|')) {
+      LS.set('upi', text);
+      const pp = parsePolyUPI(text, { n: steps.length || 16 });
+      // Mid-edit errors KEEP the last good poly (same contract as mono, which
+      // keeps its last good steps) — typing never blanks a playing pattern.
+      if (pp.ok) {
+        // A different poly string starts its chains over; re-submitting the
+        // SAME one advances, matching Enter's meaning in the plugin.
+        setPolyTrig((t) => (poly && formatPolyUPI(poly) === formatPolyUPI(pp) ? t + 1 : 1));
+        setPoly(pp); setParseErr(null);
+      }
+      else setParseErr(pp.error || 'unrecognised poly');
+      // Plugin: send raw, don't gate on the JS parse succeeding — the C++
+      // engine is authoritative and has its own fallback for a bad string
+      // (same reasoning as the mono host branch just below).
+      if (cfg.host && juceAvailable()) sendUPI(text);
+      return;
+    }
     const full = fullUPI(text, acc);
     LS.set('upi', text);
     if (cfg.host && juceAvailable()) {
@@ -328,11 +733,44 @@ function SerpeApp() {
       // hint (it may not understand engine-only notation).
       sendUPI(full);
       setParseErr(null);
+      // No '/' in this string, so we have just left poly. Retire the lanes
+      // here as well as in the standalone branch below: this branch returns
+      // early, so without it the plugin kept the old poly panel on screen
+      // over a pattern that is now mono.
+      if (poly) setPoly(null);
       return;
     }
     const p = parseUPI(full, { n: steps.length || 16 });
-    if (p.ok) { setParseErr(null); applyPattern(p, { syncField: false }); }
-    else setParseErr(p.error || 'unrecognised');
+    if (p.ok) {
+      progNotationRef.current = null;
+      setParseErr(null); applyPattern(p, { syncField: false }); if (poly) setPoly(null);
+      return;
+    }
+    // Progressive notation denotes a pattern PER TRIGGER, so the pure parser has
+    // nothing single to return and refuses. Show trigger 1 — the bare base
+    // (INTENT D6) — and let Advance step it, which is what the engine does.
+    const desc = parseProgressive(full);
+    // Re-submitting the SAME progressive string ADVANCES it — that is what
+    // Enter does in the plugin (the string is re-sent and the engine steps),
+    // and the webapp has to match or Enter would silently restart a chain the
+    // user is playing. A DIFFERENT string starts over at the base.
+    const prev = progNotationRef.current;
+    const same = prev && desc && prev.desc.source === desc.source;
+    const index = same ? prev.index + 1 : 1;
+    const first = desc && progressiveAt(desc, index, {
+      parseBase: (str) => { const r = parseUPI(str, { n: steps.length || 16 }); return r.ok ? { steps: r.steps } : null; },
+    });
+    if (first && !first.error) {
+      progNotationRef.current = { desc, index };
+      setCycle(index - 1);
+      setParseErr(null);
+      setSteps(first.steps);
+      setLabel(desc.source);
+      if (poly) setPoly(null);
+      return;
+    }
+    progNotationRef.current = null;
+    setParseErr(p.error || 'unrecognised');
   }
 
   // parse whenever the text/accents change (debounced-ish via React batching)
@@ -379,6 +817,7 @@ function SerpeApp() {
 
   // ── transforms ──
   function applyTransform(fn) {
+    if (poly) return;     // poly slice 1: transforms are mono-only (SERPE_POLY.md §4)
     resetProgressive();   // a one-shot transform starts a fresh pattern
     // Re-attach the accent layer to the new pattern; parseField applies it and
     // sends the UPI — so accents survive transforms (inline or from the field).
@@ -391,10 +830,21 @@ function SerpeApp() {
     retro: s => s.slice().reverse(),   // retrograde — reverse the step order
   };
   // Mutate: move each onset by the selected style/amount (keeps onset count).
-  function applyMutate() {
+  // amount is 0..1; defaults to the UI's mutAmount (also used by the control plane).
+  function applyMutate(amount = mutAmount / 100) {
+    if (poly) return;     // mono-only in poly slice 1
     resetProgressive();
-    const r = mutatePattern(steps.slice(), mutAmount / 100, { mutationStyle: mutStyle });
+    const r = mutatePattern(steps.slice(), amount, { mutationStyle: mutStyle });
     setUpiText(accentPrefix() + patternUPI(r.mutated.map(Number)));
+  }
+  // Resize to n steps, keeping the onset count (re-spaced Euclidean) — the
+  // control plane's `steps` param. Predictable: same hits, new grid.
+  function applyResize(n) {
+    if (poly) return;     // mono-only in poly slice 1
+    const target = Math.max(1, Math.min(128, Math.round(n)));
+    if (target === steps.length) return;
+    resetProgressive();
+    setUpiText(patternUPI(euclid(Math.max(1, Math.min(target, onsetCount(steps))), target)));
   }
   // Dilute (−1 onset) / concentrate (+1) using the selected weighting — Euclid,
   // Dilcue, Barlow and Wolrab are all *modes* that change onset count (as in the
@@ -412,11 +862,40 @@ function SerpeApp() {
     setUpiText(accentPrefix() + patternUPI(next));
   }
 
+  // ── control plane: keyboard shortcuts + incoming messages (control.js) ──
+  // Serpe's actions, exposed to the plane. Kept in a ref so the keyboard/bus
+  // listeners always see the current handlers (no stale closures across renders).
+  const ctlApi = useRef({});
+  ctlApi.current = {
+    rotate: (by) => applyTransform((s) => rotate(s, by)),
+    invert: () => applyTransform(invert),
+    complement: () => applyTransform(complement),
+    mutate: (amount) => applyMutate(amount),
+    setTempo, setSwing, setSteps: applyResize,
+    setPattern: (s) => applyTransform(() => s),
+  };
+  useEffect(() => connectSerpe({ getApi: () => ctlApi.current, manifests: [serpeManifest] }), []);
+
   // ── progressive ──
   // Each step evolves the base rhythm and re-attaches the accent layer (via
   // accentPrefix, inline or field), so accents survive progressive offset AND
   // lengthening — parseField re-applies them, onset-indexed, to the new pattern.
   function progAdvance() {
+    // Poly lanes advance too. This used to return early ("mono-only in poly
+    // slice 1"), so Advance did nothing at all for a poly pattern while
+    // working for the same notation on one lane — reported 2026-08-01.
+    //
+    // One shared ordinal, applied per lane: every trigger advances EVERY
+    // lane's own chain by one, and each lane derives its own pattern from it
+    // (INTENT D5 — lanes are independent in what they do per trigger, not in
+    // how often they are triggered). polyLaneAt is a pure function of that
+    // index, so this cannot drift the way an accumulated pattern can.
+    if (poly) {
+      if (!poly.lanes.some((l) => l.progressive)) return;   // nothing to advance
+      if (cfg.host && juceAvailable()) { sendUPI(fullUPI()); return; }  // engine owns it
+      setPolyTrig((t) => t + 1);
+      return;
+    }
     // Plugin + engine notation in the field (scenes / >N / %N / *N): the C++
     // engine owns progression — re-send the same string to advance (the exact
     // semantics of Tick and MIDI-in). The local rotate below stays for the
@@ -425,6 +904,22 @@ function SerpeApp() {
       setCycle(c => c + 1);          // display hint; the engine holds the truth
       sendUPI(fullUPI());
       return;
+    }
+    // Notation-driven progression wins over the slider: the field says what to
+    // do, and progressiveAt is a pure function of the trigger index, so this
+    // cannot drift the way an accumulated pattern can.
+    if (progNotationRef.current) {
+      const g = progNotationRef.current;
+      const n = g.index + 1;
+      const r = progressiveAt(g.desc, n, {
+        parseBase: (str) => { const q = parseUPI(str, { n: steps.length || 16 }); return q.ok ? { steps: q.steps } : null; },
+      });
+      if (r && !r.error) {
+        g.index = n;
+        setCycle(n - 1);
+        setSteps(r.steps);
+        return;
+      }
     }
     if (!baseRef.current) baseRef.current = { steps: steps.slice() };
     const c = cycle + 1; setCycle(c);
@@ -495,13 +990,168 @@ function SerpeApp() {
   function stepDur(idx) {
     const L = live.current; const grp = L.group || 4;
     const base = (60 / L.tempo) / grp; const s = L.swing / 100 * 0.5;
-    if (s <= 0) return base * 1000;
-    return base * (idx % 2 === 0 ? 1 + s : 1 - s) * 1000;
+    let ms = (s <= 0) ? base * 1000 : base * (idx % 2 === 0 ? 1 + s : 1 - s) * 1000;
+    // Microtiming rides ON TOP of swing: swing is a fixed, repeating subdivision;
+    // push/pull is a correlated walk that differs per cycle. Applied as a scale
+    // on this step's length, and because the scales are differenced from
+    // per-onset displacements the cycle still lasts exactly as long as it did.
+    if (L.pdDepth > 0 && L.steps && L.steps.length) {
+      const sc = pdScales(L.steps, L.pdDepth, L.pdSeed, L.pdCycle);
+      ms *= sc[idx % sc.length] ?? 1;
+    }
+    return ms;
+  }
+  // Memoised per (pattern, depth, seed, cycle) — recomputing a whole cycle's
+  // walk on every step would be wasteful and, worse, non-deterministic in feel.
+  const pdCache = useRef({ key: null, scales: null });
+  function pdScales(stepsArr, depth, seed, cycle) {
+    const key = stepsArr.join('') + '|' + depth + '|' + seed + '|' + cycle;
+    if (pdCache.current.key !== key) {
+      const sh = microtiming(stepsArr.map(Boolean), { depth, seed, pass: cycle });
+      pdCache.current = { key, scales: timingScales(sh) };
+    }
+    return pdCache.current.scales;
+  }
+  // ── Poly playback: PER-LANE clocks (SERPE_POLY.md, playback semantics
+  // decided 2026-07-18 after field testing). Default 'cycle' lock is
+  // POLYRHYTHM: every lane spans the same cycle (the first lane's natural
+  // length at the base step rate), so 15 against 16 is a steady cross-rhythm.
+  // 'step' lock is POLYMETER: equal step sizes, lanes drift and realign.
+  // Every hit is scheduled POLY_LAG ms out so a negative Keil offset (a push)
+  // can genuinely sound EARLY relative to the grid — you can't play in the
+  // past, but you can delay the whole band a constant everyone shares.
+  const POLY_LAG_MS = 60;
+  const POLY_FREQS = [220, 880, 1760, 440, 1320, 660, 2200, 330]; // audibly distinct lanes
+  const laneTimers = useRef([]);
+  function polyClick(laneIdx, accent) {
+    const L = live.current;
+    if (!cfg.web || !L.waOn || !audioCtx.current) return;
+    const t = audioCtx.current.currentTime;
+    const o = audioCtx.current.createOscillator(), g = audioCtx.current.createGain();
+    o.frequency.value = POLY_FREQS[laneIdx % POLY_FREQS.length] * (accent ? 1.5 : 1);
+    g.gain.value = 0.0001;
+    o.connect(g); g.connect(audioCtx.current.destination);
+    const v = L.waVol * (accent ? 1 : 0.55);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, v), t + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+    o.start(t); o.stop(t + 0.1);
+  }
+  // Math lives in engine/poly-clock.js (pulled out and unit-tested with
+  // coprime step counts — 8-vs-16-style fixtures realign too fast to prove
+  // anything about the two lock modes actually differing). These wrappers
+  // just adapt the pure functions to the live React state.
+  function laneOffsetMs(lane) { return computeLaneOffsetMs(lane, live.current.tempo); }
+  function laneStepMs(lane) {
+    const L = live.current;
+    return computeLaneStepMs({
+      lane,
+      refSteps: L.poly ? L.poly.lanes[0].steps.length : undefined,
+      polyLock: (!L.poly || L.polyLock === 'step') ? 'step' : 'cycle',
+      tempo: L.tempo, group: L.group,
+    });
+  }
+  // Per-lane microtiming. Each lane carries its OWN PD(…) — the point of poly
+  // being that one lane can push while another stays straight — so the scales
+  // are cached per (lane, depth, seed, cycle) rather than globally.
+  const laneCycles = useRef([]);
+  const lanePhRef = useRef([]);
+  const lanePdCache = useRef([]);
+  function laneStepMsAt(lane, li, idx) {
+    const base = laneStepMs(lane);
+    const pd = lane.microtiming;
+    if (!pd || !(pd.depth > 0) || !lane.steps || !lane.steps.length) return base;
+    const cycle = laneCycles.current[li] || 0;
+    const key = lane.steps.join('') + '|' + pd.depth + '|' + pd.seed + '|' + cycle;
+    const slot = lanePdCache.current[li];
+    if (!slot || slot.key !== key) {
+      const sh = microtiming(lane.steps.map(Boolean), { depth: pd.depth, seed: pd.seed, pass: cycle });
+      lanePdCache.current[li] = { key, scales: timingScales(sh) };
+    }
+    const sc = lanePdCache.current[li].scales;
+    return base * (sc[idx % sc.length] ?? 1);
+  }
+
+  function polyHit(lane, laneIdx, accent) {
+    const L = live.current;
+    const ui = L.polyUi[lane.label] || {};
+    if (ui.mute) return;
+    const delay = Math.max(0, POLY_LAG_MS + laneOffsetMs(lane));
+    setTimeout(() => {
+      polyClick(laneIdx, accent);
+      if (L.midiOutId) {
+        const note = Math.max(0, Math.min(127, ui.note ?? laneNote(lane, laneIdx)));
+        const chan = ui.chan ?? laneChan(lane, laneIdx);
+        sendMidiNoteOn(note, accent ? L.accVel : L.unaccVel, chan);
+        // Echo guard, same as mono's midiHit: register what we sent so an
+        // IAC-style In==Out routing doesn't feed our own hits back as input
+        // (which would swirl the pattern one rotation per hit).
+        if (L.midiInId && L.midiInId === L.midiOutId) sentEcho.current.push({ n: note, c: chan, t: performance.now() });
+        setTimeout(() => sendMidiNoteOff(note, chan), Math.max(30, laneStepMs(lane) * 0.9));
+      }
+    }, delay);
+  }
+  // Each lane ticks on its own clock; refs keep the closures fresh across
+  // renders (the timer chain calls whatever the LATEST render defined).
+  const laneTickRef = useRef(() => {});
+  laneTickRef.current = (li) => {
+    const L = live.current;
+    if (!L.poly || !L.poly.lanes[li]) return;
+    const lane = L.poly.lanes[li];
+    // The phase advance is tracked in a REF, not read out of the state updater:
+    // a functional setState may run after this function returns (and twice in
+    // StrictMode), so anything the scheduler needs synchronously — like the
+    // next step's microtiming — has to be computed here, not in there.
+    const len = lane.steps.length || 1;
+    const next = ((lanePhRef.current[li] ?? -1) + 1) % len;
+    lanePhRef.current[li] = next;
+    if (next === 0) {
+      const seen = laneCycles.current[li] || 0;
+      // seen === 0 is this lane's FIRST arrival at step 0, i.e. the start of
+      // cycle 1, not a boundary — advancing there would skip the layer's first
+      // entry. Only cycles actually completed count.
+      const pat = lane.accentPattern;
+      if (seen > 0 && pat && pat.length) {
+        const k = lane.steps.reduce((a, st) => a + (st ? 1 : 0), 0);
+        const off = ((laneAccOffRef.current[li] || 0) + k) % pat.length;
+        laneAccOffRef.current[li] = off;
+        setLaneAccOff(prev => { const cur = prev.slice(); cur[li] = off; return cur; });
+      }
+      laneCycles.current[li] = (seen + 1) % 1024;
+    }
+    if (lane.steps[next]) {
+      // Precessed, not the frozen first-cycle projection.
+      const pat = lane.accentPattern;
+      const accented = pat && pat.length
+        ? !!pat[(onsetIndexAt(lane.steps, next) + (laneAccOffRef.current[li] || 0)) % pat.length]
+        : !!lane.accents[next];
+      polyHit(lane, li, accented);
+    }
+    setLanePh(ph => { const cur = ph.slice(); cur[li] = next; return cur; });
+    laneTimers.current[li] = setTimeout(() => laneTickRef.current(li), laneStepMsAt(lane, li, next));
+  };
+  function polyPlayStart() {
+    // A fresh run starts every lane's accent layer at its first entry.
+    laneAccOffRef.current = [];
+    setLaneAccOff([]);
+    laneTimers.current.forEach(clearTimeout);
+    laneTimers.current = [];
+    setLanePh(live.current.poly.lanes.map(() => -1));
+    laneCycles.current = live.current.poly.lanes.map(() => 0);
+    lanePhRef.current = live.current.poly.lanes.map(() => -1);
+    lanePdCache.current = [];
+    live.current.poly.lanes.forEach((_, li) => { laneTimers.current[li] = setTimeout(() => laneTickRef.current(li), 0); });
+  }
+  function polyStopTimers() {
+    laneTimers.current.forEach(clearTimeout);
+    laneTimers.current = [];
   }
   function tick() {
     setPlayhead(ph => {
-      const L = live.current; const n = L.steps.length || 1;
+      const L = live.current;
+      const n = L.steps.length || 1;
       const next = (ph + 1) % n;
+      if (next === 0) setPdCycle(c => (c + 1) % 1024);   // a new walk each cycle
       // at the cycle boundary, advance the accent phase by this cycle's onset
       // count so the displayed accents precess like the engine's onset counter
       if (next === 0 && L.accentPattern && L.accentPattern.length) {
@@ -521,14 +1171,36 @@ function SerpeApp() {
     if (playing) { pause(); return; }     // webapp: Web Audio transport
     if (!audioCtx.current) { try { audioCtx.current = new (window.AudioContext || window.webkitAudioContext)(); } catch {} }
     if (audioCtx.current && audioCtx.current.state === 'suspended') audioCtx.current.resume();
-    setPlaying(true); timer.current = setTimeout(tick, stepDur(0));
+    setPlaying(true);
+    if (live.current.poly) polyPlayStart();
+    else timer.current = setTimeout(tick, stepDur(0));
   }
-  function pause() { setPlaying(false); clearTimeout(timer.current); if (live.current.midiOutId) allMidiNotesOff(live.current.midiChan); }
+  function pause() {
+    setPlaying(false); clearTimeout(timer.current); polyStopTimers();
+    const L = live.current;
+    if (L.midiOutId) {
+      allMidiNotesOff(L.midiChan);
+      // Poly lanes may route to their own channels — silence each one.
+      if (L.poly) L.poly.lanes.forEach((lane, i) => allMidiNotesOff(laneChan(lane, i)));
+    }
+  }
   function stop() {
     if (cfg.host) { setPlaying(false); sendPlaying(false); return; }  // plugin
-    pause(); setPlayhead(-1);
+    pause(); setPlayhead(-1); setLanePh([]);
   }
-  useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(() => () => { clearTimeout(timer.current); polyStopTimers(); }, []);
+
+  // Live edits while playing: when the parsed poly changes (lanes added or
+  // removed, offsets tweaked), restart the lane clocks against the new shape;
+  // when the field goes back to mono mid-play, hand the transport to the mono
+  // tick — and vice versa. Editing never silently stops the groove.
+  useEffect(() => {
+    if (!playing || cfg.host) return;
+    clearTimeout(timer.current); polyStopTimers();
+    if (poly) polyPlayStart();
+    else timer.current = setTimeout(tick, stepDur(0));
+    // eslint-disable-next-line
+  }, [poly]);
 
   // ── JUCE bridge ──
   useEffect(() => {
@@ -547,6 +1219,24 @@ function SerpeApp() {
         if (s.patternLengthValue != null) setLenVal(s.patternLengthValue);
         if (s.internalPlaying != null) setPlaying(!!s.internalPlaying);
         if (typeof s.upi === 'string' && s.upi) setUpiText(s.upi);
+        // Poly lanes (SERPE_POLY §8 milestone 3): seed hostLaneParams from the
+        // real APVTS values on load, so the panel shows automation-recalled
+        // state rather than defaults for the first render.
+        if (s.polyLagMs != null) setPolyLagMs(Math.round(s.polyLagMs));
+        if (s.polyLock != null) setPolyLock(s.polyLock > 0.5 ? 'step' : 'cycle');
+        setHostLaneParams(prev => {
+          const next = prev.slice();
+          for (let i = 0; i < 6; i++) {
+            const note = s[`laneNote${i}`], chan = s[`laneChannel${i}`], mute = s[`laneMute${i}`];
+            next[i] = {
+              ...next[i],
+              ...(note != null && { note }),
+              ...(chan != null && { channel: chan }),
+              ...(mute != null && { mute: !!mute }),
+            };
+          }
+          return next;
+        });
       } else if (ev.type === 'engineState') {
         // C++ reports the real pattern + per-step accents (== what plays).
         if (typeof ev.pattern === 'string' && ev.pattern.length) setSteps([...ev.pattern].map(Number));
@@ -559,6 +1249,38 @@ function SerpeApp() {
         if (ev.bpm >= 20) setTempo(ev.bpm);
         setHostSync(!!ev.hostSync);
         setPlaying(!!ev.playing);
+      } else if (ev.type === 'polyState') {
+        // Real per-lane playhead from the C++ engine (SERPE_POLY §8 milestone
+        // 3) — the poly equivalent of 'transport's step, one per active lane.
+        if (ev.active && Array.isArray(ev.steps)) setLanePh(ev.steps);
+        else if (!ev.active) setLanePh([]);
+        if (ev.active && Array.isArray(ev.patterns)) {
+          setEngineLanes({ patterns: ev.patterns,
+                           sceneIndices: ev.sceneIndices || [],
+                           sceneCounts: ev.sceneCounts || [],
+                           // Read from the engine, never recomputed here — a
+                           // display that keeps its own tally drifts from the
+                           // thing it describes (DESIGN_BRIEF §3.2).
+                           triggers: ev.triggers || [] });
+        } else if (!ev.active) setEngineLanes(null);
+      } else if (ev.type === 'paramChange') {
+        // Host automation of a lane param — keep the panel in sync live, not
+        // just at load (unlike the older non-poly params, which don't have
+        // this wired yet — a pre-existing gap this doesn't attempt to fix).
+        const m = /^lane(Note|Channel|Mute)(\d)$/.exec(ev.id);
+        if (m) {
+          const i = +m[2];
+          setHostLaneParams(prev => {
+            const next = prev.slice();
+            const field = m[1] === 'Note' ? 'note' : m[1] === 'Channel' ? 'channel' : 'mute';
+            next[i] = { ...next[i], [field]: field === 'mute' ? ev.value > 0.5 : Math.round(ev.value) };
+            return next;
+          });
+        } else if (ev.id === 'polyLagMs') {
+          setPolyLagMs(Math.round(ev.value));
+        } else if (ev.id === 'polyLock') {
+          setPolyLock(ev.value > 0.5 ? 'step' : 'cycle');
+        }
       }
     });
   }, []);
@@ -606,12 +1328,51 @@ function SerpeApp() {
     ['{10010}E(5,8)', 'accented cinquillo'], ['0x94:8', 'tresillo (hex)'],
     ['[0,3,6,9]:12', 'even four'], ['E(2,3)', 'duple-against-triple'],
   ];
-  const patInfo = (u) => { try { const p = parseUPI(u, { n: 16 }); if (!p.ok) return null; const a = analyse(p.steps); return `${a.k}/${a.n}`; } catch { return null; } };
+  /**
+   * `k/n` for the library — per LANE, and poly-aware.
+   *
+   * This used parseUPI, and `saveToLibrary` gates on it, so until 2026-08-02
+   * a poly pattern, a scene chain and a progressive pattern could not be saved
+   * AT ALL: the button silently did nothing for three whole classes of
+   * notation Serpe plays. The library predates poly and nobody re-read the
+   * gate when poly arrived.
+   */
+  const patInfo = (u) => {
+    try {
+      const p = parsePolyUPI(u, { n: 16 });
+      if (!p.ok || !p.lanes.length) return null;
+      const per = p.lanes.slice(0, 3).map((l) => { const a = analyse(l.steps); return `${a.k}/${a.n}`; });
+      return per.join(' · ') + (p.lanes.length > 3 ? ` +${p.lanes.length - 3}` : '');
+    } catch { return null; }
+  };
   const loadPattern = (u) => { resetProgressive(); setAccText(''); setUpiText(u); };
   function saveToLibrary() {
     const u = upiText.trim(); if (!u || !patInfo(u)) return;
     setLib(prev => { const next = [{ upi: u }, ...prev.filter(x => x.upi !== u)].slice(0, 64); LS.set('library', JSON.stringify(next)); return next; });
   }
+  /** Import a named-pattern block (docs/SERPE_RECOVERY.md) into the library.
+   *  Each line becomes a saved entry carrying its NAME, so the browser lists
+   *  "Bembé" rather than the raw hex. Returns the parse errors for display. */
+  function importNamed(text) {
+    const { patterns, errors } = parseNamedPatterns(text);
+    if (patterns.length) {
+      setLib(prev => {
+        const next = prev.slice();
+        for (const p of patterns) {
+          const upi = p.steps.map(x => x ? '1' : '0').join('');
+          const at = next.findIndex(x => x.name === p.name || x.upi === upi);
+          const entry = { upi, name: p.name };
+          if (at >= 0) next[at] = entry; else next.unshift(entry);
+        }
+        const capped = next.slice(0, 128);
+        LS.set('library', JSON.stringify(capped));
+        return capped;
+      });
+      toast({ text: `Imported ${patterns.length} pattern${patterns.length === 1 ? '' : 's'}` });
+    }
+    return errors;
+  }
+
   const delFromLibrary = (u) => setLib(prev => { const next = prev.filter(x => x.upi !== u); LS.set('library', JSON.stringify(next)); return next; });
   /** Delete a saved pattern with the suite's undo-toast idiom (Q4). */
   function delSavedWithUndo(u) {
@@ -628,11 +1389,16 @@ function SerpeApp() {
   const libItems = useMemo(() => {
     const mk = (u, source, name, i) => {
       const info = patInfo(u);
-      const tags = [name && name !== u ? name : null, info].filter(Boolean);
-      return { id: source[0] + i, name: u, upi: u, source, family: upiFamily(u), tags };
+      // What IS this rhythm? Recognition + durational reading ride as tags so
+      // the browser can filter by them (the capability the original RPE's
+      // database had via its own `euclidean` field). Cheap: only on re-memo.
+      const { readings, feet, layers } = patternFacets(u);
+      const tags = [name && name !== u ? name : null, info,
+                    ...readings, ...feet, ...layers].filter(Boolean);
+      return { id: source[0] + i, name: name || u, upi: u, source, family: upiFamily(u), tags };
     };
     return [
-      ...lib.map((x, i) => mk(x.upi, 'Saved', null, i)),
+      ...lib.map((x, i) => mk(x.upi, x.name ? 'Named' : 'Saved', x.name || null, i)),
       ...PRESETS.map(([u, n], i) => mk(u, 'Preset', n, i)),
       ...hist.map((u, i) => mk(u, 'Recent', null, i)),
     ];
@@ -660,12 +1426,18 @@ function SerpeApp() {
     h('div', { className: 'serpe-top' },
       h('div', { className: 'title' }, h('span', { className: 'title-mark', dangerouslySetInnerHTML: { __html: ICON_SVG } }), 'Serpe'),
       h('div', { className: 'transport' },
-        h('button', { className: 'tbtn play' + (playing ? ' on' : ''), onClick: play, title: 'Play / pause', 'aria-label': 'Play' },
+        // The glyphs are DECORATIVE: each button already carries its own
+        // aria-label, so an exposed icon would be announced twice. aria-hidden
+        // plus focusable=false — SVG is focusable by default in some engines
+        // and would otherwise add empty tab stops between the transport
+        // buttons. (a11y pass, mgifford/accessibility-skills `svg`.)
+        h('button', { className: 'tbtn play' + (playing ? ' on' : ''), onClick: play,
+          title: playing ? 'Pause' : 'Play', 'aria-label': playing ? 'Pause' : 'Play', 'aria-pressed': playing ? 'true' : 'false' },
           playing
-            ? h('svg', { viewBox: '0 0 24 24', fill: 'currentColor' }, h('rect', { x: 6, y: 5, width: 4, height: 14 }), h('rect', { x: 14, y: 5, width: 4, height: 14 }))
-            : h('svg', { viewBox: '0 0 24 24', fill: 'currentColor' }, h('path', { d: 'M8 5v14l11-7z' }))),
+            ? h('svg', { viewBox: '0 0 24 24', fill: 'currentColor', 'aria-hidden': 'true', focusable: 'false' }, h('rect', { x: 6, y: 5, width: 4, height: 14 }), h('rect', { x: 14, y: 5, width: 4, height: 14 }))
+            : h('svg', { viewBox: '0 0 24 24', fill: 'currentColor', 'aria-hidden': 'true', focusable: 'false' }, h('path', { d: 'M8 5v14l11-7z' }))),
         h('button', { className: 'tbtn', onClick: stop, title: 'Stop', 'aria-label': 'Stop' },
-          h('svg', { viewBox: '0 0 24 24', fill: 'currentColor' }, h('rect', { x: 6, y: 6, width: 12, height: 12, rx: 2 })))),
+          h('svg', { viewBox: '0 0 24 24', fill: 'currentColor', 'aria-hidden': 'true', focusable: 'false' }, h('rect', { x: 6, y: 6, width: 12, height: 12, rx: 2 })))),
       h('div', { className: 'tempo', style: { opacity: synced ? 0.45 : 1 } },
         h('input', { className: 'es-control', type: 'number', min: 40, max: 240, value: tempo, disabled: synced,
           onChange: e => { const t = Math.max(40, Math.min(240, +e.target.value || 120)); setTempo(t); LS.set('tempo', t); if (juceAvailable()) sendBPM(t); }, 'aria-label': 'Tempo' }),
@@ -695,7 +1467,11 @@ function SerpeApp() {
               onKeyDown: e => { if (e.key === 'Enter') { e.preventDefault(); parseField(); } },
               'aria-label': 'Universal Pattern Input' })),
           h('div', { className: 'upi-status' }, parseErr
-            ? [h('span', { key: 'e', className: 'err' }, '✗ ' + parseErr), h('span', { key: 'd', className: 'dot' }), h('span', { key: 't' }, 'try E(5,8), 0x94, [0,3,6]:8, P(3,0)')]
+            ? [h('span', { key: 'e', className: 'err' }, '✗ ' + parseErr), h('span', { key: 'd', className: 'dot' }), h('span', { key: 't' }, 'try E(5,8), 0x94, [0,3,6]:8, P(3,0), or kick=E(4,16) / snare=E(2,4)@+12ms')]
+            : poly
+            ? [h('span', { key: 'o', className: 'ok' }, '✓ poly'), h('span', { key: 'd1', className: 'dot' }),
+               h('span', { key: 'k' }, `${poly.lanes.length} lanes · lcm ${poly.lcm}`), h('span', { key: 'd2', className: 'dot' }),
+               h('span', { key: 'l', className: 'es-num' }, poly.lanes.map(l => l.label).join(' / '))]
             : [h('span', { key: 'o', className: 'ok' }, '✓ parsed'), h('span', { key: 'd1', className: 'dot' }),
                h('span', { key: 'k' }, `${a.k} onsets in ${a.n} steps`), h('span', { key: 'd2', className: 'dot' }),
                h('span', { key: 'b', className: 'es-num' }, a.binary), h('span', { key: 'd3', className: 'dot' }),
@@ -703,7 +1479,18 @@ function SerpeApp() {
           h('div', { className: 'upi-chips' }, chips.map(([v, t]) =>
             h('button', { key: v, className: 'upi-chip', onClick: () => applyChip(v) }, h('b', null, v), ' ' + t)))),
 
-        h('div', { className: 'viz' + (view === 'circle' ? ' solo-circle' : '') },
+        poly
+        ? h(PolyLanesPanel, { poly: withPrecessedAccents(sounding.poly, laneAccOff), lanePh, lanePolys, setLanePoly,
+            polyLock, setPolyLock: v => {
+              setPolyLock(v); LS.set('polyLock', v);
+              if (cfg.host && juceAvailable()) sendParamActual('polyLock', v === 'step' ? 1 : 0);
+            },
+            polyView, setPolyView: v => { setPolyView(v); LS.set('polyView', v); },
+            drumKit, setDrumKit: v => { setDrumKit(v); LS.set('drumKit', v); }, kitNames: Object.keys(KITS),
+            laneNote, laneChan, laneMuted, setLaneUi,
+            isHost: cfg.host, polyLagMs,
+            setPolyLagMs: v => { setPolyLagMs(v); if (juceAvailable()) sendParamActual('polyLagMs', v); } })
+        : h('div', { className: 'viz' + (view === 'circle' ? ' solo-circle' : '') },
           h('div', { className: 'viz-head' },
             h('span', { className: 'es-eyebrow' }, 'Pattern'),
             h('button', { className: 'iconbtn', title: 'Accent edit: tap onsets to toggle their accent',
@@ -712,12 +1499,16 @@ function SerpeApp() {
               h('span', { 'aria-hidden': true }, '✦'), h('span', null, ' accent')),
             h('label', { className: 'iconbtn', style: { height: 30, fontSize: 12, gap: 6 } },
               h('input', { type: 'checkbox', checked: showLabels, onChange: e => setShowLabels(e.target.checked) }), ' step numbers'),
+            h('label', { className: 'iconbtn', style: { height: 30, fontSize: 12, gap: 6 },
+              title: 'Join the onsets into a figure — a triangle against a square is why two cycles interlock. A teaching overlay; the arcs stay the pattern.' },
+              h('input', { type: 'checkbox', checked: showPolygon,
+                onChange: e => setShowPolygon(e.target.checked) }), ' polygon'),
             h('div', { className: 'seg', role: 'group', 'aria-label': 'View' },
               ['both', 'circle', 'step'].map(v =>
                 h('button', { key: v, 'aria-pressed': view === v, onClick: () => setView(v) }, v[0].toUpperCase() + v.slice(1))))),
           h('div', { className: 'viz-body' },
             view !== 'step' && h('div', { className: 'viz-circle' },
-              h(EngineView, { create: createCircleView, opts: { showCog: true, onToggle: toggleStepAt }, data: { steps, accents, playhead, showLabels } })),
+              h(EngineView, { create: createCircleView, opts: { showCog: true, onToggle: toggleStepAt }, data: { steps, accents, playhead, showLabels, showPolygon } })),
             h('div', { className: 'viz-side' },
               view !== 'circle' && h(EngineView, { create: createStepView, opts: { group, onToggle: toggleStepAt }, data: { steps, accents, playhead, group } }),
               h('div', { className: 'readstrip' },
@@ -790,7 +1581,10 @@ function SerpeApp() {
           h(Slider, { label: 'Accent pitch offset', value: accPitch, min: -12, max: 12, set: v => { setAccPitch(v); if (juceAvailable()) sendParamActual('accentPitch', v); }, fmt: v => (v >= 0 ? '+' : '') + v })),
 
         // Analysis
-        h(Section, { title: 'Analysis', open: true },
+        // Analysis describes the MONO pattern; in poly mode it would show a
+        // stale pattern (and the indispensability bars overflow) — hide it
+        // until per-lane analysis lands with the parity milestone.
+        !poly && h(Section, { title: 'Analysis', open: true },
           h('div', { style: { marginBottom: 12 } },
             h('span', { className: 'balance-flag' + (a.balanced && a.k >= 2 ? ' yes' : '') },
               h('span', { className: 'led' }), h('span', null, a.k < 2 ? 'needs ≥2 onsets' : a.balanced ? 'Perfectly balanced' : 'Not balanced'))),
@@ -807,6 +1601,13 @@ function SerpeApp() {
             h('div', { key: i, className: 'b' + (on ? ' on' : ''), style: { height: (10 + weights[i] * 46) + 'px' }, title: `step ${i} · weight ${weights[i].toFixed(2)}` }))),
           steps.length <= 16 && h('div', { className: 'indisp-x' }, steps.map((_, i) => h('span', { key: i }, i)))),
 
+        // Durations — makes the long/short reading playable (dynamicDurations).
+        !poly && h(Section, { title: 'Feel (push/pull & durations)' },
+          h(MicrotimingPanel, { steps, pdDepth, setPdDepth, pdSeed, tempo, group }),
+          h('hr', { style: { border: 0, borderTop: '1px solid var(--es-border)', margin: '14px 0 12px' } }),
+          h(DurationsPanel, { steps, lsMin, setLsMin, lsMax, setLsMax, lsDepth, setLsDepth,
+                              lsPass: playing ? playhead : 0 })),
+
         // Scenes
         h(Section, { title: 'Scenes' },
           h('div', { className: 'scenes' }, scenes.map((sc, i) => {
@@ -821,6 +1622,11 @@ function SerpeApp() {
 
         // Timing & output
         h(Section, { title: 'Timing & output' },
+          h('label', { className: 'iconbtn', style: { height: 30, fontSize: 12, gap: 6, marginBottom: 8 },
+            title: 'When on, an incoming MIDI note advances the pattern (next scene, else progressive) — the special-case behavior. Off by default so routed-back notes (IAC loops) never rotate the pattern.' },
+            h('input', { type: 'checkbox', checked: midiAdvance,
+              onChange: e => { setMidiAdvance(e.target.checked); LS.set('midiAdvance', e.target.checked); } }),
+            ' advance on note-in'),
           h(Field, { label: 'Pattern length' },
             h('select', { className: 'es-control', value: lenUnit,
               onChange: e => { const u = +e.target.value; setLenUnit(u);
@@ -863,6 +1669,7 @@ function SerpeApp() {
         // rail; the old presets/saved/history tabs are now one Source facet.
         h(Section, { title: 'Patterns', badge: cfg.web ? 'web' : 'plugin' },
           h('button', { className: 'es-btn es-small', style: { width: '100%', marginBottom: 8 }, onClick: saveToLibrary }, '+ Save current'),
+          h(NamedImport, { onImport: importNamed }),
           h(PatternLibrary, {
             items: libItems,
             onOpen: (it) => loadPattern(it.upi),
@@ -899,6 +1706,93 @@ function ClusterMount({ midi }) {
 
 // ── small presentational helpers ──
 const BADGE_LABEL = { web: 'web', host: 'plugin', standalone: 'standalone' };
+/* ── Microtiming (push/pull) ───────────────────────────────────────────────
+   Keil's participatory discrepancies: WHERE each attack lands relative to the
+   beat. Unlike swing (fixed, every bar the same) this is a correlated walk
+   that differs each cycle, pinned at the downbeat and loosest off the beat —
+   and the cycle still lasts exactly as long, so nothing drifts out of time.
+   This one IS wired to playback: the web-audio scheduler applies it. */
+function MicrotimingPanel({ steps, pdDepth, setPdDepth, pdSeed, tempo, group }) {
+  const stepMs = (60 / (tempo || 120)) / (group || 4) * 1000;
+  const shift = microtiming(steps.map(Boolean), { depth: pdDepth, seed: pdSeed, pass: 0 });
+  const onsets = steps.map((v, i) => v ? i : -1).filter(i => i >= 0);
+  const ms = onsets.map(i => shift[i] * stepMs);
+  const peak = Math.max(1, ...ms.map(Math.abs));
+  return h('div', null,
+    h(Field, { label: 'Push / pull' },
+      h('input', { className: 'es-range', type: 'range', min: 0, max: 100,
+        value: Math.round(pdDepth * 100), 'aria-label': 'Microtiming push and pull depth',
+        onChange: e => setPdDepth(+e.target.value / 100) }),
+      h('span', { className: 'ls-depth-val' }, Math.round(pdDepth * 100) + '%')),
+    h('p', { className: 'note', style: { fontSize: 11, color: 'var(--es-fg-muted)', margin: '0 0 8px' } },
+      pdDepth > 0
+        ? `Attacks lean up to ${peak.toFixed(0)} ms early or late. The downbeat stays put and the cycle keeps its length — it leans, it doesn't drift.`
+        : 'Dead straight. Raise it to let attacks sit ahead of or behind the beat.'),
+    pdDepth > 0 && h('div', { className: 'pd-lane' }, onsets.map((i, k) =>
+      h('div', { key: i, className: 'pd-mark' + (ms[k] < -0.5 ? ' early' : ms[k] > 0.5 ? ' late' : ''),
+        title: `onset at step ${i}: ${ms[k] >= 0 ? '+' : ''}${ms[k].toFixed(1)} ms`,
+        style: { left: (i / steps.length * 100) + '%',
+                 transform: `translateX(${Math.max(-14, Math.min(14, ms[k] / peak * 14))}px)` } }))),
+    pdDepth > 0 && h('code', { className: 'ls-durs' },
+      onsets.map((i, k) => (ms[k] >= 0 ? '+' : '') + ms[k].toFixed(0)).join('  ') + ' ms'));
+}
+
+/* ── Durations (long/short) ────────────────────────────────────────────────
+   The pattern says WHICH steps sound; this says HOW LONG each one lasts.
+   `longShort` reads the inter-onset intervals into short/long (the reading the
+   original Rhythm Pattern Explorer had — docs/SERPE_RECOVERY.md); the two
+   controls below turn that reading into durations you can perform.
+
+   Ratio is the long:short contrast. A RANGE (min < max) makes it breathe: the
+   walk moves within the range and never outside it, correlated and anchored at
+   strong positions — GloriArp's pocket model applied to duration rather than
+   placement (Keil's participatory discrepancies). Depth 0 = perfectly static. */
+function DurationsPanel({ steps, lsMin, setLsMin, lsMax, setLsMax, lsDepth, setLsDepth, lsPass }) {
+  const ls = longShort(steps);
+  if (!ls.intervals.length) {
+    return h('p', { className: 'note', style: { fontSize: 12, color: 'var(--es-fg-muted)' } },
+      ls.description + ' — durations need at least two onsets.');
+  }
+  const breathing = lsMax > lsMin && lsDepth > 0;
+  const durs = breathing
+    ? dynamicDurations(steps, { ratio: [lsMin, lsMax], depth: lsDepth, seed: 1, pass: lsPass })
+    : durations(steps, { ratio: lsMin });
+  const maxD = Math.max(...durs, 1);
+  return h('div', null,
+    h('div', { className: 'ls-read' },
+      h('code', { className: 'ls-morse', title: 'short = dot, long = dash' }, ls.morse),
+      h('span', { className: 'ls-foot' }, ls.pattern, ' · ', ls.foot)),
+    h('p', { className: 'note', style: { fontSize: 11, color: 'var(--es-fg-muted)', margin: '2px 0 10px' } },
+      ls.isochronous
+        ? `Even — ${ls.intervals.length} intervals of ${ls.short}. Nothing to contrast; the ratio has no effect.`
+        : `Intervals [${ls.intervals.join(' ')}] — measured ${ls.ratio.toFixed(2)}:1`),
+    h(Field, { label: breathing ? 'Ratio (range)' : 'Ratio' },
+      h('input', { className: 'es-control', type: 'number', min: 1, max: 6, step: 0.05, value: lsMin,
+        style: { width: 74 }, 'aria-label': 'Minimum long-to-short ratio',
+        onChange: e => { const v = Math.max(1, +e.target.value || 1); setLsMin(v); if (lsMax < v) setLsMax(v); } }),
+      h('span', { style: { color: 'var(--es-fg-muted)', fontSize: 12 } }, '–'),
+      h('input', { className: 'es-control', type: 'number', min: 1, max: 6, step: 0.05, value: lsMax,
+        style: { width: 74 }, 'aria-label': 'Maximum long-to-short ratio',
+        onChange: e => { const v = Math.max(lsMin, +e.target.value || 1); setLsMax(v); } })),
+    h(Field, { label: 'Push / pull' },
+      h('input', { className: 'es-range', type: 'range', min: 0, max: 100, value: Math.round(lsDepth * 100),
+        'aria-label': 'Push and pull depth',
+        onChange: e => setLsDepth(+e.target.value / 100) }),
+      h('span', { className: 'ls-depth-val' }, Math.round(lsDepth * 100) + '%')),
+    h('p', { className: 'note', style: { fontSize: 11, color: 'var(--es-fg-muted)', margin: '0 0 10px' } },
+      breathing
+        ? `Breathing between ${lsMin.toFixed(2)} and ${lsMax.toFixed(2)} — the walk stays inside the range.`
+        : lsMax > lsMin
+          ? 'Raise push/pull above 0 to make the ratio breathe.'
+          : 'Set the second ratio higher than the first to give the walk room.'),
+    h('p', { className: 'es-eyebrow', style: { margin: '4px 0 6px' } }, 'Durations'),
+    h('div', { className: 'ls-bars' }, durs.map((d, i) =>
+      h('div', { key: i, className: 'ls-bar' + (ls.types[i] === 'long' ? ' long' : ''),
+        style: { height: (10 + (d / maxD) * 42) + 'px' },
+        title: `interval ${i + 1} · ${ls.types[i]} · ${d.toFixed(2)}` }))),
+    h('code', { className: 'ls-durs' }, '[' + durs.map(d => d.toFixed(2)).join(' ') + ']'));
+}
+
 function Section({ title, badge, open, children }) {
   return h('details', { className: 'es-section', open: !!open },
     h('summary', null, title, badge && h('span', { className: 'feat-badge ' + badge }, BADGE_LABEL[badge] || badge)),
@@ -907,14 +1801,23 @@ function Section({ title, badge, open, children }) {
 
 // (The rail's DeviceSelect retired — the shared cluster's MIDI chip owns
 // device routing now, DIN-5 icon included.)
+// Label association (a11y): the label renders as a SIBLING row (the flex
+// layout depends on it), so the control gets a generated id + htmlFor —
+// wrapping would break `.field > label`'s row styling.
 function Field({ label, children }) {
-  return h('div', { className: 'field' }, label && h('label', null, label), children);
+  const id = useRef(null);
+  if (!id.current) id.current = 'fld-' + Math.random().toString(36).slice(2, 8);
+  const kid = label && React.isValidElement(children) && !children.props.id
+    ? React.cloneElement(children, { id: id.current }) : children;
+  return h('div', { className: 'field' }, label && h('label', { htmlFor: id.current }, label), kid);
 }
 function Slider({ label, value, min, max, set, fmt }) {
   const shown = fmt ? fmt(value) : value;
+  const id = useRef(null);
+  if (!id.current) id.current = 'sld-' + Math.random().toString(36).slice(2, 8);
   return h('div', { className: 'field' },
-    h('label', null, label, ' ', h('span', { className: 'v' }, shown)),
-    h('input', { type: 'range', min, max, value, onChange: e => set(+e.target.value) }));
+    h('label', { htmlFor: id.current }, label, ' ', h('span', { className: 'v' }, shown)),
+    h('input', { id: id.current, type: 'range', min, max, value, onChange: e => set(+e.target.value) }));
 }
 function Meter({ label, frac, text }) {
   return h('div', { className: 'meter-row' },

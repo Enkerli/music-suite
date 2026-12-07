@@ -1,0 +1,89 @@
+/* Consort (formerly the Arranger): tokens only (packages/ui/DESIGN.md). */
+body { margin: 0; background: var(--es-bg); }
+.ar-app { max-width: 1100px; margin: 0 auto; padding: var(--es-space-4); display: grid; gap: var(--es-space-4); }
+.ar-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--es-space-4); flex-wrap: wrap; }
+.ar-title { margin: 0; font-size: var(--es-text-xl); color: var(--es-fg); }
+.ar-sub { margin: var(--es-space-1) 0 0; color: var(--es-fg-2); max-width: 60ch; }
+.ar-step { display: grid; gap: var(--es-space-3); }
+.ar-step h3, .ar-step h4 { margin: 0; }
+.ar-row { display: flex; flex-wrap: wrap; gap: var(--es-space-2); align-items: flex-end; }
+.ar-field { min-width: 0; max-width: 100%; display: grid; gap: var(--es-space-1); font-size: var(--es-text-sm); color: var(--es-fg-2); }
+.ar-field select { max-width: 100%; }
+.ar-grow { flex: 1 1 22rem; }
+.ar-grow input { width: 100%; box-sizing: border-box; }
+.ar-narrow input { width: 5.5rem; }
+.ar-mono { font-family: var(--es-font-mono); font-variant-numeric: tabular-nums; }
+.ar-note { margin: 0; color: var(--es-fg-2); font-size: var(--es-text-sm); }
+.ar-error { margin: 0; color: var(--es-danger); }
+.ar-check { display: inline-flex; gap: var(--es-space-1); align-items: center; color: var(--es-fg-2); min-height: var(--es-ctl-h); }
+.ar-file { position: relative; overflow: hidden; display: inline-flex; align-items: center; }
+.ar-file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.ar-file:focus-within { outline: 2px solid var(--es-focus-ring); outline-offset: var(--es-focus-offset); }
+.ar-armed { border-color: var(--es-danger); color: var(--es-danger); }
+.ar-versions { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--es-space-3); }
+.ar-version { border: 1px solid var(--es-border); border-radius: var(--es-radius-md); padding: var(--es-space-2); background: var(--es-bg-raised); display: grid; gap: var(--es-space-2); }
+.ar-picked { border-color: var(--es-accent); box-shadow: 0 0 0 1px var(--es-accent); }
+.ar-version-head { display: flex; gap: var(--es-space-2); align-items: center; flex-wrap: wrap; }
+.ar-version-head .ar-note { flex: 1 1 12rem; }
+.ar-grid-wrap { overflow-x: auto; border-radius: var(--es-radius-sm); }
+.ar-grid { width: 100%; min-width: 640px; height: auto; display: block; background: var(--es-bg-sunken); border-radius: var(--es-radius-sm); }
+.ar-grid-c { stroke: var(--es-border-soft); stroke-width: 1; }
+.ar-grid-bar { stroke: var(--es-border); stroke-width: 1; }
+.ar-grid-label, .ar-grid-chord { fill: var(--es-fg-muted); font-family: var(--es-font-mono); font-size: 11px; }
+.ar-grid-chord { fill: var(--es-fg-2); }
+.ar-grid-now { fill: var(--es-accent); opacity: 0.35; }
+.ar-grid-playhead { stroke: var(--es-fg); stroke-width: 2; pointer-events: none; }
+.ar-grid-cue { stroke: var(--es-fg-2); stroke-width: 1.5; stroke-dasharray: 4 3; pointer-events: none; }
+.ar-grid-scrub { fill: transparent; cursor: col-resize; touch-action: none; }
+.ar-grid-scrub:hover { fill: var(--es-border-soft); opacity: 0.5; }
+.ar-grid-scrub:focus-visible { outline: none; fill: var(--es-accent); opacity: 0.2; }
+.ar-grid rect[style] { cursor: default; }
+.ar-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--es-space-3); font-size: var(--es-text-sm); color: var(--es-fg-2); }
+.ar-legend li { display: inline-flex; align-items: center; gap: var(--es-space-1); }
+.ar-swatch { width: 0.9rem; height: 0.9rem; border-radius: 3px; display: inline-block; }
+.ar-why summary { cursor: pointer; color: var(--es-fg); }
+.ar-trace { margin: var(--es-space-2) 0 0; padding: 0; list-style: none; display: grid; gap: var(--es-space-1); max-height: 22rem; overflow: auto; }
+.ar-trace li { display: grid; grid-template-columns: minmax(8rem, auto) minmax(9rem, auto) minmax(12rem, auto) 1fr; gap: var(--es-space-2);
+  padding: var(--es-space-1) var(--es-space-2); border-radius: var(--es-radius-sm); font-size: var(--es-text-sm); color: var(--es-fg-2); cursor: pointer; }
+.ar-trace li:hover { background: var(--es-bg-sunken); }
+.ar-trace li.ar-current { background: var(--es-bg-sunken); outline: 1px solid var(--es-accent); }
+.ar-trace strong { color: var(--es-fg); font-weight: 600; }
+@media (max-width: 700px) {
+  .ar-app { padding: var(--es-space-3) 16px; }
+  .ar-trace li { grid-template-columns: 1fr; }
+}
+/* Why each suggested chord: the chord, the melody's notes on it, then the reasons, one chord per item */
+.ar-why { margin: var(--es-space-2) 0 0; padding: 0; list-style: none; display: grid; gap: var(--es-space-2); max-height: 26rem; overflow: auto; }
+.ar-why li { padding: var(--es-space-1) var(--es-space-2); border-left: 2px solid var(--es-border, currentColor); }
+.ar-why .ar-notes, .ar-why .ar-note { display: block; margin-top: 2px; }
+.ar-why .ar-notes { font-size: 0.85em; }
+/* Settings: folded under each step, grouped by what they act on */
+.ar-settings { border-top: 1px solid var(--es-border-soft); padding-top: var(--es-space-2); display: grid; gap: var(--es-space-2); }
+.ar-settings > summary { cursor: pointer; color: var(--es-fg); font-size: var(--es-text-sm); }
+.ar-settings[open] > summary { margin-bottom: var(--es-space-2); }
+.ar-fieldset { border: 1px solid var(--es-border-soft); border-radius: var(--es-radius-sm); margin: 0; padding: var(--es-space-2); display: grid; gap: var(--es-space-2); }
+.ar-fieldset legend { color: var(--es-fg-2); font-size: var(--es-text-sm); padding: 0 var(--es-space-1); }
+.ar-slider input[type="range"] { width: 11rem; max-width: 100%; }
+.ar-parts { display: grid; gap: var(--es-space-1); }
+.ar-part { align-items: center; }
+.ar-part-name { min-width: 9rem; color: var(--es-fg); font-size: var(--es-text-sm); }
+.ar-head .ar-check { margin-top: var(--es-space-1); font-size: var(--es-text-sm); }
+.ar-fieldset > .es-btn { justify-self: start; }
+/* A file held over the page: drop a lead sheet anywhere on it */
+.ar-dropping { outline: 2px dashed var(--es-accent); outline-offset: -4px; border-radius: var(--es-radius-md); }
+details.ar-note summary { cursor: pointer; }
+details.ar-note ul { margin: var(--es-space-1) 0 0; padding-left: 1.2em; }
+/* Played / As written, and the swing presets: segmented buttons, the pressed one in the accent. */
+.ar-played { align-items: center; }
+.ar-seg { display: inline-flex; gap: 0; }
+.ar-seg .es-btn { border-radius: 0; }
+.ar-seg .es-btn:first-child { border-radius: var(--es-radius-sm) 0 0 var(--es-radius-sm); }
+.ar-seg .es-btn:last-child { border-radius: 0 var(--es-radius-sm) var(--es-radius-sm) 0; }
+.ar-seg .es-btn + .es-btn { margin-left: -1px; }
+.ar-seg .es-btn[aria-pressed="true"] { background: var(--es-accent); border-color: var(--es-accent); color: var(--es-accent-fg); position: relative; }
+.ar-field-label { font-size: var(--es-text-sm); color: var(--es-fg-2); }
+/* Degree lanes under the grids (Grid.jsx): chord tones muted, tensions plain, non-chord tones in the accent. */
+.ar-grid-deg { fill: var(--es-fg-muted); font-family: var(--es-font-mono); font-size: 10px; }
+.ar-grid-deg-tension { fill: var(--es-fg-2); }
+.ar-grid-deg-nct { fill: var(--es-accent); font-weight: 600; }
+.ar-grid-nct-note { stroke: var(--es-fg); stroke-width: 1.5; stroke-dasharray: 3 2; }

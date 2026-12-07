@@ -1,0 +1,21 @@
+{
+  "name": "@enkerli/arrange",
+  "version": "0.1.0",
+  "description": "One line in, an ensemble out (docs/ARRANGE.md): a melody and its chords voiced for a section (sax soli first), chosen by a whole-phrase search, explained by a trace, and tuned by your choices between versions. Headless by construction",
+  "license": "CC0-1.0",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@enkerli/midi": "*",
+    "@enkerli/theory": "*",
+    "@enkerli/upi": "*"
+  }
+}

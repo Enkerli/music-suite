@@ -1,0 +1,1074 @@
+{
+  "header": {
+    "engine": "arrange",
+    "engineVersion": "0.1.0",
+    "section": [
+      "Soprano",
+      "Alto",
+      "Tenor",
+      "Bass"
+    ],
+    "frames": [
+      "F",
+      "B♭",
+      "F",
+      "B♭",
+      "C7",
+      "F",
+      "B♭",
+      "F",
+      "B♭",
+      "F",
+      "Dm",
+      "Am",
+      "F",
+      "Dm",
+      "Gm7",
+      "C7",
+      "F"
+    ],
+    "options": {
+      "ticksPerBeat": 480,
+      "anticipation": true,
+      "style": "satb"
+    }
+  },
+  "notes": [
+    {
+      "index": 0,
+      "tick": 0,
+      "lead": 60,
+      "chord": "F",
+      "category": "chord-tone",
+      "technique": "satb-root",
+      "notes": [
+        60,
+        57,
+        53,
+        41
+      ],
+      "why": "root position, root doubled",
+      "candidates": 5,
+      "runnerUp": {
+        "technique": "satb-root",
+        "notes": [
+          60,
+          57,
+          48,
+          41
+        ],
+        "margin": 0.82,
+        "decidedBy": "fewer leaps in the inner voices"
+      }
+    },
+    {
+      "index": 1,
+      "tick": 480,
+      "lead": 65,
+      "chord": "F",
+      "category": "chord-tone",
+      "technique": "satb-root",
+      "notes": [
+        65,
+        60,
+        57,
+        41
+      ],
+      "why": "root position, root doubled",
+      "candidates": 12,
+      "runnerUp": {
+        "technique": "satb-root",
+        "notes": [
+          65,
+          57,
+          53,
+          41
+        ],
+        "margin": 0.5,
+        "decidedBy": "keeps the chord complete"
+      }
+    },
+    {
+      "index": 2,
+      "tick": 960,
+      "lead": 65,
+      "chord": "F",
+      "category": "chord-tone",
+      "technique": "satb-root",
+      "notes": [
+        65,
+        60,
+        57,
+        41
+      ],
+      "why": "root position, root doubled",
+      "candidates": 12,
+      "runnerUp": {
+        "technique": "satb-root",
+        "notes": [
+          65,
+          60,
+          57,
+          53
+        ],
+        "margin": 0,
+        "decidedBy": "a tie, broken by order"
+      }
+    },
+    {
+      "index": 3,
+      "tick": 1440,
+      "lead": 65,
+      "chord": "F",
+      "category": "chord-tone",
+      "technique": "satb-root",
+      "notes": [
+        65,
+        60,
+        57,
+        53
+      ],
+      "why": "root position, root doubled",
+      "candidates": 12,
+      "runnerUp": {
+        "technique": "satb-root",
+        "notes": [
+          65,
+          60,
+          57,
+          41
+        ],
+        "margin": 0.1,
+        "decidedBy": "the lower voices hold under a passing note"
+      }
+    },
+    {
+      "index": 4,
+      "tick": 2880,
+      "lead": 67,
+      "chord": "F",
+      "category": "tension",
+      "technique": "satb-passing",
+      "notes": [
+        67,
+        60,
+        57,
+        53
+      ],
+      "why": "root position, the soprano on a tension",
+      "candidates": 14,
+      "runnerUp": {
+        "technique": "satb-passing",
+        "notes": [
+          67,
+          60,
+          57,
+          41
+        ],
+        "margin": 0.1,
+        "decidedBy": "a smoother bass"
+      }
+    },
+    {
+      "index": 5,
+      "tick": 3360,
+      "lead": 69,
+      "chord": "F",
+      "category": "chord-tone",
+      "technique": "satb-root",
+      "notes": [
+        69,
+        60,
+        57,
+        53
+      ],
+      "why": "root position, third doubled",
+      "candidates": 22,
+      "runnerUp": {
+        "technique": "satb-root",
+        "notes": [
+          69,
+          65,
+          60,
+          41
+        ],
+        "margin": 0.1,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 6,
+      "tick": 3840,
+      "lead": 70,
+      "chord": "F",
+      "category": "approach",
+      "technique": "satb-passing",
+      "notes": [
+        70,
+        60,
+        57,
+        53
+      ],
+      "why": "root position, the soprano passes over the chord",
+      "candidates": 14,
+      "runnerUp": {
+        "technique": "satb-passing",
+        "notes": [
+          70,
+          65,
+          60,
+          45
+        ],
+        "margin": 0.1,
+        "decidedBy": "the lower voices hold under a passing note"
+      }
+    },
+    {
+      "index": 7,
+      "tick": 4320,
+      "lead": 74,
+      "chord": "B♭",
+      "category": "chord-tone",
+      "technique": "satb-root",
+      "notes": [
+        74,
+        65,
+        58,
+        46
+      ],
+      "why": "root position, root doubled",
+      "candidates": 26,
+      "runnerUp": {
+        "technique": "satb-root",
+        "notes": [
+          74,
+          65,
+          53,
+          46
+        ],
+        "margin": 0.66,
+        "decidedBy": "the leading tone rises to the next root"
+      }
+    },
+    {
+      "index": 8,
+      "tick": 6240,
+      "lead": 72,
+      "chord": "F",
+      "category": "chord-tone",
+      "technique": "satb-root",
+      "notes": [
+        72,
+        65,
+        57,
+        53
+      ],
+      "why": "root position, root doubled",
+      "candidates": 18,
+      "runnerUp": {
+        "technique": "satb-root",
+        "notes": [
+          72,
+          65,
+          57,
+          41
+        ],
+        "margin": 0.22,
+        "decidedBy": "more contrary motion between soprano and bass"
+      }
+    },
+    {
+      "index": 9,
+      "tick": 7200,
+      "lead": 77,
+      "chord": "F",
+      "category": "chord-tone",
+      "technique": "satb-inv1",
+      "notes": [
+        77,
+        65,
+        60,
+        45
+      ],
+      "why": "first inversion, root doubled",
+      "candidates": 26,
+      "runnerUp": {
+        "technique": "satb-root",
+        "notes": [
+          77,
+          65,
+          57,
+          41
+        ],
+        "margin": 0.4,
+        "decidedBy": "the lower voices hold under a passing note"
+      }
+    },
+    {
+      "index": 10,
+      "tick": 7680,
+      "lead": 76,
+      "chord": "F",
+      "category": "tension",
+      "technique": "satb-passing",
+      "notes": [
+        76,
+        65,
+        60,
+        45
+      ],
+      "why": "first inversion, the soprano on a tension",
+      "candidates": 13,
+      "runnerUp": {
+        "technique": "satb-passing",
+        "notes": [
+          76,
+          65,
+          57,
+          41
+        ],
+        "margin": 0.4,
+        "decidedBy": "the lower voices hold under a passing note"
+      }
+    },
+    {
+      "index": 11,
+      "tick": 8160,
+      "lead": 74,
+      "chord": "B♭",
+      "category": "chord-tone",
+      "technique": "satb-root",
+      "notes": [
+        74,
+        65,
+        58,
+        46
+      ],
+      "why": "root position, root doubled",
+      "candidates": 26,
+      "runnerUp": {
+        "technique": "satb-root",
+        "notes": [
+          74,
+          65,
+          62,
+          46
+        ],
+        "margin": 0.92,
+        "decidedBy": "doubles something other than the third"
+      }
+    },
+    {
+      "index": 12,
+      "tick": 10560,
+      "lead": 72,
+      "chord": "C7",
+      "category": "chord-tone",
+      "technique": "satb-root",
+      "notes": [
+        72,
+        64,
+        58,
+        48
+      ],
+      "why": "root position, root doubled, no fifth",
+      "candidates": 18,
+      "runnerUp": {
+        "technique": "satb-inv3",
+        "notes": [
+          72,
+          64,
+          60,
+          46
+        ],
+        "margin": 0.92,
+        "decidedBy": "the lower voices hold under a passing note"
+      }
+    },
+    {
+      "index": 13,
+      "tick": 11040,
+      "lead": 74,
+      "chord": "C7",
+      "category": "tension",
+      "technique": "satb-passing",
+      "notes": [
+        74,
+        64,
+        58,
+        48
+      ],
+      "why": "root position, no fifth, the soprano on a tension",
+      "candidates": 8,
+      "runnerUp": {
+        "technique": "satb-passing",
+        "notes": [
+          74,
+          64,
+          60,
+          46
+        ],
+        "margin": 0.92,
+        "decidedBy": "the lower voices hold under a passing note"
+      }
+    },
+    {
+      "index": 14,
+      "tick": 11520,
+      "lead": 72,
+      "chord": "C7",
+      "category": "chord-tone",
+      "technique": "satb-root",
+      "notes": [
+        72,
+        64,
+        58,
+        48
+      ],
+      "why": "root position, root doubled, no fifth",
+      "candidates": 18,
+      "runnerUp": {
+        "technique": "satb-inv1",
+        "notes": [
+          72,
+          67,
+          58,
+          52
+        ],
+        "margin": 0.12,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 15,
+      "tick": 12000,
+      "lead": 69,
+      "chord": "F",
+      "category": "chord-tone",
+      "technique": "satb-root",
+      "notes": [
+        69,
+        65,
+        57,
+        53
+      ],
+      "why": "root position, root doubled, no fifth",
+      "candidates": 22,
+      "runnerUp": {
+        "technique": "satb-root",
+        "notes": [
+          69,
+          65,
+          57,
+          41
+        ],
+        "margin": 0.4,
+        "decidedBy": "avoids hidden fifths and octaves in the outer voices"
+      }
+    },
+    {
+      "index": 16,
+      "tick": 12480,
+      "lead": 72,
+      "chord": "F",
+      "category": "chord-tone",
+      "technique": "satb-root",
+      "notes": [
+        72,
+        65,
+        57,
+        53
+      ],
+      "why": "root position, root doubled",
+      "candidates": 18,
+      "runnerUp": {
+        "technique": "satb-root",
+        "notes": [
+          72,
+          65,
+          57,
+          41
+        ],
+        "margin": 0.4,
+        "decidedBy": "a smoother bass"
+      }
+    },
+    {
+      "index": 17,
+      "tick": 15360,
+      "lead": 72,
+      "chord": "F",
+      "category": "chord-tone",
+      "technique": "satb-root",
+      "notes": [
+        72,
+        65,
+        57,
+        53
+      ],
+      "why": "root position, root doubled",
+      "candidates": 14,
+      "runnerUp": {
+        "technique": "satb-root",
+        "notes": [
+          72,
+          65,
+          57,
+          41
+        ],
+        "margin": 0.4,
+        "decidedBy": "a smoother bass"
+      }
+    },
+    {
+      "index": 18,
+      "tick": 15840,
+      "lead": 74,
+      "chord": "B♭",
+      "category": "chord-tone",
+      "technique": "satb-root",
+      "notes": [
+        74,
+        65,
+        58,
+        46
+      ],
+      "why": "root position, root doubled",
+      "candidates": 26,
+      "runnerUp": {
+        "technique": "satb-inv1",
+        "notes": [
+          74,
+          65,
+          58,
+          50
+        ],
+        "margin": 0.9,
+        "decidedBy": "doubles something other than the third"
+      }
+    },
+    {
+      "index": 19,
+      "tick": 16320,
+      "lead": 74,
+      "chord": "B♭",
+      "category": "chord-tone",
+      "technique": "satb-root",
+      "notes": [
+        74,
+        65,
+        58,
+        46
+      ],
+      "why": "root position, root doubled",
+      "candidates": 26,
+      "runnerUp": {
+        "technique": "satb-inv1",
+        "notes": [
+          74,
+          65,
+          58,
+          50
+        ],
+        "margin": 1.14,
+        "decidedBy": "doubles something other than the third"
+      }
+    },
+    {
+      "index": 20,
+      "tick": 16800,
+      "lead": 74,
+      "chord": "B♭",
+      "category": "chord-tone",
+      "technique": "satb-root",
+      "notes": [
+        74,
+        65,
+        58,
+        46
+      ],
+      "why": "root position, root doubled",
+      "candidates": 26,
+      "runnerUp": {
+        "technique": "satb-inv1",
+        "notes": [
+          74,
+          65,
+          58,
+          50
+        ],
+        "margin": 0.9,
+        "decidedBy": "doubles something other than the third"
+      }
+    },
+    {
+      "index": 21,
+      "tick": 18240,
+      "lead": 69,
+      "chord": "F",
+      "category": "chord-tone",
+      "technique": "satb-root",
+      "notes": [
+        69,
+        65,
+        60,
+        53
+      ],
+      "why": "root position, root doubled",
+      "candidates": 22,
+      "runnerUp": {
+        "technique": "satb-root",
+        "notes": [
+          69,
+          65,
+          60,
+          41
+        ],
+        "margin": 0.12,
+        "decidedBy": "avoids hidden fifths and octaves in the outer voices"
+      }
+    },
+    {
+      "index": 22,
+      "tick": 18720,
+      "lead": 72,
+      "chord": "F",
+      "category": "chord-tone",
+      "technique": "satb-root",
+      "notes": [
+        72,
+        65,
+        57,
+        53
+      ],
+      "why": "root position, root doubled",
+      "candidates": 18,
+      "runnerUp": {
+        "technique": "satb-root",
+        "notes": [
+          72,
+          65,
+          57,
+          41
+        ],
+        "margin": 0.12,
+        "decidedBy": "a smoother bass"
+      }
+    },
+    {
+      "index": 23,
+      "tick": 19200,
+      "lead": 69,
+      "chord": "F",
+      "category": "chord-tone",
+      "technique": "satb-root",
+      "notes": [
+        69,
+        65,
+        60,
+        53
+      ],
+      "why": "root position, root doubled",
+      "candidates": 8,
+      "runnerUp": {
+        "technique": "satb-root",
+        "notes": [
+          69,
+          65,
+          60,
+          41
+        ],
+        "margin": 0.12,
+        "decidedBy": "a smoother bass"
+      }
+    },
+    {
+      "index": 24,
+      "tick": 19680,
+      "lead": 67,
+      "chord": "B♭",
+      "category": "tension",
+      "technique": "satb-passing",
+      "notes": [
+        67,
+        62,
+        58,
+        53
+      ],
+      "why": "second inversion, the soprano on a tension",
+      "candidates": 14,
+      "runnerUp": {
+        "technique": "satb-passing",
+        "notes": [
+          67,
+          62,
+          58,
+          41
+        ],
+        "margin": 0.12,
+        "decidedBy": "a smoother bass"
+      }
+    },
+    {
+      "index": 25,
+      "tick": 21600,
+      "lead": 65,
+      "chord": "F",
+      "category": "chord-tone",
+      "technique": "satb-root",
+      "notes": [
+        65,
+        60,
+        57,
+        53
+      ],
+      "why": "root position, root doubled",
+      "candidates": 12,
+      "runnerUp": {
+        "technique": "satb-root",
+        "notes": [
+          65,
+          60,
+          57,
+          41
+        ],
+        "margin": 0.12,
+        "decidedBy": "a smoother bass"
+      }
+    },
+    {
+      "index": 26,
+      "tick": 23040,
+      "lead": 67,
+      "chord": "F",
+      "category": "tension",
+      "technique": "satb-passing",
+      "notes": [
+        67,
+        60,
+        57,
+        53
+      ],
+      "why": "root position, the soprano on a tension",
+      "candidates": 14,
+      "runnerUp": {
+        "technique": "satb-passing",
+        "notes": [
+          67,
+          60,
+          57,
+          41
+        ],
+        "margin": 0.12,
+        "decidedBy": "a smoother bass"
+      }
+    },
+    {
+      "index": 27,
+      "tick": 23520,
+      "lead": 69,
+      "chord": "F",
+      "category": "chord-tone",
+      "technique": "satb-root",
+      "notes": [
+        69,
+        60,
+        57,
+        53
+      ],
+      "why": "root position, third doubled",
+      "candidates": 22,
+      "runnerUp": {
+        "technique": "satb-root",
+        "notes": [
+          69,
+          60,
+          57,
+          41
+        ],
+        "margin": 0.12,
+        "decidedBy": "a smoother bass"
+      }
+    },
+    {
+      "index": 28,
+      "tick": 25920,
+      "lead": 65,
+      "chord": "Dm",
+      "category": "chord-tone",
+      "technique": "satb-root",
+      "notes": [
+        65,
+        62,
+        57,
+        50
+      ],
+      "why": "root position, root doubled",
+      "candidates": 20,
+      "runnerUp": {
+        "technique": "satb-inv1",
+        "notes": [
+          65,
+          62,
+          57,
+          53
+        ],
+        "margin": 0.7,
+        "decidedBy": "doubles something other than the third"
+      }
+    },
+    {
+      "index": 29,
+      "tick": 26400,
+      "lead": 69,
+      "chord": "Dm",
+      "category": "chord-tone",
+      "technique": "satb-root",
+      "notes": [
+        69,
+        65,
+        57,
+        50
+      ],
+      "why": "root position, fifth doubled",
+      "candidates": 18,
+      "runnerUp": {
+        "technique": "satb-root",
+        "notes": [
+          69,
+          65,
+          62,
+          50
+        ],
+        "margin": 0.4,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 30,
+      "tick": 26880,
+      "lead": 74,
+      "chord": "Dm",
+      "category": "chord-tone",
+      "technique": "satb-root",
+      "notes": [
+        74,
+        65,
+        57,
+        50
+      ],
+      "why": "root position, root doubled",
+      "candidates": 27,
+      "runnerUp": {
+        "technique": "satb-inv1",
+        "notes": [
+          74,
+          62,
+          57,
+          41
+        ],
+        "margin": 0.48,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 31,
+      "tick": 27360,
+      "lead": 72,
+      "chord": "Am",
+      "category": "chord-tone",
+      "technique": "satb-root",
+      "notes": [
+        72,
+        64,
+        57,
+        45
+      ],
+      "why": "root position, root doubled",
+      "candidates": 26,
+      "runnerUp": {
+        "technique": "satb-root",
+        "notes": [
+          72,
+          64,
+          60,
+          45
+        ],
+        "margin": 1.08,
+        "decidedBy": "doubles something other than the third"
+      }
+    },
+    {
+      "index": 32,
+      "tick": 30240,
+      "lead": 65,
+      "chord": "F",
+      "category": "chord-tone",
+      "technique": "satb-root",
+      "notes": [
+        65,
+        60,
+        57,
+        53
+      ],
+      "why": "root position, root doubled",
+      "candidates": 12,
+      "runnerUp": {
+        "technique": "satb-inv1",
+        "notes": [
+          65,
+          60,
+          57,
+          45
+        ],
+        "margin": 1.5,
+        "decidedBy": "doubles something other than the third"
+      }
+    },
+    {
+      "index": 33,
+      "tick": 30960,
+      "lead": 67,
+      "chord": "F",
+      "category": "tension",
+      "technique": "satb-passing",
+      "notes": [
+        67,
+        60,
+        57,
+        53
+      ],
+      "why": "root position, the soprano on a tension",
+      "candidates": 14,
+      "runnerUp": {
+        "technique": "satb-passing",
+        "notes": [
+          67,
+          65,
+          57,
+          53
+        ],
+        "margin": 0.9,
+        "decidedBy": "keeps the chord complete"
+      }
+    },
+    {
+      "index": 34,
+      "tick": 31200,
+      "lead": 69,
+      "chord": "Dm",
+      "category": "chord-tone",
+      "technique": "satb-root",
+      "notes": [
+        69,
+        65,
+        57,
+        50
+      ],
+      "why": "root position, fifth doubled",
+      "candidates": 18,
+      "runnerUp": {
+        "technique": "satb-inv1",
+        "notes": [
+          69,
+          62,
+          57,
+          53
+        ],
+        "margin": 1.02,
+        "decidedBy": "avoids parallel fifths and octaves"
+      }
+    },
+    {
+      "index": 35,
+      "tick": 34560,
+      "lead": 65,
+      "chord": "Gm7",
+      "category": "chord-tone",
+      "technique": "satb-root",
+      "notes": [
+        65,
+        62,
+        58,
+        55
+      ],
+      "why": "root position",
+      "candidates": 9,
+      "runnerUp": {
+        "technique": "satb-root",
+        "notes": [
+          65,
+          62,
+          58,
+          43
+        ],
+        "margin": 0.26,
+        "decidedBy": "more contrary motion between soprano and bass"
+      }
+    },
+    {
+      "index": 36,
+      "tick": 35040,
+      "lead": 67,
+      "chord": "C7",
+      "category": "chord-tone",
+      "technique": "satb-inv1",
+      "notes": [
+        67,
+        60,
+        58,
+        52
+      ],
+      "why": "first inversion",
+      "candidates": 8,
+      "runnerUp": {
+        "technique": "satb-inv1",
+        "notes": [
+          67,
+          60,
+          58,
+          40
+        ],
+        "margin": 0.26,
+        "decidedBy": "the leading tone rises to the next root"
+      }
+    },
+    {
+      "index": 37,
+      "tick": 36000,
+      "lead": 65,
+      "chord": "F",
+      "category": "chord-tone",
+      "technique": "satb-root",
+      "notes": [
+        65,
+        60,
+        57,
+        53
+      ],
+      "why": "root position, root doubled",
+      "candidates": 12,
+      "runnerUp": {
+        "technique": "satb-root",
+        "notes": [
+          65,
+          60,
+          57,
+          41
+        ],
+        "margin": 0.26,
+        "decidedBy": "the leading tone rises to the next root"
+      }
+    }
+  ],
+  "summary": {
+    "notes": 38,
+    "techniques": {
+      "satb-root": 29,
+      "satb-passing": 7,
+      "satb-inv1": 2
+    },
+    "restingPartNotes": 0,
+    "cost": 19.046
+  }
+}

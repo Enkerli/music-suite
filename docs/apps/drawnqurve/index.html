@@ -2,20 +2,36 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <!-- Zoom stays enabled (WCAG 1.4.4) — accidental pinch inside the plugin
+       WebView is handled by the canvas's own touch-action, not by disabling
+       the whole page's scaling. -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>DrawnQurve</title>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     html, body { width: 100%; height: 100%; overflow: hidden; background: #F5F0E8; }
     #root { width: 100%; height: 100%; }
+    /* Touch targets: WCAG 2.5.8 floor for the inline-styled controls (the
+       slim rail-collapse handles and small icon buttons default 6-18px);
+       min-* wins over inline width/height. */
+    @media (pointer: coarse) {
+      button { min-width: 24px; min-height: 24px; }
+      select { min-height: 32px; }
+    }
     /* Disable iOS long-press callouts and selection on UI elements */
     button, [role=button], canvas { -webkit-user-select: none; user-select: none; }
     /* Teach CC listening pulse */
     @keyframes dq-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+      /* Visually hidden, still announced (see .es-sr-only in @enkerli/ui tokens).
+       Inlined so the heading is hidden from the FIRST paint, before any
+       bundle's CSS loads — otherwise the title flashes visibly. */
+    .es-sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px;
+      overflow:hidden; clip:rect(0 0 0 0); clip-path:inset(50%); white-space:nowrap; border:0; }
   </style>
 </head>
 <body>
-  <div id="root"></div>
+  <header class="es-sr-only"><h1>DrawnQurve</h1></header>
+    <main id="root"></main>
   <script src="bundle.js"></script>
 </body>
 </html>

@@ -4,7 +4,39 @@
     "rootDir": "src",
     "outDir": "dist"
   },
-  "references": [{ "path": "../theory" }, { "path": "../midi" }],
-  "include": ["src"],
-  "exclude": ["src/**/*.test.ts"]
+  "references": [
+    {
+      "path": "../theory"
+    },
+    {
+      "path": "../midi"
+    },
+    {
+      "path": "../accompaniment"
+    },
+    {
+      "path": "../voice-routing"
+    },
+    {
+      "path": "../rnd"
+    },
+    {
+      "path": "../arrange"
+    },
+    {
+      "path": "../melody"
+    },
+    {
+      "path": "../musicxml"
+    },
+    {
+      "path": "../harmonize"
+    }
+  ],
+  "include": [
+    "src"
+  ],
+  "exclude": [
+    "src/**/*.test.ts"
+  ]
 }

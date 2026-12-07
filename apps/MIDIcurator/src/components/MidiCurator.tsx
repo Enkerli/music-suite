@@ -23,6 +23,12 @@ import type { createLibraryBrowser } from '@enkerli/ui/library-browser';
 import { PROGRESSIONS, transposeProgression } from '../lib/progressions';
 import type { VoicingShape } from '../lib/progressions';
 import { generateProgressionClip } from '../lib/generate-clip';
+import {
+  generateGrooveClip, learnStyleFromClip,
+  clipFamily, learnStyleModelFromFamily, generateDensityFamily,
+  clipHasProgression, learnStyleModelFromProgressionFamily,
+} from '../lib/gloriarp-clip';
+import type { GrooveClipRequest } from '../lib/gloriarp-clip';
 import { IN_PLUGIN, IS_PLUGIN_BUILD, bridge, b64ToBytes } from '../lib/juce-bridge';
 import { esConfirm, esAlert } from '@enkerli/ui/confirm';
 import { readEmbeddedProgression, leadsheetTextFromProgression } from '../lib/progression-import';
@@ -205,8 +211,10 @@ export function MidiCurator() {
   const clipBrowserRef = useRef<ReturnType<typeof createLibraryBrowser> | null>(null);
 
   /** Delete a clip from the library with the suite's undo-toast idiom (Q4):
-   *  optimistic remove, Undo re-adds it. (The detail-pane Delete keeps its
-   *  explicit confirm — a higher-stakes, single-target action.) */
+   *  optimistic remove, Undo re-adds it. Both delete paths (browser list AND
+   *  detail pane) use this one idiom — design audit 2026-07-19 D1: a
+   *  recoverable item delete never warrants a confirm; confirm is reserved
+   *  for unrecoverable acts (Clear all, below). */
   const deleteClipFromLibrary = useCallback(async (clip: Clip) => {
     if (!db) return;
     if (selectedClip?.id === clip.id) { stop(); setSelectedClip(null); setTags([]); }
@@ -220,16 +228,8 @@ export function MidiCurator() {
 
   const deleteClip = useCallback(async () => {
     if (!selectedClip || !db) return;
-    // esConfirm, not window.confirm — native dialogs are no-ops in the
-    // plugin WebView (the action would silently never run).
-    if (await esConfirm(`Delete "${selectedClip.filename}"?`, { confirmLabel: 'Delete', danger: true })) {
-      stop();
-      await db.deleteClip(selectedClip.id);
-      setSelectedClip(null);
-      setTags([]);
-      refreshClips();
-    }
-  }, [selectedClip, db, refreshClips, stop]);
+    await deleteClipFromLibrary(selectedClip);
+  }, [selectedClip, db, deleteClipFromLibrary]);
 
   const generateVariants = useCallback(async () => {
     if (!selectedClip || !db) return;
@@ -633,6 +633,7 @@ export function MidiCurator() {
     return bridge.on('fileOpened', (data) => {
       const { name, b64 } = (data ?? {}) as { name?: string; b64?: string };
       if (!name || !b64) return;
+      if (/\.json$/i.test(name)) return; // GrooveGenerator's fileOpened listener owns .json
       void (async () => {
         await importMidiBuffer(b64ToBytes(b64).buffer as ArrayBuffer, name);
         refreshClips();
@@ -1189,6 +1190,110 @@ export function MidiCurator() {
     selectClip(clip);
   }, [db, refreshClips, selectClip]);
 
+  // GloriArp: the engine call happens right here in the page (the same
+  // isomorphic groove() the CLI runs); the result becomes an ordinary clip,
+  // so the plugin's host-synced C++ playback and the iPad share-sheet
+  // export apply to it with no extra plumbing.
+  const handleGenerateGroove = useCallback(async (req: GrooveClipRequest) => {
+    if (!db) return;
+
+    let data;
+    try {
+      data = generateGrooveClip(req);
+    } catch (err) {
+      setImportWarnings((w) => [...w,
+        `GloriArp: ${err instanceof Error ? err.message : 'could not generate the groove'}`]);
+      return;
+    }
+    if (data.notes.length === 0) return;
+
+    const gesture = extractGesture(data.notes, data.ppq);
+    const harmonic = extractHarmonic(data.notes, gesture);
+    const leadsheet = parseLeadsheet(data.leadsheetText, gesture.num_bars);
+
+    const clip: Clip = {
+      id: crypto.randomUUID(),
+      filename: data.filename,
+      imported_at: Date.now(),
+      bpm: data.bpm,
+      gesture,
+      harmonic,
+      rating: null,
+      notes: '',
+      leadsheet,
+    };
+
+    await db.addClip(clip);
+    refreshClips();
+    selectClip(clip);
+  }, [db, refreshClips, selectClip]);
+
+  // Learn (docs/GLORIARP_NEXT.md slice C): the selected clip becomes a
+  // GloriArp style — extraction with honest chord-relative inference, saved
+  // locally, immediately offered in the panel's style list. Throws with a
+  // human-readable reason (no notes, no chord) for the panel to display.
+  const handleLearnGrooveStyle = useCallback((name: string): string => {
+    if (!selectedClip) throw new Error('select a clip to learn from');
+    learnStyleFromClip(selectedClip, name);
+    return name;
+  }, [selectedClip]);
+
+  // Variants as style sources (docs/KNOWLEDGE_TRANSFER.md item 4): the
+  // selected clip's WHOLE variant family (VP intensity siblings, density/
+  // quantize variants, anything linked via source/sourceFilename — the
+  // same idiom vpSiblings already reads) becomes ONE style model, so
+  // sampling it back at a chosen density recovers a rung from the family's
+  // OWN learned variability instead of a fresh rule-based synthesis.
+  //
+  // Progression-aware (docs/GLORIARP_NEXT.md §3g): when the selected clip's
+  // own leadsheet carries more than one chord, this routes through the
+  // progression-learning path instead — real chord-to-chord voice leading,
+  // not just one vamped chord's vocabulary. No separate button: the clip's
+  // own data decides, the same way role (bass vs comping) already does.
+  const handleLearnFamilyStyle = useCallback((name: string): string => {
+    if (!selectedClip) throw new Error('select a clip to learn from');
+    if (clipHasProgression(selectedClip)) learnStyleModelFromProgressionFamily(selectedClip, clips, name);
+    else learnStyleModelFromFamily(selectedClip, clips, name);
+    return name;
+  }, [selectedClip, clips]);
+
+  const familySize = useMemo(
+    () => (selectedClip ? clipFamily(selectedClip, clips).length : 0),
+    [selectedClip, clips],
+  );
+
+  // The other half: generate a density FAMILY from a learned/imported style
+  // model in one action, saved as ordinary sibling clips — same tags-and-
+  // grouping UI as any other variant, GloriArp underneath. Mirrors
+  // handleSynthesizeAllIntensities's "several at once" shape.
+  const handleGenerateGrooveVariants = useCallback(async (req: GrooveClipRequest): Promise<string> => {
+    if (!db) throw new Error('database not ready');
+    const family = generateDensityFamily(req);
+    for (const { label, density, data } of family) {
+      if (data.notes.length === 0) continue;
+      const gesture = extractGesture(data.notes, data.ppq);
+      const harmonic = extractHarmonic(data.notes, gesture);
+      const leadsheet = parseLeadsheet(data.leadsheetText, gesture.num_bars);
+      const clip: Clip = {
+        id: crypto.randomUUID(),
+        filename: data.filename,
+        imported_at: Date.now(),
+        bpm: data.bpm,
+        gesture,
+        harmonic,
+        rating: null,
+        notes: `GloriArp density variant ${label} (×${density}) of style "${req.style}".`,
+        leadsheet,
+        ...(selectedClip && { source: selectedClip.id, sourceFilename: selectedClip.filename }),
+      };
+      await db.addClip(clip);
+      await db.addTag(clip.id, 'gloriarp-variant');
+      await db.addTag(clip.id, `gloriarp-density:${density}`);
+    }
+    refreshClips();
+    return `generated ${family.length} variants (${family.map((f) => f.label).join(' ')})`;
+  }, [db, selectedClip, refreshClips]);
+
   const filteredClips = useMemo(() => {
     if (!filterTag) return clips;
     // Field-scoped filter: "field:value" emitted by metadata chip clicks
@@ -1525,6 +1630,14 @@ export function MidiCurator() {
           onLoadSamples={samplesAvailable ? handleLoadSamples : undefined}
           loadingSamples={loadingSamples}
           onGenerateProgression={handleGenerateProgression}
+          onGenerateGroove={handleGenerateGroove}
+          onLearnGrooveStyle={handleLearnGrooveStyle}
+          onLearnFamilyStyle={handleLearnFamilyStyle}
+          familySize={familySize}
+          onGenerateGrooveVariants={handleGenerateGrooveVariants}
+          {...(selectedClip?.leadsheet?.inputText
+            ? { selectedLeadsheet: selectedClip.leadsheet.inputText }
+            : {})}
           onLoadLoopDb={handleLoadLoopDb}
           loopDbFileName={loopDbFileName}
           loopDbStatus={loopDbStatus}

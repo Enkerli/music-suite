@@ -1,0 +1,169 @@
+/* Suite Workspace — floating movable modules over the design tokens. */
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  font-family: var(--es-font-sans, system-ui, sans-serif);
+  background: var(--es-bg, #f7f5f0);
+  color: var(--es-fg, #26231d);
+  overflow: hidden;
+}
+
+.ws-topbar {
+  display: flex; align-items: center; gap: 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--es-border, #d8d2c6);
+  background: var(--es-bg-raised, #fff);
+  position: relative; z-index: 10;
+}
+/* An <h1> (the page's real heading, in the banner) styled to sit inline in
+   the topbar — h1 defaults (2em, .67em margins) would break the flex row. */
+.ws-brand { font-weight: 700; letter-spacing: .01em; font-size: inherit; margin: 0; }
+.ws-tagline { color: var(--es-fg-muted, #6b6559); font-size: 13px; margin-right: auto; }
+
+/* Bento canvas: a packed grid — aligned by construction, overlap impossible.
+   `dense` back-fills holes so mixed spans tile like a bento box. */
+.ws-canvas {
+  width: 100%; height: calc(100% - 52px); overflow: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+  grid-auto-rows: minmax(180px, auto);
+  grid-auto-flow: dense;
+  gap: 12px;
+  padding: 12px;
+  box-sizing: border-box;
+  align-items: stretch;
+}
+
+.ws-module {
+  background: var(--es-bg-raised, #fff);
+  border: 1px solid var(--es-border, #d8d2c6);
+  border-radius: 10px;
+  box-shadow: 0 2px 10px rgba(0,0,0,.08);
+  display: flex; flex-direction: column;
+  min-width: 0; overflow: hidden;
+}
+.ws-module .ws-body { flex: 1; overflow: auto; }
+/* Bento spans: S (1×1) is the default; wide/tall/large opt in. */
+.ws-span-w { grid-column: span 2; }
+.ws-span-t { grid-row: span 2; }
+.ws-span-l { grid-column: span 2; grid-row: span 2; }
+@media (max-width: 720px) { .ws-span-w, .ws-span-l { grid-column: span 1; } }
+.ws-order { border: none; background: none; cursor: pointer; font-size: 12px;
+  color: var(--es-fg-muted, #777); padding: 0 2px; }
+.ws-order:hover { color: var(--es-fg, #222); }
+.ws-head {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--es-border-soft, #e7e2d8);
+  touch-action: none; user-select: none;
+}
+/* An h2 since 2026-08-02 (heading navigation); the reset gives headings a
+   margin and a larger size, so both are neutralised here. */
+.ws-title { font-weight: 600; font-size: 13px; margin: 0; margin-right: auto; line-height: inherit; }
+.ws-x {
+  border: none; background: transparent; color: var(--es-fg-muted, #6b6559);
+  cursor: pointer; font-size: 13px; line-height: 1; padding: 4px 6px; border-radius: 6px;
+}
+.ws-x:hover { background: var(--es-bg-sunken, #efeadf); color: var(--es-danger, #b3402e); }
+.ws-body { padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+
+.ws-row { display: flex; align-items: center; gap: 8px; }
+.ws-label { color: var(--es-fg-muted, #6b6559); font-size: 12px; }
+.ws-select, .ws-text, .ws-btn {
+  font: inherit; font-size: 13px;
+  border: 1px solid var(--es-border, #d8d2c6);
+  border-radius: 7px; background: var(--es-bg, #f7f5f0); color: inherit;
+  padding: 5px 8px; min-height: var(--es-ctl-h, 30px);
+}
+.ws-text { flex: 1; font-family: var(--es-font-mono, ui-monospace, monospace); }
+.ws-btn { cursor: pointer; background: var(--es-accent, #3a6ea5); color: var(--es-accent-fg, #fff); border-color: transparent; }
+.ws-btn.ghost { background: transparent; color: var(--es-fg-muted, #6b6559); border-color: var(--es-border, #d8d2c6); }
+.ws-btn:hover { filter: brightness(1.05); }
+.ws-btn:focus-visible, .ws-slider:focus-visible, .ws-select:focus-visible, .ws-text:focus-visible {
+  outline: 2px solid var(--es-focus-ring, #3a6ea5); outline-offset: 2px;
+}
+
+.ws-controls { display: flex; flex-direction: column; gap: 7px; max-height: 300px; overflow-y: auto; }
+.ws-param { display: grid; grid-template-columns: 96px 1fr 68px; align-items: center; gap: 8px; }
+.ws-param-name { font-size: 12px; color: var(--es-fg-muted, #6b6559); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-slider { width: 100%; accent-color: var(--es-accent, #3a6ea5); }
+.ws-readout { font-family: var(--es-font-mono, ui-monospace, monospace); font-size: 12px; text-align: right; color: var(--es-fg, #26231d); }
+.ws-cmds { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+
+.ws-lane { display: flex; gap: 3px; flex-wrap: wrap; }
+.ws-step { width: 14px; height: 14px; border-radius: 3px; background: var(--es-bg-sunken, #efeadf); border: 1px solid var(--es-border, #d8d2c6); }
+.ws-step.on { background: var(--es-accent, #3a6ea5); border-color: transparent; }
+
+.ws-pads { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.ws-pad { display: flex; align-items: stretch; border: 1px solid var(--es-border, #d8d2c6); border-radius: 6px; overflow: hidden; }
+.ws-pad.active { border-color: var(--es-accent, #3a6ea5); }
+.ws-pad-main { text-align: left; padding: 5px 8px; background: var(--es-bg-sunken, #efeadf); border: 0; cursor: pointer; min-width: 76px; }
+.ws-pad.active .ws-pad-main { background: var(--es-accent, #3a6ea5); }
+.ws-pad.active .ws-pad-name, .ws-pad.active .ws-pad-sub { color: var(--es-accent-fg, #fff); }
+.ws-pad-name { font-size: 12px; font-weight: 600; color: var(--es-fg, #26231d); }
+.ws-pad-sub { font-size: 10px; color: var(--es-fg-muted, #6b6559); }
+.ws-pad-learn { border: 0; border-left: 1px solid var(--es-border, #d8d2c6); background: var(--es-bg-raised, #fff);
+  color: var(--es-fg-muted, #6b6559); cursor: pointer; padding: 0 8px; font-size: 12px; }
+.ws-pad-learn:hover { color: var(--es-fg, #26231d); }
+
+.ws-log { font-family: var(--es-font-mono, ui-monospace, monospace); font-size: 11.5px;
+  max-height: 240px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+.ws-logline { padding: 3px 0; line-height: 1.45; border-bottom: 1px dotted var(--es-border-soft, #e7e2d8);
+  white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
+
+/* GloriArp module */
+.ws-ctl { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--es-fg-muted, #999); }
+.ws-num { width: 4.5em; }
+
+/* Keys module: one octave of tap targets; black keys inked. */
+.ws-keys { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 10px 0; }
+.ws-key {
+  min-width: 34px; padding: 10px 4px;
+  border: 1px solid var(--es-border, #d8d2c6); border-radius: 6px;
+  background: var(--es-bg-raised, #fff); cursor: pointer; font-size: 12px;
+}
+.ws-key.black { background: var(--es-fg, #2d2b27); color: var(--es-bg, #f5f2eb); }
+.ws-key:active { transform: translateY(1px); }
+
+.ws-chordname { font-size: 22px; font-weight: 600; }
+
+/* Mono Merge module: the hold pad (docs/DESIGN_AGENT_ANSWERS.md §4). A
+   momentary gesture, not a toggle — deliberately distinct from the
+   ws-btn/ws-select controls around it, per the answer's own "one
+   expressive affordance, everything else stays plain module chrome"
+   call. .es-hold-pad wasn't built as a shared @enkerli/ui primitive yet
+   (the answer's own fallback: promote it there "if a second performance
+   module ever needs it") — this is the first, so it stays local. */
+.ws-hold-pad {
+  position: relative; width: 100%; min-height: 56px; margin-top: 2px;
+  border-radius: 12px; border: 2px solid var(--es-border-strong, #9d8967);
+  background: transparent; color: var(--es-fg, #26231d);
+  font: inherit; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; font-size: 13px;
+  cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  transition: background var(--es-motion-fast, 120ms ease-out), border-color var(--es-motion-fast, 120ms ease-out), color var(--es-motion-fast, 120ms ease-out);
+}
+.ws-hold-pad.held {
+  background: var(--es-dim-slide, #a35bbf);
+  border-color: var(--es-dim-slide, #a35bbf);
+  color: var(--es-accent-fg, #fff);
+}
+.ws-hold-pad:focus-visible { outline: 2px solid var(--es-focus-ring, #3a6ea5); outline-offset: 2px; }
+.ws-hold-pad-ring { width: 22px; height: 22px; flex: 0 0 auto; }
+.ws-hold-pad-ring-stroke {
+  fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round;
+  /* circumference of r=16 ≈ 100.53 — full dash, offset to empty at rest */
+  stroke-dasharray: 100.53; stroke-dashoffset: 100.53;
+  transform-origin: 20px 20px; transform: rotate(-90deg);
+  transition: stroke-dashoffset 220ms ease-out;
+}
+.ws-hold-pad.held .ws-hold-pad-ring-stroke { stroke-dashoffset: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .ws-hold-pad, .ws-hold-pad-ring-stroke { transition: none; }
+}
+
+/* Pattern module: steps AND circle (DESIGN_BRIEF §3.4). The ring is the shared
+   Serpe renderer, so a duration arc means the same thing here as there. */
+.ws-ring { max-width: 220px; margin: 6px auto 2px; }
+.ws-lanes { display: flex; flex-direction: column; gap: 4px; }
+.ws-step.acc { background: var(--es-dim-pressure, #c8791f); border-color: transparent; }

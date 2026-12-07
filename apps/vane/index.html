@@ -47,7 +47,7 @@
   --vn-panel2:#efebe2; --vn-field:#efebe2;
   --vn-line:#ddd6ca; --vn-line-soft:#eae3d4;
   --vn-text:#2d2b27; --vn-text-2:#4b463e;
-  --vn-muted:#736e62; --vn-muted-2:#b3ac9e;
+  --vn-muted:#6b665b; --vn-muted-2:#b3ac9e;
   --vn-breath:#4b86c7; --vn-breath-tint:#dde8f4;
   --vn-expr:#2d9d8a;   --vn-expr-tint:#d6ebe6;
   --vn-pressure:#d28330;--vn-pressure-tint:#f4e3cf;
@@ -71,6 +71,9 @@
 }
 @media (max-width:860px),(pointer:coarse){
   :root{ --ctl-h:44px; --track-h:14px; --thumb:22px; --tap:44px; --seg-pad:11px 14px; --gap:12px; }
+  /* Touch targets for the native controls the density vars don't reach */
+  input[type="checkbox"]{ width:24px; height:24px; }
+  select{ min-height:32px; min-width:24px; }
 }
 *{box-sizing:border-box}
 html,body{margin:0;height:100%}
@@ -128,7 +131,7 @@ input,textarea,[contenteditable]{ -webkit-user-select:text; user-select:text; -w
 .stage{display:flex;flex-direction:column;gap:12px;min-height:0}
 .stage-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .viewseg{display:inline-flex;background:var(--vn-field);border-radius:var(--r-md);padding:4px;gap:3px}
-.viewseg button{border:none;background:transparent;color:var(--vn-muted);font-size:12px;font-weight:600;padding:6px 12px;border-radius:10px;cursor:pointer}
+.viewseg button{border:none;background:transparent;color:var(--vn-text-2);font-size:12px;font-weight:600;padding:6px 12px;border-radius:10px;cursor:pointer}
 .viewseg button.active{background:var(--vn-panel);color:var(--vn-text);box-shadow:0 1px 4px rgba(0,0,0,.06)}
 .vis{position:relative;flex:1;min-height:140px;background:var(--vn-field);border-radius:var(--r-md);overflow:hidden}
 .vis svg{position:absolute;inset:0;width:100%;height:100%}
@@ -143,12 +146,12 @@ input,textarea,[contenteditable]{ -webkit-user-select:text; user-select:text; -w
 .meter-label{display:flex;align-items:center;gap:7px;font-weight:600;font-size:12px}
 .meter{height:8px;border-radius:999px;background:var(--vn-field);overflow:hidden}
 .meter .fill{height:100%;border-radius:999px;transition:width .04s linear}
-.meter-cc{font-size:10px;color:var(--vn-muted)}
+.meter-cc{font-size:10px;color:var(--vn-text-2)}
 
 /* ── Inspector tabs ─────────────────────────────────────────── */
 .inspector{display:flex;flex-direction:column;gap:12px;min-height:0}
 .tabs{display:flex;gap:4px;background:var(--vn-panel2);border:1px solid var(--vn-line);border-radius:999px;padding:4px;flex:none}
-.tabs button{flex:1;border:none;background:transparent;color:var(--vn-muted);font-weight:600;font-size:13px;
+.tabs button{flex:1;border:none;background:transparent;color:var(--vn-text-2);font-weight:600;font-size:13px;
   padding:9px 10px;border-radius:999px;cursor:pointer;min-height:var(--tap);max-height:40px}
 .tabs button.active{background:var(--vn-panel);color:var(--vn-text);box-shadow:0 1px 3px rgba(0,0,0,.07)}
 .tabbody{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;container-type:inline-size}
@@ -178,13 +181,15 @@ input,textarea,[contenteditable]{ -webkit-user-select:text; user-select:text; -w
 .track:hover .thumb,.bipolar:hover .thumb{transform:translate(-50%,-50%) scale(1.1)}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 .seg{display:inline-flex;background:var(--vn-field);border-radius:var(--r-md);padding:4px;gap:3px;flex-wrap:wrap}
-.seg button{border:none;background:transparent;color:var(--vn-muted);font-size:12px;font-weight:600;padding:var(--seg-pad);border-radius:10px;cursor:pointer;min-height:var(--tap);max-height:38px}
+.seg button{border:none;background:transparent;color:var(--vn-text-2);font-size:12px;font-weight:600;padding:var(--seg-pad);border-radius:10px;cursor:pointer;min-height:var(--tap);max-height:38px}
 .seg button.active{background:var(--vn-panel);color:var(--vn-text);box-shadow:0 1px 4px rgba(0,0,0,.06)}
 .group{margin-bottom:18px}
 .group .eyebrow{margin-bottom:10px;display:block}
 /* collapsible patch sections (#14) */
 .grp-head{display:flex;align-items:center;justify-content:space-between;cursor:pointer;user-select:none;margin-bottom:10px}
 .grp-head .eyebrow{margin-bottom:0}
+.grp-note{letter-spacing:0;text-transform:none;font-weight:400;margin-left:6px;opacity:.85}
+.group[hidden]{display:none}
 .grp-head .chev{color:var(--vn-muted);font-size:15px;line-height:1;width:18px;text-align:center}
 .grp-head:hover .chev{color:var(--vn-text-2)}
 .group.collapsed > :not(.grp-head){display:none}
@@ -555,16 +560,199 @@ input,textarea,[contenteditable]{ -webkit-user-select:text; user-select:text; -w
 .pbtn{border:1px solid var(--vn-line);background:var(--vn-panel);color:var(--vn-text-2);font-size:11px;font-weight:600;border-radius:8px;height:var(--ctl-h,34px);max-height:32px;min-width:40px;padding:0 10px;cursor:pointer;font-family:var(--vn-ui)}
 .pbtn.on{background:var(--vn-slide);color:#fff;border-color:var(--vn-slide)}
 .pbtn:disabled{opacity:.38;cursor:default}
+  /* Visually hidden, still announced (see .es-sr-only in @enkerli/ui tokens).
+     Inlined so the heading is hidden from the FIRST paint. */
+  .es-sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px;
+    overflow:hidden; clip:rect(0 0 0 0); clip-path:inset(50%); white-space:nowrap; border:0; }
+/* ══ Play | Design (redesign of 29 November 2026, Phase 1) ══════════════════════════════════
+   Darker inks for source-coloured text (the source colours themselves are for fills and lines,
+   and fall under 4.5:1 as text). Same tokens mechanism: light in :root, dark in [data-theme]. */
+:root{ --vn-breath-ink:#1f4b78; --vn-slide-ink:#6d3a82; --vn-pressure-ink:#7a3f0e; --vn-bend-ink:#6b5210;
+  --vn-expr-ink:#1d6658; --vn-warn-ink:#7d2449; --vn-warn-tint:#f6e1ea; --vn-cell:#cfc8ba; --vn-cell-off:#efebe2;
+  --vn-cell-edge:#e0b98a; --vn-cell-edge-off:#f4e3cf; --vn-cell-now:#9fbfe0; }
+[data-theme="dark"]{ --vn-breath-ink:#9cc0ea; --vn-slide-ink:#d2a6e0; --vn-pressure-ink:#eab27a; --vn-bend-ink:#e0c26a;
+  --vn-expr-ink:#7fd0bf; --vn-warn-ink:#f0a3c2; --vn-warn-tint:#3b2029; --vn-cell:#4a443a; --vn-cell-off:#2a2620;
+  --vn-cell-edge:#7a5a33; --vn-cell-edge-off:#3d3022; --vn-cell-now:#3f6a96; }
+#vshell{position:fixed;inset:0;display:flex;flex-direction:column;gap:10px;background:var(--vn-bg);color:var(--vn-text);
+  padding:max(10px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));font-size:14px}
+#vshell button{font-family:var(--vn-ui)}
+.vb{min-height:44px;min-width:44px;padding:0 14px;border:1px solid var(--vn-line);border-radius:12px;background:var(--vn-panel);
+  color:var(--vn-text);font-size:14px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
+.vb.quiet{background:transparent;border-color:var(--vn-line);color:var(--vn-text)}
+.vb.on{background:var(--vn-text);color:var(--vn-bg);border-color:var(--vn-text)}
+.vb.warn{background:color-mix(in srgb,var(--vn-pressure) 16%,var(--vn-panel));border-color:var(--vn-pressure);color:var(--vn-pressure-ink)}
+#vshell,#vsheet{color-scheme:light} [data-theme="dark"] #vshell,[data-theme="dark"] #vsheet{color-scheme:dark}
+.vb:disabled{opacity:.5;cursor:default}
+.vb .n{font-family:var(--vn-mono);font-weight:500;font-size:12px}
+.vseg{display:inline-flex;background:var(--vn-field);border-radius:12px;padding:4px;gap:3px;flex-wrap:wrap}
+.vseg button{min-height:44px;min-width:44px;padding:0 14px;border:1px solid var(--vn-line);border-radius:9px;background:transparent;color:var(--vn-text-2);font-size:14px;font-weight:600;cursor:pointer}
+.vseg button.active{background:var(--vn-panel);color:var(--vn-text);border-color:var(--vn-text-2);box-shadow:0 1px 4px rgba(0,0,0,.08)}
+.dchoice .vseg{display:flex;width:100%}.dchoice .vseg button{flex:1 1 auto}
+.vseg.dark button.active{background:var(--vn-text);color:var(--vn-bg)}
+.vtop{flex:none;display:flex;align-items:center;gap:10px;min-height:52px;overflow:hidden}
+.vtop .grow{flex:1;min-width:0}
+.vtop .line{font-size:13px;color:var(--vn-text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.vtop .line b{color:var(--vn-text)}
+.vlights{display:flex;gap:10px;align-items:center;flex:none}
+.vlight{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--vn-text-2)}
+.vlight i{width:10px;height:10px;border-radius:5px;border:2px solid var(--c);box-sizing:border-box;background:transparent}
+.vlight.on i{background:var(--c)}
+.vedited{width:9px;height:9px;border-radius:50%;background:var(--vn-pressure);display:inline-block;visibility:hidden}
+.vedited.on{visibility:visible}
+.vname{font-size:17px;font-weight:700;min-width:6em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.vcard{background:var(--vn-panel);border:1px solid var(--vn-line-soft);border-radius:16px}
+#vshell[data-mode="play"] .design-only, #vshell[data-mode="design"] .play-only, #vshell[data-mode="play"] #vdesign, #vshell[data-mode="design"] #vplay{display:none !important}
+/* ── Play ── */
+#vplay{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;gap:10px}
+.vhero{display:grid;grid-template-columns:72px minmax(0,1fr) minmax(0,430px) 72px;grid-template-areas:'p c l n';gap:10px;flex:none}
+.vhero>.step:first-child{grid-area:p}.vhero>.vsound{grid-area:c}.vhero>.vlive{grid-area:l}.vhero>.step:last-child{grid-area:n}
+.vhero .step{font-size:34px;border-radius:16px;min-height:180px}
+.vsound{padding:16px 20px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.vsound .over{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--vn-text-2)}
+.vtake{flex-wrap:wrap}.vtakesounds{flex-basis:100%;display:flex;gap:6px;flex-wrap:wrap;padding-top:4px}.vtakesounds .vb{min-height:44px}.vtakesounds .n{font-family:var(--vn-mono);color:var(--vn-text-2);margin-right:4px}
+.vsound .bigrow{display:flex;align-items:center;gap:10px;min-width:0}.vsound .bigrow .big{flex:0 1 auto;min-width:0}
+.vsound .bigrow .vstar{flex:none;min-width:44px;min-height:44px;font-size:22px}.vsound .bigrow .vstar[hidden]{display:none}
+.vsound .big{font-size:40px;line-height:1.12;font-weight:700;letter-spacing:-.02em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vsound .src{font-size:15px;color:var(--vn-text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vchips{display:flex;gap:8px;flex-wrap:wrap;margin-top:auto}
+.vchip{padding:6px 12px;border-radius:14px;background:var(--vn-field);font-size:13px;color:var(--vn-text)}
+.vchip.warn{background:var(--vn-warn-tint);color:var(--vn-warn-ink)}
+.vlive{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.vtile{padding:10px 14px;display:flex;flex-direction:column;gap:7px;border:2px solid var(--vn-line-soft);border-radius:14px;background:var(--vn-panel);min-width:0}
+.vtile .h{display:flex;gap:8px;align-items:baseline}.vtile .h b{font-size:15px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vtile .h span{font-family:var(--vn-mono);font-size:13px;color:var(--vn-text-2)}
+.vbar{height:10px;border-radius:5px;background:var(--vn-field);position:relative;overflow:hidden}
+.vbar i{position:absolute;top:0;bottom:0;left:0;border-radius:5px;background:var(--vn-muted)}
+.vscan{width:100%;height:40px;display:block}.vscan .cur{fill:var(--vn-muted);opacity:.28}
+.vlive.none{display:flex;align-items:center}.vnolive{margin:0;padding:10px 14px}
+#es-build-tag{display:none}
+@media (max-width:860px){ .vquick{display:none} }
+.vquick{scrollbar-width:none;-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent);padding-right:24px}.vquick::-webkit-scrollbar{display:none}
+.vtile .s{font-size:12px;color:var(--vn-text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vperf{display:grid;grid-template-columns:minmax(0,1fr) 150px 210px;gap:12px;padding:12px 14px;flex:1 1 auto;min-height:150px;align-items:stretch}
+.vperf svg{width:100%;height:100%;min-height:110px;display:block}
+.vstreams{display:flex;flex-direction:column;gap:7px;justify-content:center}
+.vstream{display:grid;grid-template-columns:64px 1fr;gap:8px;align-items:center;font-size:12px;color:var(--vn-text-2)}
+.vsounding{background:var(--vn-field);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;justify-content:center;gap:2px;min-width:0}
+.vsounding .lab{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--vn-text-2)}
+.vsounding .nn{font-size:30px;font-weight:700;font-family:var(--vn-mono);line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vsounding .cc{font-size:13px;font-family:var(--vn-mono);color:var(--vn-text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vlanes{display:flex;flex-direction:column;gap:4px;justify-content:center}
+.vlane{display:grid;grid-template-columns:12px 44px 1fr 62px;gap:8px;align-items:center;font-size:12px;height:20px;color:var(--vn-text-2)}
+.vlane i{width:10px;height:10px;border-radius:5px}
+.vlane .nm{font-family:var(--vn-mono);font-weight:600;color:var(--vn-text)}
+.vlane .bc{font-family:var(--vn-mono);text-align:right}
+.vlane.off{visibility:hidden}
+.vmore{font-size:12px;color:var(--vn-text-2);font-family:var(--vn-mono);min-height:18px}
+.vrange{padding:10px 14px 8px;flex:0 0 auto}
+.vrange .head{display:flex;gap:10px;font-size:12px;color:var(--vn-text-2);margin-bottom:6px}
+.vrange .head .warn{color:var(--vn-warn-ink);font-weight:600;visibility:hidden}
+.vrange .head .warn.on{visibility:visible}
+.vcells{position:relative;display:flex;gap:1px;height:72px}
+.vcells span{flex:1;border-radius:2px;background:var(--vn-cell-off)}
+.vcells span.in{background:var(--vn-cell)} .vcells span.edge{background:var(--vn-cell-edge-off)} .vcells span.edge.in{background:var(--vn-cell-edge)}
+.vcells span.now{background:var(--vn-cell-now)}
+/* a sounding note: x = note + its own bend; width = pressure (or breath); the dot's height = slide */
+.vmark{position:absolute;top:-3px;bottom:-3px;width:3px;transform:translateX(-50%);border-radius:3px;background:var(--mk,var(--vn-text));opacity:.9;pointer-events:none}
+.vmark b{position:absolute;left:50%;top:50%;width:16px;height:16px;border-radius:8px;transform:translate(-50%,-50%);background:var(--mk,var(--vn-text));border:2px solid var(--vn-panel)}
+.voct{position:relative;height:16px;font-size:11px;color:var(--vn-text-2);font-family:var(--vn-mono)}
+.voct span{position:absolute;transform:translateX(-50%)}
+.vsetrow{display:flex;gap:10px;flex:none;align-items:stretch}
+.vsetrow .vb{min-height:52px}
+.vsetrow .vb.keep{min-width:120px;font-size:16px;background:var(--vn-text);color:var(--vn-bg);border-color:var(--vn-text)}
+.vsetrow .vb.sounds{flex:0 1 auto;justify-content:flex-start;min-width:0;max-width:36%}
+.vquick{display:flex;gap:8px;flex:1;min-width:0;overflow-x:auto}
+.vquick .vb{flex:0 0 auto;max-width:220px}.vquick .vb span{overflow:hidden;text-overflow:ellipsis}
+.vsetrow .vb.sounds span{overflow:hidden;text-overflow:ellipsis}
+.vsetcards{display:flex;gap:8px;overflow-x:auto;flex:1;min-width:0;padding-bottom:2px}
+.vsetcard{flex:0 0 190px;text-align:left;padding:10px 12px;display:flex;flex-direction:column;gap:3px;border:1px solid var(--vn-line-soft);
+  border-radius:14px;background:var(--vn-panel2);color:var(--vn-text);cursor:pointer;font-size:13px;min-height:44px}
+.vsetcard.cur{background:var(--vn-panel);border:2px solid var(--vn-text)}
+.vsetcard .pc{font-size:11px;color:var(--vn-text-2);font-family:var(--vn-mono)}
+.vsetcard b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vsetcard .d{font-size:12px;color:var(--vn-text-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vkeep{display:flex;flex-direction:column;gap:8px;flex:none;width:200px}
+.vkeep .vb{flex:1}
+.vlater{font-weight:400;font-size:12px;color:var(--vn-text-2)}
+/* ── Design ── */
+#vdesign{flex:1;min-height:0;display:grid;grid-template-columns:190px minmax(0,1fr) 300px;gap:10px}
+#dsecs{display:flex;flex-direction:column;gap:6px;overflow:hidden;padding:8px}
+#dsecs button{justify-content:flex-start;text-align:left}
+#tabbody.dcentre{padding:16px 18px}
+#listen{display:flex;flex-direction:column;gap:10px;padding:12px;overflow:hidden;min-width:0}
+#listen svg{width:100%;height:96px;display:block;touch-action:none;background:var(--vn-field);border-radius:10px}
+.lhead{display:flex;align-items:center;gap:8px}.lhead .eyebrow{flex:1}
+.lnotes{font-family:var(--vn-mono);font-size:13px;display:flex;flex-direction:column;gap:3px;min-height:66px}
+.lmoved{display:flex;flex-direction:column;gap:6px;font-size:13px;overflow:hidden}
+.lmoved div{padding:6px 8px;border-radius:8px;background:var(--vn-panel2)}
+.lmoved .q{color:var(--vn-text-2);background:none;padding:0}
+.dsec-title{display:flex;align-items:center;gap:10px;margin:0 0 12px}
+.dsec-title h2{margin:0;font-size:18px;flex:1}
+.dgroups{columns:300px 3;column-gap:28px}
+.dgroup{margin-bottom:18px;min-width:0;break-inside:avoid;display:inline-block;width:100%}
+.dgroup>.eyebrow{display:block;margin:6px 0 10px;font-size:11px;color:var(--vn-text-2)}
+.dline{font-size:13px;color:var(--vn-text-2);margin:0 0 12px}
+.vc .top{min-height:44px}
+.vc .lbl{border:0;background:transparent;padding:0;min-height:44px;min-width:44px;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--vn-text);cursor:pointer;text-align:left}
+.vc .stepper,.dcentre .stepper{width:44px;height:44px;font-size:18px;color:var(--vn-text-2)}
+.vc .val{min-width:76px}
+.vc .track{margin:12px 0}
+.vc .track::before{content:"";position:absolute;left:0;right:0;top:-16px;bottom:-16px}
+.vc .ends{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--vn-text-2);min-height:18px}
+.vc .ends .why{color:var(--vn-text-2);font-style:italic;text-align:center;flex:1}
+.vc.dim .track,.vc.dim .val{opacity:.45}
+.vc.routed .track{box-shadow:0 0 0 2px var(--ring,var(--vn-breath))}
+.vc .rt{font-size:11px;color:var(--ring-ink,var(--vn-breath-ink));font-weight:600}
+.dchoice{margin-bottom:14px}
+.dchoice .lbl{display:block;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.08em;margin-bottom:6px;color:var(--vn-text)}
+.dfacts{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:13px;margin-bottom:14px}
+.dfacts dt{color:var(--vn-text-2)} .dfacts dd{margin:0}
+.dfacts .later{color:var(--vn-text-2);font-style:italic}
+/* ── Sheets (All sounds, Settings, Snapshots, a control's text) ── */
+#vsheet{position:fixed;inset:0;z-index:60;background:rgba(20,18,14,.42);display:none;align-items:flex-end;justify-content:center;padding:20px}
+#vsheet.open{display:flex}
+#vsheet .box{background:var(--vn-panel);color:var(--vn-text);border-radius:18px;width:min(860px,100%);max-height:calc(100% - 20px);display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+#vsheet .bh{display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--vn-line-soft)}
+#vsheet .bh h3{margin:0;font-size:17px;flex:1}
+#vsheet .bb{overflow-y:auto;padding:14px 16px 18px}
+.vfacets{display:flex;flex-direction:column;gap:8px;margin:10px 0 14px}
+.vfacet{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:13px}
+.vfacet>span{width:86px;color:var(--vn-text-2)}
+.vrows{display:flex;flex-direction:column;gap:6px}
+.vrow{display:flex;align-items:center;gap:8px;padding:6px 6px 6px 12px;border:1px solid var(--vn-line-soft);border-radius:12px;background:var(--vn-panel2)}
+.vrow .t{flex:1;min-width:0}
+.vrow .vpick{flex:1;min-width:0;min-height:52px;border:0;background:transparent;text-align:left;color:var(--vn-text);cursor:pointer;padding:4px 0;font:inherit}
+.vrow .vpick b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vrow .vpick span{font-size:12px;color:var(--vn-text-2)}
+.vrow.cur{border-color:var(--vn-text-2);background:var(--vn-panel)}
+.vstar{font-size:20px}.vb.vstar.on{color:var(--vn-bend-ink);background:var(--vn-panel);border-color:var(--vn-bend)}.vrow .t b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vrow .t span{font-size:12px;color:var(--vn-text-2)}
+.vsheet-sec{margin-bottom:18px}.vsheet-sec>.eyebrow{display:block;margin-bottom:8px;color:var(--vn-text-2)}
+.vwarn{background:var(--vn-warn-tint);color:var(--vn-warn-ink);border-radius:10px;padding:8px 12px;font-size:13px;margin-bottom:12px}
+/* ── narrower windows: still one scroll ── */
+@media (max-width:1100px){ .vhero{grid-template-columns:64px minmax(0,1fr) 64px;grid-template-areas:'p c n' 'l l l'} .vhero .vlive{grid-template-columns:repeat(4,minmax(0,1fr))}
+  #vdesign{grid-template-columns:170px minmax(0,1fr)} #listen{display:none}
+  #listen.open{display:flex;position:fixed;right:12px;top:72px;bottom:12px;width:min(340px,92vw);z-index:55;box-shadow:0 12px 40px rgba(0,0,0,.25)} }
+@media (min-width:1101px){ #vListenBtn{display:none !important} }
+#app[hidden]{display:none !important}
+@media (max-width:760px){ .vtop{flex-wrap:wrap;row-gap:6px} .vtop .design-only.grow{order:-1;flex-basis:100%} .vtop .line,.vlight span{display:none} .vperf{grid-template-columns:minmax(0,1fr) 150px} .vperf .vstreams{display:none}
+  .vhero .vlive{grid-template-columns:repeat(2,minmax(0,1fr))} .vhero .step{min-height:64px} .vsound .big{font-size:28px} .vsound .src,.vsound .vchips{display:none}
+  .vperf{min-height:96px} .vperf svg{min-height:60px} .vcells{height:56px}
+  #vdesign{display:flex;flex-direction:column} #dsecs{flex-direction:row;overflow-x:auto;flex:none;padding:6px} #dsecs button{flex:none}
+  #tabbody.dcentre{flex:1;min-height:0} .dgroups{columns:1} }
+@media (max-width:480px){ .vhero{grid-template-columns:52px minmax(0,1fr) 52px} .vsound{padding:10px 12px} .vperf{grid-template-columns:minmax(0,1fr)} .vperf .vsounding{order:-1}
+  .vtop{gap:6px} .vtop .vseg button{padding:0 10px} }
 </style>
 </head>
 <body>
-<div id="app">
+<header class="es-sr-only"><h1>Vane</h1></header>
+<div id="app" role="presentation" hidden>
   <!-- Header — preset name is the primary title (F2) -->
   <div class="header">
     <div class="brand"><span class="mark">Vane</span></div>
     <div class="preset-nav" style="position:relative">
       <button onclick="Preset.step(-1)" aria-label="Previous preset">‹</button>
-      <span class="name" onclick="openPresetMenu(event)" style="cursor:pointer" title="Browse presets"><span class="unsaved" id="unsaved" title="Unsaved changes"></span><span id="presetName">Reedlike · Lyrical</span><span style="opacity:.45;font-size:11px;margin-left:3px">▾</span></span>
+      <span class="name" onclick="openPresetMenu(event)" style="cursor:pointer" title="Browse presets"><span class="unsaved" id="unsaved" title="Unsaved changes"></span><span id="presetName"></span><span style="opacity:.45;font-size:11px;margin-left:3px">▾</span></span>
       <button onclick="Preset.step(1)" aria-label="Next preset">›</button>
       <div class="menu" id="presetMenu" style="left:50%;transform:translateX(-50%);max-height:300px;overflow:auto;min-width:210px"></div>
     </div>
@@ -576,13 +764,6 @@ input,textarea,[contenteditable]{ -webkit-user-select:text; user-select:text; -w
     <button class="icon-btn warn" title="Panic" onclick="Bridge.send('panic')">!</button>
     <button class="icon-btn" id="theme-toggle" title="Switch theme"
       style="width:auto;max-width:none;padding:0 12px" onclick="toggleTheme()">● Dark</button>
-  </div>
-
-  <!-- Preset↔profile association notice -->
-  <div id="profileBanner" class="profile-banner">
-    <span>This patch was built for controller profile <b class="pb-name"></b>.</span>
-    <button class="btn primary" onclick="applySuggestedProfile()">Apply profile</button>
-    <button class="btn" onclick="dismissProfileBanner()">Keep current</button>
   </div>
 
   <!-- Main -->
@@ -619,7 +800,7 @@ input,textarea,[contenteditable]{ -webkit-user-select:text; user-select:text; -w
 
     <!-- Inspector -->
     <div class="inspector">
-      <div class="panel pad tabbody" id="tabbody"></div>
+      <div class="panel pad tabbody" id="tabbodyOld"></div>
       <div class="tabs">
         <button class="active" data-tab="patch" onclick="setTab('patch')">Patch</button>
         <button data-tab="matrix" onclick="setTab('matrix')">Matrix</button>
@@ -628,6 +809,66 @@ input,textarea,[contenteditable]{ -webkit-user-select:text; user-select:text; -w
     </div>
   </div>
 </div>
+
+<!-- ══ Play | Design shell (redesign of 29 November 2026, Phase 1). The old shell above stays hidden: its
+     meters, visualiser and tabs still run, and Design reuses their controls. ══ -->
+<div id="vshell" data-mode="play" role="main">
+  <div class="vtop">
+    <div class="vseg dark" role="tablist" aria-label="Mode">
+      <button id="vmPlay" class="active" onclick="vSetMode('play')">Play</button>
+      <button id="vmDesign" onclick="vSetMode('design')">Design</button>
+    </div>
+    <div class="line play-only grow" id="vSetLine"></div>
+    <div class="design-only grow" style="display:flex;align-items:center;gap:8px;min-width:0">
+      <span class="vname" id="vDName"></span><span class="vedited" id="vEdited" title="Edited since it was loaded"></span>
+    </div>
+    <div class="design-only vseg" aria-label="A or B"><button id="vA" class="active" onclick="vSide('A')">A</button><button id="vB" onclick="vSide('B')">B</button></div>
+    <button class="vb design-only" id="vUndo" onclick="doUndo()">Undo <span class="n" id="vUndoN"></span></button>
+    <button class="vb design-only" onclick="vSnapshot()">Snapshot <span class="n" id="vSnapN"></span></button>
+    <button class="vb design-only" onclick="savePreset()">Save</button>
+    <button class="vb design-only quiet" id="vListenBtn" onclick="vToggleListen()">Listen</button>
+    <div class="vlights play-only" id="vLights"></div>
+    <button class="vb warn" onclick="Bridge.send('panic')">Panic</button>
+    <button class="vb quiet" aria-label="Settings" onclick="vOpenSettings()">Settings</button>
+  </div>
+  <!-- Preset↔profile association notice -->
+  <div id="profileBanner" class="profile-banner">
+    <span>This patch was built for controller profile <b class="pb-name"></b>.</span>
+    <button class="btn primary" onclick="applySuggestedProfile()">Apply profile</button>
+    <button class="btn" onclick="dismissProfileBanner()">Keep current</button>
+  </div>
+
+  <div id="vplay">
+    <div class="vhero">
+      <button class="vb step" aria-label="Previous Sound" onclick="vStep(-1)">‹</button>
+      <div class="vcard vsound">
+        <span class="over" id="vOver"></span>
+        <span class="bigrow"><span class="big" id="vBig"></span><button class="vb quiet vstar" id="vBigStar" onclick="vFav(curSoundName())" aria-pressed="false" aria-label="Add to favourites">☆</button></span>
+        <span class="src" id="vSrc"></span>
+        <div class="vchips" id="vChips"></div>
+      </div>
+      <div class="vlive" id="vLive"></div>
+      <button class="vb step" aria-label="Next Sound" onclick="vStep(1)">›</button>
+    </div>
+    <div class="vcard vperf" id="vPerf"></div>
+    <div class="vcard vrange" id="vRange"></div>
+    <div class="vsetrow">
+      <button class="vb sounds" onclick="vOpenSounds()"><span id="vSetBtn">Sounds</span></button>
+      <div class="vquick" id="vQuick"></div>
+      <button class="vb keep" onclick="vKeep(0)" title="Keep the phrase you just played">Keep</button>
+      <button class="vb quiet" onclick="vKeepMore()" aria-label="Keep more">Keep more</button>
+      <button class="vb" onclick="vOpenTakes()">Takes <span class="n" id="vTakeN"></span></button>
+    </div>
+  </div>
+  <div id="vdesign">
+    <nav class="vcard" id="dsecs" aria-label="Sections"></nav>
+    <div class="panel tabbody dcentre" id="tabbody"></div>
+    <aside class="vcard" id="listen" aria-label="Listen"></aside>
+  </div>
+</div>
+<div id="vsheet" onclick="if(event.target===this)vCloseSheet()"><div class="box" role="dialog" aria-modal="true">
+  <div class="bh"><h3 id="vSheetTitle"></h3><button class="vb" onclick="vCloseSheet()">Close</button></div>
+  <div class="bb" id="vSheetBody"></div></div></div>
 
 <!-- Modal scrim (import/export + rename) -->
 <div class="scrim" id="scrim" onclick="if(event.target===this)closeModal()">
@@ -642,23 +883,35 @@ input,textarea,[contenteditable]{ -webkit-user-select:text; user-select:text; -w
 // 0-6 = fixed per-note MPE set + breath/expr; 7-14 = configurable global aux
 // sources (controller profiles — encoders, accelerometers, second breath…).
 const AUX = ["Aux 1","Aux 2","Aux 3","Aux 4","Aux 5","Aux 6","Aux 7","Aux 8"];
-const SOURCES = ["Off","Breath","Expression","Pressure","Slide","Pitchbend","Velocity",...AUX,"Keytrack"];
+const SOURCES = ["Off","Breath","Expression","Pressure","Slide","Pitchbend","Velocity",...AUX,"Keytrack","Voice Vowel","Voice Level","Voice Brightness","Input 1","Input 2"];
 const SRC_DOT = {Breath:"breath",Expression:"expr",Pressure:"pressure",Slide:"slide",Pitchbend:"bend",Velocity:"vel"};
 const SRC_CC  = {Breath:"CC2",Expression:"CC11",Pressure:"MPE Z",Slide:"CC74",Pitchbend:"PB",Velocity:"vel"};
 const SRC_COLOR={Breath:"--vn-breath",Expression:"--vn-expr",Pressure:"--vn-pressure",Slide:"--vn-slide",Pitchbend:"--vn-bend",Velocity:"--vn-vel"};
 AUX.forEach(a=>{ SRC_COLOR[a]="--vn-muted"; SRC_CC[a]="CC?"; });   // bound via the Controllers profile (next phase)
 SRC_COLOR["Keytrack"]="--vn-pressure"; SRC_CC["Keytrack"]="note";   // per-note pitch source (bipolar)
+// A voice on the plugin's audio input (plugin builds; see Vane docs/voice-input.md): its vowel (oo 0, ah .5, ee 1), its level, and how bright its last consonant was.
+["Voice Vowel","Voice Level","Voice Brightness"].forEach(v=>{ SRC_CC[v]="voice"; });
+Object.assign(SRC_COLOR,{"Voice Vowel":"--vn-slide","Voice Level":"--vn-expr","Voice Brightness":"--vn-vel"});
+Object.assign(SRC_DOT,{"Voice Vowel":"slide","Voice Level":"expr","Voice Brightness":"vel"});
+// The audio input's two channels as control signals, DC kept (a control voltage on a DC-coupled input). Bipolar.
+["Input 1","Input 2"].forEach(v=>{ SRC_COLOR[v]="--vn-pressure"; SRC_CC[v]="CV"; });
 const BINDABLE = {Breath:true,Expression:true};   // these sources expose a CC# binding
-const DESTS   = ["VCA","Cutoff","Reso","Pitch","Morph","PW","Fold","Noise","Inharm","Sync","Transient","Uni Detune","Vowel"];
+const DESTS   = ["VCA","Cutoff","Reso","Pitch","Morph","PW","Fold","Noise","Inharm","Sync","Transient","Uni Detune","Vowel",
+                  "Wg Embouchure","Wg Reed Stiff","Wg Aperture","Wg Damping","Wg Bell","Wg Conical","Wg Breath Noise","Wg Growl",
+                  "Wind Mouth","Wind Mouth Strength","Wind Body Size","Wind Response","Wind Air","Wind Bell","Wind Vibrato"];
 const CURVES  = ["Lin","Exp","S"];
 const NUM_SLOTS = 24;
-const METER_SRC = ["Breath","Expression","Pressure","Slide","Pitchbend","Velocity"];
+const VOICE_SRC = ["Voice Vowel","Voice Level","Voice Brightness"];   // a voice on the plugin's audio input
+const METER_SRC = ["Breath","Expression","Pressure","Slide","Pitchbend","Velocity",...VOICE_SRC];
 
 // Bridge — JUCE 8 WebBrowserComponent native integration when running inside the
 // plugin; falls back to the mock/demo loop in a plain browser (spec §9 harness).
 //   JS → C++ : window.__JUCE__.backend.emitEvent(id, data)
 //   C++ → JS : window.__JUCE__.backend.addEventListener(id, cb)
 const HAS_JUCE = (typeof window.__JUCE__ !== 'undefined' && !!window.__JUCE__.backend);
+// Vane FX (the effect build) says so before this page runs (window.__VANE_FX__, set by WebVaneEditor's user script).
+// There the track's audio is the input, so Played by is "audio in".
+function isFx(){ return !!window.__VANE_FX__; }
 const Bridge = {
   send(id,p){ if(HAS_JUCE) window.__JUCE__.backend.emitEvent(id, p ?? {}); },
   on(id,fn){ (this._h[id] ||= []).push(fn);
@@ -676,9 +929,13 @@ const state = {
   cc:{Breath:2,Expression:11},
   patch:{ Morph:0.0,PW:0.5,Fold:0.0,Inharm:0.0,Sync:1.0,Noise:0.0,NoiseType:0,Detune:0,
           TrGain:0.0,TrDecay:200,TrChoice:0,TrTrigger:1,TrVar:0.3,TrFilt:1,TrDyn:0.75,TrReso:0.3,TrDamp:0.5,TrMorph:12,
-          Cutoff:1128,Reso:0.1,Mode:0,Output:0.8,VelVCA:0.0,
-          Glide:0,GlideMode:0,GlideCurve:0,MasterTune:0,UniVox:0,UniDet:14,UniWid:0.7,UniMode:0,
-          VowelEn:0,VowelMode:0,Vowel:0.5,VowFront:0.5,VowRound:0,VowelAmt:1,VowelBite:0.5,VowelMove:0 },
+          Cutoff:1128,Reso:0.1,Mode:0,Output:0.8,VelVCA:0.0,RoomMix:0,RoomSize:0.35,RoomTone:0.5,
+          Glide:0,GlideMode:0,GlideCurve:0,MasterTune:0,Transpose:0,UniVox:0,UniDet:14,UniWid:0.7,UniMode:0,
+          VowelEn:0,VowelMode:0,Vowel:0.5,VowFront:0.5,VowRound:0,VowelAmt:1,VowelBite:0.5,VowelMove:0,
+          WaveguideOn:0,WgModel:1,WgEmbouchure:0.5,WgReedStiff:0.5,WgReedAperture:0.5,WgBoreDamping:0.2,
+          WgBellBright:0.7,WgConical:0.62,WgBreathNoise:0.05,WgGrowl:0.0,VoiceTongue:0,VoicePitch:0,VoiceTranspose:0,VoicePitchBend:0.4,VoicePitchSlew:40,VoiceMidiOut:0,VoiceChiff:0,VoiceVowel:0,VoiceBreath:0,VoiceUpper:0,
+          WindMouth:0.500,WindMouthDepth:0.300,WindBite:0.400,WindResponse:0.571,WindWeight:0.250,WindAir:0.200,WindReed:0.473,WindChamber:0.625,WindBaffle:0.586,WindCone:0.500,WindHoles:0.431,WindBell:0.571,WindBody:0.500,WindBodySize:0.468,WindFingers:0.523,WindTongue:0.398,WindChiff:0.100,WindChiffColor:0.000,WindBloom:0.450,WindScoop:0.389,WindKeyNoise:0.200,WindWobble:0.167,WindShimmer:0.160,WindDrift:0.200,WindVibrato:0.000,WindVibRate:0.425,WindSlur:0.357,
+          SbMode:1,SbAtk:35,SbDec:120,SbSus:0.80,SbRel:180 },
   slots: Array.from({length:NUM_SLOTS},()=>({src:0,dst:0,amt:0,curve:0,scale:0,atk:5,rel:80,on:true,anchors:[]})),
   voices:[],   // live per-note MPE expression: [{note,hz,level,pressure,slide,bend,vel}]
   aux:[],      // controller-profile aux sources: [{label, cc}] (from controllerState)
@@ -702,6 +959,7 @@ const state = {
   spec:[],   // real output spectrum bins
 
   mts:true, dirty:false, sim:true,
+  reedModels:['MiniSax','WindCore'],   // the plugin sends its own list
 };
 // seed factory-ish routing
 [["Breath","VCA",1.0,0,5,80],["Expression","VCA",1.0,0,5,80],["Pressure","VCA",0.5,1,3,50],
@@ -879,7 +1137,11 @@ function updateActivity(){ const now=performance.now(); const bump=s=>{ srcActiv
     if(Math.abs((v.slide??0.5)-0.5)>0.03)   aS=true;
     if(Math.abs(v.bend||0)>0.015)           aB=true;   // per-note MPE pitchbend
   }
-  if(aP)bump('Pressure'); if(aS)bump('Slide'); if(aB)bump('Pitchbend'); }
+  if(aP)bump('Pressure'); if(aS)bump('Slide'); if(aB)bump('Pitchbend');
+  // a voice on the input: shown while it is speaking, and its brightness while a consonant rings
+  if((state.meters['Voice Level']||0)>0.02){ bump('Voice Level'); bump('Voice Vowel'); }
+  if((state.meters['Voice Brightness']||0)>0.04) bump('Voice Brightness');
+  noteSeen(); }
 function activeSources(){ const now=performance.now();
   const out=METER_SRC.filter(s=>(srcActiveUntil[s]||0)>now);
   return out.length ? out : ctrlSources(); }   // idle → controller's catalog set
@@ -964,6 +1226,10 @@ function drawVis(){
     // Global CC streams (one value each): Breath bold, Expression secondary.
     if(active.includes('Expression')) p+=line(hist.Expression, cssv('--vn-expr'), 1.6, 0.45);
     if(active.includes('Breath'))     p+=line(hist.Breath,     cssv('--vn-breath'), 2.6, 0.9);
+    // A voice on the audio input: vowel (back to front), loudness, and the brightness of its last consonant.
+    if(active.includes('Voice Vowel'))      p+=line(hist['Voice Vowel'],      cssv('--vn-slide'), 2.0, 0.85);
+    if(active.includes('Voice Level'))      p+=line(hist['Voice Level'],      cssv('--vn-expr'),  1.6, 0.6);
+    if(active.includes('Voice Brightness')) p+=line(hist['Voice Brightness'], cssv('--vn-vel'),   1.4, 0.6);
     // Per-NOTE (per-channel) streams: one line PER VOICE for each MPE dimension,
     // coloured by dimension. Simultaneous notes fan out instead of collapsing
     // into a single fighting aggregate. Released notes fade out.
@@ -1029,11 +1295,13 @@ function focusPane(id){
   else { main.dataset.pane='inspector'; setTab(id); }
 }
 function render(){ ({patch:renderPatch,matrix:renderMatrix,presets:renderPresets}[tab])(); }
+// Design's section renderer (defined in the second script); a no-op until it has loaded.
+function renderPatch(){ if(typeof renderDesign==='function') renderDesign(); }
 
 // ════════════════════════════════════════════════════════════════════════
 //  Patch tab — sliders with drag + steppers + typed entry
 // ════════════════════════════════════════════════════════════════════════
-const FMT={ Cutoff:v=>Math.round(v)+' Hz', Detune:v=>v.toFixed(0)+' ¢', MasterTune:v=>v.toFixed(0)+' ¢',
+const FMT={ Cutoff:v=>Math.round(v)+' Hz', Detune:v=>v.toFixed(0)+' ¢', MasterTune:v=>v.toFixed(0)+' ¢', Transpose:v=>(v>0?'+':'')+Math.round(v)+' st',
   UniDet:v=>v.toFixed(0)+' ¢', UniWid:v=>Math.round(v*100)+'%',
   Glide:v=>Math.round(v)+' ms',
   // Morph is continuous; only round to a whole frame when Snap is on — otherwise
@@ -1043,17 +1311,89 @@ const FMT={ Cutoff:v=>Math.round(v)+' Hz', Detune:v=>v.toFixed(0)+' ¢', MasterT
   TrReso:v=>Math.round(v*100)+'%', TrDamp:v=>Math.round(v*100)+'%', TrMorph:v=>Math.round(v)+' ms',
   Vowel:v=>Math.round(state.patch.VowelMode)===1?Math.round(300*Math.pow(10,clamp(v,0,1)))+' Hz':Math.round(v*100)+'%',
   VowFront:v=>Math.round(v*100)+'%', VowRound:v=>Math.round(v*100)+'%', VowelAmt:v=>Math.round(v*100)+'%',
-  VowelBite:v=>Math.round(v*100)+'%', VowelMove:v=>Math.round(v*100)+'%', default:v=>v.toFixed(2) };
+  VowelBite:v=>Math.round(v*100)+'%', VowelMove:v=>Math.round(v*100)+'%',
+  WgEmbouchure:v=>Math.round(v*100)+'%', WgReedStiff:v=>Math.round(v*100)+'%',
+  WgReedAperture:v=>Math.round(v*100)+'%', WgBoreDamping:v=>Math.round(v*100)+'%',
+  WgBellBright:v=>Math.round(v*100)+'%', WgConical:v=>Math.round(v*100)+'%',
+  WgBreathNoise:v=>Math.round(v*100)+'%', WgGrowl:v=>Math.round(v*100)+'%',
+  VoiceChiff:v=>v<0.025?'as Chiff':v.toFixed(1), VoiceTranspose:v=>(v>0?'+':'')+Math.round(v)+' st', VoicePitchBend:v=>v<0.025?'locked':Math.round(v*100)+'%', VoicePitchSlew:v=>Math.round(v)+' ms', VoiceVowel:v=>v<0.025?'off':Math.round(v*10)+' dB', VoiceBreath:v=>v<0.025?'off':Math.round(v*100)+'%', VoiceUpper:v=>v<0.025?'first two only':Math.round(v*100)+'%',
+  RoomMix:v=>v<0.005?'off':Math.round(v*100)+'%', RoomSize:v=>v<0.33?'booth':v<0.66?'room':'hall', RoomTone:v=>v<0.33?'dark':v<0.66?'natural':'bright',
+  WindMouth:v=>windFmt('WindMouth',v), WindMouthDepth:v=>windFmt('WindMouthDepth',v), WindBite:v=>windFmt('WindBite',v), WindResponse:v=>windFmt('WindResponse',v), WindWeight:v=>windFmt('WindWeight',v), WindAir:v=>windFmt('WindAir',v), WindReed:v=>windFmt('WindReed',v), WindChamber:v=>windFmt('WindChamber',v), WindBaffle:v=>windFmt('WindBaffle',v), WindCone:v=>windFmt('WindCone',v), WindHoles:v=>windFmt('WindHoles',v), WindBell:v=>windFmt('WindBell',v), WindBody:v=>windFmt('WindBody',v), WindBodySize:v=>windFmt('WindBodySize',v), WindFingers:v=>windFmt('WindFingers',v), WindTongue:v=>windFmt('WindTongue',v), WindChiff:v=>windFmt('WindChiff',v), WindChiffColor:v=>windFmt('WindChiffColor',v), WindBloom:v=>windFmt('WindBloom',v), WindScoop:v=>windFmt('WindScoop',v), WindKeyNoise:v=>windFmt('WindKeyNoise',v), WindWobble:v=>windFmt('WindWobble',v), WindShimmer:v=>windFmt('WindShimmer',v), WindDrift:v=>windFmt('WindDrift',v), WindVibrato:v=>windFmt('WindVibrato',v), WindVibRate:v=>windFmt('WindVibRate',v), WindSlur:v=>windFmt('WindSlur',v),
+  SbAtk:v=>Math.round(v)+' ms', SbDec:v=>Math.round(v)+' ms',
+  SbSus:v=>Math.round(v*100)+'%', SbRel:v=>Math.round(v)+' ms',
+  default:v=>v.toFixed(2) };
 const RANGE={ Morph:[0,1,.001], PW:[0.5,0.999,.001], Fold:[0,1,.01], Inharm:[0,1,.01], Sync:[1,8,.01], Noise:[0,1,.01], Detune:[-100,100,1],
               TrGain:[0,2,.01], TrDecay:[10,2000,1], TrVar:[0,1,.01], TrDyn:[0,1,.01], TrReso:[0,1,.01], TrDamp:[0,1,.01], TrMorph:[0,50,1],
-  Cutoff:[20,20000,10], Reso:[0,1,.01], Output:[0,1,.01], VelVCA:[0,1,.01], Glide:[0,2000,5], MasterTune:[-100,100,1],
+  Cutoff:[20,20000,10], Reso:[0,1,.01], Output:[0,1,.01], VelVCA:[0,1,.01], RoomMix:[0,1,.01], RoomSize:[0,1,.01], RoomTone:[0,1,.01], Glide:[0,2000,5], MasterTune:[-100,100,1], Transpose:[-24,24,1],
   UniDet:[0,50,1], UniWid:[0,1,.01],
-  Vowel:[0,1,.01], VowFront:[0,1,.01], VowRound:[0,1,.01], VowelAmt:[0,1,.01], VowelBite:[0,1,.01], VowelMove:[0,1,.01] };
+  Vowel:[0,1,.01], VowFront:[0,1,.01], VowRound:[0,1,.01], VowelAmt:[0,1,.01], VowelBite:[0,1,.01], VowelMove:[0,1,.01],
+  WgEmbouchure:[0,1,.01], WgReedStiff:[0,1,.01], WgReedAperture:[0,1,.01], WgBoreDamping:[0,1,.01],
+  WgBellBright:[0,1,.01], WgConical:[0,1,.01], WgBreathNoise:[0,1,.01], WgGrowl:[0,1,.01], VoiceChiff:[0,3,.05], VoiceTranspose:[-36,36,1], VoicePitchBend:[0,1,.01], VoicePitchSlew:[1,300,1], VoiceVowel:[0,1,.01], VoiceBreath:[0,1,.01], VoiceUpper:[0,1,.01],
+  WindMouth:[0,1,.01], WindMouthDepth:[0,1,.01], WindBite:[0,1,.01], WindResponse:[0,1,.01], WindWeight:[0,1,.01], WindAir:[0,1,.01], WindReed:[0,1,.01], WindChamber:[0,1,.01], WindBaffle:[0,1,.01], WindCone:[0,1,.01], WindHoles:[0,1,.01], WindBell:[0,1,.01], WindBody:[0,1,.01], WindBodySize:[0,1,.01], WindFingers:[0,1,.01], WindTongue:[0,1,.01], WindChiff:[0,1,.01], WindChiffColor:[0,1,.01], WindBloom:[0,1,.01], WindScoop:[0,1,.01], WindKeyNoise:[0,1,.01], WindWobble:[0,1,.01], WindShimmer:[0,1,.01], WindDrift:[0,1,.01], WindVibrato:[0,1,.01], WindVibRate:[0,1,.01], WindSlur:[0,1,.01],
+  SbAtk:[1,500,1], SbDec:[1,1000,1], SbSus:[0,1,.01], SbRel:[1,2000,5] };
 // Sliders that map exponentially (log) — most of the musical action is low.
-const LOGK={ Cutoff:true, TrDecay:true };
+// Log sliders — most of the musical action is at the low end. The synthetic
+// breath times match the plugin's 0.4 skew on the same parameters.
+const LOGK={ Cutoff:true, TrDecay:true, SbAtk:true, SbDec:true, SbRel:true, VoicePitchSlew:true };
 function toNorm(key,v){ const [a,b]=RANGE[key]; if(LOGK[key]&&a>0&&v>0) return clamp(Math.log(v/a)/Math.log(b/a),0,1); return clamp((v-a)/(b-a),0,1); }
+// Integer-valued sliders: values snap to whole units and the ± steppers move by one.
+const INT_KEYS=new Set(['Transpose']);
 function toVal(key,n){ const [a,b]=RANGE[key]; n=clamp(n,0,1); return (LOGK[key]&&a>0)? a*Math.pow(b/a,n) : a+n*(b-a); }
 
+// WindCore character controls. Generated from Vane WindCore/character.json: labels, the name of each end,
+// what each control does, and its default position. Every control runs 0..1.
+const WIND={"groups": [{"id": "player", "label": "Player", "hint": "What the person does: mouth shape, embouchure, air."}, {"id": "mouthpiece", "label": "Mouthpiece and reed", "hint": "What is in the mouth: reed, chamber, baffle."}, {"id": "horn", "label": "Horn", "hint": "The tube: cone, tone holes, bell."}, {"id": "hands", "label": "Fingers and tongue", "hint": "How notes begin and change."}, {"id": "life", "label": "Life", "hint": "What the player's body does to a held note. All at zero is a perfectly still player."}], "controls": [{"key": "WindMouth", "label": "Mouth shape", "group": "player", "lo": "oo", "hi": "ee", "says": "The vowel the mouth makes, heard as two resonances that stay at the same frequencies whatever the note: oo at one end, ah in the middle, ee at the other. It can be played while holding a note.", "def": 0.5}, {"key": "WindMouthDepth", "label": "Mouth strength", "group": "player", "lo": "open throat", "hi": "strong vowel", "says": "How strongly that vowel colours the sound, up to 10 dB at its upper resonance. At 0 the mouth is neutral. It does not change tuning.", "def": 0.3}, {"key": "WindBite", "label": "Embouchure", "group": "player", "lo": "tight", "hi": "loose", "says": "How open the reed tip is held. Looser is louder and brighter, tighter is smaller and darker.", "def": 0.4}, {"key": "WindResponse", "label": "Response", "group": "player", "lo": "even", "hi": "growing", "says": "How much the tone darkens when you play softly and opens as you push. At even, soft and loud notes have the same colour, only louder, which can sound like a recorder. Bloom sets how quickly the colour follows.", "def": 0.571}, {"key": "WindWeight", "label": "Air weight", "group": "player", "lo": "quick", "hi": "heavy", "says": "How quickly the sound follows your breath. Quick: every flick of air is heard at once. Heavy: the air column takes a moment to fill and empty, which smooths the line.", "def": 0.25}, {"key": "WindAir", "label": "Air", "group": "player", "lo": "clean", "hi": "breathy", "says": "Turbulence in the air stream past the reed. It rides on the flow, so it pulses with each cycle and is heard through the horn, not laid on top. It is stronger low down and cleaner up high, as measured on saxophones.", "def": 0.2}, {"key": "WindReed", "label": "Reed", "group": "mouthpiece", "lo": "soft", "hi": "hard", "says": "How abruptly the reed closes against the mouthpiece. A soft, gradual closing rounds the tone, an abrupt one adds edge.", "def": 0.473}, {"key": "WindChamber", "label": "Chamber", "group": "mouthpiece", "lo": "large", "hi": "small", "says": "The volume inside the mouthpiece, which stands in for the missing tip of the cone. Large is darker and more spread, small is tighter and more focused. Well below this range the low notes jump to their octave.", "def": 0.625}, {"key": "WindBaffle", "label": "Baffle", "group": "mouthpiece", "lo": "low", "hi": "high", "says": "How far up the spectrum the chamber keeps absorbing. A high baffle lets the upper harmonics through: more buzz and cut.", "def": 0.586}, {"key": "WindCone", "label": "Cone", "group": "horn", "lo": "slender", "hi": "stubby", "says": "How much of the cone is cut off at the top. It sets how long the reed stays closed in each cycle, and so which harmonics are hollowed out: near 0.33 the third is weak, toward 0.5 the even ones go, as on a clarinet.", "def": 0.5}, {"key": "WindHoles", "label": "Tone holes", "group": "horn", "lo": "covered", "hi": "open", "says": "The frequency above which sound leaves through the open holes instead of travelling back up the horn. Higher gives more ringing upper harmonics and a little less level.", "def": 0.431}, {"key": "WindBell", "label": "Bell", "group": "horn", "lo": "dark", "hi": "bright", "says": "A plain tilt of the radiated sound. It changes nothing in how the horn plays.", "def": 0.571}, {"key": "WindBody", "label": "Body", "group": "horn", "lo": "plain", "hi": "full", "says": "Peaks and dips that stay at the same frequencies whatever the note: a hump near 450 Hz, a dip near 800 Hz, humps from 1.6 to 3 kHz, less above 5 kHz. Every collected saxophone has such a pattern; without it this model had less than any of them.", "def": 0.5}, {"key": "WindBodySize", "label": "Body size", "group": "horn", "lo": "large", "hi": "small", "says": "Slides the whole body pattern down (a larger body) or up (a smaller one). It already moves with the range: lower for baritone notes, higher for alto and soprano notes.", "def": 0.468}, {"key": "WindFingers", "label": "Fingers", "group": "hands", "lo": "snappy", "hi": "lazy", "says": "How long a key takes to open or close in a slur. During that time the horn has two lengths at once, as with a half-open hole.", "def": 0.523}, {"key": "WindTongue", "label": "Tongue", "group": "hands", "lo": "hard", "hi": "soft", "says": "How fast the tongue leaves the reed at the start of a tongued note.", "def": 0.398}, {"key": "WindChiff", "label": "Chiff", "group": "hands", "lo": "clean", "hi": "breathy", "says": "A rush of air when a note starts after the tongue or a rest. Its colour is set by Chiff colour; at the top of the range the start is blurred but louder than the note.", "def": 0.1}, {"key": "WindChiffColor", "label": "Chiff colour", "group": "hands", "lo": "reed", "hi": "air", "says": "What the onset air sounds like. Reed: darker, rougher noise, mostly through the horn, as a saxophone or clarinet starts. Air: a bright hiss heard directly, as a flute starts.", "def": 0.0}, {"key": "WindBloom", "label": "Bloom", "group": "hands", "lo": "instant", "hi": "slow", "says": "How long the tone's colour takes to follow your breath. At a tongued start the upper harmonics arrive this much after the fundamental, and they trail a crescendo. Needs Response above even.", "def": 0.45}, {"key": "WindScoop", "label": "Scoop", "group": "hands", "lo": "from below", "hi": "from above", "says": "Where the pitch starts when you tongue a note; it reaches the note in about 60 ms. From below: a slightly flat start, as reed instruments have. From above: a sharp, pinched start.", "def": 0.389}, {"key": "WindKeyNoise", "label": "Key noise", "group": "hands", "lo": "silent", "hi": "noisy", "says": "A smaller rush of air when the fingers move in a slur, as the air finds the new note.", "def": 0.2}, {"key": "WindWobble", "label": "Wobble", "group": "life", "lo": "steady", "hi": "restless", "says": "Slow random movement of the breath, so a held note's level never sits still. The collected saxophones move about 1.4 dB within a note; this model moved 0.2.", "def": 0.167}, {"key": "WindShimmer", "label": "Shimmer", "group": "life", "lo": "fixed", "hi": "shifting", "says": "Slow random movement of the embouchure, so the balance of harmonics shifts a little on its own, apart from loudness.", "def": 0.16}, {"key": "WindDrift", "label": "Pitch drift", "group": "life", "lo": "locked", "hi": "loose", "says": "Slow random movement of pitch, a few cents either way.", "def": 0.2}, {"key": "WindVibrato", "label": "Vibrato", "group": "life", "lo": "none", "hi": "wide", "says": "Vibrato that grows in after a note has been held a quarter of a second. Turn it off if you play your own.", "def": 0.0}, {"key": "WindVibRate", "label": "Vibrato rate", "group": "life", "lo": "slow", "hi": "fast", "says": "How fast the vibrato turns. Rate is a personal trait: it does not follow pitch or tempo.", "def": 0.425}, {"key": "WindSlur", "label": "Slur", "group": "life", "lo": "seamless", "hi": "articulated", "says": "How much the breath gives for a moment when the fingers move in a slur. The collected saxophones dip about 4 dB at a slurred note change; this model dipped 0.2.", "def": 0.357}]};
+const WIND_BY_KEY=Object.fromEntries(WIND.controls.map(c=>[c.key,c]));
+// A position reads as how far it leans to one end, in that end's own word: "62% ee", "80% tight".
+function windFmt(key,v){ const c=WIND_BY_KEY[key]; if(!c) return v.toFixed(2);
+  const d=Math.round((v-0.5)*200); return d===0 ? 'middle' : Math.abs(d)+'% '+(d<0?c.lo:c.hi); }
+function windSlider(c,color){
+  return `<div class="pslider" data-pk="${c.key}" style="grid-column:1/-1">
+    <div class="top"><span class="lbl">${c.label}</span>
+      <span class="valwrap">
+        <button class="stepper" data-step="-1" aria-label="decrease">−</button>
+        <span class="val num" tabindex="0">…</span>
+        <button class="stepper" data-step="1" aria-label="increase">+</button>
+      </span></div>
+    <div class="track" role="slider" aria-label="${c.label}, from ${c.lo} to ${c.hi}">
+      <div class="fill" style="background:var(${color})"></div>
+      <div class="thumb" style="border-color:var(${color})"></div>
+    </div>
+    <div class="num" style="display:flex;justify-content:space-between;color:var(--vn-text);font-size:12px;padding-top:3px"><span>${c.lo}</span><span>${c.hi}</span></div>
+    <div class="num" style="color:var(--vn-muted);font-size:12px;padding-top:3px">${c.says}</div></div>`;
+}
+function windReset(){ for(const c of WIND.controls){ state.patch[c.key]=c.def; Bridge.send('setParam',{id:c.key,value:c.def}); } markDirty(); renderPatch(); }
+// The Voice controls: under WindCore when the reed sounds, under the Oscillator when it does not.
+function voicePanel(){
+  const osc=Math.round(state.patch.WaveguideOn)!==1;
+  return `<div class="num" style="grid-column:1/-1;color:var(--vn-text);font-size:12px;padding-top:10px"><b>Voice</b> <span style="color:var(--vn-muted)">A voice on the audio input articulates the notes: the plugin's input, or in this browser version the Mic chip at the top (headphones please).</span></div>
+       <div class="pslider" style="grid-column:1/-1"><div class="top"><span class="lbl">Voice tongue</span></div>
+         <div class="seg" style="width:100%">${["Off","On"].map((n,i)=>`<button class="${Math.round(state.patch.VoiceTongue||0)===i?'active':''}" onclick="setChoice('VoiceTongue',${i})" style="flex:1">${n}</button>`).join('')}</div>
+         <div class="num" style="color:var(--vn-muted);font-size:12px;padding-top:5px">On: ${osc?'the oscillator is silent':'the reed stops'} while your mouth is closed and starts again at each consonant ("t", "k", "p"), so with no voice there is no sound. Each consonant also fires the Transient sample, if one is chosen. </div></div>`
+    + `<div class="pslider" style="grid-column:1/-1"><div class="top"><span class="lbl">Voice pitch</span></div>
+         <div class="seg" style="width:100%">${["Off","Notes","Follow"].map((n,i)=>`<button class="${Math.round(state.patch.VoicePitch||0)===i?'active':''}" onclick="setChoice('VoicePitch',${i})" style="flex:1">${n}</button>`).join('')}</div>
+         <div class="num" style="color:var(--vn-muted);font-size:12px;padding-top:5px">Your sung pitch plays the notes, with no MIDI needed. Notes: a new note at each sung note (after a consonant, or on a clear move), with some of your pitch's movement as bend. Follow: the instrument follows your pitch continuously, smoothed by Voice pitch slew, with no re-attacks.</div></div>`
+    + pslider('VoicePitchSlew','Voice pitch slew','--vn-expr')
+    + pslider('VoicePitchBend','Voice pitch bend','--vn-expr')
+    + `<div class="num" style="grid-column:1/-1;color:var(--vn-muted);font-size:12px;padding:0 0 6px">How much of your pitch's wander around each note is heard: 0 locks to the note, 100% keeps every scoop and waver. Notes change at consonants, and between them only on a clear move.</div>`
+    + pslider('VoiceTranspose','Voice transpose','--vn-expr')
+    + `<div class="pslider" style="grid-column:1/-1"><div class="top"><span class="lbl">Voice MIDI out</span></div>
+         <div class="seg" style="width:100%">${["Off","On"].map((n,i)=>`<button class="${Math.round(state.patch.VoiceMidiOut||0)===i?'active':''}" onclick="setChoice('VoiceMidiOut',${i})" style="flex:1">${n}</button>`).join('')}</div>
+         <div class="num" style="color:var(--vn-muted);font-size:12px;padding-top:5px">Sends what your voice plays out of the plugin on channel 1, for other instruments: the notes and bends (with Voice pitch on), loudness as CC2, vowel as CC74, each consonant's brightness as CC71.</div></div>`
+    + pslider('VoiceVowel', osc ? 'Voice vowel (to Vowel filter)' : 'Voice vowel (to Mouth)','--vn-expr')
+    + `<div class="num" style="grid-column:1/-1;color:var(--vn-muted);font-size:12px;padding:0 0 6px">${osc?'Your first two formants set the Vowel filter (F1 opens it, F2 fronts it) at this strength, with the loudness kept the same; it works whether or not that filter is on, and replaces its Open and Front.':'The two vowel resonances sit on your own first two formants (any vowel) while your mouth is open, at this strength, up to 10 dB; it replaces Mouth shape and Mouth strength.'} Off at 0. For more, route Voice Vowel (back to front, scaled to the range you use), Voice Level or Voice Brightness in the modulation matrix.</div>`
+    + (osc ? '' : pslider('VoiceUpper','Voice upper formants','--vn-expr')   // WindCore's mouth only
+    + `<div class="num" style="grid-column:1/-1;color:var(--vn-muted);font-size:12px;padding:0 0 6px">Adds your third and fourth formants to the first two on the vowel resonances: the vowel's upper colour, more continuous than two peaks. Needs Voice vowel above 0.</div>`)
+    + pslider('VoiceBreath','Voice breath follow','--vn-expr')
+    + `<div class="num" style="grid-column:1/-1;color:var(--vn-muted);font-size:12px;padding:0 0 6px">${osc?'Your loudness is the level: a quiet syllable is a quiet note, as with an envelope follower. Off at 0, where the level comes from velocity and the matrix (with neither, a voice patch needs this).':'Your loudness is the breath: a quiet syllable is a quiet note, as with an envelope follower. Off at 0, where the breath is whatever your controller says.'} The sound trails your voice by about 50 ms.</div>`
+    + (osc ? '' : pslider('VoiceChiff','Voice onset noise (adds to Chiff)','--vn-expr'));   // WindCore's chiff
+}
+function windPanel(){
+  return WIND.groups.map((g,gi)=>`<div class="num" style="grid-column:1/-1;color:var(--vn-text);font-size:12px;padding-top:10px"><b>${g.label}</b> <span style="color:var(--vn-muted)">${g.hint}</span></div>`
+    + WIND.controls.filter(c=>c.group===g.id).map(c=>windSlider(c, gi%2 ? '--vn-breath' : '--vn-expr')).join('')).join('')
+    + `<div class="pslider" style="grid-column:1/-1"><div class="seg" style="width:100%"><button onclick="windReset()" style="flex:1">Reset character to default</button></div>
+       <div class="num" style="color:var(--vn-muted);font-size:12px;padding-top:5px">Tuning and level are corrected as each control moves, to within about 10 cents. Embouchure, Reed Stiffness and the other MiniSax sliders do nothing in WindCore, so they are hidden here.</div></div>`;
+}
 function pslider(key,label,color="--vn-breath"){
   return `<div class="pslider" data-pk="${key}">
     <div class="top"><span class="lbl">${label}</span>
@@ -1070,18 +1410,78 @@ function pslider(key,label,color="--vn-breath"){
 const patchUpd={};   // key → in-place updater, so param echoes don't rebuild the tab
 // Collapsible patch sections (#14): clickable header + persisted open/closed.
 const collapsed={};
-function gh(name){ return `<div class="grp-head" onclick="toggleGroup('${name}')"><span class="eyebrow">${name}</span><span class="chev">${collapsed[name]?'▸':'▾'}</span></div>`; }
-function toggleGroup(name){ collapsed[name]=!collapsed[name];
-  const g=document.querySelector(`.group[data-grp="${name}"]`); if(g){ g.classList.toggle('collapsed',!!collapsed[name]);
-    const c=g.querySelector('.chev'); if(c)c.textContent=collapsed[name]?'▸':'▾'; } }
-function renderPatch(){
+// A group the player has not opened or closed follows its default, which can depend on what is
+// connected (grpDefault). Once toggled, the player's choice wins for the session.
+function grpDefault(name){
+  if(name==='Voice') return !(seen.voice || voiceInUse());          // folded until a voice is heard or used
+  if(name==='Synthetic breath') return seen.breath && Math.round(state.patch.SbMode)!==2;   // stood aside
+  return false; }
+function isColl(name){ return collapsed[name] ?? grpDefault(name); }
+function grpNote(name){
+  if(name==='Voice' && !seen.voice) return voiceInUse() ? 'set, no voice heard yet' : 'connect a voice to use';
+  if(name==='Synthetic breath' && seen.breath && Math.round(state.patch.SbMode)===1) return 'standing aside: breath is coming in';
+  return ''; }
+function gh(name){ return `<div class="grp-head" onclick="toggleGroup('${name}')"><span class="eyebrow">${name} <span class="grp-note">${grpNote(name)}</span></span><span class="chev">${isColl(name)?'▸':'▾'}</span></div>`; }
+function grp(name, hidden){ return `<div class="group ${isColl(name)?'collapsed':''}" data-grp="${name}"${hidden?' hidden':''}>${gh(name)}`; }
+function toggleGroup(name){
+  const g=document.querySelector(`.group[data-grp="${name}"]`); collapsed[name]=!isColl(name);
+  if(g){ g.classList.toggle('collapsed',collapsed[name]); const c=g.querySelector('.chev'); if(c)c.textContent=collapsed[name]?'▸':'▾'; } }
+// ── Show only what acts (panel cleanup, pass 1) ─────────────────────────────
+// Latched for the session: has a breath (CC breath, expression or pressure) or a voice on the input
+// been heard? Defaults follow without a re-render (a re-render mid-drag would drop the drag).
+const seen={breath:false, voice:false};
+function voiceInUse(){ const P=state.patch;
+  return Math.round(P.VoiceTongue||0)===1 || Math.round(P.VoicePitch||0)!==0 || Math.round(P.VoiceMidiOut||0)===1
+      || (P.VoiceVowel||0)>0 || (P.VoiceUpper||0)>0 || (P.VoiceBreath||0)>0 || (P.VoiceChiff||0)>0; }
+function noteSeen(){ const m=state.meters; let changed=[];
+  if(!seen.breath && ((m.Breath||0)>0.02 || (m.Expression||0)>0.02 || (m.Pressure||0)>0.02)){ seen.breath=true; changed.push('Synthetic breath'); }
+  if(!seen.voice && (m['Voice Level']||0)>0.02){ seen.voice=true; changed.push('Voice'); }
+  for(const name of changed){ const g=document.querySelector(`.group[data-grp="${name}"]`); if(!g) continue;
+    const c=isColl(name); g.classList.toggle('collapsed',c);
+    const ch=g.querySelector('.chev'); if(ch) ch.textContent=c?'▸':'▾';
+    const n=g.querySelector('.grp-note'); if(n) n.textContent=grpNote(name); } }
+// One choice for what makes the sound: the wavetable oscillator or a reed model (WaveguideOn + WgModel).
+// The reed models are the plugin's own choice list (reedModels event); the browser version has these two.
+const REED_SAYS={
+  MiniSax:'MiniSax: Vane\'s first reed and bore model. Breath blows the reed directly: dynamics, subtone and rearticulation come from the model, with no VCA routing needed.',
+  WindCore:'WindCore (the default reed): a reed, cone and mouth model with character controls. Breath blows the reed directly, with no VCA routing needed.'};
+// A build with extra reed models (Vane Source/Synth/ReedModelPack.h) can run a script before this page's own
+// (its panel.js) that sets window.VANE_EXTRA: {patch, fmt, range, intKeys, says} for its models' controls,
+// plus window.VANE_MODEL_INFO, VANE_CHOICE and VANE_CTL (read where Play and Design are drawn).
+{ const X=window.VANE_EXTRA||{};
+  Object.assign(state.patch, X.patch||{}); Object.assign(FMT, X.fmt||{}); Object.assign(RANGE, X.range||{});
+  (X.intKeys||[]).forEach(k=>INT_KEYS.add(k)); Object.assign(REED_SAYS, X.says||{}); }
+// What Sound source offers, as [label, source index] (0 = Wavetable, 1+ = state.reedModels). A build made
+// around its own instrument says which: VANE_EXTRA.models (names, in that order) and wavetable:false. The
+// source in use is always offered, so a sound saved on another model still shows what it plays.
+function sourceChoices(){ const X=window.VANE_EXTRA||{}, cur=soundSource(), out=[];
+  if(X.wavetable!==false||cur===0) out.push(['Wavetable',0]);
+  const names=state.reedModels, want=Array.isArray(X.models)?X.models.filter(n=>names.includes(n)):[];
+  if(want.length){ want.forEach(n=>out.push([n,1+names.indexOf(n)])); if(cur>0&&!want.includes(names[cur-1])) out.push([names[cur-1],cur]); }
+  else names.forEach((n,i)=>out.push([n,1+i]));
+  return out; }
+// The model in use, as an index into state.reedModels; one this build lacks plays as WindCore.
+function reedModel(){ const m=Math.round(state.patch.WgModel??1); return m>=0 && m<state.reedModels.length ? m : 1; }
+function soundSource(){ return Math.round(state.patch.WaveguideOn)!==1 ? 0 : 1+reedModel(); }
+function setSource(i){ const set=(k,v)=>{ state.patch[k]=v; Bridge.send('setParam',{id:k,value:v}); };
+  set('WaveguideOn', i===0?0:1); if(i>0) set('WgModel', i-1); markDirty(); renderPatch(); }
+function renderPatchLegacy(){   // the pre-redesign Patch tab (kept for reference; Design's sections replace it)
   for(const k in patchUpd) delete patchUpd[k];
   const _sc=$('#tabbody').scrollTop;
   $('#tabbody').innerHTML=`<div class="params">
-    <div class="group ${collapsed['Oscillator']?'collapsed':''}" data-grp="Oscillator">${gh('Oscillator')}
+    ${grp('Sound source')}
+      <div class="pslider" style="grid-column:1/-1">
+        <div class="seg" style="width:100%">${sourceChoices().map(([n,i])=>`<button class="${soundSource()===i?'active':''}" onclick="setSource(${i})" style="flex:1">${n}</button>`).join('')}</div>
+        <div class="num" style="color:var(--vn-muted);font-size:12px;padding-top:5px">${soundSource()===0
+          ? 'The wavetable oscillator. Breath and the other sources shape it through the Modulation matrix.'
+          : (REED_SAYS[state.reedModels[reedModel()]] || 'A reed model in this build. Breath blows the reed directly.')}
+          The Vowel filter, attack sample and room apply to either.</div>
+      </div>
+    </div>
+    ${grp('Oscillator', soundSource()!==0)}
       <div class="pslider" style="grid-column:1/-1">
         <div class="top"><span class="lbl">Wavetable</span>
-          <span class="num" id="wtFrame" style="color:var(--vn-slide)">frame —</span></div>
+          <span class="num" id="wtFrame" style="color:var(--vn-text-2)">frame —</span></div>
         <div style="display:flex;gap:4px;flex-wrap:wrap;margin:3px 0">
           <button class="btn" onclick="openLibraryBrowser()" title="Browse the factory wavetable library (CC0)">Library…</button>
           <button class="btn" onclick="useBuiltinWavetable()" title="Revert to the built-in Harmonic Stack">Built-in</button>
@@ -1095,26 +1495,48 @@ function renderPatch(){
       ${pslider('Morph','Morph','--vn-slide')}${pslider('PW','Pulse Width','--vn-slide')}
       ${pslider('Fold','Wavefold','--vn-slide')}${pslider('Inharm','Inharmonicity','--vn-slide')}
       ${pslider('Sync','Sync (transpose)','--vn-slide')}
-      <div data-standalone-hide="1" style="display:contents">
-        ${pslider('Noise','Noise','--vn-slide')}
-        <div class="pslider"><div class="top"><span class="lbl">Noise Type</span></div>
-          <div class="seg">${["White","Pink","Brown"].map((n,i)=>`<button class="${state.patch.NoiseType===i?'active':''}" onclick="setChoice('NoiseType',${i})">${n}</button>`).join('')}</div></div>
-        ${pslider('Detune','Detune','--vn-slide')}
-        <div class="pslider" style="grid-column:1/-1"><div class="top"><span class="lbl">Unison</span></div>
-          <div class="seg">${["1","2","3","4","6"].map((n,i)=>`<button class="${Math.round(state.patch.UniVox)===i?'active':''}" onclick="setChoice('UniVox',${i})">${n}</button>`).join('')}</div></div>
-        <div class="pslider" style="grid-column:1/-1"><div class="top"><span class="lbl">Voice Mode</span></div>
-          <div class="seg">${["Detune","Chord"].map((n,i)=>`<button class="${Math.round(state.patch.UniMode)===i?'active':''}" onclick="setChoice('UniMode',${i})">${n}</button>`).join('')}</div></div>
-        ${Math.round(state.patch.UniMode)===1 ? chordSeqEditorHTML() : pslider('UniDet','Uni Detune','--vn-slide')}
-        ${pslider('UniWid','Uni Width','--vn-slide')}
-      </div>
+      ${pslider('Noise','Noise','--vn-slide')}
+      <div class="pslider"><div class="top"><span class="lbl">Noise Type</span></div>
+        <div class="seg">${["White","Pink","Brown"].map((n,i)=>`<button class="${state.patch.NoiseType===i?'active':''}" onclick="setChoice('NoiseType',${i})">${n}</button>`).join('')}</div></div>
     </div>
-    <div class="group ${collapsed['Filter']?'collapsed':''}" data-grp="Filter">${gh('Filter')}
+    ${grp('Reed: '+(state.reedModels[reedModel()]||'WindCore'), soundSource()===0)}
+      ${Math.round(state.patch.WaveguideOn)===1 ? `
+        ${reedModel()===1 ? windPanel() : `
+        ${pslider('WgEmbouchure','Embouchure','--vn-expr')}${pslider('WgReedStiff','Reed Stiffness','--vn-expr')}
+        ${pslider('WgReedAperture','Reed Aperture','--vn-expr')}${pslider('WgBoreDamping','Bore Damping','--vn-expr')}
+        ${pslider('WgBellBright','Bell Brightness','--vn-expr')}${pslider('WgConical','Conical Amount','--vn-expr')}
+        ${pslider('WgBreathNoise','Breath Noise','--vn-expr')}${pslider('WgGrowl','Growl','--vn-expr')}`}
+      ` : ''}
+    </div>
+    ${grp('Synthetic breath', soundSource()===0)}
+        <div class="pslider" style="grid-column:1/-1">
+          <div class="top"><span class="lbl">Mode</span></div>
+          <div class="seg" style="width:100%">${["Off","Auto","Always"].map((n,i)=>`<button class="${Math.round(state.patch.SbMode)===i?'active':''}" onclick="setChoice('SbMode',${i})" style="flex:1">${n}</button>`).join('')}</div>
+          <div class="num" style="color:var(--vn-muted);font-size:12px;padding-top:5px">A sequencer, a piano roll and most keyboards send notes but no breath, so the reed gets nothing and stays silent. This blows it with an envelope instead. <b style="color:var(--vn-text)">Auto</b> steps aside as soon as a real breath, expression or pressure message arrives. It joins the same maximum as every other breath source, so it never overrides someone actually blowing — and a slur keeps one breath across several notes.</div>
+        </div>
+        ${Math.round(state.patch.SbMode)!==0 ? `
+          ${pslider('SbAtk','Breath Attack','--vn-breath')}${pslider('SbDec','Breath Decay','--vn-breath')}
+          ${pslider('SbSus','Breath Sustain','--vn-breath')}${pslider('SbRel','Breath Release','--vn-breath')}
+        ` : ''}
+    </div>
+    ${grp('Voice', soundSource()===1)}
+      ${soundSource()===1 ? '' : voicePanel()}
+    </div>
+    ${grp('Unison and chords')}
+      <div class="pslider" style="grid-column:1/-1"><div class="top"><span class="lbl">Unison</span></div>
+        <div class="seg">${["1","2","3","4","6"].map((n,i)=>`<button class="${Math.round(state.patch.UniVox)===i?'active':''}" onclick="setChoice('UniVox',${i})">${n}</button>`).join('')}</div></div>
+      <div class="pslider" style="grid-column:1/-1"><div class="top"><span class="lbl">Unison mode</span></div>
+        <div class="seg">${["Detune","Chord"].map((n,i)=>`<button class="${Math.round(state.patch.UniMode)===i?'active':''}" onclick="setChoice('UniMode',${i})">${n}</button>`).join('')}</div></div>
+      ${Math.round(state.patch.UniMode)===1 ? chordSeqEditorHTML() : pslider('UniDet','Uni Detune','--vn-slide')}
+      ${pslider('UniWid','Uni Width','--vn-slide')}
+    </div>
+    ${grp('Filter')}
       ${pslider('Cutoff','Cutoff','--vn-breath')}${pslider('Reso','Resonance','--vn-breath')}
       <div class="pslider"><div class="top"><span class="lbl">Mode</span></div>
         <div class="seg">${["LP","BP","HP"].map((n,i)=>`<button class="${state.patch.Mode===i?'active':''}" onclick="setChoice('Mode',${i})">${n}</button>`).join('')}</div></div>
     </div>
-    <div class="group ${collapsed['Vowel']?'collapsed':''}" data-grp="Vowel">${gh('Vowel')}
-      <div class="pslider" style="grid-column:1/-1"><div class="top"><span class="lbl">Formant Filter</span></div>
+    ${grp('Vowel filter')}
+      <div class="pslider" style="grid-column:1/-1"><div class="top"><span class="lbl">On</span></div>
         <div class="seg">${["Off","On"].map((n,i)=>`<button class="${Math.round(state.patch.VowelEn)===i?'active':''}" onclick="setChoice('VowelEn',${i})">${n}</button>`).join('')}</div></div>
       <div class="pslider" style="grid-column:1/-1"><div class="top"><span class="lbl">Mode</span></div>
         <div class="seg">${["Vowel","Wah"].map((n,i)=>`<button class="${Math.round(state.patch.VowelMode)===i?'active':''}" onclick="setChoice('VowelMode',${i})">${n}</button>`).join('')}</div></div>
@@ -1126,18 +1548,23 @@ function renderPatch(){
       ${pslider('VowelAmt','Amount','--vn-breath')}${pslider('VowelBite','Bite','--vn-breath')}
       ${pslider('VowelMove','Move','--vn-breath')}
     </div>
-    <div class="group ${collapsed['Performance']?'collapsed':''}" data-grp="Performance">${gh('Performance')}
+    ${grp('Room')}
+      ${pslider('RoomMix','Mix','--vn-expr')}${pslider('RoomSize','Size','--vn-expr')}${pslider('RoomTone','Tone','--vn-expr')}
+      <div class="num" style="grid-column:1/-1;color:var(--vn-muted);font-size:12px">The space the instrument sounds in, as a close microphone hears it: early reflections and a short tail. Acoustic models such as WindCore sound much more like a real instrument with a little room. Mix 0 is off.</div>
+    </div>
+    ${grp('Performance')}
       ${pslider('Output','Output','--vn-pressure')}${pslider('VelVCA','Vel → VCA','--vn-pressure')}
-      ${pslider('Glide','Glide','--vn-pressure')}${pslider('MasterTune','Master Tune','--vn-pressure')}
+      ${pslider('Glide','Portamento','--vn-pressure')}${pslider('MasterTune','Master Tune','--vn-pressure')}${pslider('Transpose','Transpose','--vn-pressure')}
+      ${pslider('Detune','Fine tune','--vn-pressure')}
       <div class="row2">
-        <div class="pslider"><div class="top"><span class="lbl">Glide Mode</span></div>
+        <div class="pslider"><div class="top"><span class="lbl">Portamento mode</span></div>
           <div class="seg">${["Time","Rate"].map((n,i)=>`<button class="${state.patch.GlideMode===i?'active':''}" onclick="setChoice('GlideMode',${i})">${n}</button>`).join('')}</div></div>
-        <div class="pslider"><div class="top"><span class="lbl">Glide Curve</span></div>
+        <div class="pslider"><div class="top"><span class="lbl">Portamento curve</span></div>
           <div class="seg">${["Lin","Exp","RC","Béz"].map((n,i)=>`<button class="${state.patch.GlideCurve===i?'active':''}" onclick="setChoice('GlideCurve',${i})">${n}</button>`).join('')}</div></div>
       </div>
       ${Math.round(state.patch.GlideCurve)===3?glideEditorHTML():''}
     </div>
-    <div class="group ${collapsed['Transient']?'collapsed':''}" data-grp="Transient" data-standalone-hide="1">${gh('Transient')}
+    ${grp('Attack sample')}
       <div class="pslider" style="grid-column:1/-1"><div class="top"><span class="lbl">Sample</span>
           <span class="val num">${(state.transients||['None'])[Math.round(state.patch.TrChoice)]||'None'}</span></div>
         <div class="seg" style="flex-wrap:wrap">${(state.transients||['None']).map((n,i)=>`<button class="${Math.round(state.patch.TrChoice)===i?'active':''}" onclick="trChoice(${i})">${n}</button>`).join('')}</div>
@@ -1163,17 +1590,23 @@ function wirePatchSlider(el){
   // drag/keyboard/fine behaviour is uniform and log params (Cutoff) feel right.
   const key=el.dataset.pk, [a,b]=RANGE[key];
   const fill=$('.fill',el), thumb=$('.thumb',el), val=$('.val',el), track=$('.track',el);
+  track.setAttribute('aria-valuemin',a); track.setAttribute('aria-valuemax',b);
   const fmt=()=>{ const v=state.patch[key]; const n=toNorm(key,v);
-    fill.style.width=(n*100)+'%'; thumb.style.left=(n*100)+'%'; val.textContent=(FMT[key]||FMT.default)(v); };
+    fill.style.width=(n*100)+'%'; thumb.style.left=(n*100)+'%';
+    const txt=(FMT[key]||FMT.default)(v); val.textContent=txt;
+    track.setAttribute('aria-valuenow',v); track.setAttribute('aria-valuetext',txt); };
   patchUpd[key]=fmt;   // param echo updates this slider in place (no rebuild → drag survives)
-  const setV=v=>{ v=clamp(v,a,b); if(key==='Morph'&&morphSnap)v=snapMorph(v); state.patch[key]=v; Bridge.send('setParam',{id:key,value:v}); markDirty(); };
+  const setV=v=>{ v=clamp(v,a,b); if(INT_KEYS.has(key))v=Math.round(v); if(key==='Morph'&&morphSnap)v=snapMorph(v); state.patch[key]=v; Bridge.send('setParam',{id:key,value:v}); markDirty(); };
   const doReset=()=>{ const prev=state.patch[key]; recordUndo('reset '+key, ()=>{ setV(prev); fmt(); });
     Bridge.send('resetParam',{id:key}); markDirty(); };
   attachDrag(track,{get:()=>toNorm(key,state.patch[key]),set:n=>setV(toVal(key,n)),min:0,max:1,step:0.01,fineStep:0.0025,onMove:fmt,
     reset:doReset,   // double-click handled inside attachDrag (touch-safe)
     type:()=>typeEdit(key,val,a,b,fmt),
     getRaw:()=>state.patch[key], setRaw:v=>{ setV(clamp(v,a,b)); fmt(); }});
-  el.querySelectorAll('.stepper').forEach(s=>s.onclick=()=>{ setV(toVal(key,clamp(toNorm(key,state.patch[key])+(+s.dataset.step)*0.02,0,1))); fmt(); });
+  el.querySelectorAll('.stepper').forEach(s=>s.onclick=()=>{
+    if(INT_KEYS.has(key)) setV(Math.round(state.patch[key])+(+s.dataset.step));   // whole units (semitones)
+    else setV(toVal(key,clamp(toNorm(key,state.patch[key])+(+s.dataset.step)*0.02,0,1)));
+    fmt(); });
   val.ondblclick=()=>typeEdit(key,val,a,b,fmt);
   val.onkeydown=e=>{ if(e.key==='Enter')typeEdit(key,val,a,b,fmt); };
   fmt();
@@ -1239,7 +1672,7 @@ function anchorsForSlot(s){
             :               [{x:.5,y:.5}];             // Lin → identity
   return s.anchors;
 }
-const curveIsBipolar = name => name==='Pitchbend' || name==='Keytrack';
+const curveIsBipolar = name => name==='Pitchbend' || name==='Keytrack' || name==='Input 1' || name==='Input 2';
 function curvePts(a){
   const p=(a&&a.length?a:[{x:.5,y:.5}]).map(q=>({x:clamp(q.x,.012,.988),y:clamp(q.y,0,1)})).sort((u,v)=>u.x-v.x);
   return [{x:0,y:0},...p,{x:1,y:1}];
@@ -1626,9 +2059,11 @@ function slotRow(s,i){
 function wireSlot(i){
   const row=document.querySelector(`.slot[data-slot="${i}"]`); if(!row)return;
   const bip=$('.bipolar',row), fill=$('[data-bipfill]',row), thumb=$('[data-bipthumb]',row), v=$('.amt .v',row);
+  bip.setAttribute('aria-valuemin',-1); bip.setAttribute('aria-valuemax',1);
   const upd=()=>{ const a=state.slots[i].amt, pos=a>=0, mag=Math.min(1,Math.abs(a));
     fill.style.left=(pos?50:50-mag*50)+'%'; fill.style.width=(mag*50)+'%';
-    thumb.style.left=((a+1)/2*100)+'%'; v.textContent=(pos?'+':'−')+mag.toFixed(2); };
+    thumb.style.left=((a+1)/2*100)+'%'; const txt=(pos?'+':'−')+mag.toFixed(2); v.textContent=txt;
+    bip.setAttribute('aria-valuenow',a); bip.setAttribute('aria-valuetext',txt); };
   const amtReset=()=>{ const prev=state.slots[i].amt; recordUndo('reset amount', ()=>{ state.slots[i].amt=prev; pushSlot(i); markDirty(); upd(); });
     state.slots[i].amt=0; pushSlot(i); markDirty(); upd(); };
   attachDrag(bip,{get:()=>state.slots[i].amt,set:val=>{state.slots[i].amt=val; pushSlot(i); markDirty();},min:-1,max:1,step:.01,fineStep:.002,onMove:upd,
@@ -1843,10 +2278,15 @@ function importExport(){
   // state via requestExport/exportData/importState.
   openModal(`<h3>Export / Import patch</h3><p>Portable text of the <b>current patch</b> — every parameter. Copy to share, or paste a patch and Import.</p>
     <textarea id="ioTxt" placeholder="requesting current patch…"></textarea>
-    <div class="actions"><button class="btn" onclick="closeModal()">Close</button><button class="btn" onclick="copyIo()">Copy</button><button class="btn primary" onclick="applyIo()">Import</button></div>`);
+    <div class="actions"><button class="btn" onclick="closeModal()">Close</button>${HAS_JUCE?'<button class="btn" onclick="importPresetFile()" title="Pick a .vanepreset file (Files, AirDrop, Finder); it is added to your presets and loaded">Import file…</button>':''}<button class="btn" onclick="copyIo()">Copy</button><button class="btn primary" onclick="applyIo()">Import</button></div>`);
   Bridge.send('requestExport');
   if(!HAS_JUCE){ const t=$('#ioTxt'); if(t)t.value='(export reflects the live patch when running inside the plugin)'; }
 }
+// Preset file import (plugin only): native picker, parented to the plugin window so it
+// also opens inside an AUv3 on iPadOS. The plugin copies the file into its presets and
+// loads it, then pushes the new state and preset list.
+function importPresetFile(){ closeModal(); Bridge.send('importPresetFile'); }
+Bridge.on('presetImportResult',({ok})=>{ if(!ok) openModal(`<h3>Import preset</h3><p>That file isn't a Vane preset (or couldn't be read).</p><div class="actions"><button class="btn primary" onclick="closeModal()">OK</button></div>`); });
 function copyIo(){ const t=$('#ioTxt'); t.select(); try{document.execCommand('copy');}catch(e){} }
 function applyIo(){ const t=$('#ioTxt').value.trim(); if(t){ Bridge.send('importState',{text:t}); state.dirty=true; closeModal(); } }
 
@@ -1856,13 +2296,12 @@ function applyIo(){ const t=$('#ioTxt').value.trim(); if(t){ Bridge.send('import
 let mono=true;
 function toggleMono(){ mono=!mono; $('#monoBtn').textContent=mono?'Mono':'Poly'; Bridge.send('setParam',{id:'monoMode',value:mono?1:0}); markDirty(); }
 /* Theme — the suite's ONE mechanism (shared-frame pass): [data-theme] on
-   <html>, persisted as "enkerli.theme", OS preference respected until
-   chosen. Inline (this page has no module imports) but semantics-identical
+   <html>, persisted as "enkerli.theme"; light until the player
+   chooses dark. Inline (this page has no module imports) but semantics-identical
    to @enkerli/ui/theme; the canonical label names the TARGET mode. */
 function resolvedTheme(){
   try{ const s=localStorage.getItem('enkerli.theme'); if(s==='light'||s==='dark') return s; }catch{}
-  try{ return matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'; }catch{}
-  return 'light';
+  return 'light';   // light by default (redesign 2026-11: light in both modes); the switch still remembers dark
 }
 function labelThemeToggle(){
   const b=document.getElementById('theme-toggle'); if(!b) return;
@@ -1905,9 +2344,14 @@ function chSet(s){ s=(s||'any').trim().toLowerCase();
 // engine applies: notes pass on channels an instance claims with Notes on; mod
 // on channels claimed with Mod on. Empty → 0xFFFF (accept all), so a plain
 // single-controller rig changes nothing.
-function applyRouting(){ let nm=0, mm=0;
-  rigInstances().forEach(it=>{ const cs=chSet(it.ch); if(it.notes)nm|=cs; if(it.mod)mm|=cs; });
-  Bridge.send('setMidiRouting',{notesMask:(nm||0xFFFF)&0xFFFF, modMask:(mm||0xFFFF)&0xFFFF}); }
+// A third mask marks the channels of standard (non-MPE) controllers (catalog
+// mpe:false): notes there bend by "Pitchbend Range" (2 st), not the MPE range.
+// Channel 1 is always standard. Without it, a wind on channel 5 (the Diosynth)
+// bent by 48 st because only channel 1 counted as non-MPE.
+function applyRouting(){ let nm=0, mm=0, sm=0x0001;
+  rigInstances().forEach(it=>{ const cs=chSet(it.ch); if(it.notes)nm|=cs; if(it.mod)mm|=cs;
+    const c=catEntry(it.ctrl); if(c && c.mpe===false) sm|=cs; });
+  Bridge.send('setMidiRouting',{notesMask:(nm||0xFFFF)&0xFFFF, modMask:(mm||0xFFFF)&0xFFFF, stdMask:sm&0xFFFF}); }
 // Compile the rig's instances down to the flat binding pool the engine reads:
 // breath from the first instance that has one; aux = each instance's catalog
 // sources concatenated (capped at 8). Roles + match are stored, not yet enforced
@@ -1965,11 +2409,14 @@ const CATALOG = {
   'Generic MPE':         { mpe:true,  breathCC:null, sources:['Pressure','Slide','Pitchbend','Velocity'], aux:[], note:'Bare MPE: per-note pitch/slide/pressure. Add your controller for tailored sources.' },
   'Sylphyo':             { mpe:true,  breathCC:2,    mono:true, sources:['Breath','Pitchbend','Velocity'], aux:[], note:'Wind controller. Breath on CC2, bite = channel pressure. MPE or single-channel per its app; in MPE set pitch-bend range to 48 to match.' },
   'LinnStrument':        { mpe:true,  breathCC:null, sources:['Pressure','Slide','Pitchbend','Velocity'], aux:[], note:'MPE grid. Per-pad pressure (Z), slide (Y/CC74), pitch (X). No breath.' },
+  'Diosynth':            { mpe:false, breathCC:2,    mono:true, sources:['Breath','Pitchbend','Velocity'], aux:[{label:'Dio CC21',cc:21},{label:'Dio CC22',cc:22},{label:'Dio CC25',cc:25},{label:'Dio CC26',cc:26},{label:'Dio CC27',cc:27}], note:'Windsynth / wind controller (USB MIDI + audio). Its MIDI channel is set on the Dio (seen on 1 and 5), so ch any is safest. Breath is on CC2 at 400 msg/s and repeated on CC11. Best with Flue in front (the breath and bite MIDI effect, as a note FX before Vane): it smooths breath to 14-bit CC2, drops the CC11 copy, holds back fingering flubs and shapes the bite into pitch bend. Without Flue, keep Expression routes off or the VCA hears breath twice. Pitch bend means 2 st. Sends MIDI clock. CC21–27 are its other controls (rename once identified).' },
   'EWI-USB':             { mpe:false, breathCC:2,    mono:true, sources:['Breath','Pitchbend','Velocity'], aux:[], note:'Breath on CC2. No per-note expression — single channel wind controller.' },
   'Zefiro Pro':          { mpe:false, breathCC:2,    mono:true, sources:['Breath','Pitchbend','Velocity'], aux:[{label:'Accel X',cc:0},{label:'Accel Y',cc:0},{label:'Accel Z',cc:0}], note:'Breath on CC2. Pro 3-axis accelerometer → 3 aux; CCs not yet documented in Manifold, so assign via Learn.' },
   'Exquis':              { mpe:true,  breathCC:null, sources:['Pressure','Slide','Pitchbend','Velocity'], aux:[{label:'Encoder 1',cc:0},{label:'Encoder 2',cc:0},{label:'Encoder 3',cc:0},{label:'Encoder 4',cc:0}], note:'MPE surface. Four push-encoders → 4 aux; CC numbers depend on your Exquis / BWS config — assign via Learn.' },
   'Sensel Morph':        { mpe:true,  breathCC:null, sources:['Pressure','Slide','Pitchbend','Velocity'], aux:[], note:'High-res MPE pressure surface. Slide on CC74. Swappable overlays — see the Thunder profile.' },
   'Sensel Morph · Thunder':{ mpe:true, breathCC:null, sources:['Pressure','Pitchbend','Velocity'], aux:[], note:'Buchla Thunder overlay. An on-overlay button switches sub-layouts — save one Vane profile per layout.' },
+  'Consort section':     { mpe:false, breathCC:null, mono:true, sources:['Pressure','Slide','Pitchbend','Velocity'], aux:[], note:'One part of a section from Consort (music-suite), or any arranger that gives each part its own channel: set the channel to the part. Its channel pressure is the breath, CC74 the slide, pitch bend at 2 st (it says so with RPN 0). For Consort\'s MPE output use Generic MPE.' },
+  'Keyboard':            { mpe:false, breathCC:null, sources:['Pressure','Pitchbend','Velocity'], aux:[{label:'Mod Wheel',cc:1}], note:'Any MIDI keyboard: velocity, channel aftertouch, pitch bend (2 st), mod wheel on CC1. With no breath controller, Synthetic Breath turns velocity into a breath, and aftertouch adds to it.' },
   'Keystep':             { mpe:false, breathCC:null, sources:['Pitchbend','Velocity'], aux:[{label:'Mod Wheel',cc:1}], note:'Keyboard + touch strips. Mod wheel on CC1, sustain on CC64.' },
   'MicroFreak':          { mpe:false, breathCC:null, sources:['Pressure','Pitchbend','Velocity'], aux:[{label:'Mod Wheel',cc:1}], note:'Keyboard synth that also sends: aftertouch + mod wheel (CC1). (Not yet in Manifold — a good addition.)' },
 };
@@ -2081,7 +2528,10 @@ function probeReadout(){
     const vch = (v.channels&&v.channels.length)? v.channels.join(', ') : '—';
     return `&nbsp;&nbsp;"${v.name}": ${v.created?'created':'<b>NOT created</b>'}, received <b>${Math.round(v.events||0)}</b> (ch ${vch})`;
   }).join('<br>');
-  return `Host stream — events: <b>${Math.round(p.events)}</b>&nbsp;(~${(p.rate||0).toFixed(0)}/s), channels: <b>${chans}</b><br>`
+  const bendLine = `Pitch bend — messages: <b>${Math.round(p.bends||0)}</b>`
+    + (p.bendValue>=0 ? `, last on ch <b>${p.bendCh}</b>: <b>${p.bendValue}</b> (${((p.bendValue-8192)/8192*100).toFixed(0)}%)` : '')
+    + ` · a voice's bend now: <b>${((p.voiceBend||0)*100).toFixed(0)}%</b> · host MPE setup: <b>${p.hostMpe?'yes':'no'}</b> (${Math.round(p.mpeConfigs||0)} msgs)<br>`;
+  return `Host stream — events: <b>${Math.round(p.events)}</b>&nbsp;(~${(p.rate||0).toFixed(0)}/s), channels: <b>${chans}</b><br>` + bendLine
        + `MIDI sources visible (<b>${p.sources.length}</b>):<br>${srcs}`
        + (vps? `<br>Test input ports (route sources to these in your host):<br>${vps}` : '');
 }
@@ -2290,7 +2740,7 @@ Bridge.on('meters',m=>{ Object.assign(state.meters,m); if(!state.sim) tickMeters
 Bridge.on('paramChanged',({id,value})=>{
   if(id==='monoMode'){ mono=value>0.5; const b=$('#monoBtn'); if(b)b.textContent=mono?'Mono':'Poly'; return; }
   if(id in state.patch){ state.patch[id]=value;
-    if(tab==='patch'){ const u=patchUpd[id]; if(u) u(); else renderPatch(); } } });
+    if(tab==='patch'){ const u=patchUpd[id]; if(u) u(); } } });
 Bridge.on('tuningStatus',({connected})=>setMtsLabel(connected));
 // Real output spectrum (log-spaced FFT magnitude bins).
 Bridge.on('spectrum',({bins})=>{ if(Array.isArray(bins)) state.spec=bins; });
@@ -2364,7 +2814,7 @@ function renderStrip(cols){ const svg=$('#wtStrip'); if(!svg)return;
   svg.innerHTML=p; positionStripCursor(state.patch.Morph*((state.wt.frames||1)-1)); }
 function positionStripCursor(frame){ const sc=$('#stripCursor'); if(!sc||!(state.wt.frames>1))return;
   const W=280, cw=W/Math.max(1,state.wt.stripCols||1); sc.setAttribute('x',((frame/(state.wt.frames-1))*(W-cw)).toFixed(1)); }
-Bridge.on('wavetableStrip',({cols,frames})=>{ state.wt.strip=cols; if(typeof frames==='number')state.wt.frames=frames; renderStrip(cols); });
+Bridge.on('wavetableStrip',({cols,frames})=>{ state.wt.strip=cols; if(typeof frames==='number')state.wt.frames=frames; renderStrip(cols); if(typeof vBuildLive==='function'&&V.mode==='play'){ vBuildLive(); vPaintLive(); } });
 // Live frame waveform (current morph position) → the WT display.
 Bridge.on('wavetableWave',({pts,frame,frames})=>{
   const svg=$('#wtWave'); if(!svg||!Array.isArray(pts)||!pts.length)return;
@@ -2375,6 +2825,8 @@ Bridge.on('wavetableWave',({pts,frame,frames})=>{
     +`<path d="${d}" fill="none" stroke="var(--vn-slide)" stroke-width="1.6" stroke-linejoin="round"/>`;
   const fe=$('#wtFrame'); if(fe&&frames>0) fe.textContent=`frame ${(frame||0).toFixed(1)} / ${frames}`;
   positionStripCursor(frame||0); });
+Bridge.on('reedModels',({names})=>{ if(Array.isArray(names)&&names.length>=2){ state.reedModels=names; if(tab==='patch') renderPatch(); } });
+Bridge.on('loadNotice',({text})=>{ if(text) showToast(text, null, null, 9000); });
 Bridge.on('controllerLabel',({name})=>{ if(name)state.controller=name; updateCtrlPill(); buildMeters(); });
 // Live played-note readout (♪) from the engine's last note.
 Bridge.on('voice',({note})=>{ const e=$('#noteRead'); if(e)e.textContent='♪ '+(note||'—'); });
@@ -2398,7 +2850,8 @@ Bridge.on('controllerState',({aux,breathCC,exprCC,controller,rig})=>{ state.aux 
   updateCtrlPill(); buildMeters();
   if(ctrlOpen)renderControllers(); if(tab==='matrix')renderMatrix(); });
 // MIDI probe (diagnostics): host MIDI stats + visible CoreMIDI sources.
-Bridge.on('midiProbe',({events,channels,sources,vports})=>{ const p=state.probe; const now=performance.now();
+Bridge.on('midiProbe',({events,channels,sources,vports,bends,bendCh,bendValue,mpeConfigs,hostMpe,voiceBend})=>{ const p=state.probe; const now=performance.now();
+  Object.assign(p,{bends:bends||0,bendCh:bendCh||0,bendValue:(bendValue===undefined?-1:bendValue),mpeConfigs:mpeConfigs||0,hostMpe:!!hostMpe,voiceBend:voiceBend||0});
   if(p.prevT){ const dt=(now-p.prevT)/1000; if(dt>0) p.rate=Math.max(0,(events-p.prevEvents)/dt); }
   p.prevT=now; p.prevEvents=events;
   p.events=events||0; p.channels=Array.isArray(channels)?channels:[]; p.sources=Array.isArray(sources)?sources:[];
@@ -2452,6 +2905,7 @@ if (!HAS_JUCE) {
     setMeters(m){ Object.assign(state.meters, m); tickMeters(); },
     getPatch(){ return state.patch; },   // current values, so synth-main.js can sync at boot
     getMono(){ return mono; },           // Mono/Poly toggle (declared above, defaults true)
+    getChordSeqs(){ return state.chordSeqs; },   // rotating-chord editor state (boot sync)
     onParam: null,   // synth-main.js sets this: (id, value) => …
     onSend: null,    // synth-main.js sets this: (id, payload) => … — non-param bridge
                      // sends the standalone synth also implements (tuning, panic, …)
@@ -2522,6 +2976,664 @@ setInterval(()=>{
   }));
   tickMeters();
 },40);
+</script>
+<script>
+// ════════════════════════════════════════════════════════════════════════
+//  Play | Design — the panel redesign of 29 November 2026, Phase 1 (panel only, no C++).
+//  Brief: Vane/Vane Design/handoff-2026-11-29/README.md. Parameter ids and choice indices are
+//  untouched: this only reorganises what is drawn, and reuses the controls above (pslider,
+//  wirePatchSlider, the matrix and the preset library).
+// ════════════════════════════════════════════════════════════════════════
+const lsGet=(k,d)=>{ try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch{ return d; } };
+// What the panel remembers about Sounds also goes to the plugin, which keeps it in a file (Vane/Panel.json):
+// a host may reload the page with an empty localStorage, and every host then shares one memory.
+const PSTORE={'vane.sets.v1':'sets','vane.soundinfo.v2':'info','vane.favs.v1':'favs','vane.recent.v1':'recent'};
+const lsSet=(k,v)=>{ try{ localStorage.setItem(k,JSON.stringify(v)); }catch{} if(HAS_JUCE&&PSTORE[k]) Bridge.send('panelStoreSet',{key:k,value:v}); };
+const sgn=(x,d=0)=>(x>=0?'+':'−')+Math.abs(x).toFixed(d);
+const NOTE=['C','D♭','D','E♭','E','F','G♭','G','A♭','A','B♭','B'];
+const noteName=m=>NOTE[((m%12)+12)%12]+(Math.floor(m/12)-1);
+const now=()=>performance.now();
+const V={ mode:'play', section:'source', playedBy:null, side:'A', sides:{A:null,B:null}, undo:{A:[],B:[]},
+  snaps:[], soundName:'', sets:lsGet('vane.sets.v1',{sets:[],cur:-1}), info:lsGet('vane.soundinfo.v2',{}), favs:lsGet('vane.favs.v1',[]), recent:lsGet('vane.recent.v1',[]),
+  facet:{}, sim:!HAS_JUCE && lsGet('vane.sim','wind')!=='off' ? lsGet('vane.sim','wind') : 'off',
+  hist:[], plog:[], lastReal:-1e9, whatWin:null, spec:false, listenOpen:false, played:{lo:null,hi:null}, lastMpe:-1e9, lastVoice:-1e9 };
+// The plugin's copy wins; what only this page had (from before the file existed) is sent up.
+Bridge.on('panelStore',({data})=>{ data=data||{};
+  for(const [k,f] of Object.entries(PSTORE)){
+    if(data[k]!=null){ V[f]=data[k]; try{ localStorage.setItem(k,JSON.stringify(data[k])); }catch{} }
+    else if(lsGet(k,null)!=null) Bridge.send('panelStoreSet',{key:k,value:V[f]}); }
+  if(typeof vRenderPlay==='function') vRenderPlay(); });
+
+// ── Models: what each one draws, and its range. Keyed by NAME (the order differs between builds).
+// Private builds add their own models here (window.VANE_MODEL_INFO). A model this panel does not
+// know draws nothing of its own; its controls stay in Settings › Compatibility.
+const MODEL_INFO=Object.assign({
+  MiniSax:{ range:null, main:['WgEmbouchure','WgReedStiff','WgBreathNoise','WgGrowl'],
+    groups:[{label:'Reed and bore',keys:['WgEmbouchure','WgReedStiff','WgReedAperture','WgBoreDamping','WgBellBright','WgConical','WgBreathNoise','WgGrowl']}] },
+  WindCore:{ range:[30,99], main:['WindMouth','WindAir','WindBite','WindResponse'],
+    groups:WIND.groups.map(g=>({label:g.label,hint:g.hint,keys:WIND.controls.filter(c=>c.group===g.id).map(c=>c.key)})) },
+}, window.VANE_MODEL_INFO||{});
+const WAVETABLE_KEYS=['Morph','PW','Fold','Inharm','Sync','Noise'];
+const modelName=()=>state.reedModels[reedModel()]||'WindCore';
+const isReed=()=>Math.round(state.patch.WaveguideOn)===1;
+const srcName=()=>isReed()?modelName():'Wavetable';
+function modelUses(){ const mi=MODEL_INFO[modelName()]; return mi?mi.groups.flatMap(g=>g.keys):[]; }
+
+// ── Every control Design draws outside WindCore's own table: name, its two ends, one line of meaning.
+const CTL={
+  Morph:['Morph','first frame','last frame','Where in the wavetable the oscillator reads.'],
+  PW:['Pulse width','square','narrow','Squeezes the waveform toward a narrow pulse.'],
+  Fold:['Wavefold','clean','folded','Folds the wave back on itself: more upper harmonics.'],
+  Inharm:['Inharmonicity','harmonic','bell','Stretches the partials away from whole multiples.'],
+  Sync:['Sync','1×','8×','Hard sync to a faster partner: a vocal, tearing sweep.'],
+  Noise:['Noise','none','noisy','Noise mixed with the oscillator.'],
+  WgEmbouchure:['Embouchure','low','high','How firmly the reed is held.'], WgReedStiff:['Reed stiffness','soft','stiff','How hard the reed resists.'],
+  WgReedAperture:['Reed aperture','closed','open','How open the reed tip rests.'], WgBoreDamping:['Bore damping','ringing','damped','How much the bore loses each trip.'],
+  WgBellBright:['Bell brightness','dark','bright','How much treble the bell lets out.'], WgConical:['Conical amount','cylinder','cone','From clarinet-like to saxophone-like.'],
+  WgBreathNoise:['Breath noise','clean','breathy','Air noise in the reed.'], WgGrowl:['Growl','none','growly','A rough modulation, as when humming into the horn.'],
+  Cutoff:['Cutoff','dark','bright','Where the filter starts to cut.'], Reso:['Resonance','flat','ringing','How much the filter rings at its cutoff.'],
+  Vowel:['Open','close','open','How open the vowel is (F1).'], VowFront:['Front','back','front','From oo-like to ee-like (F2).'], VowRound:['Round','spread','rounded','Lip rounding, as in o and u.'],
+  VowelAmt:['Amount','none','full','How strongly the vowel shapes the sound.'], VowelBite:['Bite','soft','sharp','How sharp the vowel resonances are.'], VowelMove:['Move','still','moving','Slow movement of the vowel by itself.'],
+  TrGain:['Gain','silent','loud','Level of the attack sample.'], TrDecay:['Decay','short','long','How long the sample rings.'], TrVar:['Variation','same','varied','A different take at each note.'],
+  TrDyn:['Dynamics','fixed','follows','How much the sample follows how hard you start.'], TrReso:['Resonate','dry','resonant','Runs the sample through the note’s pitch resonator.'],
+  TrDamp:['Damping','ringing','damped','How fast that resonance dies.'], TrMorph:['Morph','sudden','gradual','How the sample hands over to the sound.'],
+  RoomMix:['Room','off','wet','The space the instrument sounds in, as a close microphone hears it.'], RoomSize:['Size','booth','hall','How big the room is.'], RoomTone:['Tone','dark','bright','The colour of the room’s walls.'],
+  Output:['Output','silent','full','Vane’s output level.'], VelVCA:['Velocity to level','none','full','How much key velocity sets loudness.'],
+  Glide:['Portamento','off','slow','Time (or rate) of the slide between notes.'], UniDet:['Unison detune','in tune','wide','How far the unison voices spread.'], UniWid:['Unison width','mono','wide','How far apart they sit in stereo.'],
+  MasterTune:['Master tune','−100 c','+100 c','Moves the whole instrument.'], Detune:['Fine tune','−100 c','+100 c','Fine tuning of this Sound.'],
+  Transpose:['Transpose','−24 st','+24 st','Moves every note by whole semitones before tuning. Wind controllers send written pitch: a tenor sound needs −14, an alto −9, a soprano −2.'],
+  SbAtk:['Breath attack','fast','slow','How fast the keyboard breath rises.'], SbDec:['Breath decay','fast','slow','How fast it falls to sustain.'],
+  SbSus:['Breath sustain','none','full','The breath a held key keeps.'], SbRel:['Breath release','fast','slow','How fast it stops after the key.'],
+  VoicePitchSlew:['Voice pitch slew','quick','smooth','How smoothly the instrument follows your sung pitch.'], VoicePitchBend:['Voice pitch bend','locked','free','How much of your pitch’s wander is heard.'],
+  VoiceTranspose:['Voice transpose','−36 st','+36 st','Moves your sung notes.'], VoiceVowel:['Voice vowel','off','strong','Your vowel shapes the sound.'],
+  VoiceUpper:['Voice upper formants','two only','all four','Adds your third and fourth formants.'], VoiceBreath:['Voice breath follow','off','full','Your loudness is the breath.'],
+  VoiceChiff:['Voice onset noise','as Chiff','strong','Extra air at each consonant.'],
+  KeepCC:['Keep CC','off','CC127','A pedal or button on this CC keeps the last phrase when it goes to 64 or more. 0 is off.'],
+  PBRange:['Note bend range','±1 st','±96 st','How far a note bends at full per-note bend (MPE member channels). Match your controller; 48 is the MPE standard.'],
+  PBRangeStd:['Master bend range','±1 st','±96 st','How far the master channel and standard (non-MPE) channels bend. MIDI’s default is 2.'],
+};
+const CHOICE={ Mode:['Filter mode',['Low-pass','Band-pass','High-pass']], NoiseType:['Noise type',['White','Pink','Brown']], VowelEn:['Vowel filter',['Off','On']],
+  VowelMode:['Vowel filter mode',['Vowel','Wah']], SbMode:['Keyboard breath',['Off','Auto','Always']], UniVox:['Unison',['1','2','3','4','6']], UniMode:['Unison mode',['Detune','Chord']],
+  GlideMode:['Portamento mode',['Time','Rate']], GlideCurve:['Portamento curve',['Lin','Exp','RC','Béz']], TrTrigger:['Sample trigger',['Always','Non-legato']],
+  TrFilt:['Through the filter',['Off','On']], VoiceTongue:['Voice tongue',['Off','On']], VoicePitch:['Voice pitch',['Off','Notes','Follow']], VoiceMidiOut:['Voice MIDI out',['Off','On']] };
+// A build may add its own choices, control text and models before this script runs:
+// window.VANE_CHOICE {key:[label,[names]]}, window.VANE_CTL {key:{label,lo,hi,says}}, window.VANE_MODEL_INFO (above).
+Object.assign(CHOICE, window.VANE_CHOICE||{});
+// Longer notes, behind "more" (from the previous panel's paragraphs).
+const MORE={
+  SbMode:'A sequencer, a piano roll and most keyboards send notes but no breath. This blows the reed with an envelope instead. Auto steps aside as soon as a real breath, expression or pressure message arrives; it joins the same maximum as every other breath source.',
+  VoiceTongue:'On: the sound stops while your mouth is closed and starts again at each consonant ("t", "k", "p"). With no voice there is no sound.',
+  VoicePitch:'Notes: a new note at each sung note. Follow: the instrument follows your pitch continuously, smoothed by Voice pitch slew.',
+  VoiceMidiOut:'Sends what your voice plays out on channel 1: notes and bends, loudness as CC2, vowel as CC74, consonant brightness as CC71.',
+  RoomMix:'Early reflections and a short tail. Acoustic models sound much more like a real instrument with a little room. 0 is off.',
+};
+function ctlInfo(key){ const x=(window.VANE_CTL||{})[key]; if(x) return x; const w=WIND_BY_KEY[key]; if(w) return {label:w.label,lo:w.lo,hi:w.hi,says:w.says};
+  const c=CTL[key]; if(c) return {label:c[0],lo:c[1],hi:c[2],says:c[3]+(MORE[key]?' '+MORE[key]:'')};
+  const ch=CHOICE[key]; if(ch) return {label:ch[0],lo:'',hi:'',says:MORE[key]||''};
+  return {label:key,lo:'',hi:'',says:''}; }
+
+// ── Dimming: a control that exists but can't act now says why (it is never hidden for that).
+const DIM={
+  WindBloom:P=>P.WindResponse<0.02?'needs Response above even':'', WindVibRate:P=>P.WindVibrato<0.01?'Vibrato is off':'',
+  WindChiffColor:P=>P.WindChiff<0.01?'Chiff is off':'', WindMouth:P=>P.WindMouthDepth<0.01?'Mouth strength is 0':'',
+  RoomSize:P=>P.RoomMix<0.005?'Room is off':'', RoomTone:P=>P.RoomMix<0.005?'Room is off':'',
+  SbAtk:P=>Math.round(P.SbMode)===0?'keyboard breath is off':'', SbDec:P=>Math.round(P.SbMode)===0?'keyboard breath is off':'',
+  SbSus:P=>Math.round(P.SbMode)===0?'keyboard breath is off':'', SbRel:P=>Math.round(P.SbMode)===0?'keyboard breath is off':'',
+  VoicePitchSlew:P=>Math.round(P.VoicePitch)===0?'Voice pitch is off':'', VoicePitchBend:P=>Math.round(P.VoicePitch)===0?'Voice pitch is off':'',
+  VoiceTranspose:P=>Math.round(P.VoicePitch)===0?'Voice pitch is off':'', VoiceUpper:P=>P.VoiceVowel<0.025?'Voice vowel is off':'',
+  UniDet:P=>Math.round(P.UniVox)===0?'one voice: nothing to detune':'', UniWid:P=>Math.round(P.UniVox)===0?'one voice: nothing to spread':'',
+  TrGain:P=>Math.round(P.TrChoice)===0?'no sample chosen':'', TrDecay:P=>Math.round(P.TrChoice)===0?'no sample chosen':'',
+  TrVar:P=>Math.round(P.TrChoice)===0?'no sample chosen':'', TrDyn:P=>Math.round(P.TrChoice)===0?'no sample chosen':'',
+  TrReso:P=>Math.round(P.TrChoice)===0?'no sample chosen':'', TrDamp:P=>Math.round(P.TrChoice)===0?'no sample chosen':'', TrMorph:P=>Math.round(P.TrChoice)===0?'no sample chosen':'',
+  Vowel:P=>Math.round(P.VowelEn)===0?'Vowel filter is off':'', VowFront:P=>Math.round(P.VowelEn)===0?'Vowel filter is off':'', VowRound:P=>Math.round(P.VowelEn)===0?'Vowel filter is off':'',
+  VowelAmt:P=>Math.round(P.VowelEn)===0?'Vowel filter is off':'', VowelBite:P=>Math.round(P.VowelEn)===0?'Vowel filter is off':'', VowelMove:P=>Math.round(P.VowelEn)===0?'Vowel filter is off':'',
+};
+function updateDims(){ document.querySelectorAll('#tabbody .vc[data-pk],#vSheetBody .vc[data-pk]').forEach(el=>{
+  const f=DIM[el.dataset.pk], why=f?f(state.patch):''; el.classList.toggle('dim',!!why);
+  const w=el.querySelector('.why'); if(w) w.textContent=why; }); }
+
+// ── Routes: which sources move a control (matrix slots), for rings and the live tiles.
+const KEY_DEST={Cutoff:'Cutoff',Reso:'Reso',Morph:'Morph',PW:'PW',Fold:'Fold',Noise:'Noise',Inharm:'Inharm',Sync:'Sync',UniDet:'Uni Detune',Vowel:'Vowel',
+  WgEmbouchure:'Wg Embouchure',WgReedStiff:'Wg Reed Stiff',WgReedAperture:'Wg Aperture',WgBoreDamping:'Wg Damping',WgBellBright:'Wg Bell',WgConical:'Wg Conical',
+  WgBreathNoise:'Wg Breath Noise',WgGrowl:'Wg Growl',WindMouth:'Wind Mouth',WindMouthDepth:'Wind Mouth Strength',WindBodySize:'Wind Body Size',
+  WindResponse:'Wind Response',WindAir:'Wind Air',WindBell:'Wind Bell',WindVibrato:'Wind Vibrato'};
+const DEST_KEY=Object.fromEntries(Object.entries(KEY_DEST).map(([k,d])=>[d,k]));
+const MODOUT_IDX={Cutoff:0,Reso:1,Morph:4,PW:6,Noise:7,Fold:8,Inharm:9,Sync:10,Vowel:13};
+const SRC_INK={Breath:'--vn-breath-ink',Expression:'--vn-expr-ink',Pressure:'--vn-pressure-ink',Slide:'--vn-slide-ink',Pitchbend:'--vn-bend-ink'};
+function routesTo(key){ const d=KEY_DEST[key]; if(!d) return []; const di=DESTS.indexOf(d);
+  return state.slots.filter(s=>s.src>0&&s.on&&s.dst===di&&Math.abs(s.amt)>1e-4).map(s=>({src:SOURCES[s.src],amt:s.amt})); }
+function srcLevel(src,vo){ if(vo){ if(src==='Pressure')return vo.pressure||0; if(src==='Slide')return vo.slide??0.5; }
+  const m=state.meters; if(src==='Pitchbend') return Math.abs((m.Pitchbend??0.5)-0.5)*2; return m[src]||0; }
+function markRoutes(){ document.querySelectorAll('#tabbody .vc[data-pk]').forEach(el=>{
+  const r=routesTo(el.dataset.pk); el.classList.toggle('routed',r.length>0);
+  const rt=el.querySelector('.rt');
+  if(r.length){ el.style.setProperty('--ring',`var(${SRC_COLOR[r[0].src]||'--vn-muted'})`); el.style.setProperty('--ring-ink',`var(${SRC_INK[r[0].src]||'--vn-text-2'})`);
+    if(rt) rt.textContent=r.map(x=>x.src+' '+sgn(x.amt,2)).join(' · '); } else if(rt) rt.textContent=''; }); }
+
+// ── Control builders (text behind a tap on the name; one line of ends, value, dim reason).
+function vctl(key,color='--vn-breath'){ const i=ctlInfo(key);
+  return `<div class="pslider vc" data-pk="${key}">
+    <div class="top"><button class="lbl" onclick="vInfo('${key}')" aria-label="${escH(i.label)}: what it does">${escH(i.label)} <span class="rt"></span></button>
+      <span class="valwrap"><button class="stepper" data-step="-1" aria-label="decrease ${escH(i.label)}">−</button>
+        <span class="val num" tabindex="0">…</span><button class="stepper" data-step="1" aria-label="increase ${escH(i.label)}">+</button></span></div>
+    <div class="track" role="slider" aria-label="${escH(i.label)}${i.lo?', from '+escH(i.lo)+' to '+escH(i.hi):''}"><div class="fill" style="background:var(${color})"></div><div class="thumb" style="border-color:var(${color})"></div></div>
+    <div class="ends"><span>${escH(i.lo)}</span><span class="why"></span><span>${escH(i.hi)}</span></div></div>`; }
+function vchoice(key,opts){ const c=CHOICE[key]; const names=opts||c[1]; const cur=Math.round(state.patch[key]||0);
+  return `<div class="dchoice" data-ck="${key}"><button class="lbl vc-lbl" style="border:0;background:none;padding:0;min-height:32px;cursor:pointer;font:inherit;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--vn-text)" onclick="vInfo('${key}')">${escH(c[0])}</button>
+    <div class="vseg">${names.map((n,i)=>`<button class="${cur===i?'active':''}" onclick="vChoose('${key}',${i})">${escH(n)}</button>`).join('')}</div></div>`; }
+function vChoose(key,i){ setChoice(key,i); }   // a deliberate choice may change what is drawn (setChoice re-renders)
+function offLine(what){ return `<p class="dline">${what} is off; turn it on to see its controls.</p>`; }
+function group(label,body,hint){ return `<div class="dgroup"><span class="eyebrow">${escH(label)}</span>${body}</div>`; }
+
+// ── Undo: every parameter change from the panel, one step per gesture (a drag, a tap, a key).
+// Bridge.send is the one path every control takes, so the history sits there.
+Object.assign(state.patch,{PBRange:48,PBRangeStd:2,KeepCC:0}); Object.assign(RANGE,{PBRange:[1,96,1],PBRangeStd:[1,96,1],KeepCC:[0,127,1]});
+FMT.KeepCC=v=>Math.round(v)===0?'off':'CC'+Math.round(v);
+FMT.PBRange=v=>'±'+Math.round(v)+' st'; FMT.PBRangeStd=v=>'±'+Math.round(v)+' st';
+const shadow={...state.patch}; let shadowSlots=state.slots.map(s=>({...s})); let _grp=0, _replay=false;
+document.addEventListener('pointerdown',()=>{ _grp++; },true);
+document.addEventListener('keydown',()=>{ _grp++; },true);
+// One step per gesture: a drag on one control (or one route) stays one step however long it lasts;
+// several controls set by one action within 60 ms (a source change, a vowel preset) are one step too.
+function stepFor(key){ const st=V.undo[V.side], top=st[st.length-1], t=now();
+  if(top && top.g===_grp && (top.k.has(key) || t-top.t<60)) { top.t=t; top.k.add(key); return top; }
+  const s={g:_grp,t,p:{},sl:{},k:new Set([key])}; st.push(s); if(st.length>200) st.shift(); return s; }
+const _vSend=Bridge.send.bind(Bridge);
+Bridge.send=(id,p)=>{
+  if(!_replay && p){
+    if((id==='setParam'||id==='resetParam') && p.id in state.patch){ const s=stepFor(p.id); if(s.p[p.id]===undefined) s.p[p.id]=shadow[p.id]??state.patch[p.id]; }
+    else if(id==='slotEdit' && typeof p.slot==='number'){ const s=stepFor('slot'+p.slot); if(s.sl[p.slot]===undefined) s.sl[p.slot]={...shadowSlots[p.slot]}; }
+  }
+  if(id==='setParam' && p && p.id in state.patch){ shadow[p.id]=p.value; V.plog.push({t:now(),k:p.id,v:p.value}); if(DIM_DEPS.has(p.id)) setTimeout(updateDims,0); }
+  if(id==='slotEdit' && p && typeof p.slot==='number') shadowSlots[p.slot]={...state.slots[p.slot]};
+  _vSend(id,p); if(id==='setParam'||id==='slotEdit'||id==='resetParam') vPaintTop();
+};
+function recordUndo(){}   // the old one-step undo; the history above replaces it
+function doUndo(){ const st=V.undo[V.side]; const s=st.pop(); if(!s){ vPaintTop(); return false; }
+  _replay=true;
+  for(const k in s.p){ const v=s.p[k]; if(v===undefined) continue; state.patch[k]=v; Bridge.send('setParam',{id:k,value:v}); shadow[k]=v; }
+  for(const i in s.sl){ Object.assign(state.slots[i],s.sl[i]); pushSlot(+i); shadowSlots[i]={...state.slots[i]}; }
+  _replay=false; markDirty(); render(); vPaintTop(); vRenderPlay(); showToast('Undone · '+st.length+' left'); return true; }
+Bridge.on('paramChanged',({id,value})=>{ if(id in state.patch){ shadow[id]=value; V.plog.push({t:now(),k:id,v:value});
+  if(DIM_DEPS.has(id)) updateDims(); if(id==='WaveguideOn'||id==='WgModel'){ vRenderPlay(); if(tab==='patch') renderPatch(); } } });
+const DIM_DEPS=new Set(['WindResponse','WindVibrato','WindChiff','WindMouthDepth','RoomMix','SbMode','VoicePitch','VoiceVowel','UniVox','TrChoice','VowelEn']);
+Bridge.on('modOut',()=>{ V.gotModOut=true; });
+Bridge.on('slotState',()=>{ shadowSlots=state.slots.map(s=>({...s})); markRoutes(); });
+
+// ── A/B and snapshots, in the panel: switching sends the values that differ (a burst of setParam).
+// A C++ state swap would be click-free on a held note; this may click (noted in the PR).
+function vCapture(){ return {patch:{...state.patch},slots:state.slots.map(s=>({...s})),mono}; }
+function vApply(d,record){ if(!record) _replay=true; else _grp++;
+  for(const k in d.patch){ if(state.patch[k]!==d.patch[k]){ state.patch[k]=d.patch[k]; Bridge.send('setParam',{id:k,value:d.patch[k]}); shadow[k]=d.patch[k]; } }
+  d.slots.forEach((s,i)=>{ if(JSON.stringify(s)!==JSON.stringify(state.slots[i])){ Object.assign(state.slots[i],s); pushSlot(i); shadowSlots[i]={...s}; } });
+  if(d.mono!==mono) toggleMono();
+  _replay=false; render(); vRenderPlay(); vPaintTop(); }
+function vSide(x){ if(x===V.side) return; V.sides[V.side]=vCapture(); const target=V.sides[x]||vCapture(); V.side=x; vApply(target,false); markDirty(); }
+function vSnapshot(){ const d=new Date(); const n=V.snaps.length+1;
+  V.snaps.push({name:'Snapshot '+n,at:d.toTimeString().slice(0,5),data:vCapture()}); vPaintTop(); vOpenSnaps(); }
+function vOpenSnaps(){ vSheet('Snapshots of '+escH(V.soundName||'this Sound'), V.snaps.length
+  ? `<div class="vrows">${V.snaps.map((s,i)=>`<div class="vrow"><div class="t"><b>${escH(s.name)}</b><span>${s.at}</span></div>
+      <button class="vb" onclick="vApply(V.snaps[${i}].data,true);markDirty();vCloseSheet()">Restore</button>
+      <button class="vb quiet" onclick="vApply(V.snaps[${i}].data,true);vCloseSheet();savePreset()">Save as a Sound</button></div>`).join('')}</div>
+     <p class="dline" style="margin-top:12px">Snapshots last until Vane closes. Restoring one is a step you can undo.</p>`
+  : '<p class="dline">No snapshots yet.</p>'); }
+
+// ── The current Sound, and what it is.
+function curSoundName(){ const e=$('#presetName'); return (e&&e.textContent)||'Unsaved Sound'; }
+function tuningShort(){ const t=tuningState; if(t.source==='off') return '12-TET'; if(t.source==='internal') return sourceName(); return state.mts?(t.name||'MTS-ESP'):'12-TET (no master)'; }
+function isMpeNow(){ const p=state.probe||{}; return !!(p.hostMpe||p.mpeConfigs>0) || now()-V.lastMpe<3000 || V.sim==='mpe'; }
+function ctrlKind(){ const c=typeof catEntry==='function'?catEntry(state.controller):null; if(!c) return '';
+  if(c.mono||c.breathCC) return 'breath'; if(c.mpe) return 'mpe'; return 'keys'; }
+function derivePlayedBy(){ const P=state.patch;
+  if(isFx()) return 'voice';   // Vane FX: the audio on its track plays it, whatever else is connected
+  if(Math.round(P.VoiceTongue||0)===1||Math.round(P.VoicePitch||0)!==0) return 'voice';
+  const k=ctrlKind(); if(k) return k; if(isMpeNow()) return 'mpe'; if(Math.round(P.SbMode)===2) return 'keys'; return 'breath'; }
+const PLAYED={breath:'breath',keys:'keys',mpe:'touch (MPE)',voice:'voice'};
+function soundSummary(){ const P=state.patch, pb=derivePlayedBy(); return {source:srcName(),tuning:tuningShort(),playedBy:PLAYED[pb],
+  room:P.RoomMix<0.005?'Room off':'Room '+Math.round(P.RoomMix*100)+'%', mpe:pb==='mpe', controller:state.controller||''}; }
+// The controller a Sound was saved with arrives after it loads: describe the Sound again then.
+['controllerLabel','controllerState'].forEach(ev=>Bridge.on(ev,()=>{ const n=curSoundName(); if(V.info[n]&&V.soundName===n){ V.info[n]=soundSummary(); lsSet('vane.soundinfo.v2',V.info); V.playedBy=derivePlayedBy(); vRenderPlay(); } }));
+function setMembers(){ const st=V.sets.sets[V.sets.cur]; return st?st.items.filter(n=>PRESETS.some(p=>p.name===n)):PRESETS.map(p=>p.name); }
+function setName(){ const st=V.sets.sets[V.sets.cur]; return st?st.name:'All sounds'; }
+function loadSoundByName(n){ const i=PRESETS.findIndex(p=>p.name===n); if(i<0) return;
+  selPreset=i; $('#presetName').textContent=PRESETS[i].name; state.dirty=false; $('#unsaved').classList.remove('on');
+  Bridge.send('presetLoad',{id:i}); if(!HAS_JUCE) loadStandalonePresetData(PRESETS[i].data); vSoundChanged(); }
+function vStep(d){ const m=setMembers(); if(!m.length) return; let i=m.indexOf(curSoundName()); i=i<0?0:(i+d+m.length)%m.length; loadSoundByName(m[i]); }
+// A new Sound: fresh A/B, history and Played by, and its description remembered for the set row.
+let _settle=null;
+function vSoundChanged(){ V.undo={A:[],B:[]}; V.sides={A:null,B:null}; V.side='A'; V.snaps=[]; V.playedBy=null;
+  clearTimeout(_settle); _settle=setTimeout(()=>{ V.soundName=curSoundName(); V.playedBy=derivePlayedBy();
+    V.info[V.soundName]=soundSummary(); lsSet('vane.soundinfo.v2',V.info); vNoteRecent(V.soundName); render(); vRenderPlay(); vPaintTop(); },700);
+  vPaintTop(); vRenderPlay(); }
+Bridge.on('presetList',()=>{ if(curSoundName()!==V.soundName) vSoundChanged(); else vRenderPlay(); });
+const _setSource=setSource; setSource=function(i){ _setSource(i); vRenderPlay(); };
+const _commitSave=commitSave; commitSave=function(){ _commitSave(); vSoundChanged(); };
+
+// ── Mode and top bar.
+function vSetMode(m){ V.mode=m; $('#vshell').dataset.mode=m; $('#vmPlay').classList.toggle('active',m==='play'); $('#vmDesign').classList.toggle('active',m==='design');
+  if(m==='design'){ if(!V.playedBy) V.playedBy=derivePlayedBy(); vSection(V.section); vRenderListen(); } else vRenderPlay(); }
+function vPaintTop(){ const n=$('#vDName'); if(n) n.textContent=curSoundName(); const e=$('#vEdited'); if(e) e.classList.toggle('on',!!state.dirty);
+  const u=V.undo[V.side].length; $('#vUndoN').textContent=u?String(u):''; $('#vUndo').disabled=!u; $('#vSnapN').textContent=V.snaps.length?String(V.snaps.length):'';
+  $('#vA').classList.toggle('active',V.side==='A'); $('#vB').classList.toggle('active',V.side==='B');
+  const sl=$('#vSetLine'); if(sl) sl.innerHTML=`Set: <b>${escH(setName())}</b> · ${escH(inputLine())}`; }
+function inputLine(){ const c=state.controller||'a controller'; return c+(isMpeNow()?' (MPE)':'')+' → Vane'; }
+const _markDirty=markDirty; markDirty=function(){ _markDirty(); const e=$('#vEdited'); if(e) e.classList.add('on'); };
+
+// ── Play ────────────────────────────────────────────────────────────────
+const LIGHTS=[['Notes','--vn-expr'],['Breath','--vn-breath'],['Bend','--vn-bend'],['Slide','--vn-slide'],['Pressure','--vn-pressure']];
+function vRenderPlay(){ if(!$('#vplay')) return; const S=soundSummary(), m=setMembers(), cur=curSoundName(), pos=m.indexOf(cur);
+  $('#vLights').innerHTML=LIGHTS.map(([n,c])=>`<span class="vlight" data-l="${n}" style="--c:var(${c})"><i></i><span>${n}</span></span>`).join('');
+  $('#vOver').textContent=(pos>=0?(pos+1)+' of '+m.length:'not in this set')+' · played by '+(isFx()&&S.playedBy==='voice'?'audio in':S.playedBy);
+  $('#vBig').textContent=cur;
+  { const b=$('#vBigStar'), on=V.favs.includes(cur), saved=PRESETS.some(p=>p.name===cur); b.hidden=!saved; b.textContent=on?'★':'☆'; b.classList.toggle('on',on);
+    b.setAttribute('aria-pressed',on); b.setAttribute('aria-label',(on?'Remove ':'Add ')+cur+(on?' from':' to')+' favourites'); }
+  $('#vSrc').textContent=isReed()?S.source+' · reed model'+(S.mpe?' · a reed per note':''):'Wavetable · '+(state.wt.name||'Harmonic Stack')+(S.mpe?' · poly, per-note expression':'');
+  $('#vChips').innerHTML=`<span class="vchip">Tuning · ${escH(S.tuning)}</span><span class="vchip" id="vBendChip">Bend · ${S.mpe?'per note':'from the controller'}</span>
+    <span class="vchip">${S.room}</span><span class="vchip warn" id="vNeedsAudio" style="visibility:hidden">needs audio in</span>`;
+  vBuildLive(); vBuildPerf(); vBuildRange();
+  $('#vSetBtn').textContent=setName()+' · '+(pos>=0?(pos+1)+' of '+m.length:m.length+' Sounds');
+  { const quick=(V.favs.length?V.favs:V.recent).filter(n=>n!==cur&&PRESETS.some(p=>p.name===n)).slice(0,5);
+    $('#vQuick').innerHTML=quick.map(n=>`<button class="vb quiet" onclick="loadSoundByName(${JSON.stringify(n).replace(/"/g,'&quot;')})">${V.favs.includes(n)?'★ ':''}<span>${escH(n)}</span></button>`).join(''); }
+  vPaintTop(); vPaintLights(); vPaintLive(); vPaintPerf(); vPaintRange(); }   // painted once even when nothing is arriving
+function diffText(o,S){ const d=[]; if(o.source!==S.source) d.push(o.source); if(o.tuning!==S.tuning) d.push(o.tuning);
+  if(!!o.mpe!==!!S.mpe) d.push(o.mpe?'per-note bend':'bend from the controller'); if(o.playedBy!==S.playedBy) d.push('by '+o.playedBy);
+  return d.length?'changes: '+d.join(', '):'same setup'; }
+// Live controls: declared per Sound (LIVE_BY_SOUND), else the four most-routed, else the model's first four.
+const LIVE_BY_SOUND=Object.assign({ 'Dio Smoothie':['Cutoff','Morph','Fold','Noise'], 'Dio Smoothie Dry':['Cutoff','Morph','Fold','Noise'],
+  'Dio WindCore Reed':['WindMouth','WindAir','WindVibrato','WindBloom'] }, window.VANE_LIVE_BY_SOUND||{});
+function liveKeys(){ const declared=LIVE_BY_SOUND[curSoundName()]; const drawable=k=>RANGE[k]&&(isReed()?(modelUses().includes(k)||!/^Wind|^Wg/.test(k)):!/^Wind|^Wg/.test(k));
+  // A declared control shows only while a route moves it: at 0 with nothing routed, it is not part of playing.
+  const moved=k=>routesTo(k).some(x=>Math.abs(x.amt)>0.01);
+  const dec=(declared||[]).filter(k=>drawable(k)&&moved(k)); if(dec.length) return dec.slice(0,4);
+  const w={}; state.slots.forEach(s=>{ if(s.src>0&&s.on&&Math.abs(s.amt)>0.01){ const k=DEST_KEY[DESTS[s.dst]]; if(k&&drawable(k)) w[k]=(w[k]||0)+Math.abs(s.amt); } });
+  // Only what playing moves: a value set in the Sound stays in Design.
+  return Object.keys(w).sort((a,b)=>w[b]-w[a]).slice(0,4); }
+let _liveKeys=[];
+function vBuildLive(){ _liveKeys=liveKeys(); const L=$('#vLive'); L.classList.toggle('none',!_liveKeys.length);
+  L.innerHTML=_liveKeys.length?_liveKeys.map(k=>`<div class="vtile ${k==='Morph'&&scanCols()?'scan':''}" data-lk="${k}"><span class="h"><b>${escH(ctlInfo(k).label)}</b><span class="v">…</span></span>
+  ${k==='Morph'&&scanCols()?vScanSvg():'<span class="vbar"><i></i></span>'}<span class="s">…</span></div>`).join('')
+  :'<p class="dline vnolive">Nothing in this Sound moves while you play. Design › Playing routes breath, bend or touch to it.</p>'; }
+// Morph moved while playing: the table itself, with the frames being played.
+function scanCols(){ const c=state.wt&&state.wt.strip; return !isReed()&&Array.isArray(c)&&c.length>1?c:null; }
+function vScanSvg(){ const cols=scanCols(), W=280, H=40, mid=H/2, amp=H*0.42, n=cols.length, cw=W/n; let p='';
+  for(let c=0;c<n;c++){ const col=cols[c]||[]; let d=''; for(let i=0;i<col.length;i++){ const x=c*cw+(i/Math.max(1,col.length-1))*cw*0.86+cw*0.07, y=mid-clamp(col[i],-1,1)*amp; d+=(i?'L':'M')+x.toFixed(1)+','+y.toFixed(1); }
+    p+=`<path d="${d}" fill="none" stroke="var(--vn-muted)" stroke-width="1" vector-effect="non-scaling-stroke" opacity="0.8"/>`; }
+  return `<svg class="vscan" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${p}<rect class="cur" x="0" y="0" width="${cw.toFixed(1)}" height="${H}" rx="3"/></svg>`; }
+function vPaintScan(el,lo,hi,col){ const r=el.querySelector('.vscan .cur'); if(!r) return; const n=scanCols().length, W=280, cw=W/n;
+  r.setAttribute('x',(lo*(W-cw)).toFixed(1)); r.setAttribute('width',(cw+(hi-lo)*(W-cw)).toFixed(1)); r.style.fill=`var(${col})`; }
+function vPaintLive(){ const vs=(state.voices||[]).filter(v=>v.hz>16), mpe=isMpeNow()&&vs.length>0;
+  document.querySelectorAll('#vLive .vtile').forEach(el=>{ const k=el.dataset.lk, base=toNorm(k,state.patch[k]), r=routesTo(k);
+    const bar=el.querySelector('.vbar i')||{style:{}}, v=el.querySelector('.v'), s=el.querySelector('.s');
+    const perVoice=r.some(x=>x.src==='Pressure'||x.src==='Slide');
+    if(mpe&&perVoice){ const vals=vs.map(vo=>clamp(base+r.reduce((a,x)=>a+x.amt*srcLevel(x.src,vo),0),0,1));
+      const lo=Math.min(...vals), hi=Math.max(...vals); bar.style.left=(lo*100)+'%'; bar.style.width=Math.max(2,(hi-lo)*100)+'%';
+      const src=r.find(x=>x.src==='Pressure'||x.src==='Slide').src; bar.style.background=`var(${SRC_COLOR[src]})`; el.style.borderColor=`var(${SRC_COLOR[src]})`;
+      v.textContent=lo.toFixed(2)+'–'+hi.toFixed(2); if(el.classList.contains('scan')) vPaintScan(el,lo,hi,SRC_COLOR[src]); s.textContent='per voice, from '+src.toLowerCase(); s.style.color=`var(${SRC_INK[src]})`; return; }
+    let mod=0, top=null, topV=0;
+    if(MODOUT_IDX[k]!=null&&V.gotModOut&&state.modOut.length>MODOUT_IDX[k]) mod=state.modOut[MODOUT_IDX[k]]||0;   // the engine's own sum when it reports one
+    else mod=r.reduce((a,x)=>a+x.amt*srcLevel(x.src),0);
+    r.forEach(x=>{ const c=Math.abs(x.amt*srcLevel(x.src)); if(c>topV){ topV=c; top=x.src; } });
+    const val=clamp(base+mod,0,1), active=r.length&&Math.abs(mod)>0.02;
+    v.textContent=(FMT[k]||FMT.default)(toVal(k,val));
+    const col=active&&top?SRC_COLOR[top]:'--vn-muted';
+    if(el.classList.contains('scan')) vPaintScan(el,val,val,col); else { bar.style.left='0'; bar.style.width=(val*100)+'%'; bar.style.background=`var(${col})`; } el.style.borderColor=active&&top?`var(${col})`:'var(--vn-line-soft)';
+    s.textContent=r.length?(active?'moved by '+top+' now':'routed from '+r.map(x=>x.src).join(', ')):'set in the Sound';
+    s.style.color=active&&top?`var(${SRC_INK[top]||'--vn-text-2'})`:'var(--vn-text-2)'; }); }
+// Performance strip: mono (breath trace, bend, small bars, Sounding) or MPE (a lane per voice), decided by what arrives.
+const VCOL=['--vn-breath','--vn-pressure','--vn-expr','--vn-slide','--vn-bend','--vn-vel','--vn-breath-ink','--vn-pressure-ink'];
+let _perfMpe=null;
+function vBuildPerf(){ _perfMpe=isMpeNow(); const lanes=Array.from({length:4},(_,i)=>`<div class="vlane off" data-vl="${i}"><i style="background:var(${VCOL[i]})"></i><span class="nm"></span><span class="vbar"><i style="background:var(${VCOL[i]})"></i></span><span class="bc"></span></div>`).join('');
+  $('#vPerf').innerHTML=`<svg viewBox="0 0 480 84" preserveAspectRatio="none" id="vTrace" aria-label="The last 8 seconds"></svg>
+    ${_perfMpe?`<div class="vlanes" style="grid-column:span 2">${lanes}<div class="vmore" id="vMore"></div></div>`
+    :`<div class="vstreams">${['Bend','Slide','Pressure','Velocity'].map(n=>`<div class="vstream" data-st="${n}"><span>${n}</span><span class="vbar"><i></i></span></div>`).join('')}</div>
+      <div class="vsounding"><span class="lab">Sounding</span><span class="nn" id="vNN">—</span><span class="cc" id="vCC">rest</span></div>`}`; }
+// A voice's pitch, split into its tuning's offset and its own bend (cents from 12-TET).
+// A voice's pitch: "hz" is its note as tuned, without bend; "bendSt" is its bend in semitones (note bend plus
+// the master channel's share). A plugin that sends no bendSt gets an estimate from the -1..1 "bend".
+function bendSemis(v){ return typeof v.bendSt==='number'?v.bendSt:(v.bend||0)*(isMpeNow()?(state.patch.PBRange||48):(state.patch.PBRangeStd||2)); }
+function pitchParts(hz,bst=0){ const m0=69+12*Math.log2(hz/440), r=Math.round(m0), pc=((r%12)+12)%12, t=tuningState;
+  const tuned=t.source!=='off'&&t.devTable&&t.devTable.length===12&&!(t.source==='mts'&&!state.mts);
+  const dev=tuned?(+t.devTable[pc]||0):0; return {m:m0+bst, r, name:noteName(r), dev, bend:(m0-r)*100-dev+bst*100, tuned}; }
+const vPitch=v=>pitchParts(v.hz,bendSemis(v));
+function vPaintPerf(){ if(isMpeNow()!==_perfMpe) vBuildPerf();   // inside the strip's fixed box only
+  const H=V.hist, n=H.length, W=480, y=v=>80-clamp(v,0,1)*74, t1=now(), t0=t1-8000;
+  const xs=h=>((h.t-t0)/8000*W).toFixed(1); let g='';
+  if(!_perfMpe){ const b=H.map(h=>xs(h)+','+y(h.breath).toFixed(1)).join(' '), pb=H.map(h=>xs(h)+','+(42-h.bend*36).toFixed(1)).join(' ');
+    g=`<line vector-effect="non-scaling-stroke" x1="0" x2="${W}" y1="42" y2="42" stroke="var(--vn-line)" stroke-width="1"/><polyline vector-effect="non-scaling-stroke" points="${pb}" fill="none" stroke="var(--vn-bend)" stroke-width="1.6"/>
+       <polyline vector-effect="non-scaling-stroke" points="${b}" fill="none" stroke="var(--vn-breath)" stroke-width="2.6" stroke-linejoin="round"/>`;
+    const m=state.meters, set=(nm,l,w,on)=>{ const e=document.querySelector(`[data-st="${nm}"]`); if(!e)return; const i=e.querySelector('i'); i.style.left=l+'%'; i.style.width=w+'%';
+      i.style.background=`var(${SRC_COLOR[nm==='Bend'?'Pitchbend':nm]})`; e.style.opacity=on?1:.5; };
+    const pbv=(m.Pitchbend??0.5)-0.5; set('Bend',50+Math.min(0,pbv)*100,Math.abs(pbv)*100+1,Math.abs(pbv)>0.01); set('Slide',0,(m.Slide||0)*100,(m.Slide||0)>0.01);
+    set('Pressure',0,(m.Pressure||0)*100,(m.Pressure||0)>0.01); set('Velocity',0,(m.Velocity||0)*100,(m.Velocity||0)>0.01);
+    const v=(state.voices||[]).find(v=>v.hz>16); const nn=$('#vNN'), cc=$('#vCC');
+    if(v){ const p=vPitch(v); nn.textContent=p.name;
+      cc.textContent=(p.tuned?tuningShort().split(' ')[0].toLowerCase()+' '+sgn(p.dev,1)+' c':'12-TET')+(Math.abs(p.bend)>=1?' · bend '+sgn(p.bend)+' c':''); }
+    else if(nn){ nn.textContent='—'; cc.textContent='rest'; }
+  } else { const vs=(state.voices||[]).filter(v=>v.hz>16).sort((a,b)=>(a.vi??0)-(b.vi??0));
+    const ids=new Set(); H.forEach(h=>h.vp.forEach(p=>ids.add(p.vi)));
+    ids.forEach(id=>{ const pts=H.map(h=>{ const p=h.vp.find(q=>q.vi===id); return p?xs(h)+','+y(p.p).toFixed(1):null; }).filter(Boolean).join(' ');
+      g+=`<polyline vector-effect="non-scaling-stroke" points="${pts}" fill="none" stroke="var(${VCOL[(id||0)%8]})" stroke-width="2" stroke-linejoin="round"/>`; });
+    const mo=$('#vMore'); if(mo) mo.textContent=vs.length>4?'and '+(vs.length-4)+' more':'';
+    document.querySelectorAll('#vPerf .vlane[data-vl]').forEach(el=>{ const i=el.dataset.vl;
+      const v=vs[+i]; el.classList.toggle('off',!v); if(!v) return; const p=vPitch(v), col=VCOL[(v.vi??+i)%8];
+      el.querySelectorAll('i').forEach(x=>x.style.background=`var(${col})`); el.querySelector('.nm').textContent=p.name;
+      const bar=el.querySelector('.vbar i'); bar.style.width=((v.pressure||0)*100)+'%';
+      el.querySelector('.bc').textContent=sgn(p.bend+p.dev)+' c'; el.title=`${p.name}: bend ${sgn(p.bend)} c, tuning ${sgn(p.dev,1)} c, slide ${(v.slide??0).toFixed(2)}, pressure ${(v.pressure||0).toFixed(2)}`; }); }
+  const tr=$('#vTrace'); if(tr) tr.innerHTML=g; }
+// Range strip: one equal cell per note across the model's range, the scale darker, the ends tinted.
+let _rangeKey='';
+function rangeLoHi(){ const mi=isReed()?MODEL_INFO[modelName()]:null;
+  if(mi&&mi.range) return {lo:mi.range[0],hi:mi.range[1],model:true};
+  const lo=V.played.lo==null?36:Math.min(36,V.played.lo-2), hi=V.played.hi==null?96:Math.max(96,V.played.hi+2); return {lo,hi,model:false}; }
+function vBuildRange(){ const R=rangeLoHi(), t=tuningState, holes=(t.source!=='off'&&t.holeFlags&&t.holeFlags.length===12)?t.holeFlags:null;
+  _rangeKey=R.lo+'-'+R.hi+'-'+(holes||[]).join(''); let cells=''; const span=R.hi-R.lo+1;
+  for(let m=R.lo;m<=R.hi;m++){ const pc=((m%12)+12)%12, inS=!holes||!holes[pc], edge=R.model&&(m<R.lo+5||m>R.hi-5);
+    cells+=`<span data-m="${m}" class="${inS?'in':''} ${edge?'edge':''}" title="${noteName(m)}"></span>`; }
+  let oct=''; for(let m=Math.ceil(R.lo/12)*12;m<=R.hi;m+=12) oct+=`<span style="left:${((m-R.lo+0.5)/span*100).toFixed(2)}%">C${m/12-1}</span>`;
+  const mi=isReed()?MODEL_INFO[modelName()]:null;
+  $('#vRange').innerHTML=`<div class="head"><span>${R.model?'This model speaks from '+noteName(R.lo)+' to '+noteName(R.hi):isReed()?'Range of this model not known to the panel':'No model limit · the span you play'}</span>
+    <span style="flex:1"></span><span>line: note and bend · width: pressure · dot: slide</span><span class="warn" id="vNearTop">near the top of the model’s range</span></div>
+    <div class="vcells" id="vCells" aria-hidden="true">${cells}<i class="vmark" style="display:none"><b></b></i></div><div class="voct">${oct}</div>`; }
+function vPaintRange(){ const R=rangeLoHi(), t=tuningState, k=R.lo+'-'+R.hi+'-'+((t.source!=='off'&&t.holeFlags)||[]).join(''); if(k!==_rangeKey) vBuildRange();
+  const box=$('#vCells'); if(!box) return; const span=R.hi-R.lo+1, vs=(state.voices||[]).filter(v=>v.hz>16), mpe=isMpeNow();
+  box.querySelectorAll('.vmark').forEach((e,i)=>{ if(i>=vs.length) e.remove(); });
+  let marks=box.querySelectorAll('.vmark'); while(marks.length<Math.max(1,vs.length)){ box.insertAdjacentHTML('beforeend','<i class="vmark" style="display:none"></i>'); marks=box.querySelectorAll('.vmark'); }
+  box.querySelectorAll('span.now').forEach(e=>e.classList.remove('now')); let top=null;
+  vs.forEach((v,i)=>{ const p=vPitch(v), e=marks[i]; e.style.display='block'; e.style.left=((p.m-R.lo+0.5)/span*100).toFixed(2)+'%';
+    const press=mpe?(v.pressure||0):Math.max(state.meters.Breath||0,state.meters.Expression||0), slide=mpe?(v.slide??0.5):(state.meters.Slide??0.5);
+    e.style.width=(3+clamp(press,0,1)*9).toFixed(1)+'px'; if(!e.firstChild) e.innerHTML='<b></b>'; e.firstChild.style.top=((1-clamp(slide,0,1))*100).toFixed(1)+'%';
+    e.style.setProperty('--mk',mpe?`var(${VCOL[(v.vi??i)%8]})`:'var(--vn-text)');
+    e.title=`${p.name} ${sgn(p.bend)} c, pressure ${press.toFixed(2)}, slide ${slide.toFixed(2)}`; const c=box.querySelector(`span[data-m="${p.r}"]`); if(c) c.classList.add('now');
+    top=top==null?p.r:Math.max(top,p.r); V.played.lo=V.played.lo==null?p.r:Math.min(V.played.lo,p.r); V.played.hi=V.played.hi==null?p.r:Math.max(V.played.hi,p.r); });
+  if(!vs.length&&marks[0]) marks[0].style.display='none';
+  const w=$('#vNearTop'); if(w) w.classList.toggle('on',!!(R.model&&top!=null&&top>R.hi-5)); }
+function vPaintLights(){ const m=state.meters, vs=state.voices||[];
+  const on={Notes:vs.some(v=>v.hz>16), Breath:(m.Breath||0)>0.03||(m.Expression||0)>0.03, Bend:Math.abs((m.Pitchbend??0.5)-0.5)>0.01||vs.some(v=>Math.abs(v.bend||0)>0.01),
+    Slide:(m.Slide||0)>0.02||vs.some(v=>Math.abs((v.slide??0.5)-0.5)>0.03), Pressure:(m.Pressure||0)>0.02||vs.some(v=>(v.pressure||0)>0.02)};
+  document.querySelectorAll('#vLights .vlight').forEach(e=>e.classList.toggle('on',!!on[e.dataset.l]));
+  const na=$('#vNeedsAudio'); if(na) na.style.visibility=(derivePlayedBy()==='voice'&&(m['Voice Level']||0)<0.01&&now()-V.lastVoice>8000)?'visible':'hidden'; }
+// One tick for everything live: history (8 s on screen, 30 s for What moved?), then paint what is visible.
+let _lastPaint=0;
+function vTick(){ const t=now(), vs=(state.voices||[]).filter(v=>v.hz>16), m=state.meters;
+  if(vs.length>1) V.lastMpe=t; if((m['Voice Level']||0)>0.02) V.lastVoice=t;
+  const last=V.hist[V.hist.length-1];
+  if(!last||t-last.t>=33){ V.hist.push({t,breath:Math.max(m.Breath||0,m.Expression||0),bend:((m.Pitchbend??0.5)-0.5)*2,m:{...m},mo:(state.modOut||[]).slice(),
+      vp:vs.map(v=>({vi:v.vi??0,p:v.pressure||0}))}); while(V.hist.length&&t-V.hist[0].t>30000) V.hist.shift(); }
+  while(V.plog.length&&t-V.plog[0].t>30000) V.plog.shift();
+  if(t-_lastPaint<45) return; _lastPaint=t;
+  if(V.mode==='play'){ vPaintLights(); vPaintLive(); vPaintPerf(); vPaintRange(); } else vPaintListen(); }
+const _tickMeters=tickMeters; tickMeters=function(){ _tickMeters(); vTick(); };
+
+// ── Design: sections ────────────────────────────────────────────────────
+const SECTIONS=[['playedby','Played by'],['source','Source'],['shape','Shape'],['space','Space'],['movement','Movement'],['playing','Playing'],['tuning','Tuning']];
+function vSection(s){ V.section=s; lsSet('vane.section',s);
+  $('#dsecs').innerHTML=SECTIONS.map(([id,n])=>`<button class="vb ${id===s?'on':''}" onclick="vSection('${id}')">${n}</button>`).join('')
+    +`<span style="flex:1"></span><button class="vb quiet ${s==='library'?'on':''}" onclick="vSection('library')">Sound library</button>`;
+  tab=s==='movement'?'matrix':s==='library'?'presets':'patch'; render(); }
+function secHead(t,extra=''){ return `<div class="dsec-title"><h2>${t}</h2>${extra}</div>`; }
+function renderDesign(){ if(tab!=='patch') return; const el=$('#tabbody'); if(!el) return; const sc=el.scrollTop;
+  for(const k in patchUpd) delete patchUpd[k];
+  el.innerHTML=({playedby:secPlayedBy,source:secSource,shape:secShape,space:secSpace,playing:secPlaying,tuning:secTuning}[V.section]||secSource)();
+  el.querySelectorAll('.pslider[data-pk]').forEach(wirePatchSlider);
+  el.querySelectorAll('[data-ck]').forEach(c=>{ patchUpd[c.dataset.ck]=()=>{ const cur=Math.round(state.patch[c.dataset.ck]||0); c.querySelectorAll('.vseg button').forEach((b,i)=>b.classList.toggle('active',i===cur)); }; });
+  if(V.section==='source'&&!isReed()&&state.wt.strip) renderStrip(state.wt.strip);
+  if(V.section==='source'&&isReed()){ const mi=MODEL_INFO[modelName()]; if(mi&&mi.wire) mi.wire(); }   // a model's own widgets
+  if(V.section==='playing'&&Math.round(state.patch.GlideCurve)===3) glideCurveWire();
+  if(V.section==='tuning') wireTuning(el);
+  if(V._wireSlots){ V._wireSlots.forEach(i=>wireSlot(i)); V._wireSlots=null; }
+  updateDims(); markRoutes(); el.scrollTop=sc; }
+function sbCtls(){ return Math.round(state.patch.SbMode)===0?offLine('Keyboard breath'):vctl('SbAtk')+vctl('SbDec')+vctl('SbSus')+vctl('SbRel'); }
+function secPlayedBy(){ const pb=V.playedBy||derivePlayedBy(), P=state.patch;
+  const chooser=`<div class="vseg" style="margin-bottom:14px">${Object.keys(PLAYED).map(k=>`<button class="${k===pb?'active':''}" onclick="V.playedBy='${k}';renderDesign()">${k==='mpe'?'MPE touch':k==='voice'&&isFx()?'Audio in':k[0].toUpperCase()+k.slice(1)}</button>`).join('')}</div>`;
+  let body='';
+  if(pb==='breath'){ const vca=state.slots.find(s=>SOURCES[s.src]==='Breath'&&DESTS[s.dst]==='VCA'&&s.on);
+    const later='<span class="later">set in Flue; Vane has none of its own yet</span>';
+    body=group('Breath shaping, in Flue’s words',`<dl class="dfacts">
+      <dt>Breath arrives on</dt><dd>CC${state.cc.Breath}${state.cc.Expression?' (and expression on CC'+state.cc.Expression+')':''}</dd>
+      <dt>Breath curve</dt><dd>${vca?(['linear','exponential','S-shaped'][vca.curve]||'custom')+' · on the Breath → level route (Movement)':'no Breath → level route'}</dd>
+      <dt>Deadzone</dt><dd>${later}</dd><dt>Ceiling</dt><dd>${later}</dd><dt>Smoothing</dt><dd>${later}</dd><dt>Key delay</dt><dd>${later}</dd><dt>Bite bend</dt><dd>${later}</dd></dl>
+      <p class="dline">With Flue in front of Vane, these are Flue’s settings; reading them from Flue comes later.</p>`)
+      +(()=>{ const i=state.slots.findIndex(s=>SOURCES[s.src]==='Breath'&&DESTS[s.dst]==='VCA'); if(i<0) return ''; V._wireSlots=[i];
+        return `<div class="dgroup" style="column-span:all"><span class="eyebrow">Breath → level, with its curve</span><div class="slots">${slotRow(state.slots[i],i)}</div></div>`; })()
+      +group('When no breath arrives',vchoice('SbMode')+sbCtls());
+  } else if(pb==='keys'){ body=group('Keyboard breath',vchoice('SbMode')+sbCtls())+group('Velocity',vctl('VelVCA','--vn-vel'));
+  } else if(pb==='mpe'){ const per=state.slots.filter(s=>s.on&&['Pressure','Slide','Pitchbend'].includes(SOURCES[s.src])).map(s=>`${SOURCES[s.src]} → ${DESTS[s.dst]==='VCA'?'level':DESTS[s.dst]} ${sgn(s.amt,2)}${s.curve?' ('+CURVES[s.curve]+')':''}`);
+    const rows=state.slots.map((s,i)=>({s,i})).filter(x=>x.s.src>0&&['Pressure','Slide','Pitchbend','Velocity'].includes(SOURCES[x.s.src]));
+    body=group('Per note',`<p style="font-size:15px;line-height:1.6;margin:0 0 12px">${per.length?per.map(escH).join(' · '):'No per-note routes yet'}</p>
+      <p class="dline">Each note is its own reed: pressure blows it, slide and bend belong to that note.</p>`
+      +`<div class="dchoice"><span class="lbl">Voices</span><div class="vseg"><button class="${mono?'active':''}" onclick="if(!mono)toggleMono();renderDesign()">Mono</button><button class="${!mono?'active':''}" onclick="if(mono)toggleMono();renderDesign()">Poly (one voice per note)</button></div></div>`)
+      +group('Bend',vctl('PBRange','--vn-bend')+vctl('PBRangeStd','--vn-bend'))
+      +`<div class="dgroup" style="column-span:all"><span class="eyebrow">Per-note routes</span><div class="slots">${rows.map(({s,i})=>slotRow(s,i)).join('')}</div>
+        <button class="vb" onclick="vSection('movement')">All routes and new ones, in Movement</button></div>`;
+    V._wireSlots=rows.map(r=>r.i);
+  } else { body=audioInLine()+group('Voice',vchoice('VoiceTongue')+vchoice('VoicePitch')+(Math.round(P.VoicePitch||0)===0?offLine('Voice pitch'):vctl('VoicePitchSlew','--vn-expr')+vctl('VoicePitchBend','--vn-expr')+vctl('VoiceTranspose','--vn-expr')))
+      +group('What the voice shapes',vctl('VoiceVowel','--vn-expr')+(isReed()?vctl('VoiceUpper','--vn-expr'):'')+vctl('VoiceBreath','--vn-expr')+(isReed()?vctl('VoiceChiff','--vn-expr'):'')+vchoice('VoiceMidiOut'))
+      +`<p class="dline">${isFx()?'The audio on the track Vane FX is inserted on is the input. Notes still come from MIDI, unless Voice pitch is on.'
+        :HAS_JUCE?'The voice replaces the controller. It arrives on the side chain (Vane as an instrument), the input device (the app), or the track (Vane FX).'
+        :'The voice replaces the controller. In this browser version, the Mic chip of the previous panel feeds it.'}</p>`; }
+  return secHead('Played by')+chooser+`<div class="dgroups">${body}</div>`; }
+// What the audio input is doing, and one button to make it play when nothing follows it yet: with every Voice control
+// at 0 (Vane's defaults), the input is heard by the tracker but changes nothing in the sound.
+function audioInLine(){ const heard=now()-V.lastVoice<10000;
+  const state_=`<p style="font-size:15px;line-height:1.6;margin:0 0 8px"><b>Audio in:</b> ${heard?'a voice is heard':'nothing heard on the input yet'}${voiceInUse()?'':' · nothing follows it yet'}</p>`;
+  return `<div class="dgroup" style="column-span:all">${state_}${voiceInUse()?'':`<button class="vb" onclick="followInput()">Follow the input</button>
+    <p class="dline">Turns on Voice tongue, Breath follow and Vowel, so the input's loudness, consonants and vowels play the sound. Each one can be changed or turned off below.</p>`}</div>`; }
+function followInput(){ const set=(k,v)=>{ state.patch[k]=v; Bridge.send('setParam',{id:k,value:v}); };
+  set('VoiceTongue',1); set('VoiceBreath',1); set('VoiceVowel',0.6); markDirty(); renderPatch(); renderDesign(); }
+function secSource(){ const ch=sourceChoices(), cur=soundSource();
+  const chooser=ch.length<=4?`<div class="vseg">${ch.map(([n,i])=>`<button class="${cur===i?'active':''}" onclick="setSource(${i})">${escH(n)}</button>`).join('')}</div>`
+    :`<select class="vb" onchange="setSource(+this.value)">${ch.map(([n,i])=>`<option value="${i}" ${cur===i?'selected':''}>${escH(n)}</option>`).join('')}</select>`;
+  let body='';
+  if(!isReed()){ body=group('Wavetable',`<div style="display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px">
+        <button class="vb" onclick="openLibraryBrowser()">Library…</button><button class="vb" onclick="useBuiltinWavetable()">Built-in</button>
+        <button class="vb ${morphSnap?'on':''}" id="wtSnapBtn" onclick="toggleMorphSnap()">Snap</button><button class="vb ${state.wt.phaseAlign?'on':''}" id="wtAlignBtn" onclick="toggleMorphAlign()">Phase-align</button>
+        <button class="vb" onclick="loadWavetableFile()">Load .wav…</button></div>
+      <svg id="wtWave" viewBox="0 0 240 60" preserveAspectRatio="none" style="width:100%;height:58px;background:var(--vn-field);border-radius:8px;display:block"></svg>
+      <svg id="wtStrip" viewBox="0 0 280 34" preserveAspectRatio="none" onclick="stripClick(event)" style="width:100%;height:34px;background:var(--vn-field);border-radius:6px;margin-top:4px;display:block;cursor:pointer"></svg>
+      <p class="dline" id="wtInfo" style="margin-top:4px">${escH(state.wt.name||'Harmonic Stack')} · ${state.wt.frames||16} frames <span id="wtFrame"></span></p>`
+      +WAVETABLE_KEYS.slice(0,2).map(k=>vctl(k,'--vn-slide')).join(''))
+      +group('Character',WAVETABLE_KEYS.slice(2).map(k=>vctl(k,'--vn-slide')).join('')+vchoice('NoiseType'));
+  } else { const mi=MODEL_INFO[modelName()];
+    body=mi?mi.groups.map((g,gi)=>group(g.label,g.keys.map(k=>CHOICE[k]?vchoice(k):vctl(k,gi%2?'--vn-breath':'--vn-expr')).join('')+(g.html?g.html():''))).join('')
+      +(modelName()==='WindCore'?`<div class="dgroup"><button class="vb" onclick="windReset()">Reset WindCore’s character</button></div>`:'')
+      :`<p class="dline">This build’s ${escH(modelName())} model is not described to the panel yet; its controls are in Settings › Compatibility.</p>`; }
+  return secHead('Source',chooser)+`<p class="dline">${isReed()?escH(modelName())+': breath blows the reed directly. Tuning and level are corrected as each control moves.':'The wavetable oscillator; breath shapes it through Movement.'}</p><div class="dgroups">${body}</div>`; }
+function secShape(){ const P=state.patch, wah=Math.round(P.VowelMode)===1;
+  return secHead('Shape')+`<div class="dgroups">`+group('Filter',vctl('Cutoff')+vctl('Reso')+vchoice('Mode'))
+    +group('Vowel filter',vchoice('VowelEn')+(Math.round(P.VowelEn)===0?offLine('The vowel filter'):vchoice('VowelMode')+(wah?vctl('Vowel'):`<div class="dchoice"><span class="lbl">Cardinal vowels</span><div class="vseg">${[['i',.05,1,0],['e',.30,.85,0],['a',1,.5,0],['o',.35,.10,.85],['u',.05,0,1],['y',.05,1,1],['ø',.30,.85,.9]].map(v=>`<button onclick="setVowelPreset(${v[1]},${v[2]},${v[3]})">${v[0]}</button>`).join('')}</div></div>`+vctl('Vowel')+vctl('VowFront')+vctl('VowRound'))+vctl('VowelAmt')+vctl('VowelBite')+vctl('VowelMove')))
+    +group('Attack sample',`<div class="dchoice"><span class="lbl">Sample</span><div class="vseg">${(state.transients||['None']).map((n,i)=>`<button class="${Math.round(P.TrChoice)===i?'active':''}" onclick="trChoice(${i})">${escH(n)}</button>`).join('')}</div></div>`
+      +(Math.round(P.TrChoice)===0?'<p class="dline">No sample: choose one to see its controls.</p>':['TrGain','TrDecay','TrVar','TrDyn','TrReso','TrDamp','TrMorph'].map(k=>vctl(k,'--vn-vel')).join('')+vchoice('TrTrigger')+vchoice('TrFilt')))+`</div>`; }
+function secSpace(){ return secHead('Space')+`<div class="dgroups">`+group('Room',vctl('RoomMix','--vn-expr')+vctl('RoomSize','--vn-expr')+vctl('RoomTone','--vn-expr'))
+    +group('Level',vctl('Output','--vn-pressure'))+`</div><p class="dline">This Room is a short space for one instrument. For a whole section, Cushion is a separate reverb plugin, used after Vane on the track.</p>`; }
+function secPlaying(){ const P=state.patch;
+  return secHead('Playing')+`<div class="dgroups">`+group('Voices',`<div class="dchoice"><span class="lbl">Mono or poly</span><div class="vseg"><button class="${mono?'active':''}" onclick="if(!mono)toggleMono();renderDesign()">Mono</button><button class="${!mono?'active':''}" onclick="if(mono)toggleMono();renderDesign()">Poly</button></div></div>
+      <p class="dline">${mono?'Mono is legato, always: a new attack needs a tongued start (a breath break), never note overlap.':'Poly and MPE: one voice per note, each reed its own instrument.'}</p>`
+      +((isReed()&&MODEL_INFO[modelName()]&&MODEL_INFO[modelName()].playing)?MODEL_INFO[modelName()].playing():''))
+    +group('Portamento',vctl('Glide','--vn-pressure')+vchoice('GlideMode')+vchoice('GlideCurve')+(Math.round(P.GlideCurve)===3?glideEditorHTML():''))
+    +group('Unison and chords',vchoice('UniVox')+(Math.round(P.UniVox)===0?'<p class="dline">One voice: choose more to stack them or play chords.</p>':vchoice('UniMode')+(Math.round(P.UniMode)===1?chordSeqEditorHTML():vctl('UniDet','--vn-slide'))+vctl('UniWid','--vn-slide')))+`</div>`; }
+function secTuning(){ const t=tuningState, noMaster=t.source==='mts'&&!state.mts;
+  const dev=noMaster||t.devTable.length!==12?new Array(12).fill(0):t.devTable, holes=noMaster||t.holeFlags.length!==12?new Array(12).fill(false):t.holeFlags;
+  const chord=Math.round(state.patch.UniMode)===1;
+  return secHead('Tuning')+`<dl class="dfacts"><dt>This Sound plays in</dt><dd><b>${escH(sourceName())}</b> ${escH(sourceSys())}</dd>
+      <dt>Chord intervals</dt><dd>${chord?escH(state.chordSeqs)+' (from the tuning when the steps are ratios)':'chords are off (Playing › Unison and chords)'}</dd>
+      <dt>Per Sound</dt><dd class="later">the tuning source is Vane-wide today (Settings); a tuning per Sound and “use this Sound’s tuning or follow the master” come in Phase 2</dd></dl>
+    <div class="dgroup"><span class="eyebrow">Vane’s tuning source</span><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${precSegInline()}
+      ${t.source==='internal'?`<select class="vb" data-stagepick>${TUN_ORDER.map(id=>`<option value="${id}" ${t.internal===id?'selected':''}>${TUN[id].name}</option>`).join('')}</select>`:''}</div>
+      <div class="tune-map" style="margin-top:10px">${tuningMapSvg(dev,holes,livePcSet(),true)}</div></div>
+    <div class="dgroups">${group('Fine',vctl('MasterTune','--vn-pressure')+vctl('Detune','--vn-pressure')+vctl('Transpose','--vn-pressure'))}</div>`; }
+function wireTuning(el){ el.querySelectorAll('[data-prec]').forEach(b=>b.onclick=()=>{ if(b.disabled)return; tuningState.source=b.dataset.prec; Bridge.send('setTuningSource',{source:b.dataset.prec}); renderDesign(); vRenderPlay(); });
+  const sel=el.querySelector('[data-stagepick]'); if(sel) sel.onchange=()=>{ tuningState.internal=sel.value; Bridge.send('setInternalTuning',{id:sel.value}); renderDesign(); vRenderPlay(); }; }
+Bridge.on('tuningStatus',()=>{ if(V.mode==='design'&&V.section==='tuning') renderDesign(); else vRenderPlay(); });
+// Movement: the matrix, inside the Sound. Its 24 slots stay as the detail view.
+const _renderMatrix=renderMatrix; renderMatrix=function(){ if(tab!=='matrix') return; _renderMatrix();
+  $('#tabbody').insertAdjacentHTML('afterbegin',secHead('Movement · this Sound’s routes')+'<p class="dline">Each route also shows as a ring on the control it moves, with its source and amount.</p>'); };
+const _renderPresets=renderPresets; renderPresets=function(){ if(tab!=='presets') return; _renderPresets();
+  $('#tabbody').insertAdjacentHTML('afterbegin',secHead('Sound library')+'<p class="dline">Rename, delete, import and export here. To play through them, use Play.</p>'); };
+
+// ── Listen panel and What moved? (v1: from meters, route outputs and parameter changes).
+function vToggleListen(){ const l=$('#listen'); l.classList.toggle('open'); vRenderListen(); }
+function vRenderListen(){ $('#listen').innerHTML=`<div class="lhead"><span class="eyebrow">Listen · last 8 s</span><button class="vb quiet" onclick="V.spec=!V.spec;vRenderListen()">${V.spec?'Breath':'Spectrum'}</button></div>
+    <svg id="lTrace" viewBox="0 0 300 96" preserveAspectRatio="none" aria-label="Breath over the last 8 seconds; drag to pick a span"></svg>
+    <div class="lnotes" id="lNotes"></div>
+    <div class="lhead"><span class="eyebrow">What moved?</span><button class="vb" onclick="vWhatMoved()">Find out</button></div>
+    <div class="lmoved" id="lMoved"><div class="q">Ranks what changed most in the last 4 s, or in a span you drag on the trace.</div></div>`;
+  const svg=$('#lTrace'); let x0=null; const tAt=e=>{ const r=svg.getBoundingClientRect(); return now()-8000+clamp((e.clientX-r.left)/r.width,0,1)*8000; };
+  svg.onpointerdown=e=>{ x0=tAt(e); svg.setPointerCapture(e.pointerId); };
+  svg.onpointerup=e=>{ if(x0==null)return; const x1=tAt(e); if(Math.abs(x1-x0)>150){ V.whatWin=[Math.min(x0,x1),Math.max(x0,x1)]; vWhatMoved(); } x0=null; }; }
+function vPaintListen(){ const svg=$('#lTrace'); if(!svg) return; const t1=now(), t0=t1-8000, W=300, H=V.hist.filter(h=>h.t>=t0);
+  let g='';
+  if(V.spec){ const b=state.spec||[], n=b.length; for(let i=0;i<n;i++){ const h=clamp(b[i],0,1)*90; g+=`<rect x="${(i/n*W).toFixed(1)}" y="${(94-h).toFixed(1)}" width="${(W/n*0.7).toFixed(1)}" height="${h.toFixed(1)}" fill="var(--vn-breath)"/>`; } }
+  else { const xs=h=>((h.t-t0)/8000*W).toFixed(1), y=v=>(92-clamp(v,0,1)*86).toFixed(1);
+    if(isMpeNow()){ const ids=new Set(); H.forEach(h=>h.vp.forEach(p=>ids.add(p.vi)));
+      ids.forEach(id=>{ g+=`<polyline points="${H.map(h=>{ const p=h.vp.find(q=>q.vi===id); return p?xs(h)+','+y(p.p):null; }).filter(Boolean).join(' ')}" fill="none" stroke="var(${VCOL[(id||0)%8]})" stroke-width="1.8"/>`; }); }
+    else g=`<polyline points="${H.map(h=>xs(h)+','+y(h.breath)).join(' ')}" fill="none" stroke="var(--vn-breath)" stroke-width="2.2"/>`;
+    if(V.whatWin&&V.whatWin[1]>t0) g=`<rect x="${((V.whatWin[0]-t0)/8000*W).toFixed(1)}" y="0" width="${((V.whatWin[1]-V.whatWin[0])/8000*W).toFixed(1)}" height="96" fill="color-mix(in srgb,var(--vn-bend) 22%,transparent)"/>`+g; }
+  svg.innerHTML=g;
+  const vs=(state.voices||[]).filter(v=>v.hz>16); $('#lNotes').innerHTML=vs.length?vs.slice(0,6).map(v=>{ const p=vPitch(v);
+    return `<span>${p.name} · ${p.tuned?'tuning '+sgn(p.dev,1)+' c · ':''}bend ${sgn(p.bend)} c</span>`; }).join(''):'<span style="color:var(--vn-text-2)">no notes sounding</span>'; }
+function vWhatMoved(){ const t1=V.whatWin?V.whatWin[1]:now(), t0=V.whatWin?V.whatWin[0]:t1-4000; V.whatWin=null;
+  const H=V.hist.filter(h=>h.t>=t0&&h.t<=t1), out=[];
+  if(H.length>1){ for(const s of ['Breath','Expression','Pressure','Slide','Pitchbend','Velocity','Voice Level','Voice Vowel']){ const xs=H.map(h=>h.m[s]||0), lo=Math.min(...xs), hi=Math.max(...xs);
+      if(hi-lo>0.12) out.push({w:hi-lo,t:`${s} ${lo.toFixed(2)} to ${hi.toFixed(2)}${hi>0.97?', reached the top of its range':''}`}); }
+    OUT_LABELS.forEach((l,i)=>{ const xs=H.map(h=>h.mo[i]||0), lo=Math.min(...xs), hi=Math.max(...xs);
+      if(hi-lo>0.08){ const di=DESTS.indexOf(l==='VCA'?'VCA':l), srcs=state.slots.filter(s=>s.on&&s.src>0&&s.dst===di).map(s=>SOURCES[s.src]);
+        out.push({w:(hi-lo)*0.9,t:`${l} moved by ${srcs.length?srcs.join(' and '):'its routes'}, ${sgn(lo,2)} to ${sgn(hi,2)}`}); } }); }
+  const byKey={}; V.plog.filter(e=>e.t>=t0&&e.t<=t1).forEach(e=>{ (byKey[e.k]||(byKey[e.k]=[])).push(e.v); });
+  for(const k in byKey){ const xs=byKey[k], a=xs[0], b=xs[xs.length-1]; if(!RANGE[k]) continue; const w=Math.abs(toNorm(k,b)-toNorm(k,a));
+    if(w>0.01) out.push({w:w+0.2,t:`${ctlInfo(k).label} set from ${(FMT[k]||FMT.default)(a)} to ${(FMT[k]||FMT.default)(b)} (by you, the host or automation)`}); }
+  out.sort((a,b)=>b.w-a.w);
+  $('#lMoved').innerHTML=(out.length?out.slice(0,6).map(o=>`<div>${escH(o.t)}</div>`).join(''):'<div>Nothing moved much in this span.</div>')
+    +`<div class="q">${((t1-t0)/1000).toFixed(1)} s looked at. The reed’s own state (register, brightness) is not reported yet.</div>`; }
+
+// ── Sheets: a control's text, All sounds, Settings.
+function vSheet(title,html){ $('#vSheetTitle').innerHTML=title; $('#vSheetBody').innerHTML=html; $('#vsheet').classList.add('open'); }
+function vCloseSheet(){ $('#vsheet').classList.remove('open'); $('#vSheetBody').innerHTML=''; }
+function vInfo(key){ const i=ctlInfo(key), s=i.says||'', first=(s.match(/^[^.]*[.]/)||[s])[0], rest=s.slice(first.length).trim();
+  vSheet(escH(i.label),`<p style="font-size:16px;margin:0 0 10px">${escH(first)}</p>${rest?`<details><summary class="vb quiet" style="display:inline-flex">more</summary><p class="dline" style="margin-top:8px">${escH(rest)}</p></details>`:''}
+    ${i.lo?`<p class="dline">From <b>${escH(i.lo)}</b> to <b>${escH(i.hi)}</b>.</p>`:''}`); }
+// ── Takes: Keep saves the last phrase (or the last seconds): the MIDI as it arrived, Vane's audio and the
+// Sound's settings, in a folder per take (the plugin's Source/Takes/TakeKeeper.h). The plugin keeps two minutes.
+V.takes=[];
+function vKeep(seconds){ if(!HAS_JUCE){ showToast('Keep works in the plugin: it keeps what the plugin heard and played.'); return; }
+  Bridge.send('keep',{seconds}); }
+function vKeepMore(){ vSheet('Keep more',`<div class="vrows">${[[0,'The last phrase','since a note started after two seconds of silence'],[30,'The last 30 seconds',''],[60,'The last minute',''],[120,'The last two minutes','all Vane keeps']].map(([s,t,d])=>
+  `<div class="vrow"><button class="vpick" onclick="vCloseSheet();vKeep(${s})"><b>${t}</b><span>${d}</span></button></div>`).join('')}</div>
+  <p class="dline" style="margin-top:12px">A pedal or button can Keep too: set its CC in Settings › Keep.</p>`); }
+Bridge.on('takeKept',({take})=>{ if(!take) return; if(take.error){ showToast('Nothing kept: '+take.error); return; }
+  V.takes.unshift(take); vPaintTakes(); showToast(`Kept ${(+take.seconds).toFixed(1)} s of ${take.sound}`,'Takes',()=>vOpenTakes(),7000); });
+Bridge.on('takes',({takes,share})=>{ V.takes=Array.isArray(takes)?takes:[]; V.takeShare=!!share; vPaintTakes(); if(V.takesOpen) vTakesSheet(); });
+// iPad: the take's button saved a copy (a zip of its folder) where the person picked, or not.
+Bridge.on('takeSaved',({ok,cancelled})=>{ if(ok) showToast('Take saved: tap the zip in Files to open its folder.'); else if(!cancelled) showToast('The take could not be saved.'); });
+function vPaintTakes(){ const n=$('#vTakeN'); if(n) n.textContent=V.takes.length?String(V.takes.length):''; }
+function vOpenTakes(){ V.takesOpen=true; if(HAS_JUCE) Bridge.send('requestTakes'); vTakesSheet(); }
+function vTakesSheet(){ const q=x=>JSON.stringify(x).replace(/"/g,'&quot;');
+  vSheet('Takes',(V.takes.length?`<div class="vrows">${V.takes.map(t=>{ const d=new Date(t.when); const when=isNaN(d)?'':d.toLocaleString([], {dateStyle:'medium',timeStyle:'short'});
+    const ss=Array.isArray(t.sounds)?t.sounds:[], mss=x=>{ const s=Math.floor(+x||0); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); };
+    const names=[...new Set(ss.map(x=>x.name).filter(Boolean))];
+    const title=names.length>1?names.join(' → '):(t.sound||'Take');
+    return `<div class="vrow vtake"><div class="t"><b>${escH(title)}</b><span>${escH(when)} · ${(+t.seconds||0).toFixed(1)} s · ${t.notes||0} notes${ss.length>1?' · '+ss.length+' Sounds':''}</span></div>
+      <button class="vb" onclick="vOpenTake(${q(t.path)})">Open in Design</button>
+      <button class="vb quiet" onclick="Bridge.send('revealTake',{path:${q(t.path)}})">${V.takeShare?'Save to Files…':'Show in Finder'}</button>
+      ${ss.length>1?`<div class="vtakesounds">${ss.map(x=>`<button class="vb quiet" onclick="vOpenTake(${q(t.path)},${q(x.file)})"><span class="n">${mss(x.at)}</span> ${escH(x.name||'Unsaved Sound')}${x.edit?' (edited)':''}</button>`).join('')}</div>`:''}</div>`; }).join('')}</div>`
+    :`<p class="dline">${HAS_JUCE?'No takes yet. Play, then press Keep.':'Takes are kept by the plugin.'}</p>`)
+    +`<p class="dline" style="margin-top:12px">Each take is a folder with take.mid (the MIDI as it arrived), take.wav (Vane's output) and take.vanepreset (the Sound it starts with). If you changed Sound or edited it during the take, each one is in sounds/ and marked in take.mid where it happened. Drag take.mid into your host to play it again; load take.vanepreset as a preset to get its Sound back.${V.takeShare?' On iPad, Save to Files… puts a copy of the take (its folder, zipped) where you pick: On My iPad, iCloud Drive, another app.':''}</p>`);
+  const close=$('#vsheet .bh .vb'); if(close) close.onclick=()=>{ V.takesOpen=false; vCloseSheet(); }; }
+function vOpenTake(path,file){ V.takesOpen=false; vCloseSheet(); Bridge.send('openTake',file?{path,file}:{path}); vSetMode('design'); vSection('source'); showToast('The take’s Sound is loaded: edit it here, then Save.'); }
+function vOpenSounds(){ const sets=V.sets.sets, cur=V.sets.cur, F=V.facet, cs=curSoundName(), S=soundSummary();
+  const q=n=>JSON.stringify(n).replace(/"/g,'&quot;');
+  const FAC=[['Kind',p=>KIND_NAME[kindOf(p)]],['Controller',p=>factCtrl(p)],['Source',p=>factSource(p)],['Tuning',p=>factTuning(p)],['Tags',p=>p.tags||[]]];
+  const pass=(p,skip)=>FAC.every(([n,f])=>n===skip||!F[n]||[].concat(f(p)).includes(F[n]));
+  // A facet offers only the values left by the other facets (MPE, then the controllers of MPE Sounds).
+  const facetVals=(n,f)=>[...new Set(PRESETS.filter(p=>pass(p,n)).map(p=>f(p)).flat().filter(Boolean))].sort();
+  const inSet=n=>cur>=0&&sets[cur].items.includes(n);
+  // A whole row picks the Sound; the star and the set buttons are separate targets beside it.
+  const row=p=>{ const o=V.info[p.name], on=p.name===cs, fav=V.favs.includes(p.name);
+    const src=factSource(p), tun=factTuning(p);
+    const line=(src||tun)?escH([src,tun,KIND_NAME[kindOf(p)],factCtrl(p)].filter(Boolean).join(' · ')+(on?' · playing now':o?' · '+diffText(o,S):'')):'not opened on this device yet';
+    return `<div class="vrow ${on?'cur':''}"><button class="vpick" onclick="loadSoundByName(${q(p.name)});vCloseSheet()" aria-label="Choose ${escH(p.name)}"><b>${escH(p.name)}</b><span>${line}</span></button>
+      ${cur>=0?(inSet(p.name)?`<button class="vb quiet" aria-label="earlier in the set" onclick="vMove(${q(p.name)},-1)">↑</button><button class="vb quiet" aria-label="later in the set" onclick="vMove(${q(p.name)},1)">↓</button><button class="vb" onclick="vToggleInSet(${q(p.name)})">In set ✓</button>`:`<button class="vb quiet" onclick="vToggleInSet(${q(p.name)})">Add to set</button>`):''}
+      <button class="vb quiet vstar ${fav?'on':''}" aria-pressed="${fav}" aria-label="${fav?'Remove from':'Add to'} favourites" onclick="vFav(${q(p.name)})">${fav?'★':'☆'}</button></div>`; };
+  const list=(title,ps)=>ps.length?`<div class="vsheet-sec"><span class="eyebrow">${title} · ${ps.length}</span><div class="vrows">${ps.map(row).join('')}</div></div>`:'';
+  const byName=n=>PRESETS.find(p=>p.name===n);
+  const filtered=Object.values(F).some(Boolean);
+  vSheet('Sounds',`<div class="vseg" style="margin-bottom:8px"><button class="${cur<0?'active':''}" onclick="V.sets.cur=-1;vSaveSets();vOpenSounds()">All sounds</button>
+      ${sets.map((s,i)=>`<button class="${cur===i?'active':''}" onclick="V.sets.cur=${i};vSaveSets();vOpenSounds()">${escH(s.name)} <span class="n">${s.items.length}</span></button>`).join('')}
+      <button onclick="vNewSet()">+ New set</button></div>
+    ${cur>=0?`<div style="display:flex;gap:8px;margin-bottom:8px"><button class="vb quiet" onclick="vRenameSet()">Rename set</button><button class="vb quiet" onclick="vDeleteSet()">Delete set</button></div>`:''}
+    <div class="vfacets">${FAC.map(([n,f])=>{ const vals=facetVals(n,f); if(!vals.length) return ''; return `<div class="vfacet"><span>${n}</span>${vals.map(v=>`<button class="vb ${F[n]===v?'on':'quiet'}" onclick="V.facet[${q(n)}]=V.facet[${q(n)}]===${q(v)}?null:${q(v)};vOpenSounds()">${escH(v)}</button>`).join('')}</div>`; }).join('')}</div>
+    ${filtered?'':list('Favourites',V.favs.map(byName).filter(Boolean))+list('Recent',V.recent.map(byName).filter(Boolean))}
+    ${KINDS.map(([kind,title])=>list(title,PRESETS.filter(p=>pass(p)).filter(p=>kindOf(p)===kind))).join('')||'<p class="dline">No Sound matches.</p>'}
+    ${HAS_JUCE?'<div style="margin-top:12px"><button class="vb quiet" onclick="vCloseSheet();importPresetFile()">Import a preset file…</button></div>':''}
+    <p class="dline" style="margin-top:12px">Sets, favourites and recent Sounds are kept on this device (per host app). Sounds are described once they have been opened here.</p>`); }
+// Sounds grouped by what plays them: wind (mono) apart from touch (poly, MPE). Known once opened on this device.
+const KINDS=[['wind','Wind and breath · mono'],['mpe','Touch · poly and MPE'],['keys','Keys'],['voice','Voice'],['unknown','Not opened on this device yet']];
+// The plugin reads each preset file (p.facts): mono or a reed is wind unless its controller is an MPE
+// surface; poly is touch unless its controller is plain keys. Voice input wins over both.
+function kindOf(p){ const f=p.facts;
+  if(f&&typeof f==='object'){ if(f.voice) return 'voice'; const c=f.ctrl?catEntry(f.ctrl):null;
+    const mpeCtl=c&&c.mpe&&!c.mono&&!c.breathCC, keysCtl=c&&!c.mpe&&!c.mono&&!c.breathCC;
+    if(f.mono) return 'wind'; if(f.reed) return mpeCtl?'mpe':'wind'; return keysCtl?'keys':'mpe'; }
+  const o=V.info[p.name]; if(!o){ const t=(p.tags||[]).join(' '); return /mpe/.test(t)?'mpe':/breath|expr/.test(t)?'wind':'unknown'; }
+  if(o.playedBy==='voice') return 'voice'; if(o.mpe||/MPE/.test(o.playedBy||'')) return 'mpe';
+  const c=o.controller?catEntry(o.controller):null; if(c&&c.mpe&&!c.mono&&!c.breathCC) return 'mpe';
+  return o.playedBy==='keys'?'keys':'wind'; }
+const KIND_NAME={wind:'Wind',mpe:'MPE',keys:'Keys',voice:'Voice'};
+// A Sound's controller, source and tuning: from its file when the plugin sent them, else from when it was opened here.
+function factCtrl(p){ const f=p.facts; return (f&&f.ctrl)||(V.info[p.name]||{}).controller||p.ctrl||''; }
+function factSource(p){ const f=p.facts; if(f&&typeof f==='object') return f.reed?(f.model||'Reed'):'Wavetable'; return (V.info[p.name]||{}).source||''; }
+function factTuning(p){ const f=p.facts; if(f&&typeof f==='object'){ if(f.tuning==='off') return '12-TET'; if(f.tuning==='internal') return (TUN[f.tuningId]||{}).name||f.tuningId||'Vane tuning'; return 'Follows MTS-ESP'; }
+  return (V.info[p.name]||{}).tuning||''; }
+function vNoteRecent(n){ if(!n||!PRESETS.some(p=>p.name===n)) return; V.recent=[n,...V.recent.filter(x=>x!==n)].slice(0,8); lsSet('vane.recent.v1',V.recent); }
+function vFav(n){ const i=V.favs.indexOf(n); if(i>=0) V.favs.splice(i,1); else V.favs.push(n); lsSet('vane.favs.v1',V.favs); if(document.querySelector('#vsheet.open .vfacets')) vOpenSounds(); vRenderPlay(); }
+function vSaveSets(){ lsSet('vane.sets.v1',V.sets); vRenderPlay(); }
+function vNewSet(){ vSheet('New set',`<input class="rn" id="vSetName" placeholder="Sunday session" style="width:100%;min-height:44px;font-size:16px;padding:8px 12px;border:1px solid var(--vn-line);border-radius:10px;background:var(--vn-field);color:var(--vn-text)">
+  <div style="display:flex;gap:8px;margin-top:12px"><button class="vb" onclick="vOpenSounds()">Cancel</button><button class="vb on" onclick="const n=$('#vSetName').value.trim();if(n){V.sets.sets.push({name:n,items:[curSoundName()].filter(x=>PRESETS.some(p=>p.name===x))});V.sets.cur=V.sets.sets.length-1;vSaveSets();}vOpenSounds()">Create</button></div>`);
+  setTimeout(()=>{ const e=$('#vSetName'); if(e) e.focus(); },30); }
+function vRenameSet(){ const s=V.sets.sets[V.sets.cur]; vSheet('Rename set',`<input class="rn" id="vSetName" value="${escH(s.name)}" style="width:100%;min-height:44px;font-size:16px;padding:8px 12px;border:1px solid var(--vn-line);border-radius:10px;background:var(--vn-field);color:var(--vn-text)">
+  <div style="display:flex;gap:8px;margin-top:12px"><button class="vb" onclick="vOpenSounds()">Cancel</button><button class="vb on" onclick="const n=$('#vSetName').value.trim();if(n){V.sets.sets[V.sets.cur].name=n;vSaveSets();}vOpenSounds()">Rename</button></div>`); }
+function vDeleteSet(){ V.sets.sets.splice(V.sets.cur,1); V.sets.cur=-1; vSaveSets(); vOpenSounds(); }
+function vToggleInSet(n){ const s=V.sets.sets[V.sets.cur]; const i=s.items.indexOf(n); if(i>=0) s.items.splice(i,1); else s.items.push(n); vSaveSets(); vOpenSounds(); }
+function vMove(n,d){ const it=V.sets.sets[V.sets.cur].items, i=it.indexOf(n), j=i+d; if(i<0||j<0||j>=it.length) return; [it[i],it[j]]=[it[j],it[i]]; vSaveSets(); vOpenSounds(); }
+// Settings: rare, Vane-wide. The rig is read here, not built.
+function vOpenSettings(){ const p=state.probe||{}, used=new Set(isReed()?modelUses():WAVETABLE_KEYS);
+  const drawnElsewhere=new Set(['Cutoff','Reso','Vowel','VowFront','VowRound','VowelAmt','VowelBite','VowelMove','TrGain','TrDecay','TrVar','TrDyn','TrReso','TrDamp','TrMorph','RoomMix','RoomSize','RoomTone','Output','VelVCA','Glide','UniDet','UniWid','MasterTune','Detune','Transpose','SbAtk','SbDec','SbSus','SbRel','VoicePitchSlew','VoicePitchBend','VoiceTranspose','VoiceVowel','VoiceUpper','VoiceBreath','VoiceChiff']);
+  drawnElsewhere.add('KeepCC'); drawnElsewhere.add('PBRange'); drawnElsewhere.add('PBRangeStd');
+  const compat=Object.keys(RANGE).filter(k=>!used.has(k)&&!drawnElsewhere.has(k)&&k in state.patch);
+  vSheet('Settings',`<div class="vsheet-sec"><span class="eyebrow">What Vane hears</span><dl class="dfacts">
+      <dt>Controller</dt><dd>${escH(state.controller||'unknown')}${state.profileName?' · profile '+escH(state.profileName):''}</dd>
+      <dt>MIDI</dt><dd>${p.events?Math.round(p.rate||0)+' events/s on channels '+((p.channels||[]).join(', ')||'—'):'nothing reported yet'}</dd>
+      <dt>MPE</dt><dd>${p.hostMpe?'yes, set up by the host':p.mpeConfigs?'yes ('+p.mpeConfigs+' setup messages)':'no MPE setup heard'}</dd>
+      <dt>Bend</dt><dd>${p.bends?p.bends+' bend messages, last on channel '+p.bendCh:'no bend heard'}</dd>
+      <dt>Breath</dt><dd>on CC${state.cc.Breath} (14-bit pairs are combined when they arrive)</dd>
+      <dt>Audio in</dt><dd>${now()-V.lastVoice<10000?'a voice is heard':'nothing heard on the input'}</dd></dl>
+      ${state.profiles&&state.profiles.length?`<div style="display:flex;gap:6px;flex-wrap:wrap">${state.profiles.map(n=>`<button class="vb ${n===state.profileName?'on':'quiet'}" onclick="state.profileName=${JSON.stringify(n).replace(/"/g,'&quot;')};Bridge.send('loadProfile',{name:${JSON.stringify(n).replace(/"/g,'&quot;')}});vOpenSettings()">${escH(n)}</button>`).join('')}</div><p class="dline">Saved controller profiles (applying one sets Vane’s breath and expression CCs).</p>`:''}</div>
+    <div class="vsheet-sec"><span class="eyebrow">Keep</span>${vctl('KeepCC','--vn-text-2')}</div>
+    <div class="vsheet-sec"><span class="eyebrow">Tuning source</span>${precSegInline()} <span class="dline">${escH(sourceName())}</span></div>
+    <div class="vsheet-sec"><span class="eyebrow">Theme</span><div class="vseg"><button class="${resolvedTheme()==='light'?'active':''}" onclick="if(resolvedTheme()!=='light')toggleTheme();vOpenSettings()">Light</button><button class="${resolvedTheme()==='dark'?'active':''}" onclick="if(resolvedTheme()!=='dark')toggleTheme();vOpenSettings()">Dark</button></div></div>
+    ${!HAS_JUCE?`<div class="vsheet-sec"><span class="eyebrow">Simulated input (browser version)</span><div class="vseg">${[['off','Off'],['wind','Wind phrase'],['mpe','MPE chords']].map(([k,n])=>`<button class="${V.sim===k?'active':''}" onclick="V.sim='${k}';lsSet('vane.sim','${k}');vOpenSettings();vRenderPlay()">${n}</button>`).join('')}</div></div>`:''}
+    <div class="vsheet-sec"><span class="eyebrow">Compatibility</span><div class="vwarn">Controls this Sound’s source and model don’t use. They are kept so older Sounds load and sound the same; changing them may do nothing, or change another model.</div>
+      <div class="dgroups">${compat.map(k=>vctl(k,'--vn-muted')).join('')}</div></div>
+    <p class="dline">${window.__CPP_COMPILED__?'This Vane was compiled '+escH(window.__CPP_COMPILED__)+'.':'Browser version.'}</p>`);
+  const b=$('#vSheetBody'); b.querySelectorAll('.pslider[data-pk]').forEach(wirePatchSlider);
+  b.querySelectorAll('[data-prec]').forEach(x=>x.onclick=()=>{ if(x.disabled)return; tuningState.source=x.dataset.prec; Bridge.send('setTuningSource',{source:x.dataset.prec}); vOpenSettings(); vRenderPlay(); }); }
+
+// ── Simulated input for the browser version (Settings › Simulated input): a wind phrase or MPE chords.
+// Real input from the browser synth (MIDI) takes over from the simulation for a while.
+if(window.__vaneStandalone){ const _sm=window.__vaneStandalone.setMeters; window.__vaneStandalone.setMeters=function(m){ V.lastReal=now(); _sm.call(this,m); }; }
+setInterval(()=>{ if(HAS_JUCE||V.sim==='off'||now()-V.lastReal<2000) return; const t=(now()/1000)%9; const m=state.meters;
+  if(V.sim==='mpe'){ const CH=[[61,65,68],[63,66,70,73],[58,65,70]], ci=Math.floor(t/3)%3, ph=(t%3)/3, env=Math.max(0,Math.sin(Math.PI*Math.min(1,ph*1.15)));
+    state.voices=CH[ci].map((n,i)=>{ const bend=0.12*Math.sin(t*5+i*1.7)+(i===0&&ph>0.6?(ph-0.6)*2.5:0);
+      return {vi:i,note:noteName(n),hz:440*Math.pow(2,(n-69)/12),bendSt:bend,pressure:clamp(env*(0.55+0.15*i)+0.05*Math.sin(t*6+i),0,1),slide:0.4+0.3*Math.sin(t*0.8+i),bend:bend/2}; });
+    m.Breath=0; m.Pressure=Math.max(...state.voices.map(v=>v.pressure)); m.Slide=state.voices[0].slide; m.Pitchbend=0.5; m.Velocity=0.6;
+  } else { const N=[[0,.9,61],[.9,.5,63],[1.4,.6,65],[2,.8,68],[2.8,.5,70],[3.3,.7,73],[4,.6,77],[4.6,.7,80],[5.3,.5,85],[5.8,.6,89],[6.4,.6,92],[7,.6,94]], on=t<7.6;
+    let note=null; for(const x of N) if(t>=x[0]&&t<x[0]+x[1]) note=x[2]; const bend=on?0.25*Math.sin(t*5.3):0;
+    m.Breath=on?clamp(0.32+0.4*Math.sin(Math.PI*t/7.6)+0.07*Math.sin(t*7),0,0.92):Math.max(0,0.3-(t-7.6)*0.6); m.Pitchbend=0.5+bend/2*0.25; m.Slide=0.35+0.25*Math.sin(t*0.9); m.Velocity=0.62; m.Pressure=0;
+    state.voices=note!=null?[{vi:0,note:noteName(note),hz:440*Math.pow(2,(note-69)/12),bendSt:bend*0.5,pressure:0,slide:m.Slide,bend:0}]:[]; }
+  tickMeters(); },40);
+
+// ── Start: the mode and section the player left, light theme, the current Sound described.
+vSection(lsGet('vane.section','source')); vSetMode('play');   // Play is where Vane opens
+vSoundChanged(); vRenderListen(); if(HAS_JUCE) Bridge.send('requestTakes');
 </script>
 <!-- Standalone-only: with no JUCE host, load the Web Audio synth (WASM voice +
      AudioWorklet, driven by Web MIDI). In the plugin (__JUCE__ present) this is

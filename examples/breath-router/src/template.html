@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Breath Router</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Smooths, reshapes and re-targets breath from a wind or breath controller: dropout filter, curve, 14-bit output, lip gate.">
+<style>
+/*__TOKENS__*/
+:root {
+  --raw: var(--es-fg-faint);
+  --grid: var(--es-border-soft);
+  --gate: color-mix(in srgb, var(--es-fg) 7%, transparent);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--es-bg); color: var(--es-fg); font: var(--es-text-md)/1.45 var(--es-font-sans); }
+main { max-width: 1060px; margin: 0 auto; padding-block: var(--es-space-4) var(--es-space-6);
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+h1 { font-size: var(--es-text-xl); margin: 0; }
+h2 { font-size: var(--es-text-sm); text-transform: uppercase; letter-spacing: 0.06em; color: var(--es-fg-muted); margin: 0 0 var(--es-space-2); font-weight: 600; }
+.lede { margin: 4px 0 0; color: var(--es-fg-2); font-size: var(--es-text-sm); max-width: 70ch; }
+.card { background: var(--es-bg-raised); border: 1px solid var(--es-border-soft); border-radius: var(--es-radius-lg); padding: var(--es-space-4); margin-top: var(--es-space-4); }
+.row { display: flex; flex-wrap: wrap; gap: var(--es-space-2) var(--es-space-3); align-items: center; }
+.grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--es-space-4); }
+@media (max-width: 760px) { .grid2 { grid-template-columns: minmax(0, 1fr); } }
+button, select, input { font: inherit; color: inherit; }
+.btn, select, input[type=number], input[type=text] { min-height: 36px; border-radius: var(--es-radius-sm); border: 1px solid var(--es-border); background: var(--es-bg); padding: 0 10px; }
+.btn { cursor: pointer; border-radius: 999px; font-size: var(--es-text-sm); }
+.btn.primary { background: var(--es-accent); color: var(--es-accent-fg); border-color: var(--es-accent); }
+.btn:disabled, select:disabled { opacity: 0.5; cursor: default; }
+input[type=number] { width: 5em; }
+label { font-size: var(--es-text-sm); display: inline-flex; align-items: center; gap: 6px; }
+:focus-visible { outline: 2px solid var(--es-focus-ring, var(--es-accent)); outline-offset: 2px; }
+.status { font-size: var(--es-text-sm); color: var(--es-fg-2); }
+canvas { width: 100%; display: block; background: var(--es-bg-sunken); border-radius: var(--es-radius-md); }
+#scope { height: 220px; }
+#curve { height: 180px; aspect-ratio: auto; }
+.legend { display: flex; gap: var(--es-space-4); font-size: var(--es-text-xs); color: var(--es-fg-muted); margin-top: 6px; flex-wrap: wrap; }
+.legend span::before { content: ""; display: inline-block; width: 18px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+.legend .l-raw::before { background: var(--raw); }
+.legend .l-out::before { background: var(--es-accent); }
+.legend .l-gate::before { background: var(--es-fg-faint); height: 10px; opacity: .35; }
+.stats { font-family: var(--es-font-mono); font-size: var(--es-text-xs); color: var(--es-fg-2); margin-top: 6px; font-variant-numeric: tabular-nums; }
+.slider { display: grid; grid-template-columns: 8.5em minmax(0, 1fr) 11em; gap: var(--es-space-2); align-items: center; margin-bottom: 4px; }
+.slider label { font-size: var(--es-text-sm); }
+.slider output { font-family: var(--es-font-mono); font-size: var(--es-text-xs); color: var(--es-fg-2); }
+@media (max-width: 520px) { .slider { grid-template-columns: 1fr; gap: 2px; margin-bottom: 10px; } }
+input[type=range] { width: 100%; accent-color: var(--es-accent); }
+.dest select { font-size: var(--es-text-sm); }
+#flub-hist { height: 120px; margin-top: var(--es-space-2); }
+ul.flubs { font-family: var(--es-font-mono); font-size: var(--es-text-xs); padding-left: 1.2em; min-height: 1em; }
+.capture { display: flex; flex-wrap: wrap; align-items: center; gap: var(--es-space-2); padding: var(--es-space-2) 0; border-bottom: 1px solid var(--es-border-soft); }
+.capture canvas { width: 120px; height: 24px; background: var(--es-bg-sunken); border-radius: 6px; }
+.cap-name { font-size: var(--es-text-sm); flex: 1 1 12em; min-width: 0; }
+.dest { display: flex; flex-wrap: wrap; gap: var(--es-space-2) var(--es-space-3); align-items: center; padding: var(--es-space-2) 0; border-bottom: 1px solid var(--es-border-soft); }
+.help { font-size: var(--es-text-sm); color: var(--es-fg-2); max-width: 75ch; }
+.help li { margin-bottom: 4px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Breath Router</h1>
+  <p class="lede">Sits between a breath controller and a synth. It ignores the controller's glitches, reshapes the breath, smooths it into 14-bit, and sends it to whatever the synth listens to. Notes and everything else pass straight through.</p>
+
+  <section class="card" aria-labelledby="midi-h">
+    <h2 id="midi-h">MIDI</h2>
+    <div class="row">
+      <button type="button" class="btn primary" id="enable">Enable MIDI</button>
+      <label>From <select id="in-port" disabled><option value="">None</option></select></label>
+      <label>To <select id="out-port" disabled><option value="">None</option></select></label>
+      <label><input type="checkbox" id="demo"> Demo input</label>
+      <button type="button" class="btn" id="panic" title="All notes off on every channel of the output">Panic</button>
+    </div>
+    <p class="status" id="status" role="status">The demo input imitates a Zefiro, glitch and lip sensor included. Turn it off once a controller is connected.</p>
+  </section>
+
+  <section class="card" aria-labelledby="scope-h">
+    <h2 id="scope-h">Breath, last 3 seconds</h2>
+    <canvas id="scope" width="2000" height="440" aria-label="Incoming breath as steps, outgoing breath as a smooth line"></canvas>
+    <div class="legend"><span class="l-raw">in (as sent)</span><span class="l-out">out (shaped, smoothed)</span><span class="l-gate">lip off</span></div>
+    <p class="stats" id="stats"></p>
+  </section>
+
+  <div class="grid2">
+    <section class="card" aria-labelledby="src-h">
+      <h2 id="src-h">Source</h2>
+      <div class="row">
+        <button type="button" class="btn" id="p-zefiro">Zefiro preset</button>
+        <button type="button" class="btn" id="p-diosynth">Diosynth preset</button>
+        <button type="button" class="btn" id="learn">Learn (blow for 2 s)</button>
+      </div>
+      <div class="row" style="margin-top: var(--es-space-3)">
+        <label>Channel <select id="src-ch"></select></label>
+        <label>Breath CC <input type="text" id="src" size="8" aria-describedby="src-help"></label>
+        <label><input type="checkbox" id="src14"> 14-bit (LSB on CC+32)</label>
+      </div>
+      <div class="row" style="margin-top: var(--es-space-2)">
+        <label>Lip gate CC <input type="text" id="gate" size="4" placeholder="none"></label>
+        <label>Drop CCs <input type="text" id="drop" size="8" placeholder="e.g. 11"></label>
+        <label><input type="checkbox" id="pass"> Pass everything else through</label>
+      </div>
+      <p class="help" id="src-help">A CC number, or "pressure" for channel pressure. "Drop CCs" removes duplicates the controller sends alongside its breath (the Diosynth repeats it on CC11).</p>
+    </section>
+
+    <section class="card" aria-labelledby="curve-h">
+      <h2 id="curve-h">Shape</h2>
+      <canvas id="curve" width="600" height="360" aria-label="Breath curve: input across, output up"></canvas>
+      <label style="margin-top: var(--es-space-3)"><input type="checkbox" id="dq"> Dequantize: rebuild a continuous curve from the controller's steps (no added lag)</label>
+      <label><input type="checkbox" id="smooth2"> Two smoothing stages: a burst of steps becomes an S-curve instead of a jump (a few ms later)</label>
+      <div id="sliders" style="margin-top: var(--es-space-3)"></div>
+    </section>
+  </div>
+
+  <section class="card" aria-labelledby="bend-h">
+    <h2 id="bend-h">Bend (bite or lip)</h2>
+    <p class="help">Reshapes the controller's pitch bend before the synth sees it: a rest point, a deadzone around it, how much
+      travel counts as full each way, and how many semitones that gives. On the controller, choose the bite setting with the
+      widest travel and let this page do the rest. <b>Learn bite</b>: two seconds relaxed (the rest point and its jitter), then
+      four seconds through your whole range, loosest to tightest.</p>
+    <div class="row">
+      <label>Bend <select id="bend-mode"><option value="pass">passes through</option><option value="shape">reshaped</option><option value="off">off (none at all)</option></select></label>
+      <label><input type="checkbox" id="bend-inv"> Invert (tighter = up)</label>
+      <button class="btn" id="bend-learn" type="button">Learn bite</button>
+      <button class="btn" id="bend-lipzero" type="button" title="Rest point = no bend, only upward, up to 2 semitones (a WX11 set to lip zero)">Lip zero, up 2 st</button>
+      <span class="num" id="bend-read" aria-live="off">in 0.00 &rarr; 0.00 st</span>
+    </div>
+    <div id="bend-sliders" style="margin-top: var(--es-space-3)"></div>
+  </section>
+
+  <div class="grid2">
+    <section class="card" aria-labelledby="notes-h">
+      <h2 id="notes-h">Notes and flubs</h2>
+      <div id="note-sliders"></div>
+      <p class="stats" id="flub-stats" role="status"></p>
+      <canvas id="flub-hist" width="600" height="160" aria-label="Lengths of legato notes; red bars are under the flub threshold"></canvas>
+      <ul class="help flubs" id="flub-list" aria-label="Latest flubs"></ul>
+      <div class="row"><button type="button" class="btn" id="flub-reset">Reset analysis</button></div>
+      <p class="help">A flub is a legato note too short to be meant: the fingers passing through it on the way to the next. <strong>Key delay</strong> holds each legato change back that long; a note replaced within it never sounds, and the previous note's release waits, so legato stays legato. The first note of a phrase is never delayed. The flubs counted here are the ones that got past the controller's own key delay (the Dio's, if it has one), so the two delays add up: try a router delay near the suggestion, and judge the legato response by ear.</p>
+    </section>
+
+    <section class="card" aria-labelledby="cap-h">
+      <h2 id="cap-h">Capture</h2>
+      <div class="row"><button type="button" class="btn primary" id="capture">Capture last phrase</button></div>
+      <div id="captures"></div>
+      <p class="help">Keeps the last phrase you played (up to a minute back): breath as sent, breath as shaped, and the notes. <strong>JSON</strong> has both curves with their timing, plus a 256-point version for DrawnQurve. <strong>MIDI</strong> has the notes and the shaped breath as 14-bit CC2 + CC34, for a DAW or WindCore's bench.</p>
+    </section>
+  </div>
+
+  <section class="card" aria-labelledby="dest-h">
+    <h2 id="dest-h">Destinations</h2>
+    <div id="dests"></div>
+    <div class="row" style="margin-top: var(--es-space-3)"><button type="button" class="btn" id="add-dest">Add destination</button></div>
+    <p class="help">14-bit CCs go out as an MSB/LSB pair (CC 0–31 with CC+32). Min and max scale the breath into a slice of the destination's range, useful when a filter opens too far.</p>
+  </section>
+
+  <section class="card">
+    <h2>Notes</h2>
+    <ul class="help">
+      <li><strong>Glitch window</strong>: a fall to 0 that comes back within this time is ignored. It removes the Zefiro's hard-blowing stutter (127 → 0 → 70 within 10 ms), and it delays a real release by the same amount.</li>
+      <li><strong>Curve</strong> above 1 keeps low and middle breath quieter, for a controller whose gain runs high; below 1 does the opposite.</li>
+      <li><strong>Dequantize</strong>: a stepped controller only reports a new value when the breath crosses into the next step, so at that moment the breath is on the boundary. The router outputs that point at once, then keeps moving at the rate the last steps implied, without leaving the current step. Slow breath becomes a ramp instead of a staircase, with no lag. Smoothing on top can then stay very short.</li>
+      <li><strong>Receivers that only read 7-bit CCs</strong> (Vane, for now) should get a 7-bit CC destination: a 14-bit pair arrives there as two separate controls.</li>
+      <li><strong>Attack and release</strong> are smoothing times. Short attack keeps articulation crisp; a slightly longer release replaces abrupt endings with a fade.</li>
+      <li><strong>Lip gate</strong>: with the Zefiro, lips off (CC1 = 0) fades the breath out over the release time.</li>
+      <li>Keep the page open while playing. Timing runs in a background worker, but browsers may still slow pages that are hidden for long.</li>
+    </ul>
+  </section>
+</main>
+<script type="module">
+/*__SCRIPT__*/
+</script>
+</body>
+</html>

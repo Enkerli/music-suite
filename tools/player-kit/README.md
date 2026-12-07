@@ -1,0 +1,127 @@
+# Player Kit: excerpt pages
+
+Turns a recording into a page under `docs/excerpts/<slug>/`, published with the rest of the site at
+`https://enkerli.github.io/music-suite/excerpts/`. Each page shows what was played (the notes, and the
+breath as CC2) against what came out, on one time line, and links back to the suite tool that made it.
+
+What a page can hold, from least to most:
+
+1. **MIDI alone.** The page plays it through a plain sketch synth (CC2 drives level and brightness).
+2. **MIDI + the bounced audio.** The audio is the clock; the roll, CC2 and waveform follow it.
+3. **+ a screen capture**, played in sync above the roll (muted; the audio carries the sound).
+4. **+ the audio input** that drove the sound (a voice into a synth, a sidechain, an effect's dry
+   signal): a second waveform, muted until the reader turns on **Hear input**, for a before/after.
+
+## What the roll shows
+
+Notes as bars at the pitch played. When a note is bent (MPE, or plain pitch bend), its pitch line follows the
+bend, as thick as its pressure. The range comes from the file (RPN 0) or, as in Vane, 48 semitones on MPE member
+channels and 2 elsewhere. The lane below shows whichever controllers the take uses, in Vane's colours: breath
+(CC2), expression (CC11), pressure (channel or polyphonic) and slide (CC74), each with a switch. Above the roll,
+**Now** names what sounds at the playhead, bends in cents (as in the video), and **the span** shows it as Vane's
+Play view does: one cell per note over the range, and for each sounding note a mark at its note plus its bend,
+as wide as its pressure or the breath (whichever is stronger), with a dot as high as its slide. MPE voices keep
+one colour (Vane's voice colours) across the span, the roll and the lane, where slide is dashed.
+
+## Parts
+
+A MIDI file with notes on more than one track (a type-1 file, one track per voice, as Consort or a DAW writes
+it) shows each track as a part: its own colour on the span, the roll and the lane (breath and expression per
+part, expression dashed), its name in **Now**, and a switch to hide it. Parts can also come from separate files
+(`--part`, or several MIDI files in the lab), each with its own audio if it has one: that audio plays along
+with its own lane, and hiding the part mutes it. With one mixed recording, give it as the audio as usual.
+
+## Lining up the MIDI with the sound
+
+Under the player, **Line up the MIDI with the sound** has the MIDI's offset (in ms; positive is later) with
+nudge buttons, and its tempo. Keys: `[` and `]` move the MIDI 10 ms (with Shift, 1 ms). **Guess from the
+sound** matches the MIDI's loudness (breath, or velocity, with pressure) and its note starts against the
+sound's loudness and its jumps, over offsets and tempos, and keeps the file's tempo unless another one fits
+clearly better, with a dozen notes or more to go on (a tempo within 0.4% of a whole number is taken as that number). It says how good the match is;
+check it by ear. On Alex's Scarborough Fair, it found 132 BPM for a file written at 110, and 120 BPM for a
+Vane take that Bitwig had squeezed into a 132 BPM project.
+
+**Fit to the sound's length** is for a MIDI file whose beat grid is wrong but whose playing is right (a Vane
+take dragged into a project at another tempo, before Vane wrote the host's tempo): it stretches the notes,
+first start to last end, over the sound, from where it starts to where it falls away, and says by how much.
+On take 2026-12-05 23-51-01 against Bitwig's export of it (`track1.mid`, 132 BPM) it finds ×1.098, so 120
+BPM, with the MIDI 286 ms later: the take's own tempo and first note.
+
+The panel shows the options that keep the setting (`--offset 0.03 --bpm 132`): give them to the excerpt
+tool. A download (below) keeps them too.
+
+## Taking an excerpt elsewhere
+
+**Details → Download this excerpt** gives either **one HTML file** (the player and every file inside it: it
+opens from the disk and goes anywhere a single file can) or **a folder (.zip)** with `index.html`, the player,
+the media and a README with the iframe to paste, for any web host (WordPress uploads, Netlify, GitHub Pages).
+The lab has the same buttons, so files that were never published can be packed too. From the command line:
+`--standalone out.html` and `--package DIR` (the folder and its .zip).
+
+## One command per take
+
+```bash
+node tools/player-kit/excerpt.mjs "~/Music/Vane/Takes/2026-11-30 05-23-12 Frankensax (Dio)" --title "Tongued descent"
+```
+
+From a Vane take folder it reads `take.mid`, `take.wav`, the Sound (`take.json`) and the preset's name
+(`take.vanepreset`; the preset file itself is never copied). Options:
+
+| Option | What it does |
+|---|---|
+| `--title "…"` | The page title (default: Sound and date) |
+| `--voice in.wav` | The audio input, for the before/after lane |
+| `--screen cap.mov` | A screen capture to play in sync (`--screen-offset s` if it starts late or early) |
+| `--video` | Also render an MP4 (for Substack), see below |
+| `--note "…"` | A sentence for the index |
+| `--app consort` | The tool that made it (default `vane`; any card id in `docs/site.md`) |
+| `--audio f.wav` | Use other audio than `take.wav` (a DAW's recording, the signal after an effect). With a take folder it is **lined up with `take.wav` automatically** (cross-correlation) |
+| `--align-from dry.wav` | For a wet recording (after Cushion, say), take the offset from the dry one recorded alongside it |
+| `--audio-start s` | Or set the offset by hand: seconds to cut from the start (negative: silence to add) |
+| `--normalize` | Bring the audio's peak to −1 dB |
+| `--midi f.mid` | Without a take folder (any tool's MIDI; `--audio` for its bounce) |
+| `--offset s` | Move the MIDI later (negative: earlier) against the audio, in seconds |
+| `--bpm N` | The tempo the MIDI should have had (a file written at the wrong tempo): its times scale by file tempo / N |
+| `--guess` | Find the offset and the tempo from the sound, as the player's **Guess** does |
+| `--fit-tempo` | Stretch the notes over the sound's length (the file's beat grid is wrong, the playing right), as **Fit to the sound's length** does; prints the ratio |
+| `--no-fit` | Leave the MIDI's length alone (otherwise it is fitted to the audio's, see below) |
+| `--part "Name=f.mid[,f.wav]"` | A part from separate files (repeat for each) |
+| `--package DIR` | Also write the excerpt as a folder for any web host, and its .zip |
+| `--slug name` | Choose the slug; otherwise it comes from the title and **stays** with that take after |
+| `--standalone out.html` | Also write one self-contained HTML file (media inlined) |
+| `--index` | Only rebuild `docs/excerpts/index.html` |
+
+The page's MIDI file is lined up with its audio and says so: with `--offset`, `--bpm` or `--guess` it is
+rewritten (one tempo, the same seconds), and with audio it is **fitted to the audio's length**: notes that start
+after the end are dropped, notes that last past it are cut, controllers after it are dropped (by track, since a
+DAW that exports a clip of the wrong length can leave a track's breath a whole clip after its notes), notes
+without an end are ended, and the end marker goes where the audio ends. Each change is printed, and kept in
+`excerpts.json` as `midiFixes`. The MIDI file on the page then lines up with the audio in a DAW too, at its tempo.
+
+Running it again on the same take updates the page in place (same slug), keeping its voice, screen, video,
+offset and tempo unless you give new ones. Audio is stored as AAC (`audio.m4a`, 192 kb/s, about 1.4 MB a
+minute); checked against the WAV in Chromium, it keeps sample-accurate sync with the MIDI.
+
+`docs/excerpts/excerpts.json` lists the published excerpts; `index.html` is generated from it, with
+copy buttons for each excerpt's WordPress iframe and its Substack link and MP4.
+
+## Video (for Substack)
+
+`--video` draws the player's frames one by one (no screen recording, so nothing drops) and muxes the
+excerpt's audio (aligned and normalized as above): `docs/excerpts/<slug>/<slug>.mp4`, 1280×720, light palette, about 0.5 MB for 15 s.
+It needs ffmpeg and Playwright's Chromium (`npx playwright install chromium`; if the version Playwright
+wants is missing, it uses any headless shell already in its cache). Run `npm ci` first in a fresh
+worktree. The screen capture and the voice are not in the video yet.
+
+## Try it without publishing
+
+`docs/excerpts/lab.html` loads MIDI, audio, screen capture and input files from your disk into the
+same player. Nothing is uploaded.
+
+## Files
+
+- `docs/excerpts/player.js`, `player.css`: the player (no dependencies), shared by every page.
+- `tools/player-kit/excerpt.mjs`: the command above. `video.mjs`: the MP4.
+
+This replaces the v0.5 kit (`vane_package.py`, `vane_video.py`, one template with everything inlined as
+base64): pages now share the player and keep media as small sibling files.
