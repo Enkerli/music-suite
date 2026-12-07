@@ -33,7 +33,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   // How it is played (docs/CONSORT_EXPRESSION.md): on = "Played", off = "As written".
   perform: {
     on: true,
-    swing: DEFAULT_PERFORM.swing, accents: DEFAULT_PERFORM.accents, jazzAccents: DEFAULT_PERFORM.jazzAccents,
+    swing: DEFAULT_PERFORM.swing, lilt: DEFAULT_PERFORM.lilt, drift: DEFAULT_PERFORM.drift, accents: DEFAULT_PERFORM.accents, jazzAccents: DEFAULT_PERFORM.jazzAccents,
     blend: DEFAULT_PERFORM.blend, timing: DEFAULT_PERFORM.timing, dynamics: DEFAULT_PERFORM.dynamics,
     vibrato: { ...DEFAULT_VIBRATO }, tremolo: DEFAULT_PERFORM.tremolo, scoop: DEFAULT_PERFORM.scoop,
     output: "section",      // plugin MIDI out: "section" (a channel per part) or "mpe" (a channel per note)
@@ -90,6 +90,7 @@ export function sanitizeSettings(s) {
     perform: {
       on: p.on !== false,
       swing: num(p.swing, 1, 3, dp.swing),
+      lilt: num(p.lilt, 0, 1, dp.lilt), drift: num(p.drift, 0, 1, dp.drift),
       accents: num(p.accents, 0, 1, dp.accents), jazzAccents: num(p.jazzAccents, 0, 1, dp.jazzAccents),
       blend: num(p.blend, 0, 1, dp.blend), timing: num(p.timing, 0, 1, dp.timing), dynamics: num(p.dynamics, 0, 1, dp.dynamics),
       vibrato: {

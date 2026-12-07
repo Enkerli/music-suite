@@ -129,3 +129,9 @@ Still to come from the same study (the turlutte sketches, judged by ear first):
   (the start of recipes as artifacts).
 - The validator of Phase B will measure a role's output (onset Jaccard with the lead, leaps, density). Those
   are the same numbers the sliders (voice movement, rhythmic independence, texture density) will steer.
+
+### Feels on roles
+
+A role may name a feel (`"feel": "turlutte"`, from `FEELS` in `packages/arrange/src/perform.ts`).
+The page applies the feel when the role is picked: swing, lilt, tempo drift and timing, all of which can still be changed afterwards.
+The three turlutte roles (`tamdilam`, `tamdilam-above`, `unison`) bring the turlutte feel: the singers' lilt and swing. See docs/CONSORT_EXPRESSION.md, "Feels".

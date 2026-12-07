@@ -51,6 +51,12 @@ export interface PerformOptions {
   seed?: number;
   /** Long-short ratio of eighth pairs: 1 straight, 2 a triplet's 2:1, 3 a dotted eighth and sixteenth. */
   swing?: number;
+  /** 0-1: the swing moves a little from beat to beat, every part together, as singers' lilt does
+   *  (1: the offbeat wanders about ±6% of the beat around its swing point). */
+  lilt?: number;
+  /** 0-1: the tempo breathes, a percent or two a bar, pulled back to the set tempo so it never
+   *  wanders off the host's grid (1: as much as the turlutte singers, at most ±80 ms). */
+  drift?: number;
   /** 0-1: velocity follows the metre. */
   accents?: number;
   /** 0-1: the line's own accents (top notes, syncopations, after rests) and ghosted notes. */
@@ -78,9 +84,21 @@ export const DEFAULT_VIBRATO: VibratoOptions = Object.freeze({ depth: 15, rate: 
 
 /** Where to start; the page shows these as the defaults. */
 export const DEFAULT_PERFORM = Object.freeze({
-  swing: 1, accents: 0.5, jazzAccents: 0.4, blend: 0.5, timing: 0.35, dynamics: 0.4,
+  swing: 1, lilt: 0, drift: 0, accents: 0.5, jazzAccents: 0.4, blend: 0.5, timing: 0.35, dynamics: 0.4,
   tremolo: 0.25, scoop: 0.3, output: "section" as const, controlStepMs: 12,
 });
+
+/**
+ * Feels: settings that go together, learned from players or singers. A role may name one
+ * (`RoleSpec.feel`), and the page applies it when the role is picked.
+ */
+export const FEELS = Object.freeze({
+  /** The lead singer of a *Turlutte des 33 voleurs* recording (turlutte-sketches analysis, 2026-12):
+   *  the offbeat eighth at 0.58 of the beat (1.38:1) and moving from beat to beat (IQR 0.085 of a beat),
+   *  the tempo a few percent faster or slower from bar to bar (about 1.5%), onsets within about 23 ms. */
+  turlutte: { swing: 1.38, lilt: 1, drift: 1, timing: 0.6 },
+} as const);
+export type FeelId = keyof typeof FEELS;
 
 /** Sampled curves of one note, from its start: one value per `stepTicks`. */
 export interface NoteCurve {
@@ -122,11 +140,42 @@ export function onBinaryGrid(tick: number, tpb: number): boolean {
  * of the beat and everything on the binary grid moves proportionally within its half.
  * Tuplets are already uneven: they stay where they are.
  */
-export function swingTick(tick: number, ratio: number, tpb: number): number {
-  if (!(ratio > 1) || !onBinaryGrid(tick, tpb)) return tick;
+export function swingTick(tick: number, ratio: number, tpb: number, shift = 0): number {
+  if (!(ratio > 1) && !shift) return tick;
+  if (!onBinaryGrid(tick, tpb)) return tick;
   const beat = Math.floor(tick / tpb) * tpb, p = tick - beat, half = tpb / 2;
-  const s = (ratio / (1 + ratio)) * tpb;
+  const s = clamp((Math.max(1, ratio) / (1 + Math.max(1, ratio)) + shift), 0.4, 0.8) * tpb;
   return beat + (p <= half ? (p / half) * s : s + ((p - half) / half) * (tpb - s));
+}
+
+/**
+ * The lilt: for each beat, how far its offbeat moves from the swing point, as a fraction of the
+ * beat. A correlated walk (a beat leans like the one before it), the same for every part.
+ */
+export function liltShifts(beats: number, lilt: number, rand: () => number): number[] {
+  let x = 0; const out: number[] = [];
+  for (let b = 0; b < beats; b++) {
+    const g = (rand() + rand() + rand() - 1.5) * 2;          // about N(0, 1)
+    x = 0.6 * x + 0.8 * g;
+    out.push(clamp(x, -2.5, 2.5) * 0.06 * lilt);
+  }
+  return out;
+}
+
+/**
+ * The drift: for each bar start, how far (ms) the ensemble is ahead (-) or behind (+) the set
+ * tempo. The tempo moves by about 1.5% from bar to bar at full drift, and the offset is pulled back each
+ * bar, so it stays within ±80 ms.
+ */
+export function driftOffsets(bars: number, barSeconds: number, drift: number, rand: () => number): number[] {
+  let tempo = 0, off = 0; const out: number[] = [0];
+  for (let b = 0; b < bars; b++) {
+    const g = (rand() + rand() + rand() - 1.5) * 2;
+    tempo = 0.75 * tempo + 0.011 * drift * g;
+    off = clamp(0.8 * off + tempo * barSeconds * 1000, -80 * drift, 80 * drift);
+    out.push(off);
+  }
+  return out;
 }
 
 // ─── Metre, accents, phrases ─────────────────────────────────────────────────
@@ -342,6 +391,17 @@ export function perform(parts: readonly PerformPart[], opts: PerformOptions = {}
   const at = new Map(onsets.map((t, i) => [t, i]));
   const MAX_MS = 25;
 
+  // The lilt and the drift: the whole ensemble's, so parts stay together.
+  const lastTick = Math.max(...lines.flat().map((x) => x.startTick + x.durationTicks), 0);
+  const lilts = o.lilt > 0 ? liltShifts(Math.ceil(lastTick / tpb) + 2, o.lilt, rng(seed * 7 + 3)) : [];
+  const drifts = o.drift > 0 ? driftOffsets(Math.ceil(lastTick / bar) + 2, bar * secPerTick, o.drift, rng(seed * 7 + 4)) : [];
+  const heard = (t: number) => swingTick(t, o.swing, tpb, lilts[Math.floor(t / tpb)] ?? 0);
+  const driftMs = (t: number) => {
+    if (!drifts.length) return 0;
+    const b = Math.floor(t / bar), f = t / bar - b;
+    return (drifts[b] ?? 0) * (1 - f) + (drifts[b + 1] ?? drifts[b] ?? 0) * f;
+  };
+
   // Each player is a little early or late of the others, and a little loose (not the lead: the reference).
   const players = parts.map((_, pi) => {
     const r = rng(seed * 31 + pi * 977 + 5);
@@ -357,14 +417,14 @@ export function perform(parts: readonly PerformPart[], opts: PerformOptions = {}
       const arc = arcFor(nt.startTick);
       const lean = o.timing * (arc.x - 0.4) * 10; // pushes into the phrase, lays back at its end (ms)
       const loose = pi === li ? 0 : (pl.r() * 2 - 1) * 3 * o.timing;
-      const ms = timeWalk[k]! * MAX_MS * o.timing + lean + pl.bias + loose;
-      return Math.max(0, swingTick(nt.startTick, o.swing, tpb) + msToTicks(ms));
+      const ms = timeWalk[k]! * MAX_MS * o.timing + lean + pl.bias + loose + driftMs(nt.startTick);
+      return Math.max(0, heard(nt.startTick) + msToTicks(ms));
     });
     const blendOffset = pi === li ? 10 : n >= 3 && pi === n - 1 ? -6 : -14;
     line.forEach((nt, i) => {
       const next = line[i + 1];
       const writtenEnd = nt.startTick + nt.durationTicks;
-      let end = next && writtenEnd >= next.startTick ? starts[i + 1]! : swingTick(writtenEnd, o.swing, tpb) + (starts[i]! - swingTick(nt.startTick, o.swing, tpb));
+      let end = next && writtenEnd >= next.startTick ? starts[i + 1]! : heard(writtenEnd) + (starts[i]! - heard(nt.startTick));
       if (next) end = Math.min(end, starts[i + 1]!);
       const start = starts[i]!;
       const dur = Math.max(tpb / 64, end - start);

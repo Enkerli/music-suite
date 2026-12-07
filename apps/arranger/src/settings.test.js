@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { snapTick, sanitizeSettings } from "./settings.js";
+import { snapTick, sanitizeSettings, DEFAULT_SETTINGS } from "./settings.js";
 
 describe("recording's grid", () => {
   it("sixteenths: everything to the nearest sixteenth", () => {
@@ -21,5 +21,17 @@ describe("the roles' scale", () => {
     expect(sanitizeSettings({ roleScale: "mixolydian" }).roleScale).toBe("mixolydian");
     expect(sanitizeSettings({ roleScale: "blues" }).roleScale).toBe("key");
     expect(sanitizeSettings({ roleScale: "minor" }).roleScale).toBe("key");
+  });
+});
+
+describe("the lilt and the drift", () => {
+  it("default to off and stay within 0-1", () => {
+    expect(DEFAULT_SETTINGS.perform.lilt).toBe(0);
+    expect(DEFAULT_SETTINGS.perform.drift).toBe(0);
+    const s = sanitizeSettings({ perform: { lilt: 3, drift: -1 } });
+    expect(s.perform.lilt).toBe(1);     // clamped, as the other sliders are
+    expect(s.perform.drift).toBe(0);
+    expect(sanitizeSettings({ perform: { lilt: "x" } }).perform.lilt).toBe(0);
+    expect(sanitizeSettings({ perform: { lilt: 0.5, drift: 1 } }).perform).toMatchObject({ lilt: 0.5, drift: 1 });
   });
 });

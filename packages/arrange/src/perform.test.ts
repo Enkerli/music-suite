@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   swingTick, onBinaryGrid, metricWeight, lineAccents, phrases, phraseArc, walk, noteCurves, perform,
   assignMpeChannels, controlEvents, setupMessages, bendValue, DEFAULT_VIBRATO, MPE_MEMBERS,
-  arrange, framesFromLeadsheet, rng,
+  arrange, framesFromLeadsheet, rng, FEELS, liltShifts, driftOffsets, validateRole, ROLE_LIBRARY,
 } from "./index.js";
 
 const TPB = 480;
@@ -219,5 +219,52 @@ describe("an arranged section, played", () => {
       expect(mine.map((n) => n.pitch)).toEqual(p.notes.map((n) => n.pitch));
       for (let i = 1; i < mine.length; i++) expect(mine[i - 1]!.startTick + mine[i - 1]!.durationTicks).toBeLessThanOrEqual(mine[i]!.startTick + 1e-9);
     }
+  });
+});
+
+describe("the turlutte feel: lilt and drift", () => {
+  const BAR = TPB * 4;
+  const line = Array.from({ length: 64 }, (_, i) => note(i * 240, 240, 60 + (i % 5)));
+  const parts = [{ notes: line, lead: true, channel: 0 }, { notes: line.map((n) => ({ ...n, pitch: n.pitch - 4 })), channel: 1 }];
+  const offbeatFractions = (ns: { startTick: number }[]) =>
+    ns.filter((_, i) => i % 2 === 1).map((n, k) => (n.startTick - (2 * k + 1) * 240 + 240) / TPB);
+
+  it("puts the offbeat where the singers do: 0.58 of the beat", () => {
+    expect(swingTick(240, FEELS.turlutte.swing, TPB) / TPB).toBeCloseTo(0.58, 2);
+    expect(swingTick(240, 1.38, TPB, 0.03) / TPB).toBeCloseTo(0.61, 2);
+    expect(swingTick(240, 1, TPB, 0) ).toBe(240);
+  });
+  it("moves the offbeat from beat to beat, the same in every part, and keeps the written order", () => {
+    const p = perform(parts, { ...NONE, swing: 1.38, lilt: 1 });
+    const a = p.filter((n) => n.part === 0), b = p.filter((n) => n.part === 1);
+    expect(a.map((n) => n.startTick)).toEqual(b.map((n) => n.startTick));
+    const f = offbeatFractions(a);
+    const mean = f.reduce((x, y) => x + y, 0) / f.length;
+    const sd = Math.sqrt(f.reduce((x, y) => x + (y - mean) ** 2, 0) / f.length);
+    expect(mean).toBeGreaterThan(0.54); expect(mean).toBeLessThan(0.62);
+    expect(sd).toBeGreaterThan(0.02); expect(sd).toBeLessThan(0.12);
+    for (let i = 1; i < a.length; i++) expect(a[i]!.startTick).toBeGreaterThan(a[i - 1]!.startTick);
+    // the beats themselves stay put (no drift, no timing)
+    a.filter((_, i) => i % 2 === 0).forEach((n, k) => expect(n.startTick).toBeCloseTo(k * TPB, 6));
+  });
+  it("lets the tempo breathe within bounds, every part together", () => {
+    const bpm = 200, msTicks = (ms: number) => (ms / 1000) * (bpm / 60) * TPB;
+    const p = perform(parts, { ...NONE, drift: 1, bpm });
+    const a = p.filter((n) => n.part === 0), b = p.filter((n) => n.part === 1);
+    expect(a.map((n) => n.startTick)).toEqual(b.map((n) => n.startTick));
+    const dev = a.map((n, i) => n.startTick - line[i]!.startTick);
+    expect(Math.max(...dev.map(Math.abs))).toBeGreaterThan(msTicks(2));
+    expect(Math.max(...dev.map(Math.abs))).toBeLessThanOrEqual(msTicks(80) + 1e-6);
+    for (const o of driftOffsets(400, 1.2, 1, rng(3))) expect(Math.abs(o)).toBeLessThanOrEqual(80);
+  });
+  it("changes nothing when off", () => {
+    expect(perform(parts, { ...NONE, lilt: 0, drift: 0 })).toEqual(perform(parts, NONE));
+    expect(liltShifts(8, 0, rng(1)).every((x) => x === 0)).toBe(true);
+  });
+  it("is what the turlutte roles bring", () => {
+    for (const id of ["tamdilam", "tamdilam-above", "unison"]) expect(ROLE_LIBRARY.find((r) => r.id === id)?.feel).toBe("turlutte");
+    const base = { schemaVersion: 1, id: "x", name: "x", rhythm: { kind: "lead" }, duration: { kind: "untilNext" }, pitch: { kind: "parallel", interval: 3 } };
+    expect(validateRole({ ...base, feel: "turlutte" }).ok).toBe(true);
+    expect(validateRole({ ...base, feel: "polka" }).ok).toBe(false);
   });
 });
