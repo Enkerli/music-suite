@@ -6,7 +6,7 @@
  * section, busier lines, chords under it, tuning, harmony style). Setups are
  * kept on the device (like tastes) and in the plugin's session.
  */
-import { SECTIONS, DEFAULT_PERFORM, DEFAULT_VIBRATO, sanitizeRoles } from "@enkerli/arrange";
+import { SECTIONS, DEFAULT_PERFORM, DEFAULT_VIBRATO, ROLE_MODES, sanitizeRoles } from "@enkerli/arrange";
 
 /** Techniques each kind of section can use, with what they are on the page. */
 export const TECHNIQUE_CHOICES = {
@@ -56,6 +56,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   counter: { lines: [{ position: "above" }, { position: "below" }], beam: 96 },
   degrees: true,          // under each grid: every note's degree over its chord, and its non-chord-tone kind
   roles: {},              // { [sectionId]: { [partId]: role } }: what a part does with its notes (voiced when absent)
+  roleScale: "key",       // the scale diatonic roles move in: "key" (the chords' major or minor) or a mode on the tonic
 });
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -72,6 +73,7 @@ export function sanitizeSettings(s) {
     versions: Math.round(num(s.versions, 2, 6, d.versions)),
     degrees: s.degrees !== false,
     roles: sanitizeRoles(s.roles),
+    roleScale: ROLE_MODES.includes(s.roleScale) && s.roleScale !== "major" && s.roleScale !== "minor" ? s.roleScale : "key",
     melody: {
       form: FORM_CHOICES[m.form] ? m.form : "auto",
       density: num(m.density, 1, 8, d.melody.density),

@@ -279,9 +279,10 @@ export default function App() {
   const roleMap = TEXTURES[sectionId]?.lines || TEXTURES[sectionId]?.custom ? null : settings.roles[sectionId] ?? null;
   const shown = useMemo(() => (roleMap
     ? aVersions.map((v) => ({ ...v, result: applyRoles(v.result, roleMap, {
-      frames, ticksPerBeat: TPB, beatsPerBar: bars.barTicks / TPB, key: { tonicPc: Math.max(0, TONICS.indexOf(tonic)), mode },
+      frames, ticksPerBeat: TPB, beatsPerBar: bars.barTicks / TPB,
+      key: { tonicPc: Math.max(0, TONICS.indexOf(tonic)), mode: settings.roleScale === "key" ? mode : settings.roleScale },
     }) }))
-    : aVersions), [aVersions, roleMap, frames, bars.barTicks, tonic, mode]);
+    : aVersions), [aVersions, roleMap, frames, bars.barTicks, tonic, mode, settings.roleScale]);
   const arrangement = aPick !== null ? shown[aPick]?.result : null;
 
   const pad = (fr = frames) => (withPad ? padNotes(fr).map((n) => ({ ...n, channel: PAD_CHANNEL })) : []);
@@ -1216,7 +1217,7 @@ export default function App() {
         </div>
         <p className="ar-note">{texture.note}</p>
         <ArrangeSettings sectionId={sectionId} lines={lines} settings={settings} edit={edit} />
-        {!lines && <RoleSettings sectionId={sectionId} parts={section} settings={settings} edit={edit} />}
+        {!lines && <RoleSettings sectionId={sectionId} parts={section} settings={settings} edit={edit} tonic={tonic} mode={mode} />}
         {!melody && <p className="ar-note">Choose a melody first.</p>}
         {melody && aVersions[0]?.result.trace.header.options.leadShift
           ? <p className="ar-note">The melody moved {Math.abs(aVersions[0].result.trace.header.options.leadShift) / 12} octave{Math.abs(aVersions[0].result.trace.header.options.leadShift) === 12 ? "" : "s"} {aVersions[0].result.trace.header.options.leadShift < 0 ? "down" : "up"} to sit in the lead's range.</p>

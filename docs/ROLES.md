@@ -79,7 +79,7 @@ These four must give the same notes as today's code (golden tests), before anyth
 
 ## Built (2026-12-06, `consort/roles-as-data`)
 
-- All ten roles are data in `packages/arrange/src/roles/library.ts`. The golden tests (`golden.test.ts`, 32 cases) hold
+- All ten roles (twelve since the turlutte roles) are data in `packages/arrange/src/roles/library.ts`. The golden tests (`golden.test.ts`, 32 cases) hold
   held, pulse, root and fifth, and steady to the notes of the old code. Those tests cover 4/4 and 3/4, barbershop and
   SATB, and default and straight swing.
 - UPI patterns are written as UPI reads them: `10010110`, `E(3,8)`. Strings like `x..x.xx.` are rejected with the
@@ -87,10 +87,37 @@ These four must give the same notes as today's code (golden tests), before anyth
 - A "7" over a triad reads as a jazz player would: major seventh over a major triad, minor over a minor one.
 - The walk keeps to the part's comfortable register: each tone is the octave nearest the last note, pulled toward the
   middle of the register.
-- `parallel` with `scale: diatonic` counts `interval` as a degree number (-3 a third below), in the page's key.
+- `parallel` with `scale: diatonic` counts `interval` as a degree number (-3 a third below), in the page's key (or
+  the mode chosen for the roles; see below).
   Éthiopiques uses a chromatic octave for now: the tizita set as an allowed set is not built yet.
 - Not yet built: `pattern` with `reset: section`, and `degrees` `from: root`. A role can be imported through
   `readRole` and `applyRoles(..., { extra })`, but the page has no button for it yet.
+
+## Turlutte roles and mode scales (2026-12-06, `consort/mode-roles`)
+
+Two roles from Québécois and Acadian turlutte, both data:
+
+- **Tamdilam thirds above** (`tamdilam-above`): `lead` + `untilNext` + `parallel (3, diatonic)`. It is the upper
+  voice of parallel thirds, as in Les Charbonniers de l'Enfer's *La comète*, which is mostly in parallel major thirds.
+  With `tamdilam` on another part, the lead sits between a third above and a third below.
+- **Unison** (`unison`): `lead` + `untilNext` + `parallel (0, chromatic)`. It sings the lead's notes. Each note is folded
+  into the part's register, so a bass sings them an octave or two below. Examples are the unison over chords in the
+  Sirens' *Turlutte acadienne montréalaise*, and *La comète*'s breaks: harmony and bass stop, the voices sing in unison,
+  and feet fill the rests.
+
+Diatonic roles (`parallel` with `scale: diatonic`, the walk's `scale` approach) move in a scale given by `key.mode`. It
+is `major`, `minor`, or a church mode on the tonic: `ionian`, `dorian`, `phrygian`, `lydian`, `mixolydian`,
+`aeolian` or `locrian` (`ROLE_MODES`, `modeScale`).
+- A modal tune's chords are often read in major or minor, but its harmony voices should keep to its mode.
+- *Turlutte des 33 voleurs* is A mixolydian. A third above its E is G, where A major would give G#.
+- The page has a **Scale** menu in the Roles row: "the key's" (the chords' major or minor), or a mode on the key's
+  tonic. It is saved with the settings as `roleScale`.
+
+Still to come from the same study (the turlutte sketches, judged by ear first):
+- the break as a section device (roles per section, which needs `reset: section`);
+- a swing amount per style: turlutte lilts at about 0.57 of the beat, not 2/3;
+- turlutte syllables as lyric events;
+- a mouthreel role for an independent voice.
 
 ## Where it lives
 

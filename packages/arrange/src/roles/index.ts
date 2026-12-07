@@ -12,12 +12,12 @@ import { parseUPI } from "@enkerli/upi";
 import type { ArrangeResult, Frame } from "../arrange.js";
 import { leadIndex } from "../section.js";
 import { ROLE_LIBRARY, type Role } from "./library.js";
-import { realizeRole } from "./realize.js";
+import { realizeRole, type RoleKey } from "./realize.js";
 import { validateRole, type RoleError, type RoleSpec } from "./schema.js";
 
 export * from "./schema.js";
 export { ROLE_LIBRARY, type Role } from "./library.js";
-export { realizeRole, degreePc, type RealizeContext } from "./realize.js";
+export { realizeRole, degreePc, modeScale, ROLE_MODES, type RealizeContext, type RoleKey, type RoleMode } from "./realize.js";
 
 export const ROLES: readonly Role[] = ROLE_LIBRARY.map((r) => r.id);
 
@@ -36,8 +36,8 @@ export interface RoleOptions {
   beatsPerBar?: number;
   /** Swing for roles that give none: 2/3 a triplet swing (default), 0.5 straight. */
   swing?: number;
-  /** The key, for diatonic roles (default C major). */
-  key?: { tonicPc: number; mode: "major" | "minor" };
+  /** The key, for diatonic roles (default C major): major, minor or a church mode on the tonic. */
+  key?: RoleKey;
   /** Roles beyond the library, by id (imported ones); they win over the library's. */
   extra?: readonly RoleSpec[];
 }
