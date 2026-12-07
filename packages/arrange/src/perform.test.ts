@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   swingTick, onBinaryGrid, metricWeight, lineAccents, phrases, phraseArc, walk, noteCurves, perform,
   assignMpeChannels, controlEvents, setupMessages, bendValue, DEFAULT_VIBRATO, MPE_MEMBERS,
-  arrange, framesFromLeadsheet, rng, FEELS, liltShifts, driftOffsets, validateRole, ROLE_LIBRARY,
+  arrange, framesFromLeadsheet, rng, FEELS, liltShifts, driftOffsets, validateRole, ROLE_LIBRARY, sungWarp,
 } from "./index.js";
 
 const TPB = 480;
@@ -266,5 +266,38 @@ describe("the turlutte feel: lilt and drift", () => {
     const base = { schemaVersion: 1, id: "x", name: "x", rhythm: { kind: "lead" }, duration: { kind: "untilNext" }, pitch: { kind: "parallel", interval: 3 } };
     expect(validateRole({ ...base, feel: "turlutte" }).ok).toBe(true);
     expect(validateRole({ ...base, feel: "polka" }).ok).toBe(false);
+  });
+});
+
+describe("a singer's line: its own tuning and its sung places", () => {
+  const line = [
+    { pitch: 60, startTick: 0, durationTicks: 240, cents: -25, sung: { startTick: 10, durationTicks: 200 } },
+    { pitch: 62, startTick: 240, durationTicks: 240, cents: 0, sung: { startTick: 290, durationTicks: 180 } },
+    { pitch: 64, startTick: 480, durationTicks: 480, cents: 50, sung: { startTick: 470, durationTicks: 400 } },
+  ];
+  const under = [{ pitch: 48, startTick: 0, durationTicks: 960 }];
+  const parts = [{ notes: line, lead: true, channel: 0 }, { notes: under, channel: 1 }];
+
+  it("puts each note's cents on its bend, all through it, and marks it", () => {
+    const plain = perform([{ notes: line.map(({ cents: _, sung: __, ...n }) => n), lead: true, channel: 0 }], { seed: 4 });
+    const own = perform([{ notes: line, lead: true, channel: 0 }], { seed: 4 });
+    own.forEach((n, i) => {
+      expect(n.curve.bend.map((b, k) => Math.round(b - plain[i]!.curve.bend[k]!))).toEqual(n.curve.bend.map(() => line[i]!.cents));
+      expect(!!n.singer).toBe(line[i]!.cents !== 0);
+    });
+    const ev = controlEvents(own, { output: "section" });
+    expect(ev.some((e) => e.bytes[0] === 0xe0 && e.bytes[2]! < 64)).toBe(true); // flat: below the 8192 centre
+  });
+
+  it("asSung: the lead where it was sung, the other parts on its warped time", () => {
+    const out = perform(parts, { asSung: true, swing: 2, lilt: 1, drift: 1, timing: 0 });
+    const lead = out.filter((n) => n.part === 0);
+    expect(lead.map((n) => n.startTick)).toEqual([10, 290, 470]);
+    expect(lead.map((n) => n.durationTicks)).toEqual([200, 180, 400]);
+    const bass = out.find((n) => n.part === 1)!;
+    expect(bass.startTick).toBeCloseTo(10); // with the lead's first note (no timing: no lead or lag)
+    const warp = sungWarp(line)!;
+    expect(warp(360)).toBeCloseTo(290 + (120 / 240) * 180); // between two sung places, in proportion
+    expect(warp(1000)).toBe(990);                            // after them, by the last offset
   });
 });

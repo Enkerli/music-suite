@@ -32,6 +32,11 @@ one channel per part, ready for your own instruments.
   settings switches to MPE instead: a channel per note (2 to 15, the chords
   still on 16), with the MPE zone and bend range (48) sent to the synth once.
   *As written* sends the notes as before, without controllers.
+- **A line from SynthV** (docs/CONSORT_SVP.md). *Bring your own line* takes a
+  SynthV Studio project (.svp), such as a take converted from a recording. Consort
+  finds its beat, snaps it to the grid and reports the timing error. With *Keep
+  the singer's tuning* and *Played*, the melody's channel bends to each note's
+  own cents.
 - **Auditions follow the host.** Play on a version sends it to the host
   instead of the page's own sound. While the host plays, the audition is
   locked to its beats: the clip's first beat falls on the host's beat 0, so

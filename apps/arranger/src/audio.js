@@ -46,6 +46,19 @@ export function tuned(notes, frames, tuning) {
 }
 
 /**
+ * Each note's cents away from equal temperament, after a chord tuning (tuned): a singer's note
+ * (a converted take) keeps its own, and a played note's adaptive or singer cents stay as perform
+ * gave them; the others take the chord tuning's.
+ */
+export function noteCents(heard, tunedNotes) {
+  return tunedNotes.map((n, i) => (heard[i].singer || (heard[i].curve && heard[i].cents !== undefined) ? { ...n, cents: heard[i].cents } : n));
+}
+/** For the page's sound: as noteCents, but cents already in a played note's bend aren't added to its pitch again. */
+export function soundCents(heard, tunedNotes) {
+  return noteCents(heard, tunedNotes).map((n, i) => (heard[i].curve && heard[i].cents !== undefined ? { ...n, cents: 0 } : n));
+}
+
+/**
  * Play notes: [{ pitch, startTick, durationTicks, velocity?, pan?, level?, cents?, curve? }] (cents: away from equal
  * temperament; curve: a played note's curves from @enkerli/arrange's perform, { stepTicks, bend (cents),
  * pressure, slide } — heard as the oscillator's detune, a gain and the filter's cutoff).

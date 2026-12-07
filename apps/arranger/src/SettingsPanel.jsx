@@ -45,12 +45,13 @@ export function MelodySettings({ settings, edit, inPlugin }) {
             {Object.entries(RHYTHM_CHOICES).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
           </select>
         </label>
-        {inPlugin && <label className="ar-field"><span>Recording snaps to</span>
+        <label className="ar-field"><span>{inPlugin ? "Recordings and converted takes snap to" : "Converted takes (SynthV) snap to"}</span>
           <select className="es-control" value={m.recordGrid} onChange={(e) => edit((s) => { s.melody.recordGrid = e.target.value; })}>
+            <option value="eighths">eighths</option>
             <option value="sixteenths">sixteenths</option>
             <option value="triplets">sixteenths or triplet eighths</option>
           </select>
-        </label>}
+        </label>
                 <Slider label="Notes per bar" value={m.density} min={1} max={8} step={0.5} onChange={(v) => edit((s) => { s.melody.density = v; })} />
         <Slider label="Chromatic approaches" value={m.chromatic} min={0} max={1} step={0.05} show={pct}
           onChange={(v) => edit((s) => { s.melody.chromatic = v; })} />
