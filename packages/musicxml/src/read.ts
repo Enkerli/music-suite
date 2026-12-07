@@ -160,13 +160,18 @@ export function readLeadsheet(xml: string, opts: { ticksPerBeat?: number; part?:
   const tpb = opts.ticksPerBeat ?? 480;
   const sheet = readPart(root, part, tpb);
   if (sheet.harmonies.some((h) => h.symbol)) return sheet;
+  // The part with the most chord symbols: an arrangement may have a stray one or two
+  // over a horn line, and the full set under the piano.
+  let best: { id: string; harmonies: LeadsheetHarmony[]; count: number } | undefined;
   for (const other of parts) {
     if (other === part) continue;
     const o = readPart(root, other, tpb);
-    if (!o.harmonies.some((h) => h.symbol)) continue;
-    sheet.harmonies = o.harmonies;
-    sheet.warnings.push(`the chord symbols are over another part (${other.attrs["id"] ?? "?"}); read from there`);
-    break;
+    const count = o.harmonies.filter((h) => h.symbol).length;
+    if (count > (best?.count ?? 0)) best = { id: other.attrs["id"] ?? "?", harmonies: o.harmonies, count };
+  }
+  if (best) {
+    sheet.harmonies = best.harmonies;
+    sheet.warnings.push(`the chord symbols are over another part (${best.id}); read from there`);
   }
   return sheet;
 }

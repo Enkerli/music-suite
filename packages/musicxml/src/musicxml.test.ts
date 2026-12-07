@@ -205,6 +205,23 @@ describe("chords over another part", () => {
     expect(top.warnings.join(" ")).toContain("another part");
     expect(readLeadsheet(xml, { ticksPerBeat: 480, part: 1 }).warnings.join(" ")).not.toContain("another part");
   });
+
+  it("takes the part with the most chord symbols, not the first that has one", () => {
+    const notes = [{ pitch: 60, startTick: 0, durationTicks: 1920 }, { pitch: 62, startTick: 1920, durationTicks: 1920 }];
+    let { xml } = writeScore({
+      title: "Three", ticksPerBeat: 480, key: { fifths: 0, mode: "major" }, time: { beats: 4, beatType: 4 },
+      harmonies: [{ tick: 0, symbol: "C" }, { tick: 1920, symbol: "G7" }], harmonyPart: "c",
+      parts: [{ id: "a", name: "Top", transposition: 0, notes }, { id: "b", name: "Horn", transposition: 0, notes },
+        { id: "c", name: "Piano", transposition: 0, notes }],
+    });
+    // A stray chord symbol over the horn part, ahead of the piano's two.
+    const stray = xml.match(/<harmony>[\s\S]*?<\/harmony>/)![0];
+    xml = xml.replace(/(<part id="P2">\s*<measure[^>]*>)/, `$1${stray}`);
+    const top = readLeadsheet(xml, { ticksPerBeat: 480 });
+    expect(xml.match(/<harmony>/g)).toHaveLength(3);
+    expect(top.harmonies.filter((h) => h.symbol).map((h) => h.symbol)).toEqual(["C", "G7"]);
+    expect(top.warnings.join(" ")).toContain("(P3)");
+  });
 });
 
 describe(".mxl", () => {
