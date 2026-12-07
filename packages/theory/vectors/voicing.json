@@ -1,0 +1,64 @@
+{
+  "description": "Cross-language test vectors for the voicing primitives (src/voicing.ts; docs/ARRANGE.md §6). Voicings are MIDI notes, highest first. Every port (Lua, C) must reproduce these exactly; crowding Hz values to 1e-6.",
+  "fourPartMembers": [
+    { "name": "major triad gains the sixth", "intervals": [0, 4, 7], "members": [0, 4, 7, 9] },
+    { "name": "minor triad gains the sixth", "intervals": [0, 3, 7], "members": [0, 3, 7, 9] },
+    { "name": "diminished triad becomes dim7", "intervals": [0, 3, 6], "members": [0, 3, 6, 9] },
+    { "name": "augmented triad gains the minor seventh", "intervals": [0, 4, 8], "members": [0, 4, 8, 10] },
+    { "name": "half-diminished", "intervals": [0, 3, 6, 10], "members": [0, 3, 6, 10] },
+    { "name": "7sus4", "intervals": [0, 5, 7, 10], "members": [0, 5, 7, 10] },
+    { "name": "6/9 keeps the sixth, 9 is a tension", "intervals": [0, 2, 4, 7, 9], "members": [0, 4, 7, 9] },
+    { "name": "13 keeps the seventh", "intervals": [0, 2, 4, 7, 9, 10], "members": [0, 4, 7, 10] },
+    { "name": "7b5", "intervals": [0, 4, 6, 10], "members": [0, 4, 6, 10] },
+    { "name": "minor-major seventh", "intervals": [0, 3, 7, 11], "members": [0, 3, 7, 11] }
+  ],
+  "blockMembers": [
+    { "name": "Cm7, lead Eb (member)", "root": 0, "chord": [0, 3, 7, 10], "lead": 3, "pcs": [0, 3, 7, 10] },
+    { "name": "Cm7, lead D (9 replaces root)", "root": 0, "chord": [0, 3, 7, 10], "lead": 2, "pcs": [2, 3, 7, 10], "replaces": 0 },
+    { "name": "Bbmaj7, lead Bb (sixth replaces maj7)", "root": 10, "chord": [10, 2, 5, 9], "lead": 10, "pcs": [10, 2, 5, 7] },
+    { "name": "C7, lead A (13 replaces fifth)", "root": 0, "chord": [0, 4, 7, 10], "lead": 9, "pcs": [0, 4, 9, 10], "replaces": 7 },
+    { "name": "Gm7, lead A (9 replaces root)", "root": 7, "chord": [7, 10, 2, 5], "lead": 9, "pcs": [9, 10, 2, 5], "replaces": 0 },
+    { "name": "C7b9, lead Db (b9 replaces root)", "root": 0, "chord": [0, 4, 7, 10, 1], "lead": 1, "pcs": [1, 4, 7, 10], "replaces": 0 },
+    { "name": "C7, lead F (avoid note)", "root": 0, "chord": [0, 4, 7, 10], "lead": 5, "pcs": null },
+    { "name": "F7, lead E (outside the scale)", "root": 5, "chord": [5, 9, 0, 3], "lead": 4, "pcs": null }
+  ],
+  "closeBelow": [
+    { "name": "Cm7 under Eb5", "lead": 75, "pcs": [0, 3, 7, 10], "voicing": [75, 72, 70, 67] },
+    { "name": "Cm9 (no root) under D5", "lead": 74, "pcs": [2, 3, 7, 10], "voicing": [74, 70, 67, 63] },
+    { "name": "Bb6 under Bb4", "lead": 70, "pcs": [10, 2, 5, 7], "voicing": [70, 67, 65, 62] },
+    { "name": "C13 (no fifth) under A5", "lead": 81, "pcs": [0, 4, 9, 10], "voicing": [81, 76, 72, 70] },
+    { "name": "Gm9 (no root) under A3", "lead": 57, "pcs": [9, 10, 2, 5], "voicing": [57, 53, 50, 46] },
+    { "name": "lead not in the set", "lead": 76, "pcs": [0, 3, 7, 10], "voicing": null }
+  ],
+  "drop": [
+    { "name": "drop 2", "voicing": [75, 72, 70, 67], "positions": [2], "result": [75, 70, 67, 60] },
+    { "name": "drop 3", "voicing": [75, 72, 70, 67], "positions": [3], "result": [75, 72, 67, 58] },
+    { "name": "drop 2 and 4", "voicing": [75, 72, 70, 67], "positions": [2, 4], "result": [75, 70, 60, 55] }
+  ],
+  "withBass": [
+    { "name": "drop 2 Cm7 over C3", "voicing": [75, 70, 67, 60], "pc": 0, "result": [75, 70, 67, 60, 48] },
+    { "name": "Gm9 close over G2", "voicing": [57, 53, 50, 46], "pc": 7, "result": [57, 53, 50, 46, 43] }
+  ],
+  "spread": [
+    { "name": "Bbmaj7 under F5, third as guide", "lead": 77, "root": 10, "pcs": [10, 2, 5, 9], "guide": 2, "voicing": [77, 70, 69, 62, 46] },
+    { "name": "Bbmaj7 under F5, seventh as guide", "lead": 77, "root": 10, "pcs": [10, 2, 5, 9], "guide": 9, "voicing": [77, 74, 70, 57, 46] }
+  ],
+  "quartal": [
+    { "name": "C dorian under D5 (one diatonic tritone)", "lead": 74, "scale": [0, 2, 3, 5, 7, 9, 10], "n": 4, "voicing": [74, 69, 63, 58] },
+    { "name": "the same, perfect fourths only", "lead": 74, "scale": [0, 2, 3, 5, 7, 9, 10], "n": 4, "perfectOnly": true, "voicing": null },
+    { "name": "D dorian under G5, five notes", "lead": 79, "scale": [2, 4, 5, 7, 9, 11, 0], "n": 5, "voicing": [79, 74, 69, 64, 59] }
+  ],
+  "minorNinths": [
+    { "name": "spread with the seventh as guide", "voicing": [77, 74, 70, 57, 46], "pairs": [[57, 70]] },
+    { "name": "C7b9 over its root", "voicing": [73, 70, 67, 64, 60], "pairs": [[60, 73]], "dominantFlat9": { "root": 0, "chord": [0, 4, 7, 10, 1] } },
+    { "name": "none", "voicing": [75, 70, 67, 60, 48], "pairs": [] }
+  ],
+  "crowding": [
+    { "name": "Gm9 close over G2: two crowded pairs", "notes": [57, 53, 50, 46, 43], "minHz": 30,
+      "pairs": [{ "low": 43, "high": 46, "hz": 18.542081 }, { "low": 50, "high": 53, "hz": 27.781732 }], "cost": 0.455873 },
+    { "name": "minor third at C3", "notes": [51, 48], "minHz": 30, "pairs": [{ "low": 48, "high": 51, "hz": 24.750709 }], "cost": 0.174976 },
+    { "name": "major third at Bb2 is just clear", "notes": [50, 46], "minHz": 30, "pairs": [], "cost": 0 },
+    { "name": "minor second at C6 is clear", "notes": [85, 84], "minHz": 30, "pairs": [], "cost": 0 },
+    { "name": "unisons reinforce, they don't crowd", "notes": [57, 57, 57, 45], "minHz": 30, "pairs": [], "cost": 0 }
+  ]
+}

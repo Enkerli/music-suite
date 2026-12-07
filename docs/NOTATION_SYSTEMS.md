@@ -50,6 +50,10 @@ feature, [MASTER_PLAN.md](MASTER_PLAN.md) §1.3) will need a **multi-cycle**
 notation — a list of `{steps, mask}` cycles — decided together with the
 `@enkerli/upi` data shape.
 
+Outside the browser, the FM-1 firmware mvane yard reads a subset of UPI in C
+for its arpeggiator (one line at a time), checked against vectors from the JS
+engine: [MVANE_YARD.md](MVANE_YARD.md#upi).
+
 ## 2. Pitch-class sets (PCS)
 
 Authority: [`packages/theory/src/pcs.ts`](../packages/theory/src/pcs.ts);
@@ -63,6 +67,11 @@ apps PickPCS and PitchFold; the `scale`/`chord` protocol bodies carry masks.
 | **Fifths index** | `fifthsIndexToChromatic` | circle-of-fifths ordering, for ring display |
 | **Scale-family label** | `SCALE_FAMILY_INTERVALS`, `scaleFamily` | named interval sets |
 | **Forte number / prime form** | *(planned)* | standard in the literature; the suite treats the **mask** as canonical and does **not** currently emit Forte/prime form — add as a derived display if wanted, never as the identity |
+
+The mask assumes twelve classes. A set in another tuning system (19 or 31 to
+the octave) would need its own width, stated with it:
+[TUNING.md](TUNING.md). On a device, mvane yard dials the 12-bit mask directly,
+a decimal digit a knob: [MVANE_YARD.md](MVANE_YARD.md#pitch-class-sets).
 
 ## 3. Chords
 

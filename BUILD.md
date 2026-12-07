@@ -57,6 +57,8 @@ enkerli-juce/tools/suite-build all --ladder   # macOS: + iOS compile + strict au
 enkerli-juce/tools/suite-build vane           # just one
 enkerli-juce/tools/suite-build drawnqurve,serpe --formats vst3,clap   # a subset, chosen formats
 enkerli-juce/tools/suite-build --list         # the aliases
+enkerli-juce/tools/suite-build --status       # branch, how far behind, and when each installed AU/VST3/CLAP was built
+enkerli-juce/tools/suite-build all --pull --ipad   # update, rebuild the Mac, then build signed and install on the iPad
 ```
 
 A `FAILED` in the end-of-run summary is real — scroll up to that repo's
@@ -92,14 +94,19 @@ are in **§4** below.
   Serpe, PitchFold, Vane, DrawnQurve, Workspace and RND Companion are also
   the WebView UI of their plugins; MIDIcurator and Progression Studio are
   embedded whole by theirs. Twirl is one self-contained HTML file with no
-  build step (its plugin is on [its roadmap](apps/twirl/ROADMAP.md)).
+  build step; its plugin is [twirl-dpf](https://github.com/Enkerli/twirl-dpf), below.
 - **Seven separate plugin repos**: JUCE plugins (AU/VST3/AUv3/CLAP/LV2/
   Standalone) — Serpe, PitchFold, Vane, DrawnQurve, MIDIcurator, Progression
   Studio, Suite Workspace. Their WebView UI is the same code as the app of the
   same name; MIDIcurator's and Progression Studio's plugins embed their whole
-  app via a build script, the rest bundle at cmake time. An eighth,
-  **`rnd-companion`** (the Cymaforma RND Synth companion, `aumi Rndc`), is
-  built the same way but on its own: `suite-build` doesn't know it yet.
+  app via a build script, the rest bundle at cmake time. Then
+  **`rnd-companion`** (the Cymaforma RND Synth companion, `aumi Rndc`),
+  **`Flue`** (the Breath Router as a MIDI effect, its panel from
+  `examples/breath-router`), and two plug-ins that live in other repos'
+  folders: **Consort** (`plugins/arranger` here) and **Cushion** (`Cushion/`
+  in Vane). And **`twirl-dpf`**, Twirl's plugin without JUCE: DPF, with
+  clap-wrapper for macOS (CLAP/VST3/AUv2) and the iPad (AUv3), built by its
+  own `apple/build.sh`. `suite-build` knows all thirteen (`--list`).
 - **`enkerli-juce`**, the shared CMake foundation, is a submodule of **five**
   of them (Serpe, PitchFold, MIDIcurator, Progression Studio, Suite Workspace).
   **Vane and DrawnQurve reimplement it inline** and so inherit nothing from it —
@@ -385,6 +392,21 @@ What the build tools expect, and how to bend it:
     | head -1 | xargs ls -lT
   ```
 
+### 4.0b The plugin in this repo
+
+Consort's plugin (formerly the Arranger's) lives here, in `plugins/arranger`, until it has a
+repo of its own. It finds enkerli-juce as a sibling of music-suite (the
+layout above) and JUCE the usual way. `suite-build consort` builds it (and
+regenerates its committed web UI first); by hand:
+
+```bash
+cmake -S music-suite/plugins/arranger -B build/arranger -DCMAKE_BUILD_TYPE=Release
+cmake --build build/arranger
+```
+
+Its README has the rest (the web UI regeneration, headless tests, Linux
+display note).
+
 ### 4.1 Build flags
 
 `suite-build <repo[,repo…]|all> [flags]` (full text: `suite-build --help`):
@@ -411,8 +433,25 @@ What the build tools expect, and how to bend it:
   submodules. **`suite-build all --pull` is the whole "update everything"
   command**; it replaces the by-hand nine-repo loop the Quickstart used to
   require. A repo with local changes fails loudly rather than being skipped —
-  except the two committed WebUI bundles, generated files the script rewrites
+  except the committed WebUI bundles, generated files the script rewrites
   anyway.
+- **A repo not on its default branch fails** (since 2026-12): its build would
+  install over the plug-ins your DAW loads. `--any-branch` allows it; pair it
+  with `--no-install` for an experiment. A repo behind origin (as of the last
+  fetch) gets a `NOTE:`; `--pull` updates it.
+- **`--ipad[=DEVICE]`** — also build each iPadOS Standalone app (it carries
+  the AUv3) signed, and install it with `devicectl`: on DEVICE (a name or
+  UDID, or `$IPAD`), else on the one connected iPad. **`--no-mac`** skips the
+  Mac build. The signing team is `$IOS_TEAM`, or per repo from
+  `suite-build.local` — an installed app only takes an update signed by the
+  same team. Needs Xcode signed in to that team.
+- **`--status`** — builds nothing: per repo, its branch, commits behind origin,
+  last commit, and the build date of each installed AU, VST3 and CLAP, with a
+  `*` on those older than the repo's last commit.
+- **`suite-build.local`** (in the folder the repos sit in, in no repo) adds
+  what belongs to one machine: plug-ins built by their own script
+  (`local_plugin_spec`, `LOCAL_ORDER`) and the iPad signing teams
+  (`ios_team_for`). Its header comment in `suite-build` has the format.
 - **`--fresh`** — wipe `build*/` dirs first (catches stale/hollow-bundle
   builds). **`--ios`** — add the iOS unsigned compile to a non-ladder run.
   **`--dry-run`** — print commands, run nothing. **`--no-node`** — skip the

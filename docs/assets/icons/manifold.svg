@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <rect x="16" y="16" width="992" height="992" rx="208" fill="#f5f2eb"></rect>
+  <rect x="16" y="16" width="992" height="992" rx="208" fill="none" stroke="#ddd6ca" stroke-width="12"></rect>
+  <!-- records, stacked: each controller a sheet of what it sends -->
+  <rect x="300" y="210" width="480" height="560" rx="34" fill="#ece5d8" stroke="#2d2b27" stroke-width="16"></rect>
+  <rect x="260" y="250" width="480" height="560" rx="34" fill="#f5f2eb" stroke="#2d2b27" stroke-width="16"></rect>
+  <rect x="220" y="290" width="480" height="560" rx="34" fill="#fcfbf7" stroke="#2d2b27" stroke-width="20"></rect>
+  <g stroke-width="22" stroke-linecap="round">
+    <line x1="290" y1="400" x2="400" y2="400" stroke="#2d2b27"></line><line x1="440" y1="400" x2="620" y2="400" stroke="#4a86c8"></line>
+    <line x1="290" y1="500" x2="400" y2="500" stroke="#2d2b27"></line><line x1="440" y1="500" x2="580" y2="500" stroke="#d9822b"></line>
+    <line x1="290" y1="600" x2="400" y2="600" stroke="#2d2b27"></line><line x1="440" y1="600" x2="630" y2="600" stroke="#2a9d8f"></line>
+    <line x1="290" y1="700" x2="400" y2="700" stroke="#2d2b27"></line><line x1="440" y1="700" x2="540" y2="700" stroke="#9b59b6"></line>
+  </g>
+</svg>

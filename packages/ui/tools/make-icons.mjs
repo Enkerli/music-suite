@@ -121,6 +121,22 @@ ${dot(800, 372, 58, ACCENT.slide)}`),
     <rect x="496" y="616" width="296" height="176" rx="40" fill="${RAISED}"/>
   </g>`),
 
+  // Consort (formerly the Arranger) — one line in, a consort out: it fans
+  // into four voices, the melody (top) in the accent, the others in ink.
+  consort: tile(`
+  <line x1="200" y1="512" x2="420" y2="512" stroke="${INK}" stroke-width="34" stroke-linecap="round"/>
+  <g fill="none" stroke-width="30" stroke-linecap="round">
+    <path d="M 420 512 C 520 512 520 300 620 300 L 790 300" stroke="${ACCENT.bend}" stroke-width="38"/>
+    <path d="M 420 512 C 520 512 520 442 620 442 L 790 442" stroke="${INK}"/>
+    <path d="M 420 512 C 520 512 520 582 620 582 L 790 582" stroke="${INK}"/>
+    <path d="M 420 512 C 520 512 520 724 620 724 L 790 724" stroke="${INK}"/>
+  </g>
+${dot(420, 512, 40, INK, INK, 0)}
+${dot(800, 300, 56, ACCENT.bend)}
+${dot(800, 442, 42, RAISED)}
+${dot(800, 582, 42, RAISED)}
+${dot(800, 724, 42, RAISED)}`),
+
   // Style gallery — the palette itself.
   "style-gallery": tile(`
   <g stroke="${INK}" stroke-width="14">

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Excerpt player · your own files · MTILT</title>
+<link rel="stylesheet" href="player.css">
+<style>
+.lab { max-width: 980px; margin: 0 auto; padding: 20px 16px 0; }
+.lab h1 { font-family: var(--sans); font-size: 26px; margin: 8px 0 4px; }
+.lab p { color: var(--ink2); margin: 0 0 12px; }
+.lab-files { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+.lab-files label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--ink2); background: var(--raised); border: 1px solid var(--border); border-radius: 10px; padding: 10px; }
+.lab-files b { color: var(--ink); }
+.lab input[type=file] { font-size: 12px; color: var(--muted); max-width: 100%; }
+.lab :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+</style>
+</head>
+<body>
+<div class="lab">
+  <p><a href="./">← Excerpts</a></p>
+  <h1>Try the player with your own files</h1>
+  <p>Nothing is uploaded: the files stay in this browser tab. A MIDI file alone plays through a plain sketch synth; add the bounced audio, a screen capture, or the audio input that drove the sound for a before/after. Several MIDI files (or one with a track per voice) become parts, each in its own colour.</p>
+  <p>If the notes and the sound drift apart, open <b>Line up the MIDI with the sound</b> under the player: <b>Guess from the sound</b> finds the offset and the tempo, and you can nudge them by ear. Under <b>Details</b>, name the take, then download it, settings included, as one HTML file, a folder for any web host, or a video of the player.</p>
+  <div class="lab-files">
+    <label><b>MIDI</b> (required; several for parts)<input id="midi" type="file" multiple accept=".mid,.midi,audio/midi"></label>
+    <label><b>Bounced audio</b> (optional)<input id="audio" type="file" accept="audio/*,.wav,.m4a,.mp3"></label>
+    <label><b>Screen capture</b> (optional)<input id="screen" type="file" accept="video/*"></label>
+    <label><b>Audio input</b> (optional, e.g. a voice)<input id="input" type="file" accept="audio/*,.wav,.m4a"></label>
+  </div>
+</div>
+<main class="vp" id="player" aria-live="polite"></main>
+<script src="player.js"></script>
+<script>
+const pick = (id) => document.getElementById(id).files[0];
+const all = (id) => [...document.getElementById(id).files];
+const urls = [];
+function load() {
+  const midi = pick("midi");
+  if (!midi) return;
+  urls.splice(0).forEach(URL.revokeObjectURL);
+  const u = (f) => { if (!f) return null; const x = URL.createObjectURL(f); urls.push(x); return x; };
+  const audio = pick("audio");
+  const mids = all("midi"), stem = (f) => f.name.replace(/\.[a-z0-9]+$/i, "");
+  // A Vane take's files are take.mid and take.wav: no name there, so the player names it from the MIDI
+  // (its sequence name) and the reader can rename it under Details. Other file names are the name.
+  const generic = (n) => /^(take|audio|untitled|midi|recording|bounce|wet|dry)\b/i.test(n);
+  const named = [stem(midi), audio && stem(audio)].find((n) => n && !generic(n));
+  VanePlayer.mount(document.getElementById("player"), {
+    title: mids.length > 1 ? mids.map(stem).join(" + ") : named, midi: u(midi), audio: u(audio), screen: u(pick("screen")), input: u(pick("input")),
+    parts: mids.length > 1 ? mids.map((f) => ({ name: stem(f), midi: u(f) })) : undefined,
+    audioType: audio?.type, headingLevel: 2, indexHref: "./", suiteHref: "../",
+  });
+}
+for (const id of ["midi", "audio", "screen", "input"]) document.getElementById(id).addEventListener("change", load);
+</script>
+</body>
+</html>

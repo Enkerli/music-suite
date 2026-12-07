@@ -161,3 +161,190 @@ level² slider from 0.3); a fix for notes one step below the sheet's bottom row
 ("The provided value is non-finite", twenty in one diagnostic): `%` on a
 negative step read past the scale, now `mod`, and a note without a pitch is
 skipped and counted (Q: skippedNotes) rather than throwing.
+
+## 2026-10-25 to 27: Linux, the plugin, French
+
+*Moved here from PLAN.md on 2026-10-30, when the plan was revised; the
+plan's checklists for this work are closed.*
+
+**Linux in the browser.** Brave on Ubuntu (PipeWire): 60 fps, ticks at most
+19–22 ms late with 14 loops and 37–86 notes a second. MIDI out through Midi
+Through; `tools/twirl-carla.py` builds a Carla rig (a Surge XT per voice
+behind channel filters, GM drums on 10), its connections written by port
+name after Carla's connect-by-id failed on a busy PipeWire graph. Hiccups
+when switching windows were the page's own timer, throttled in the
+background: the scheduler now ticks from a Worker (`?clock=main` keeps the
+old timer). ⇧Q gained the pen, MIDI, late ticks, the audio device's latency.
+
+**The plugin, [Enkerli/twirl-dpf](https://github.com/Enkerli/twirl-dpf).**
+Without JUCE: DPF's `develop` branch (active; `main` is releases only) and
+its web view (Qt WebEngine on Alex's machine, WebKitGTK elsewhere). LV2,
+CLAP, VST3 and a JACK standalone; `make` copies this `index.html` in. Four
+patches to DPF (twirl-dpf `patches/`): the CLAP bundle path on Linux
+(Bitwig's ERR_FILE_NOT_FOUND), the web view's child exiting on SIGTERM
+(closing the window crashed it), keyboard focus on click, the CLAP's timer
+kept while the window is hidden ("stops playing as soon as another UI is
+focused").
+- *Timed MIDI*: each scheduler tick's notes as one `setState("notes", …)`
+  with wall-clock times; the plugin queues them lock-free and writes each at
+  its sample offset. Measured on Alex's machine: within 0.1 ms of Twirl's
+  own timing, sent 56–140 ms ahead.
+- *The page belongs to the plugin*: it runs in a hidden window from
+  activation, so Twirl plays with its window closed; the UI is a window the
+  page moves into. Saved with the host's project.
+- *Following the host*: tempo, transport, beat; on by default; the clock
+  stands still while the host is stopped (or gives no transport for 300 ms);
+  corrections averaged over a second and applied only past 2 ms (on Carla's
+  beat within 2 ms on average, 1.6 ms at most).
+- *Route C, Twirl's sound made in the plugin*: a C++ engine
+  (`TwirlEngine.hpp`: band-limited oscillators, Web Audio's biquads and
+  ramps, panner, delay, compressor, the Drone, Warmth, a pool of 384
+  voices) playing every pack; the page's audio stream removed from the
+  plugin (kept on the web). A busy Chimes sheet: ~11 % of one core. Out:
+  sound + MIDI (default), sound, MIDI. `make test` renders every voice;
+  `tools/compare-engine.mjs` compares the engine with the page (all alike).
+- *Synth mode*: MIDI coming in plays the voices (channels 1–3, 10 by note,
+  4 a Drone of the notes held); **Incoming MIDI only** silences the sheet,
+  so a Twirl is an instrument or a drum kit.
+- *Host parameters*: 30, append-only (volume, tempo, follow, swing, Warmth,
+  Air, Drone, Lock, Walk, sounds, scale, root, Vary, Evolve, Morph, groups'
+  levels and mutes, Accents…), both ways, saved, parameters win on load.
+- *Files*: scenes, named scenes, My toys and the look as files every
+  instance shares (`~/.local/share/twirl`).
+- Alex in Bitwig: "quite fun"; "it does work across saves and it does catch
+  up with the host".
+
+**The web, caught up with the plugin** (2026-10-27): MIDI in (synth mode in
+the browser, Incoming MIDI only), Follow MIDI clock, MIDI learn for the 30
+controls, Open a file with the plugin's files, Use a folder (shared with the
+plugin), the Drone as MIDI on channel 4.
+
+**Sounds.** Surge XT patches for every voice of every pack
+(`apps/twirl/surge/`: generated from Surge's CC0 templates by
+`make_patches.py`, numbers fitted against Twirl's own renders by `fit.py`;
+scores 1.1–3.7), and a hand-made Drone patch; `twirl-carla.py --pack`
+loads them. New packs: **Music box** (and a toy playing a public-domain
+tune) and **Foley**; five **shakers** per loop. **Accents**: each note
+weighted by its place (Barlow over the loop or the bar, or a UPI pattern),
+louder, brighter and longer on strong places.
+
+**Many loops at once.** **Groups A to D**, each with a level and a mute
+(host parameters 22–29), kept by children and merges. **Named scenes**, as
+many as wanted, each a file.
+
+**French, as a draft for review.** English is the key (`i18n/fr.json`, 773
+entries, plurals by `Intl.PluralRules`); translated where words land (a
+pass at start, then a MutationObserver), so the code keeps its English;
+opt-in (`?lang=fr`, or View → Language) until reviewed. Tests: every string
+has French, nothing left in English through the page's states, axe in
+French, no sideways scroll at 390 px. The guide in French
+(`twirl-guide-fr`). After Alex ticked 258 of 773 strings, the review went
+**terms first**: `i18n/terms.tbx` (TBX-Basic, 99 concepts), checked against
+the strings by `tools/i18n/concord.mjs` (914 uses, 40 straying), a terms
+page with Termium, Vitrine linguistique and Wiktionnaire links.
+
+**Surge XT patches for Music box, Foley and the shakers** (2026-10-27;
+Alex: "Surge XT patches from these"): 13 more. Music box's three (the tine's
+partials, its scenes an octave up, as its 6.27 is past an oscillator's
+reach); Foley's six (the duck a square bending up; the spoon's board an
+untuned snare; the pot lid struck partials at 520 Hz whatever the note); and
+the four new shakers, *Twirl Maraca*, *Cabasa*, *Tambourine* and *Rainstick*
+(any pack's: a loop's own). Scores: Music box 1.2 to 1.3; Foley 1.2 to 3.8,
+its snare 5.2 (brightness 5 semitones off); maraca and cabasa 5.4 to 5.6,
+the tambourine 2.8: their grains fall at random in Twirl, so 10 ms frames
+meet a grain against a gap. The rain stick's grains outlast Twirl's 80 ms
+note, and Surge ends an LFO's envelope at the note-off, so it is a falling
+saw LFO, a grain every 45 ms, fading after the note; fitted on 50 ms frames
+(9.5), it follows Twirl within a few dB for 0.4 s, then tails off over
+0.2 s where Twirl's stops. On the way, Alex: "make some of these shakers
+more audible": the cabasa, tambourine and rain stick were 2 to 4 dB quieter
+than the egg at their loudest; each kind now has a level (1.5, 1.8, 1.6),
+in the page and the plugin, and a test keeps every kind within a dB of the
+egg or louder.
+
+## 2026-10-31: layers, and the ground
+
+**Layers** ([LAYERS.md](LAYERS.md)): the sheet as a stack (room, ground,
+staff, places, loops, hand, glass); Alex decided it on 2026-10-31, ground
+first. **The frame (L1)**: one "what's here" hook (`hereAt`, section 8c),
+asked by `sound()` where each note is about to sound; it answers null while
+every layer is empty or unheard, so the note is exactly what it was (tested
+note by note, Vary on and off, with Math.random replayed). A loop's
+"Lives: high/middle/low" is `range` in code (`RANGES`, `keepInRange`),
+still `zone` in what's stored, so "zone" is free for places. **View →
+Layers**: readouts (the chord, Arc, numbers, beat ticks), the paper's lines
+and the ground, each shown or hidden for this browser, never with the
+sheet.
+
+**The ground (L2)**: a 32 × 20 field, −1 (dark) to 1 (light), read
+bilinearly; three kinds from a seed (mulberry32): *dunes* (3 × 2 lattice
+noise plus 0.3 of a 7 × 5), *patches* (tanh(3·) of a 6 × 4: islands),
+*gradient* (dark to light, one of four ways, with 0.12 of noise); each
+stretched to span −1…1. A note's nuance moves by ground × Ground (clamped),
+and its lift by 0.5 × the light side only (a light ground rings up to an
+accent's worth longer); pitch, time, loudness and MIDI never change. Both
+already go to the plugin's engine in the "voices" batch; Ground is host
+parameter 30 (appended; twirl-dpf `TwirlParams.hpp` likewise). Saved as
+three numbers in the settings (`ground`, `groundKind`, `groundSeed`):
+scenes, codes, takes and files; older sheets open with none. Drawn on the
+cached grid layer, under the lines: black and white, weighed by the
+paper's lightness, half as strong while Ground is 0. Everything → Ground:
+kind, New ground, Ground (choosing a kind at 0 sets 0.6, so a chosen
+ground is heard). `?template=ground`: dunes at 0.8, chimes, a drifting
+wave, tadpoles, Morph on. French: Sol, Calques, Indications (terms as
+drafts in `terms.tbx`, with Lieux and zone for what comes next).
+
+**The ground, heard and seen** (same evening; Alex: "no visual for ground
+and I don't notice any difference in sound"; the plugin hadn't been
+installed). Nuance is read by the paper voices only (and the chimes,
+barely), and Vary's random colour drowned the ground's; the ring was +25 %
+at most. Now, through what every pack, the engine and MIDI hear: a light
+ground rings up to twice as long (the engine's limit), a dark one is up to
+45 % softer (velocity, MIDI too), and the ground outweighs Vary's colour
+(kept at 30 % at Ground 1). Drawn about three times as strong, weighed per
+scheme.
+
+**The ground's tone** (next; Alex: "now visible… though the effect is pretty
+much inaudible"). Each note gets a lowpass on its way out, set by its own
+pitch: 1.5 × its frequency on the darkest ground (its fundamental: dull, not
+gone; a fixed 350 Hz silenced high notes in the sine-like packs, 1 % of
+their energy), 32 × on the lightest (open), geometric between, scaled by
+Ground; Ground 0, no filter at all. The page's in `out()`; the engine's the
+same biquad on each voice, from the 11th field of the "voices" batch
+(twirl-dpf, which older pages and engines simply lack). Dark ground's
+softening down from 45 % to 20 %: the filter does the rest.
+
+**The ground, wider** (2026-10-31; Alex: "could have a larger range. Even
+at the top level, it remains subtle"): the field leans to dark or light
+(tanh(2·)), the darkest tone 0.9 × the note (was 1.5), the ring both ways
+(½ on the darkest ground to 2 × on the lightest, `2^(ground × Ground)`;
+the engine now takes rings from 0.25), 35 % softer on dark (was 20 %).
+
+**The host's knobs** (2026-10-31; Alex: "decrease the number of automatable
+parameters, perhaps by making some of them more flexible or combining
+them"; "Let's get core+8"). The plugin's 31 parameters became 20, once: a
+core of twelve (Volume, Tempo, Swing, Warmth, Air, Accents, Ground, the
+Drone as its level with 0 for off, Walk as off or its way, Sounds, Scale,
+Root) and eight knobs, each pointed in the page (Everything → Sound and
+room, in the plugin) at any other control, 0 to 1 across its range: Lock,
+Vary, Evolve, Morph, the Drone's voicing and space, Walk's pace, each
+group's level and mute. Knobs are saved with the page in the project, like
+Follow host transport and Incoming MIDI only, which are settings now. The
+page's old list stays as `CONTROLS` in its order (MIDI learn's maps, kept
+by place in browsers, now by id, and migrated); `HOST_PARAMS` is the core
+and the knobs. Projects saved before keep values by number (VST3, CLAP) or
+symbol (LV2), so their automation needs redoing.
+
+**Traces and painting (L3)** (2026-10-31; Alex: "we can move to L3"). Two
+layers of marks over the seeded ground, each a 32 × 20 grid like the field,
+summed (and clamped) where a note reads it: **paint**, by hand (Everything
+→ Ground: Paint dark, Paint light, Erase; while one is on, a touch paints
+instead of drawing: a soft brush of 1.8 cells, 0.18 a touch event), which
+stays; and **traces**, left by a loop whose new setting Traces says darken
+or lighten (0.5 a second where its playhead is, 1.4 cells round), fading to
+a third in 90 s, run from the scheduler so the plugin's window can stay
+closed, redrawn four times a second. Clear marks wipes both. Saved in the
+sheet's settings as base64 bytes (`groundPaint`, `groundTrace`, left out
+when empty); takes record the paint, not the traces (their loops make them
+again). A loop's `trace` is appended to its packed row. `?template=ground`'s
+wave lightens as it drifts.

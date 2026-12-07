@@ -21,7 +21,7 @@ listen to what changes.
 That is all Twirl asks. Everything below is there when you want it: the
 controls (☰) open at **Simple** (Play, volume, sounds, sheets and toys);
 **Everything** adds labelled sections below (Drawing, Time, Pitch, Loops
-together, Harmony, Sound and room, View), each one folding, and nothing from
+together, Harmony, Sound and room, Ground, View), each one folding, and nothing from
 Simple moves. **Start over**, in the controls,
 brings back this first visit (two taps; for ten seconds the same button
 brings back what you had).
@@ -207,6 +207,28 @@ heard (0 turns it off). The **Drone** can sit still, drift (to begin with),
 go **binaural** (left and right a few hertz apart, so headphones hear a slow
 beat) or **rotate** like a Leslie speaker.
 
+A **ground** (Everything → Ground; none on a fresh sheet) lies under the
+sheet, dark here and light there, and each note reads it where it sounds:
+muffled, softer and shorter over dark ground (down to half as long), open
+and ringing longer over light (up to twice as long), in every pack; the
+MIDI it sends is softer over dark. Never another pitch or
+another moment.
+Choose its kind (**dunes**, broad and gentle; **patches**, islands;
+**gradient**, dark to light across the sheet), **New ground** for another of
+the same kind, and **Ground** for how much it's heard (0: it shows, faintly,
+but does nothing). Loops that move are what make it heard: Morph, drifting
+chimes, tadpoles. `?template=ground` opens a sheet made for listening to
+one. The ground also takes **marks**: **Paint dark**, **Paint light** and
+**Erase** (Everything → Ground) make touches on the sheet paint instead of
+draw (press the same button again to draw), and **Clear marks** wipes them.
+A loop's **Traces** (its settings: darken or lighten) mark the ground where
+its playhead passes, fading over a minute or two: the sheet's recent
+history, heard by every loop that crosses it. It's saved with the sheet, in
+scenes, codes, takes and files (takes keep the paint; the traces come back
+from their loops), and sounds the same in the plugin. Everything → View → **Layers** shows or hides
+the **readouts** (the chord, Arc, numbers, beat ticks), the paper's **lines**
+and the **ground**; hiding one never changes what you hear.
+
 ## Toys, scenes, takes, files and codes
 
 - **Toybox**: ready-made shapes (spiral, ring, rose, Lissajous, a drum beat,
@@ -227,7 +249,7 @@ beat) or **rotate** like a Leslie speaker.
 - **Groups** (Everything): hold a loop → **Group** puts it in A, B, C or D;
   Loops together has each group's level and mute (pressed is muted), to
   bring some loops forward and others back. Breed's children and Merge keep
-  their parent's group. In the plugin they're host parameters.
+  their parent's group. In the plugin, a host knob can move them.
 - **Scenes**: six slots for whole sheets; your last sheet comes back by
   itself. In the plugin, they're files every Twirl plugin shares
   (`~/.local/share/twirl/scenes`); a scene file's text pastes into Scenes →
@@ -313,7 +335,16 @@ plugin does:
 - **Follow MIDI clock** takes the tempo, Start, Stop and Song Position
   coming in, as the plugin follows its host.
 - **MIDI learn**: touch a control, then move a knob or fader; Delete forgets
-  it. The controls are the ones a host can automate in the plugin.
+  it. The controls: the twelve a host automates in the plugin, and those its
+  knobs can reach.
+
+**In the plugin**, the host automates twelve of Twirl's controls: Volume,
+Tempo, Swing, Warmth, Air, Accents, Ground, the Drone (its level; 0 is off),
+Walk (off, or its way), Sounds, Scale and Root. Then come eight **knobs**:
+in Everything → Sound and room, point each at any other control (Lock,
+Vary, the Drone's voicing, a group's level or mute…), and the host moves
+it across its range. They're saved with the project, like Follow host
+transport and Incoming MIDI only (settings, not parameters).
 
 Scenes, My toys and settings can live in a **folder** too (Scenes → Use a
 folder, in Chrome and Edge): the plugin's files. Pick `~/.local/share/twirl`

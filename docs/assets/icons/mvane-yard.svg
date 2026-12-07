@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <rect x="16" y="16" width="992" height="992" rx="208" fill="#f5f2eb"></rect>
+  <rect x="16" y="16" width="992" height="992" rx="208" fill="none" stroke="#ddd6ca" stroke-width="12"></rect>
+  <!-- a small synth: screen, eight knobs, a row of keys -->
+  <rect x="200" y="260" width="624" height="504" rx="48" fill="#fcfbf7" stroke="#2d2b27" stroke-width="22"></rect>
+  <rect x="250" y="310" width="240" height="120" rx="14" fill="#2d2b27"></rect>
+  <path d="M272 395 L320 345 L368 375 L416 330 L466 365" fill="none" stroke="#e08a5b" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"></path>
+  <g fill="#fcfbf7" stroke="#2d2b27" stroke-width="12">
+    <circle cx="560" cy="335" r="26"></circle><circle cx="640" cy="335" r="26"></circle><circle cx="720" cy="335" r="26"></circle>
+    <circle cx="560" cy="410" r="26"></circle><circle cx="640" cy="410" r="26"></circle><circle cx="720" cy="410" r="26"></circle>
+  </g>
+  <g stroke="#2d2b27" stroke-width="12">
+    <line x1="250" y1="500" x2="774" y2="500"></line>
+    <line x1="315" y1="500" x2="315" y2="714"></line><line x1="380" y1="500" x2="380" y2="714"></line><line x1="446" y1="500" x2="446" y2="714"></line>
+    <line x1="512" y1="500" x2="512" y2="714"></line><line x1="578" y1="500" x2="578" y2="714"></line><line x1="644" y1="500" x2="644" y2="714"></line><line x1="709" y1="500" x2="709" y2="714"></line>
+  </g>
+  <g fill="#2d2b27"><rect x="296" y="500" width="38" height="120" rx="6"></rect><rect x="361" y="500" width="38" height="120" rx="6"></rect><rect x="493" y="500" width="38" height="120" rx="6"></rect><rect x="559" y="500" width="38" height="120" rx="6"></rect><rect x="625" y="500" width="38" height="120" rx="6"></rect></g>
+</svg>

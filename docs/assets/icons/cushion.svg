@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <rect x="16" y="16" width="992" height="992" rx="208" fill="#f5f2eb"></rect>
+  <rect x="16" y="16" width="992" height="992" rx="208" fill="none" stroke="#ddd6ca" stroke-width="12"></rect>
+  <!-- a note, then the room answering it: soft reflections that thin out and fade -->
+  <line x1="230" y1="240" x2="230" y2="760" stroke="#2d2b27" stroke-width="36" stroke-linecap="round"></line>
+  <g stroke-linecap="round" stroke-width="30" stroke="#d28330">
+    <line x1="330" y1="330" x2="330" y2="760" opacity=".95"></line>
+    <line x1="410" y1="400" x2="410" y2="760" opacity=".85"></line>
+    <line x1="480" y1="450" x2="480" y2="760" opacity=".75"></line>
+    <line x1="545" y1="500" x2="545" y2="760" opacity=".65"></line>
+    <line x1="605" y1="545" x2="605" y2="760" opacity=".55"></line>
+    <line x1="660" y1="585" x2="660" y2="760" opacity=".45"></line>
+    <line x1="712" y1="620" x2="712" y2="760" opacity=".35"></line>
+    <line x1="760" y1="650" x2="760" y2="760" opacity=".27"></line>
+    <line x1="805" y1="680" x2="805" y2="760" opacity=".2"></line>
+  </g>
+  <path d="M300 300 C460 330 640 520 840 660" fill="none" stroke="#2d2b27" stroke-width="12" stroke-dasharray="4 26" stroke-linecap="round" opacity=".6"></path>
+</svg>

@@ -7,7 +7,7 @@ module registries, CMake targets) — update this file in the same commit
 that adds or removes a deliverable. Vocabulary lives in
 [GLOSSARY.md](GLOSSARY.md); build steps in [../BUILD.md](../BUILD.md).*
 
-## Plugins (8 repos, JUCE on enkerli-juce except Vane/DrawnQurve)
+## Plugins (8 repos and 1 in this repo, JUCE on enkerli-juce except Vane/DrawnQurve)
 
 | Plugin | Code | Formats | What it does |
 |---|---|---|---|
@@ -18,24 +18,26 @@ that adds or removes a deliverable. Vocabulary lives in
 | ProgGenie | `aumi Prst` | AU·VST3·Standalone·AUv3 | Chord-progression generator/editor over corpus statistics |
 | MIDIcurator | `aumi Mcur` | AU·VST3·Standalone·AUv3 | Clip library and curation; host-synced auditioning; file-backed library |
 | Suite Workspace | `aumi Wksp` | AU·VST3·Standalone·AUv3; LV2·VST3·CLAP·Standalone on Linux | The workspace webapp in a DAW: bus notes out as host MIDI, host MIDI in to bindings |
+| Consort (formerly the Arranger) | `aumi Arrg` | AU·VST3·CLAP·Standalone·AUv3; LV2·VST3·CLAP·Standalone on Linux (in this repo, `plugins/arranger`; built for every platform by `consort-plugin.yml`, not yet in `suite-build`) | The Consort page in a DAW: the chosen version plays with the host, a MIDI channel per part; records a line from MIDI in |
 | RND Companion | `aumi Rndc` | AUv3·AU·VST3·CLAP·LV2·Standalone (its repo's CMake; not yet in `suite-build`) | Capture, send and curate patch seeds on a Cymaforma RND Synth, over SysEx |
 
 Planned, not built: a Twirl plugin (an aumi MIDI effect on the Workspace
 pattern; [apps/twirl/ROADMAP.md](../apps/twirl/ROADMAP.md)).
 
-## Webapps (12, on Pages: `…/music-suite/apps/<slug>/`)
+## Webapps (14, on Pages: `…/music-suite/apps/<slug>/`)
 
 workspace · proggenie · midicurator · serpe · pitchfold · vane ·
 drawnqurve · pickpcs · chord-dictionary · exquisite · style-gallery ·
-twirl
-— see GLOSSARY.md for what each one is. Five of them (serpe, pitchfold,
+twirl · arranger · breath-router
+— see GLOSSARY.md for what each one is (breath-router is
+`examples/breath-router`, the page Flue's panel is made from). Five of them (serpe, pitchfold,
 vane, drawnqurve, workspace) are the same code their plugins embed, and
 proggenie and midicurator are embedded whole by theirs. A thirteenth app
 directory, `apps/rnd-companion`, is the RND Companion plugin's UI and is not
 on Pages. The slugs above are checked against `scripts/sync-apps.mjs`'s
 `MANIFEST` by `npm run check-inventory`.
 
-## Packages (16, `@enkerli/*`, TypeScript/JS)
+## Packages (21, `@enkerli/*`, TypeScript/JS)
 
 | Package | One line (from its manifest) |
 |---|---|
@@ -46,6 +48,11 @@ on Pages. The slugs above are checked against `scripts/sync-apps.mjs`'s
 | upi | Serpe's UPI rhythm engine: notation, generators, transforms, analysis |
 | proggen | ProgGenie's progression engine: Markov/trigram generation, curation, voicing |
 | accompaniment | GloriArp's engine: curated phrases reharmonized across a progression, seeded |
+| arrange | One line in, an ensemble out: a melody voiced for a section (sax soli first), whole-phrase search, traced ([ARRANGE.md](ARRANGE.md)) |
+| consort-engine | Consort's one engine API: a JSON request in, versions and diagnostics out; the same seeded code in the page, Node and QuickJS (the DPF plugin). Stage E0 wraps `arrange` unchanged and adds the first validator check |
+| melody | Melodies over a progression: a motive developed through a form, ranked by a taste learned from your choices ([ARRANGE.md](ARRANGE.md) §15) |
+| harmonize | Chords for a melody: the corpus's chords in a key (plus colour chords in the contemporary style), ranked over the whole melody by named features, in versions a taste learns from; traced ([HARMONIZE.md](HARMONIZE.md); `msuite chords`, the Consort page) |
+| musicxml | MusicXML in and out: lead sheets read (melody, chord symbols, repeats played out), arrangements written as scores with transposing parts ([ARRANGING_EXAMPLES.md](ARRANGING_EXAMPLES.md)) |
 | control | Binding layer: keyboard / MIDI-CC / MIDI-note → param/command via tool manifests |
 | drumsynth | A small synthesised drum kit — x0x-style voices, no samples, ten sounds on ten distinct pitch classes. Renders hits for `msuite upi --wav`, the examples and the Workspace |
 | voice-routing | Voice routing primitives: round-robin Voice Split + priority note-stealing Mono Merge (extracted from PitchFold, KT item 8) |
@@ -56,10 +63,10 @@ on Pages. The slugs above are checked against `scripts/sync-apps.mjs`'s
 | rnd | Cymaforma RND Synth wire codec: 32-bit seeds over SysEx, status frames, CC/note map. Twin of the C++ in the rnd-companion repo, pinned to it by shared vectors |
 | cli | `msuite` — the headless tools (below) |
 
-## `msuite` CLI (16 commands)
+## `msuite` CLI (20 commands)
 
-`accompany` · `bind` · `bridge` · `chord` · `describe` · `drums` ·
-`generate` · `pattern` · `play` · `recv` · `render` · `rnd` · `send` ·
+`accompany` · `arrange` · `bind` · `bridge` · `chord` · `chords` · `counter` · `describe` · `drums` ·
+`generate` · `melody` · `pattern` · `play` · `recv` · `render` · `rnd` · `send` ·
 `smf` · `style` ·
 `upi` — matrix of what runs where: [HEADLESS.md](HEADLESS.md).
 
@@ -72,6 +79,13 @@ Progression · GloriArp · Keys · Chord Namer · Recorder · Library ·
 Bindings · RND Companion · Bus Monitor · Bridge (CLI)
 *(PCS Pads · Voice Split · Mono Merge are the KT-item-8 additions.
 RND Companion talks to Cymaforma RND hardware over Web MIDI.)*
+
+## Firmware
+
+- **mvane yard** — a firmware for the M-VAVE FM-1 (C, on fm1-base): chords
+  from any pitch-class set, UPI rhythms for its arpeggiator, WindCore, a
+  retrospective recorder. Its own repo; what it shares with the suite:
+  [MVANE_YARD.md](MVANE_YARD.md).
 
 ## Data & foundation repos
 
@@ -89,5 +103,6 @@ CODE_CENSUS (dead code + stopped migrations, 2026-07-27) · GLOSSARY (vocabulary
 things run) · MASTER_PLAN (roadmap spine) · USE_CASES · CONTROL_PLANE ·
 WORKSPACE_PLUGIN · GLORIARP_BRIEF + GLORIARP_AUDIT · LIBRARY_SPEC +
 schemas/ · JUCE_INDEPENDENCE · A11Y_TEST_PLAN + A11Y_AUDIT + UX_AUDIT ·
-BROWSER_TEST · NOTATION_SYSTEMS · JAM · personas · site (single-source
+BROWSER_TEST · NOTATION_SYSTEMS · MVANE_YARD (the FM-1 firmware) · TUNING
+(a proposal) · JAM · personas · site (single-source
 site copy) · **HANDOFF.md** (repo root — start there).

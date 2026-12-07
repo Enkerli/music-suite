@@ -9,7 +9,7 @@ there, in a browser, with nothing to install.
 
 ## Apps
 
-Twelve webapps, each at `https://enkerli.github.io/music-suite/apps/<slug>/`:
+Thirteen webapps, each at `https://enkerli.github.io/music-suite/apps/<slug>/`:
 
 | App | Slug | What it's for |
 |---|---|---|
@@ -23,20 +23,31 @@ Twelve webapps, each at `https://enkerli.github.io/music-suite/apps/<slug>/`:
 | Twirl | `twirl` | Draw a gesture, hear it, and it keeps looping on its own clock |
 | PickPCS | `pickpcs` | Explore sets of notes on a ring |
 | Chord Dictionary | `chord-dictionary` | Look chords up; see them on a ring or a pad grid |
+| Consort (formerly the Arranger) | `arranger` | Chords, a melody, then saxes, a barbershop quartet, a choir or counterlines: pick versions, and the picks teach it your taste |
 | Exquisite Fingerings | `exquisite` | Chords and scales on square and hex pad grids |
 | Style Gallery | `style-gallery` | The "paper & ink" design system, live |
 
 Most of them are also plugins and standalones for macOS, iPadOS and Linux,
-built from separate repos that read their UI from `apps/` here. A thirteenth
+built from separate repos that read their UI from `apps/` here (the
+Consort's plugin is the exception, in [plugins/arranger](plugins/arranger)
+for now). A thirteenth
 app directory, `apps/rnd-companion`, is the UI of the RND Companion plugin.
 The full list, with plugin codes and formats, is
 [docs/INVENTORY.md](docs/INVENTORY.md) (checked against the tree by
 `npm run check-inventory`); what each name means is
 [docs/GLOSSARY.md](docs/GLOSSARY.md).
 
+One more piece is not an app: **mvane yard**, a firmware for the M-VAVE FM-1
+synth, carries the suite's pitch-class sets, UPI rhythms and WindCore onto a
+small device ([docs/MVANE_YARD.md](docs/MVANE_YARD.md)). Tuning beyond 12-TET
+is a proposal for now ([docs/TUNING.md](docs/TUNING.md)); adaptive intonation by chord, each chord a slice of one
+harmonic series, is built in `@enkerli/theory` and heard on the Consort page ([docs/INTONATION.md](docs/INTONATION.md)).
+The big bets of December 2026 (arranging, this tuning, and Cushion, a room reverb in the Vane repository) are
+gathered in [docs/BIG_BETS.md](docs/BIG_BETS.md): how each works, what can be tweaked, and the playflows.
+
 ## Packages
 
-Sixteen `@enkerli/*` packages, one line each in
+Eighteen `@enkerli/*` packages, one line each in
 [docs/INVENTORY.md](docs/INVENTORY.md#packages-16-enkerli-typescriptjs).
 The ones the rest stand on:
 
@@ -47,7 +58,7 @@ The ones the rest stand on:
 | [`@enkerli/upi`](packages/upi) | Serpe's UPI rhythm engine: notation parser, generators, transforms, analysis. Powers `msuite upi`. |
 | [`@enkerli/proggen`](packages/proggen) | ProgGenie's progression engine over corpus statistics. Ships the derived tables, never the corpus. |
 | [`@enkerli/control`](packages/control) | The binding layer: keyboard / MIDI → control-plane params and commands, against tool manifests. |
-| [`@enkerli/cli`](packages/cli) | `msuite`, the headless tools (16 commands; INVENTORY lists them). |
+| [`@enkerli/cli`](packages/cli) | `msuite`, the headless tools (20 commands; INVENTORY lists them). |
 
 ## Conventions
 

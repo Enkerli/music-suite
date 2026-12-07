@@ -36,6 +36,7 @@ const STATES = {
   "a loop's settings, Everything": async (p) => { await p.evaluate(() => { setLevel(3); openInspector(loops[0]); }); },
   "keyboard list": async (p) => { await p.keyboard.press("?"); },
   "pen palette": async (p) => { await p.evaluate(() => setLevel(2)); await p.keyboard.press("v"); },
+  "a ground, Everything's Ground section": async (p) => { await p.evaluate(() => { applySettings({ groundKind: "dunes", groundSeed: 4, ground: 0.6 }); setLevel(3); setDrawer(true); $("groundKind").focus(); }); },
   "messages, quiet dot and its log": async (p) => { await p.evaluate(() => { toast("Lock on"); toast("Loop 2 took its chords from loop 1"); }); await p.click("#msgBtn"); },
 };
 
@@ -497,4 +498,20 @@ describe.skipIf(!browser)("Twirl · moving between loops' settings from the keyb
     expect(errors).toEqual([]);
     await context.close();
   });
+});
+
+describe.skipIf(!browser)("Twirl · axe, in the plugin (the host's knobs)", () => {
+  const dpf = () => { window.__host = []; window.setState = (key, value) => window.__host.push({ key, value }); window.sendNote = () => {}; };
+  for (const [scheme, query] of [["light", ""], ["dark", ""], ["light", "?lang=fr"]]) {
+    it(`Everything → Sound and room, with knobs pointed (${scheme}${query ? ", fr" : ""})`, async () => {
+      const { page, context, errors } = await openTwirl(browser, { colorScheme: scheme, initScript: dpf, query });
+      await page.evaluate(() => { setLevel(3); setDrawer(true); setKnob(0, "lockBtn"); setKnob(1, "grpMuteB"); $("knob1").focus(); });
+      expect(await page.evaluate(() => document.querySelectorAll("#knobRow select").length)).toBe(8);
+      expect(await axe(page)).toEqual([]);
+      if (query) expect(await page.evaluate(() => [$("knob2").selectedOptions[0].textContent, $("knobRow").querySelector("label").firstChild.textContent.trim()]))
+        .toEqual(["Sourdine du groupe B", "Bouton 1"]);
+      expect(errors).toEqual([]);
+      await context.close();
+    });
+  }
 });

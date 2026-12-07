@@ -77,6 +77,25 @@ h2 { font-family: var(--sans); font-weight: 700; font-size: 26px; letter-spacing
 .chip.soon { opacity: .5; }
 a.chip:hover { text-decoration: none; border-color: var(--accent); }
 
+/* Threads: tools that work together, each with the line of how they connect */
+.threads-nav { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 4px; padding-bottom: 4px; }
+.threads-nav a { font-size: 13.5px; font-weight: 600; padding: 6px 13px; border-radius: 999px; border: 1px solid var(--border-strong); color: var(--ink2); background: var(--raised); }
+.threads-nav a:hover { text-decoration: none; border-color: var(--accent); }
+.thread { scroll-margin-top: 64px; }
+.flow { font-size: 14.5px; color: var(--ink2); background: var(--sunken); border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 0 10px 10px 0; padding: 10px 14px; margin: -8px 0 22px; }
+.shot-icon { background: var(--sunken); }
+.shot-icon img { width: 34%; height: auto; object-fit: contain; display: block; opacity: .9; }
+
+/* Side quests: compact rows */
+#side-quests { scroll-margin-top: 64px; }
+.sides { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px 22px; }
+.sides li { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.sides img, .side-dot { width: 26px; height: 26px; flex: none; margin-top: 2px; }
+.side-dot { border-radius: 8px; background: var(--sunken); border: 1px solid var(--border); }
+.side-name { font-family: var(--sans); font-weight: 600; font-size: 15px; }
+.side-code { font-size: 12.5px; color: var(--muted); margin-left: 6px; text-decoration: underline; }
+.sides span { display: block; font-size: 13.5px; color: var(--ink2); }
+
 /* Doc cards */
 .docs { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
 .doc { background: var(--raised); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; }
@@ -107,3 +126,8 @@ footer a { text-decoration: underline; }
 .doc-nav { display: flex; gap: 14px; flex-wrap: wrap; font-size: 14px; margin-bottom: 8px; }
 
 @media (max-width: 600px) { h1 { font-size: 34px; } .hero { padding: 40px 0 24px; } }
+/* A table too wide for a phone scrolls inside itself rather than widening the whole page. */
+@media (max-width: 700px) { .prose table { display: block; overflow-x: auto; } }
+
+/* An embedded page (a thread's embed=): the excerpt player */
+.embed { display: block; width: 100%; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); margin: 0 0 18px; }

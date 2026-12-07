@@ -97,11 +97,11 @@ describe.skipIf(!browser)("Twirl · mutation and inheritance", () => {
   it("a child inherits the parent's musical identity and leaves the parent untouched", async () => {
     const r = await page.evaluate(() => {
       const parent = loops[0];
-      Object.assign(parent, { chord: "triad", rhythm: "euclid", dir: "pingpong", every: 2, wait: 1, zone: "low", gain: 0.7, pen: "bell" });
+      Object.assign(parent, { chord: "triad", rhythm: "euclid", dir: "pingpong", every: 2, wait: 1, range: "low", gain: 0.7, pen: "bell" });
       const before = JSON.stringify(loopData(parent));
       mutateLoop(parent);
       const child = loops.at(-1);
-      const pick = (l) => ({ pen: l.pen, chord: l.chord, rhythm: l.rhythm, dir: l.dir, every: l.every, wait: l.wait, zone: l.zone, gain: l.gain, ts: l.ts, temper: l.temper, trigger: l.trigger, L: l.L });
+      const pick = (l) => ({ pen: l.pen, chord: l.chord, rhythm: l.rhythm, dir: l.dir, every: l.every, wait: l.wait, range: l.range, gain: l.gain, ts: l.ts, temper: l.temper, trigger: l.trigger, L: l.L });
       return { same: JSON.stringify(loopData(parent)) === before, parent: pick(parent), child: pick(child),
         gen: child.generation, lineage: child.lineage, uid: parent.uid, nEv: [parent.events.length, child.events.length],
         offsOk: child.events.every((e) => e.off >= 0 && e.off < child.L), sorted: child.events.every((e, i, a) => !i || a[i - 1].off <= e.off) };
@@ -1348,7 +1348,7 @@ describe.skipIf(!browser)("Twirl · merging, the drone's level, two modes", () =
     expect(levels).toEqual(["Simple", "Everything"]);
     expect(simple).toBeLessThanOrEqual(12);
     expect(r.every).toBeGreaterThan(simple * 2);
-    expect(r.secs).toEqual(["Drawing", "Time", "Pitch", "Loops together", "Harmony", "Sound and room", "View"]);
+    expect(r.secs).toEqual(["Drawing", "Time", "Pitch", "Loops together", "Harmony", "Sound and room", "Ground", "View"]);
     expect(r.two).toBe(3);                                           // an old "More" opens Everything
     await page.click('#strip details[data-sec="pitch"] > summary');
     await page.waitForFunction(() => store.get("twirl:sec:pitch") === false, null, { timeout: 2000 });   // "toggle" fires a moment after the click
@@ -1553,7 +1553,8 @@ describe.skipIf(!browser)("Twirl · inside the plugin (twirl-dpf)", () => {
       engine: window.__host.filter((m) => m.key === "engine").map((m) => m.value),
     }));
     await pick("host:engine");
-    await page.waitForTimeout(1500);
+    // Wait for the notes rather than a fixed time: a slow CI runner sent 3 in 1.5 s (2026-10-30).
+    await page.waitForFunction(() => window.__host.filter((m) => m.key === "voices").reduce((a, m) => a + m.value.split(";").length, 0) > 3, null, { timeout: 8000 }).catch(() => {});
     let r = await sent();
     expect(r.voices.length).toBeGreaterThan(3);
     for (const [t, voice, pack, midi, vel, pan, y] of r.voices) {
@@ -1566,7 +1567,9 @@ describe.skipIf(!browser)("Twirl · inside the plugin (twirl-dpf)", () => {
     expect([r.notes, r.audio]).toEqual([0, 0]);                 // no MIDI, nothing streamed
     await pick("host:engine+midi");
     await page.evaluate(() => setVolume(0.5));
-    await page.waitForTimeout(1500);
+    // As above: wait for the notes (and their MIDI), not a fixed time (CI sent 3 in 1.5 s, 2026-11-01).
+    await page.waitForFunction(() => window.__host.filter((m) => m.key === "voices").reduce((a, m) => a + m.value.split(";").length, 0) > 3
+      && window.__host.some((m) => m.key === "notes"), null, { timeout: 8000 }).catch(() => {});
     r = await sent();
     expect(r.voices.length).toBeGreaterThan(3);
     expect(r.notes).toBeGreaterThan(0);
@@ -1712,11 +1715,11 @@ describe.skipIf(!browser)("Twirl · inside the plugin (twirl-dpf)", () => {
     await page.waitForTimeout(1000);
     expect(await voices()).toBe(b);                                  // silent: nothing for the engine
     expect(await page.evaluate(() => [$("listenBtn").hidden, $("listenBtn").getAttribute("aria-pressed")])).toEqual([false, "true"]);
-    // Saved with the page's state, and a host parameter.
+    // Saved with the page's state (a setting, not a host parameter since 2026-10-31).
     const saved = await page.evaluate(() => { autosave(); return window.__host.filter((m) => m.key === "page").at(-1).value; });
     expect(await page.evaluate((s) => fromB64(s).listen, saved)).toBe(true);
-    expect(await page.evaluate(() => HOST_PARAMS.findIndex((p) => p.id === "listenBtn"))).toBe(20);   // the 21st: append only
-    await page.evaluate(() => twirlParams({ 20: 0 }));
+    expect(await page.evaluate(() => [HOST_PARAMS.some((p) => p.id === "listenBtn"), KNOB_TARGETS.some((c) => c.id === "listenBtn")])).toEqual([false, false]);
+    await page.evaluate(() => twirlRestore(toB64({ v: 1, listen: false })));
     expect(await page.evaluate(() => midiInOnly)).toBe(false);
     // What the plugin says came in, by channel.
     await page.evaluate(() => twirlHost({ tempo: 120, playing: true, beat: 0, at: performance.timeOrigin + performance.now(), midiIn: [1, 0, 0, 0, 0, 0, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0] }));
@@ -1770,10 +1773,10 @@ describe.skipIf(!browser)("Twirl · inside the plugin (twirl-dpf)", () => {
     });
     await page.waitForTimeout(50);
     const v = await page.evaluate(() => window.__host.filter((m) => m.key === "voices").flatMap((m) => m.value.split(";")).map((e) => e.split(",").map(Number)));
-    expect(r.index).toBe(29);
+    expect(r.index).toBe(5);
     // t, voice, pack, midi, vel, pan, y, nuance, ring
     expect(v.map((e) => [e[4], e[7], e[8]])).toEqual([[0.8, 0.48, 1.3], [0.32, -0.48, 1], [0.8, 0, 1]]);
-    await page.evaluate(() => twirlParams({ 29: 0.25 }));
+    await page.evaluate(() => twirlParams({ 5: 0.25 }));
     expect(await page.evaluate(() => [state.accent, $("accent").value])).toEqual([0.25, "0.25"]);
     expect(errors).toEqual([]);
     await context.close();
@@ -1794,7 +1797,8 @@ describe.skipIf(!browser)("Twirl · inside the plugin (twirl-dpf)", () => {
       const saved = serialize();
       out.saved = [saved.loops[0].group, saved.settings.groups[0]];
       out.params = HOST_PARAMS.length;
-      twirlParams({ 28: 1, 21: 0.25 });                           // D muted; A's level
+      setKnob(0, "grpMuteD"); setKnob(1, "grpLevelA");             // through the host's knobs now
+      twirlParams({ 12: 1, 13: 0.25 / 1.5 });                     // D muted; A's level (0…1 across 0…1.5)
       out.fromHost = [state.groups[3].mute, state.groups[0].level];
       // A scene from before groups: neutral groups, loops in none.
       const old = JSON.parse(JSON.stringify(saved)); delete old.settings.groups; old.loops.forEach((l) => delete l.group);
@@ -1806,7 +1810,7 @@ describe.skipIf(!browser)("Twirl · inside the plugin (twirl-dpf)", () => {
       return out;
     });
     expect(r).toMatchObject({ half: 0.5, quiet: true, otherQuiet: false, pressed: "true", child: "A",
-      saved: ["A", { level: 0.5, mute: true }], params: 30, fromHost: [true, 0.25], old: [true, true], back: ["A", { level: 0.5, mute: true }], code: "A" });
+      saved: ["A", { level: 0.5, mute: true }], params: 20, fromHost: [true, 0.25], old: [true, true], back: ["A", { level: 0.5, mute: true }], code: "A" });
     expect(r.chip).toContain("A ·");
     expect(errors).toEqual([]);
     await context.close();
@@ -1819,33 +1823,59 @@ describe.skipIf(!browser)("Twirl · inside the plugin (twirl-dpf)", () => {
     await page.evaluate(() => { setVolume(0.5); });
     await page.waitForTimeout(150);
     expect(await params()).toEqual([]);
-    // The plugin's values (all of them, as it sends them once the page is ready).
-    await page.evaluate(() => twirlParams({ 0: 0.37, 1: 120, 2: 0, 3: 0.25, 4: 0, 5: 0.4, 6: 1, 7: 0.6, 8: 2, 9: 3,
-      10: 1, 11: 1, 12: 2, 13: 3, 14: 4, 15: 5, 16: 7, 17: 0, 18: 0, 19: 0 }));
+    // The core (twirl-dpf TwirlParams.hpp, same order), then eight knobs: all of them, as the plugin sends them once the page is ready.
+    expect(await page.evaluate(() => HOST_PARAMS.map((p) => p.id))).toEqual(["vol", "bpm", "swing", "warmth", "air", "accent", "ground", "droneVol", "walkWay", "pack", "grid", "root",
+      "knob1", "knob2", "knob3", "knob4", "knob5", "knob6", "knob7", "knob8"]);
+    await page.evaluate(() => twirlParams({ 0: 0.37, 1: 120, 2: 0.25, 3: 0, 4: 0.4, 5: 0.5, 6: 0.3, 7: 0.6, 8: 3, 9: 4, 10: 5, 11: 7,
+      12: 0, 13: 0, 14: 0, 15: 0, 16: 0, 17: 0, 18: 0, 19: 0 }));
     expect(await page.evaluate(() => ({
-      volume: state.volume, bpm: state.bpm, swing: state.swing, warmth: state.warmth, air: state.air,
-      drone: state.drone, droneVol: state.droneVol, voicing: state.droneVoicing, space: state.droneSpace,
-      lock: state.lock, walk: state.walk, way: state.walkWay, pace: state.walkPace, pack: state.pack, grid: state.grid, root: state.root,
-      vary: state.vary, evolve: state.evolve, morph: state.morph,
-      shown: [$("bpm").value, $("droneBtn").getAttribute("aria-pressed"), $("grid").value, $("pack").value],
+      volume: state.volume, bpm: state.bpm, swing: state.swing, warmth: state.warmth, air: state.air, accent: state.accent, ground: state.ground,
+      drone: state.drone, droneVol: state.droneVol, walk: state.walk, way: state.walkWay, pack: state.pack, grid: state.grid, root: state.root,
+      shown: [$("bpm").value, $("droneBtn").getAttribute("aria-pressed"), $("droneVol").value, $("walkBtn").getAttribute("aria-pressed"), $("grid").value, $("pack").value],
     }))).toEqual({
-      volume: 0.37, bpm: 120, swing: 0.25, warmth: 0, air: 0.4, drone: true, droneVol: 0.6, voicing: "triad", space: "rotate",
-      lock: true, walk: true, way: "fifths", pace: 8, pack: "kalimba", grid: "dorian", root: 7,
-      vary: false, evolve: false, morph: false, shown: ["120", "true", "dorian", "kalimba"],
+      volume: 0.37, bpm: 120, swing: 0.25, warmth: 0, air: 0.4, accent: 0.5, ground: 0.3, drone: true, droneVol: 0.6, walk: true, way: "fifths",
+      pack: "kalimba", grid: "dorian", root: 7, shown: ["120", "true", "0.6", "true", "dorian", "kalimba"],
     });
     const engine = await page.evaluate(() => window.__host.filter((m) => m.key === "engine").at(-1).value);
     expect(engine).toBe("0.37,120,0,4,1");                    // the plugin's sound follows: volume, tempo, Warmth, pack
     await page.waitForTimeout(150);
     expect(await params()).toEqual([]);                       // no echo of what the host set
-    // Changed here, by a control, a key or anything else: reported, once.
-    await page.evaluate(() => { $("pack").value = "chimes"; $("pack").dispatchEvent(new Event("change")); $("lockBtn").click(); setTempo(101); });
+    // The Drone's 0 and Walk's "off" turn them off.
+    await page.evaluate(() => twirlParams({ 7: 0, 8: 0 }));
+    expect(await page.evaluate(() => [state.drone, state.droneVol, state.walk, state.walkWay])).toEqual([false, 0.6, false, "fifths"]);
+    // Changed here, by a control, a key or anything else: reported, once (Lock isn't the host's now, unless a knob is on it).
+    await page.evaluate(() => { $("pack").value = "chimes"; $("pack").dispatchEvent(new Event("change")); $("lockBtn").click(); setTempo(101); $("droneBtn").click(); });
     await page.waitForTimeout(150);
-    expect(await params()).toEqual(["1,101;10,0;14,6"]);
+    expect(await params()).toEqual(["1,101;7,0.6;9,6"]);
+    // A knob, pointed at a control: reports it (0…1 across its range), moves it, is saved with the page and comes back.
+    const k = await page.evaluate(async () => {
+      $("droneSpace").value = "drift"; $("droneSpace").dispatchEvent(new Event("change"));
+      await new Promise((ok) => setTimeout(ok, 120));
+      window.__host.length = 0;
+      setKnob(0, "lockBtn"); setKnob(1, "droneSpace"); setKnob(2, "vol"); setKnob(3, "listenBtn");     // the core's and settings aren't for knobs
+      await new Promise((ok) => setTimeout(ok, 120));
+      const reported = window.__host.filter((m) => m.key === "params").map((m) => m.value);
+      twirlParams({ 12: 0, 13: 1, 19: 1 });                                                       // knob 8: on nothing, nothing happens
+      const moved = [state.lock, state.droneSpace];
+      const menus = [...document.querySelectorAll("#knobRow select")].map((x) => [x.id, x.value, x.options.length]);
+      const options = [...$("knob1").options].map((o) => o.value);
+      autosave();
+      const saved = fromB64(window.__host.filter((m) => m.key === "page").at(-1).value).knobs;
+      twirlRestore(toB64({ v: 1, knobs: ["evolveBtn"] }));
+      return { reported, moved, menus, options, saved, knobs: [...knobs], shown: $("knob1").value };
+    });
+    expect(k.reported).toEqual([`12,1;13,${1 / 3}`]);          // Lock was on; Drifting, the 2nd of 4 spaces
+    expect(k.moved).toEqual([false, "rotate"]);
+    expect(k.menus.map((m) => m.slice(0, 2))).toEqual([["knob1", "lockBtn"], ["knob2", "droneSpace"], ["knob3", ""], ["knob4", ""], ["knob5", ""], ["knob6", ""], ["knob7", ""], ["knob8", ""]]);
+    expect(k.options).toEqual(["", "droneVoicing", "droneSpace", "lockBtn", "walkPace", "varyBtn", "evolveBtn", "morphBtn",
+      "grpLevelA", "grpMuteA", "grpLevelB", "grpMuteB", "grpLevelC", "grpMuteC", "grpLevelD", "grpMuteD"]);
+    expect(k.saved).toEqual(["lockBtn", "droneSpace", null, null, null, null, null, null]);
+    expect([k.knobs, k.shown]).toEqual([["evolveBtn", null, null, null, null, null, null, null], "evolveBtn"]);
     // Following the host: its tempo isn't Twirl's to report, nor the host's to set.
-    await page.evaluate(() => { setHostSync(true); setTempo(133); twirlParams({ 1: 90 }); });
+    await page.evaluate(() => { window.__host.length = 0; setHostSync(true); setTempo(133); twirlParams({ 1: 90 }); });
     await page.waitForTimeout(150);
     expect(await page.evaluate(() => state.bpm)).toBe(133);
-    expect((await params()).slice(1)).toEqual(["2,1"]);
+    expect((await params()).every((v) => !/(^|;)1,/.test(v))).toBe(true);
     expect(errors).toEqual([]);
     await context.close();
   });
@@ -2065,10 +2095,16 @@ describe.skipIf(!browser)("Twirl · the web version, as the plugin: MIDI in, a c
     const r = await page.evaluate(async () => {
       ensureAudio(); await new Promise((ok) => setTimeout(ok, 100));
       $("syncBtn").click();
-      // 120 BPM: a tick every 20.83 ms, sent as they come.
-      const tick = 60000 / 120 / 24;
-      __in([0xfa]);
-      for (let i = 0; i < 48; i++) { __in([0xf8]); await new Promise((ok) => setTimeout(ok, tick)); }
+      // 120 BPM: a tick every 20.83 ms, each stamped when it's due (as a MIDI
+      // port stamps them) and sent once that moment has come: a busy runner's
+      // late timers delay a tick, never change the tempo it says.
+      const tick = 60000 / 120 / 24, t0 = performance.now();
+      __in([0xfa], t0);
+      for (let i = 0; i < 48; i++) {
+        const due = t0 + i * tick;
+        while (performance.now() < due) await new Promise((ok) => setTimeout(ok, 1));
+        __in([0xf8], due);
+      }
       const playing = [Math.round(state.bpm), hostHold, $("hostChip").hidden, $("hostChip").textContent, $("bpm").disabled];
       __in([0xfc]); __in([0xf8]);
       return { playing, stopped: hostHold, saved: store.get("twirl:midiIn").clock };
@@ -2101,15 +2137,14 @@ describe.skipIf(!browser)("Twirl · the web version, as the plugin: MIDI in, a c
       __in([0xb0, 20, 100]); const on = state.vary;
       return { untouched, map: store.get("twirl:midiMap"), swing, off, on };
     });
-    const swingIdx = await page.evaluate(() => HOST_PARAMS.findIndex((p) => p.id === "swing")), varyIdx = await page.evaluate(() => HOST_PARAMS.findIndex((p) => p.id === "varyBtn"));
-    expect(r).toEqual({ untouched: true, map: { "0,20": varyIdx, "1,74": swingIdx }, swing: 0.25, off: false, on: true });
+    expect(r).toEqual({ untouched: true, map: { "0,20": "varyBtn", "1,74": "swing" }, swing: 0.25, off: false, on: true });
     const forgot = await page.evaluate(() => {
       $("learnBtn").click(); $("swing").click();
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true }));
       $("learnBtn").click();
       return store.get("twirl:midiMap");
     });
-    expect(forgot).toEqual({ "0,20": varyIdx });
+    expect(forgot).toEqual({ "0,20": "varyBtn" });
     expect(errors).toEqual([]);
     await context.close();
   });
@@ -2365,6 +2400,307 @@ describe.skipIf(!browser)("Twirl · new sounds: a music box, a Foley kit, more s
       expect(db[k] - db.egg, k).toBeGreaterThan(-1);
       expect(db[k] - db.egg, k).toBeLessThan(4);
     }
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+});
+
+describe.skipIf(!browser)("Twirl · layers: the frame and the ground (LAYERS.md, PLAN.md phase L)", () => {
+  // Every note a few ways, at points across the sheet: what each voice was given
+  // (time, pitch, loudness), and the nuance and ring it read; MIDI too. Random
+  // numbers replayed the same for each run, so Vary's draws can be compared.
+  const hearAll = (page, setup) => page.evaluate((setup) => {
+    ensureAudio(); Object.assign(state, setup);
+    const origVoices = {}, seen = [], midi = [], origMidi = sendMidi, origRandom = Math.random, T = ctx.currentTime + 0.5;
+    for (const v of ["pluck", "bell", "blip", "drum"]) {
+      const Q = PACKS[state.pack] && PACKS[state.pack][v] ? PACKS[state.pack] : VOICES;
+      origVoices[v] = [Q, Q[v]];
+      Q[v] = (t, m, vel, pan, y) => { seen.push([v, +(t - T).toFixed(6), +m.toFixed(6), +vel.toFixed(6), +nuance.toFixed(6), +ringOf().toFixed(6), +toneHz.toFixed(1)]); };
+    }
+    window.sendMidi = (voice, m, vel, t) => midi.push([voice, m, +vel.toFixed(6), +(t - T).toFixed(6)]);
+    let seed = 7; Math.random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    try {
+      const t = T;
+      for (const [x, y] of [[0.1, 0.1], [0.5, 0.5], [0.9, 0.2], [0.3, 0.8], [0.7, 0.9]])
+        for (const [voice, weight] of [["pluck", null], ["bell", 1], ["blip", 0], ["drum", 0.5]])
+          sound(voice, x, y, 0.7, t, 0, undefined, voice === "bell" ? "triad" : "single", null, "moves", weight);
+    } finally {
+      Math.random = origRandom; window.sendMidi = origMidi;
+      for (const [v, [Q, f]] of Object.entries(origVoices)) Q[v] = f;
+    }
+    return { seen, midi, here: hereAt(0.5, 0.5) };
+  }, setup);
+
+  it("a fresh sheet has no ground, and every note sounds exactly as before; a ground at 0 changes nothing", async () => {
+    const { page, context, errors } = await openTwirl(browser);
+    expect(await page.evaluate(() => [state.ground, state.groundKind, hereAt(0.3, 0.7)])).toEqual([0, "none", null]);
+    for (const vary of [true, false]) {
+      const fresh = await hearAll(page, { vary, accent: 0.5 });
+      const zero = await hearAll(page, { vary, accent: 0.5, groundKind: "dunes", groundSeed: 5, ground: 0 });
+      expect(fresh.seen.length).toBeGreaterThan(20);
+      expect(zero).toEqual(fresh);
+      expect(zero.here).toBe(null);
+      if (!vary) {                                 // as the page made them before the ground: nuance 0.8·lift, ring 1 + 0.5·max(0, lift)
+        const bell = fresh.seen.find((s) => s[0] === "bell"), blip = fresh.seen.find((s) => s[0] === "blip"), pluck = fresh.seen.find((s) => s[0] === "pluck");
+        expect(bell.slice(4)).toEqual([0.4, 1.25, 0]);   // weight 1, accent 0.5: lift 0.5; no tone
+        expect(blip.slice(4)).toEqual([-0.4, 1, 0]);     // weight 0: lift −0.5
+        expect(pluck.slice(4)).toEqual([0, 1, 0]);       // no weight: no lift
+      }
+    }
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+
+  it("the same seed gives the same ground; each kind spans dark to light, read smoothly between cells", async () => {
+    const { page, context, errors } = await openTwirl(browser);
+    const r = await page.evaluate(() => {
+      const sum = (f) => Array.from(f).reduce((a, v) => a + v, 0);
+      const kinds = GROUND_KINDS.slice(1).map((k) => { const f = makeGround(k, 42); return [k, f.length, +Math.min(...f).toFixed(4), +Math.max(...f).toFixed(4)]; });
+      const same = Array.from(makeGround("dunes", 42)).join() === Array.from(makeGround("dunes", 42)).join();
+      const other = sum(makeGround("dunes", 42)) !== sum(makeGround("dunes", 43));
+      Object.assign(state, { groundKind: "patches", groundSeed: 9 });
+      const line = Array.from({ length: 101 }, (_, i) => groundAt(i / 100, 0.37));
+      const jump = Math.max(...line.slice(1).map((v, i) => Math.abs(v - line[i])));
+      return { kinds, same, other, none: makeGround("none", 1), inRange: line.every((v) => v >= -1 && v <= 1), jump };
+    });
+    expect(r.kinds).toEqual([["dunes", 640, -1, 1], ["patches", 640, -1, 1], ["gradient", 640, -1, 1]]);
+    expect(r).toMatchObject({ same: true, other: true, none: null, inRange: true });
+    expect(r.jump).toBeLessThan(0.35);                     // no edges: a field, read between its cells
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+
+  it("with Ground up, a note follows the ground under it: light rings longer and brighter, dark plays softer and duller, in every pack and over MIDI; pitch and time never change", async () => {
+    const { page, context, errors } = await openTwirl(browser);
+    const base = { vary: false, accent: 0.5, groundKind: "gradient", groundSeed: 3, pack: "paper" };
+    const dir = await page.evaluate((b) => { Object.assign(state, b); return [groundAt(0.5, 0.05), groundAt(0.5, 0.95), groundAt(0.05, 0.5), groundAt(0.95, 0.5)]; }, base);
+    expect(dir.some((v) => v > 0.5) && dir.some((v) => v < -0.5)).toBe(true);   // a gradient: dark one side, light the other
+    const off = await hearAll(page, { ...base, ground: 0 });
+    const on = await hearAll(page, { ...base, ground: 1 });
+    // Pitch and time: untouched, in the voices and in MIDI.
+    expect(on.seen.map((s) => [s[0], s[1], s[2]])).toEqual(off.seen.map((s) => [s[0], s[1], s[2]]));
+    expect(on.midi.map((n) => [n[0], n[1], n[3]])).toEqual(off.midi.map((n) => [n[0], n[1], n[3]]));
+    const pts = await page.evaluate(() => [[0.1, 0.1], [0.5, 0.5], [0.9, 0.2], [0.3, 0.8], [0.7, 0.9]].map(([x, y]) => groundAt(x, y)));
+    expect(pts.some((g) => g > 0.2) && pts.some((g) => g < -0.2)).toBe(true);
+    const perPoint = (r) => pts.map((_, i) => r.seen.filter((s) => s[0] === "pluck")[i]);
+    const midiPluck = (r) => r.midi.filter((n) => n[0] === "pluck");
+    perPoint(on).forEach((s, i) => {
+      const was = perPoint(off)[i], g = pts[i];
+      expect(s[4]).toBeCloseTo(Math.max(-1, Math.min(1, g + 0.3 * was[4])), 5);       // the ground outweighs Vary's colour
+      expect(s[5]).toBeCloseTo(2 ** g, 5);                                              // ring: half on the darkest, twice on the lightest (the pluck has no accent)
+      expect(s[3]).toBeCloseTo(was[3] * (1 - 0.35 * Math.max(0, -g)), 5);               // dark: softer
+      expect(midiPluck(on)[i][2]).toBeCloseTo(midiPluck(off)[i][2] * (1 - 0.35 * Math.max(0, -g)), 5);   // and so is its MIDI
+      // its tone: a lowpass by its own pitch, 0.9× on the darkest ground, 32× (open) on the lightest
+      const f0 = 440 * 2 ** ((s[2] - 69) / 12), x = (1 - g) / 2, want = f0 * 32 * (0.9 / 32) ** x;
+      expect(s[6]).toBeCloseTo(want < 16000 ? want : 0, 0);
+    });
+    const tones = perPoint(on).map((s, i) => [pts[i], s[6] / (440 * 2 ** ((s[2] - 69) / 12))]).sort((a, b) => a[0] - b[0]);
+    expect(tones[0][1]).toBeLessThan(tones.at(-1)[1] || Infinity);   // darker ground, a lower tone
+    // Half the Ground, half the shift.
+    const half = await hearAll(page, { ...base, ground: 0.5 });
+    expect(perPoint(half)[1][4] - 0.65 * perPoint(off)[1][4]).toBeCloseTo(0.5 * pts[1], 5);
+    // The tone goes to the plugin's engine as the 11th field of each note.
+    const batch = await page.evaluate(async (b) => {
+      Object.assign(state, b, { ground: 1 }); let got = "";
+      window.setState = (k, v) => { if (k === "voices") got = v; };
+      toneHz = 0; toEngine("pluck", null, 60, 0.5, 0, 0.9, ctx.currentTime);
+      toneHz = 700; toEngine("pluck", null, 60, 0.5, 0, 0.9, ctx.currentTime); toneHz = 0;
+      await new Promise((ok) => queueMicrotask(ok)); await new Promise((ok) => setTimeout(ok, 0));
+      return got.split(";").map((e) => e.split(","));
+    }, base);
+    expect(batch.map((e) => [e.length, e[10]])).toEqual([[11, "0"], [11, "700"]]);
+    // Every pack hears it, not only the paper voices that read nuance: ring and loudness.
+    for (const pack of ["felt", "kalimba", "chip"]) {
+      const a = await hearAll(page, { ...base, pack, ground: 0 }), b = await hearAll(page, { ...base, pack, ground: 1 });
+      const diff = a.seen.filter((s, i) => s[3] !== b.seen[i][3] || s[5] !== b.seen[i][5]).length;
+      expect(diff, pack).toBeGreaterThan(a.seen.length / 3);
+    }
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+
+  it("the ground is saved with the sheet (scenes, codes, takes, files); older sheets open with none; Ground is a host parameter", async () => {
+    const { page, context, errors } = await openTwirl(browser);
+    const r = await page.evaluate(async () => {
+      $("groundKind").value = "patches"; $("groundKind").dispatchEvent(new Event("change"));
+      const picked = [state.groundKind, state.ground, $("ground").value, $("groundNew").disabled];
+      const seed0 = state.groundSeed; $("groundNew").click();
+      const reseeded = state.groundSeed !== seed0 && state.groundKind === "patches";
+      $("ground").value = "0.35"; $("ground").dispatchEvent(new Event("input"));
+      const sc = serialize(), code = await encodeScene(sc), back = await decodeScene(code);
+      const want = [state.groundKind, state.groundSeed, state.ground];
+      Object.assign(state, { ground: 0, groundKind: "none", groundSeed: 1 });
+      recall(back);
+      const restored = [state.groundKind, state.groundSeed, state.ground, $("groundKind").value, $("ground").value];
+      const old = { settings: { ...sc.settings }, loops: sc.loops };
+      delete old.settings.ground; delete old.settings.groundKind; delete old.settings.groundSeed;
+      recall(old);
+      return { picked, reseeded, want, restored, old: [state.groundKind, state.ground, hereAt(0.5, 0.5)],
+        groundAt: HOST_PARAMS.findIndex((p) => p.id === "ground"), accentAt: HOST_PARAMS.findIndex((p) => p.id === "accent") };
+    });
+    expect(r.picked).toEqual(["patches", 0.6, "0.6", false]);       // a ground you choose is heard
+    expect(r.reseeded).toBe(true);
+    expect(r.restored).toEqual([...r.want, r.want[0], String(r.want[2])]);
+    expect(r.old).toEqual(["none", 0, null]);
+    expect(r).toMatchObject({ groundAt: 6, accentAt: 5 });   // the host's core: twirl-dpf TwirlParams.hpp, in the same order
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+
+  it("View → Layers: readouts, lines and the ground shown or hidden, for this browser; hiding changes nothing heard; the ground draws on the grid layer", async () => {
+    const { page, context, errors } = await openTwirl(browser);
+    const r = await page.evaluate(() => {
+      const W = sheet.clientWidth, H = sheet.clientHeight, cv = $("gridLayer"), c = cv.getContext("2d");
+      const pixels = () => { drawGridCached(W, H); return c.getImageData(0, 0, cv.width, cv.height).data; };
+      const differ = (a, b) => { let n = 0; for (let i = 0; i < a.length; i += 4) if (a[i] !== b[i]) n++; return n; };
+      Object.assign(state, { groundKind: "none", ground: 0 });
+      const bare = pixels(), key0 = gridCache.key;
+      Object.assign(state, { groundKind: "dunes", groundSeed: 11, ground: 0.7 });
+      const withGround = pixels(), key1 = gridCache.key, here = hereAt(0.2, 0.3);
+      $("groundShowBtn").click();
+      const hidden = pixels(), hereHidden = hereAt(0.2, 0.3);
+      $("linesBtn").click(); $("glassBtn").click();
+      const noLines = pixels();
+      const saved = JSON.stringify(serialize().settings);
+      return { drew: differ(bare, withGround) > 1000, key: key0 !== key1, hiddenSame: differ(bare, hidden), noLines: differ(bare, noLines) > 0,
+        here, hereHidden, shown: { ...shown }, stored: [store.get("twirl:show:ground"), store.get("twirl:show:lines"), store.get("twirl:show:glass")],
+        pressed: ["glassBtn", "linesBtn", "groundShowBtn"].map((id) => $(id).getAttribute("aria-pressed")), inSheet: /show/.test(saved) };
+    });
+    expect(r).toMatchObject({ drew: true, key: true, hiddenSame: 0, noLines: true, shown: { glass: false, lines: false, ground: false },
+      stored: [false, false, false], pressed: ["false", "false", "false"], inSheet: false });
+    expect(r.hereHidden).toEqual(r.here);
+    expect(r.here.ground).not.toBe(0);
+    await page.reload();
+    await page.waitForFunction(() => typeof loops !== "undefined" && loops.length > 0);
+    expect(await page.evaluate(() => ({ ...shown }))).toEqual({ glass: false, lines: false, ground: false });
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+
+  it("?template=ground: a ground, heard, and toys that move across it (chimes, a drifting loop, tadpoles), at Everything", async () => {
+    const { page, context, errors } = await openTwirl(browser, { query: "?template=ground" });
+    const r = await page.evaluate(() => ({ kind: state.groundKind, ground: state.ground, morph: state.morph, level,
+      packs: loops.map((l) => l.pack), tempers: loops.map((l) => l.temper), tadpoles: loops.filter((l) => l.meets === "infect").length,
+      section: !!$("groundKind").offsetParent }));
+    expect(r).toMatchObject({ kind: "dunes", ground: 0.8, morph: true, level: 3, tadpoles: 3, section: true });
+    expect(r.packs).toContain("chimes");
+    expect(r.tempers.filter((t) => t === "drift").length).toBeGreaterThanOrEqual(5);   // the chimes, the wave, the tadpoles
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+
+  it("a loop's range (\"Lives: high/middle/low\") is `range` in code and still `zone` in what's stored, so old codes open", async () => {
+    const { page, context, errors } = await openTwirl(browser);
+    const r = await page.evaluate(async () => {
+      const lp = loops[0]; setLevel(3); openInspector(lp);
+      document.querySelector('[data-insp="range"] [data-v="low"]').click();
+      const d = loopData(lp), back = (await decodeScene(await encodeScene({ settings: {}, loops: [d] }))).loops[0];
+      const built = buildLoop({ ...d, zone: "high" }, 0);
+      return { range: lp.range, stored: d.zone, hasRange: "range" in d, back: back.zone, built: built.range, zoneInCode: "zone" in lp };
+    });
+    expect(r).toEqual({ range: "low", stored: "low", hasRange: false, back: "low", built: "high", zoneInCode: false });
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+});
+
+describe.skipIf(!browser)("Twirl · the ground's marks: traces and paint (PLAN.md L3)", () => {
+  it("a loop's Traces darken or lighten the ground where its playhead passes, and fade; quiet loops leave none", async () => {
+    const { page, context, errors } = await openTwirl(browser);
+    const r = await page.evaluate(() => {
+      ensureAudio(); clearMarks();
+      Object.assign(state, { groundKind: "none", ground: 0 });
+      const lp = loops[0]; loops.slice(1).forEach((l) => (l.trace = "none"));
+      setLevel(3); openInspector(lp);
+      document.querySelector('[data-insp="trace"] [data-v="dark"]').click();
+      const set = [lp.trace, state.ground];                                    // asking for traces makes the ground heard
+      const W = sheet.clientWidth, H = sheet.clientHeight;
+      const tick = (sec) => { traceAt = performance.now() - sec * 1000; traceTick(); };
+      const where = () => { const p = headPoint(lp, nowBeat()); if (!p) return null; const [x, y] = place(lp, p.x, p.y, W, H); return [x / W, y / H]; };
+      let at = null;
+      for (let i = 0; i < 6; i++) { at = where() || at; tick(0.5); }
+      const under = groundAt(...at), far = groundAt(at[0] > 0.5 ? 0.02 : 0.98, at[1] > 0.5 ? 0.02 : 0.98);
+      const here = hereAt(...at);
+      lp.trace = "none";
+      for (let i = 0; i < 180; i++) tick(0.5);                                  // 90 s: about a third left
+      const faded = groundAt(...at);
+      lp.trace = "light"; lp.muted = true;
+      for (let i = 0; i < 6; i++) tick(0.5);
+      const quietLeft = groundAt(...at);
+      return { set, under, far, here: here && here.ground, faded, quietLeft, saved: loopData(lp).trace,
+        back: unpackScene(packScene({ settings: {}, loops: [loopData(lp)] })).loops[0].trace };
+    });
+    expect(r.set).toEqual(["dark", 0.6]);
+    expect(r.under).toBeLessThan(-0.3);
+    expect(r.far).toBe(0);
+    expect(r.here).toBeCloseTo(r.under * 0.6, 5);
+    expect(r.faded / r.under).toBeGreaterThan(0.25); expect(r.faded / r.under).toBeLessThan(0.5);
+    expect(r.quietLeft).toBeCloseTo(r.faded * Math.exp(-3 / 90), 3);           // a muted loop leaves nothing: 3 s more of fading only
+    expect([r.saved, r.back]).toEqual(["light", "light"]);
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+
+  it("the brush: Paint dark or light makes touches paint the ground instead of drawing; Erase and Clear marks wipe it", async () => {
+    const { page, context, errors } = await openTwirl(browser);
+    await page.evaluate(() => { hint.hidden = true; clearMarks(); Object.assign(state, { groundKind: "none", ground: 0 }); setLevel(3); document.querySelector('[data-brush="dark"]').click(); setDrawer(false); });
+    const n0 = await page.evaluate(() => loops.length);
+    await drawStroke(page, { x: 300, y: 400, w: 200, h: 0, steps: 12, ms: 200 });
+    const r = await page.evaluate(() => {
+      const W = sheet.clientWidth, H = sheet.clientHeight, at = (x, y) => groundAt(x / W, y / H);
+      const out = { loops: loops.length, painted: at(400, 400), elsewhere: at(1000, 150), ground: state.ground, cls: sheet.classList.contains("painting"),
+        pressed: document.querySelector('[data-brush="dark"]').getAttribute("aria-pressed") };
+      document.querySelector('[data-brush="light"]').click();
+      out.switched = [brush, document.querySelector('[data-brush="dark"]').getAttribute("aria-pressed")];
+      return out;
+    });
+    expect(r.loops).toBe(n0);                                                 // nothing drawn
+    expect(r.painted).toBeLessThan(-0.2);
+    expect(r).toMatchObject({ elsewhere: 0, ground: 0.6, cls: true, pressed: "true", switched: ["light", "false"] });
+    await page.evaluate(() => document.querySelector('[data-brush="erase"]').click());
+    await drawStroke(page, { x: 300, y: 400, w: 200, h: 0, steps: 12, ms: 200 });
+    await drawStroke(page, { x: 300, y: 400, w: 200, h: 0, steps: 12, ms: 200 });
+    const erased = await page.evaluate(() => groundAt(400 / sheet.clientWidth, 400 / sheet.clientHeight));
+    expect(Math.abs(erased)).toBeLessThan(Math.abs(r.painted) / 2);
+    const end = await page.evaluate(() => {
+      document.querySelector('[data-brush="erase"]').click();             // off again: touches draw
+      markAt(groundPaint, 0.5, 0.5, 2, -0.5); $("clearMarks").click();
+      return { brush, cls: sheet.classList.contains("painting"), mid: groundAt(0.5, 0.5), marked: groundMarked };
+    });
+    expect(end).toEqual({ brush: null, cls: false, mid: 0, marked: false });
+    const n1 = await page.evaluate(() => loops.length);
+    await drawStroke(page, { x: 300, y: 500, w: 300, h: 120 });
+    expect(await page.evaluate(() => loops.length)).toBe(Math.min(14, n1 + 1));
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+
+  it("marks are saved with the sheet (scenes, codes); takes keep the paint, not the traces; a fresh sheet and older sheets have none", async () => {
+    const { page, context, errors } = await openTwirl(browser);
+    const r = await page.evaluate(async () => {
+      clearMarks(); Object.assign(state, { groundKind: "dunes", groundSeed: 8, ground: 0.5 });
+      markAt(groundPaint, 0.3, 0.4, 2, -0.6); markAt(groundTrace, 0.7, 0.6, 2, 0.5);
+      const want = [groundAt(0.3, 0.4), groundAt(0.7, 0.6)];
+      const sc = serialize(), code = await encodeScene(sc), back = await decodeScene(code);
+      const take = flowSettings();
+      clearMarks();
+      const cleared = [groundAt(0.3, 0.4), groundAt(0.7, 0.6)];
+      recall(back);
+      const restored = [groundAt(0.3, 0.4), groundAt(0.7, 0.6)];
+      const old = { settings: { ...sc.settings }, loops: sc.loops }; delete old.settings.groundPaint; delete old.settings.groundTrace;
+      recall(old);
+      const oldMarks = [groundPaint.some((v) => v), groundTrace.some((v) => v)];
+      markAt(groundPaint, 0.5, 0.5, 2, -0.5); startingSheet();
+      return { want, cleared, restored, take: ["groundPaint" in take, "groundTrace" in take], oldMarks, fresh: groundMarked,
+        plain: Object.keys(serialize().settings).filter((k) => /groundPaint|groundTrace/.test(k)), codeLen: code.length };
+    });
+    r.restored.forEach((v, i) => expect(v).toBeCloseTo(r.want[i], 1));
+    expect(r.cleared[0]).not.toBeCloseTo(r.want[0], 1);
+    expect(r).toMatchObject({ take: [true, false], oldMarks: [false, false], fresh: false, plain: [] });
+    expect(r.codeLen).toBeLessThan(6000);
+    // An older code's loop (its row without the trace) opens with none.
+    const older = await page.evaluate(() => { const pk = packScene({ settings: {}, loops: [{ ...loopData(loops[0]), trace: "dark" }] }); pk.l[0].pop(); return unpackScene(pk).loops[0].trace; });
+    expect(older).toBe("none");
     expect(errors).toEqual([]);
     await context.close();
   });

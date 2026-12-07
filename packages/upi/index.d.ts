@@ -53,6 +53,8 @@ export function euclid(k: number, n: number): Steps;
 export function polygon(k: number, offset: number, n: number): Steps;
 export function randomPattern(k: number, n: number): Steps;
 export function rotate(steps: Steps, by: number): Steps;
+/** SHORT and LONG: the shortest intervals to `shortLen` steps, the others to `longLen` (0: as they are). */
+export function shortLong(steps: Steps, shortLen?: number, longLen?: number): Steps;
 export function invert(steps: Steps): Steps;
 export function complement(steps: Steps): Steps;
 export function quantizeSteps(steps: Steps, newStepCount: number, clockwise?: boolean): Steps;
@@ -222,7 +224,7 @@ export interface ProgressiveDesc {
   kind: "transform" | "offset" | "lengthen";
   base: string;
   source: string;
-  /** transform only: b|w|e|d, defaulting to Barlow. */
+  /** transform only: b|w|e|d; with no letter, the base's own generator (E() e, B() b, W() w, D() d), else b. */
   type?: "b" | "w" | "e" | "d";
   /** transform only: the onset count the progression walks toward. */
   target?: number;

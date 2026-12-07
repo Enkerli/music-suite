@@ -1,0 +1,24 @@
+{
+  "name": "@enkerli/consort-engine",
+  "version": "0.0.1",
+  "description": "Consort's one engine API (Consort Next refactor brief \u00a75): a JSON request in, versions and diagnostics out. Pure, seeded, DOM-free: the same code runs in the page, in Node (CLI) and in QuickJS inside the DPF plugin",
+  "license": "CC0-1.0",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "bundle": "node scripts/bundle.mjs",
+    "fixtures": "node scripts/make-fixtures.mjs",
+    "compare-runtimes": "node scripts/bundle.mjs && node scripts/compare-runtimes.mjs",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@enkerli/arrange": "*",
+    "@enkerli/midi": "*",
+    "@enkerli/theory": "*"
+  }
+}

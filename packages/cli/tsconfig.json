@@ -19,6 +19,18 @@
     },
     {
       "path": "../rnd"
+    },
+    {
+      "path": "../arrange"
+    },
+    {
+      "path": "../melody"
+    },
+    {
+      "path": "../musicxml"
+    },
+    {
+      "path": "../harmonize"
     }
   ],
   "include": [

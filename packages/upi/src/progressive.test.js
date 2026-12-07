@@ -39,13 +39,21 @@ const seq = (input, k, opts = {}) =>
 
 /** Verbatim from the C++ probe (see header). */
 const CPP_SEQUENCES = {
+  // (re-taken 2026-12-02, after a bare '>' came to follow the base's generator: E() by Euclid)
   "E(1,8)>8":
+    "10000000 10001000 10010010 10101010 10110110 11101110 11111110 11111111 10000000 10001000",
+  "E(1,8)B>8":
     "10000000 10000001 10001001 10101001 10101011 11101011 11111011 11111111 10000000 10000001",
+  "{100}E(1,8)>8":
+    "10000000 10001000 10010010 10101010 10110110 11101110 11111110 11111111 10000000",
+  "10000000>4": "10000000 10000001 10001001 10101001 10000000",
+  "W(1,13)>13": "1000000000000 1100000000000 1110000000000 1110000000010 1110010000010 1110010010010",
+  "D(1,9)>9": "000000001 000100010 001001001 010101010 010101011 011011011",
   "B(1,17)>17":
     "10000000000000000 10000000000000001 10001000000000001 10001000000001001 " +
     "10001010000001001 10001010000101001 10101010000101001 10101010000101011",
   "E(8,8)>1":
-    "11111111 10111111 10101111 10101011 10001011 10001001 10000001 10000000 11111111",
+    "11111111 11111110 11101110 10110110 10101010 10010010 10001000 10000000 11111111",
 };
 
 /**
@@ -86,8 +94,14 @@ describe("progressive transform — bit-identical to the C++ engine", () => {
 });
 
 describe("parseProgressive", () => {
-  it("reads the transformer letter before '>', defaulting to Barlow", () => {
-    expect(parseProgressive("E(1,8)>8")).toMatchObject({ kind: "transform", base: "E(1,8)", type: "b", target: 8 });
+  it("reads the transformer letter before '>'; with none, the base's own generator (Barlow for any other base)", () => {
+    expect(parseProgressive("E(1,8)>8")).toMatchObject({ kind: "transform", base: "E(1,8)", type: "e", target: 8 });
+    expect(parseProgressive("B(1,8)>8")).toMatchObject({ type: "b" });
+    expect(parseProgressive("W(1,8)>8")).toMatchObject({ type: "w" });
+    expect(parseProgressive("D(1,8)>8")).toMatchObject({ type: "d" });
+    expect(parseProgressive("10000000>4")).toMatchObject({ type: "b" });
+    expect(parseProgressive("E(3,8)+E(1,8)>5")).toMatchObject({ type: "b" });
+    expect(parseProgressive("E(1,8)B>8")).toMatchObject({ type: "b" });
     expect(parseProgressive("E(1,8)W>8")).toMatchObject({ base: "E(1,8)", type: "w" });
     expect(parseProgressive("E(1,8)e>8")).toMatchObject({ base: "E(1,8)", type: "e" });
   });
@@ -193,11 +207,10 @@ describe("progressive lengthening", () => {
 
 describe("ProgressiveRun", () => {
   it("advances one trigger at a time and resets", () => {
-    // `>N` transforms are unaffected by the offset/lengthening phase change:
-    // their sequences were already pinned to the engine's own output.
+    // (2026-12-02: a bare '>' on E() goes by Euclid, as the engine now does)
     const run = new ProgressiveRun("E(1,8)>8", { parseBase });
     expect(run.next().steps.join("")).toBe("10000000");
-    expect(run.next().steps.join("")).toBe("10000001");
+    expect(run.next().steps.join("")).toBe("10001000");
     run.reset();
     expect(run.next().steps.join("")).toBe("10000000");
   });

@@ -23,6 +23,10 @@
     "@enkerli/accompaniment": "*",
     "@enkerli/voice-routing": "*",
     "@enkerli/drumsynth": "*",
-    "@enkerli/rnd": "*"
+    "@enkerli/rnd": "*",
+    "@enkerli/arrange": "*",
+    "@enkerli/melody": "*",
+    "@enkerli/musicxml": "*",
+    "@enkerli/harmonize": "*"
   }
 }

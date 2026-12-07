@@ -1,0 +1,1240 @@
+{
+  "header": {
+    "engine": "arrange",
+    "engineVersion": "0.1.0",
+    "section": [
+      "Tenor",
+      "Lead",
+      "Baritone",
+      "Bass"
+    ],
+    "frames": [
+      "C",
+      "C7",
+      "F",
+      "A7",
+      "D7",
+      "G7",
+      "C",
+      "G7",
+      "C",
+      "C7",
+      "F",
+      "A7",
+      "D7",
+      "F",
+      "C",
+      "A7",
+      "D7",
+      "G7",
+      "C"
+    ],
+    "options": {
+      "ticksPerBeat": 480,
+      "anticipation": true,
+      "leadShift": -12,
+      "style": "barbershop",
+      "ring": true
+    }
+  },
+  "notes": [
+    {
+      "index": 0,
+      "tick": 0,
+      "lead": 52,
+      "chord": "C",
+      "category": "chord-tone",
+      "technique": "bb-root",
+      "notes": [
+        60,
+        52,
+        55,
+        48
+      ],
+      "why": "root in the bass, baritone above the lead",
+      "candidates": 9,
+      "runnerUp": {
+        "technique": "bb-fifth",
+        "notes": [
+          60,
+          52,
+          48,
+          43
+        ],
+        "margin": 0.78,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 1,
+      "tick": 960,
+      "lead": 55,
+      "chord": "C",
+      "category": "chord-tone",
+      "technique": "bb-root",
+      "notes": [
+        60,
+        55,
+        52,
+        48
+      ],
+      "why": "root in the bass, baritone under the lead",
+      "candidates": 15,
+      "runnerUp": {
+        "technique": "bb-root",
+        "notes": [
+          64,
+          55,
+          60,
+          48
+        ],
+        "margin": 0.42,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 2,
+      "tick": 1440,
+      "lead": 60,
+      "chord": "C",
+      "category": "chord-tone",
+      "technique": "bb-root",
+      "notes": [
+        64,
+        60,
+        55,
+        48
+      ],
+      "why": "root in the bass, baritone under the lead",
+      "candidates": 14,
+      "runnerUp": {
+        "technique": "bb-root",
+        "notes": [
+          67,
+          60,
+          52,
+          48
+        ],
+        "margin": 0.98,
+        "decidedBy": "fewer leaps in the parts under the lead"
+      }
+    },
+    {
+      "index": 3,
+      "tick": 2400,
+      "lead": 62,
+      "chord": "C",
+      "category": "tension",
+      "technique": "bb-root",
+      "notes": [
+        64,
+        62,
+        60,
+        48
+      ],
+      "why": "root in the bass, baritone under the lead, tension 2 replaces the fifth",
+      "candidates": 13,
+      "runnerUp": {
+        "technique": "bb-root",
+        "notes": [
+          72,
+          62,
+          52,
+          48
+        ],
+        "margin": 1.2,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 4,
+      "tick": 2880,
+      "lead": 64,
+      "chord": "C",
+      "category": "chord-tone",
+      "technique": "bb-root",
+      "notes": [
+        67,
+        64,
+        60,
+        48
+      ],
+      "why": "root in the bass, baritone under the lead",
+      "candidates": 14,
+      "runnerUp": {
+        "technique": "bb-root",
+        "notes": [
+          67,
+          64,
+          55,
+          48
+        ],
+        "margin": 1.2,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 5,
+      "tick": 3360,
+      "lead": 55,
+      "chord": "C",
+      "category": "chord-tone",
+      "technique": "bb-root",
+      "notes": [
+        64,
+        55,
+        60,
+        48
+      ],
+      "why": "root in the bass, baritone above the lead",
+      "candidates": 15,
+      "runnerUp": {
+        "technique": "bb-root",
+        "notes": [
+          67,
+          55,
+          52,
+          48
+        ],
+        "margin": 1.26,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 6,
+      "tick": 4320,
+      "lead": 54,
+      "chord": "C7",
+      "category": "approach",
+      "technique": "bb-passing",
+      "notes": [
+        64,
+        54,
+        58,
+        48
+      ],
+      "why": "the lead passes; the others hold C7 (root in the bass, baritone above the lead)",
+      "candidates": 16,
+      "runnerUp": {
+        "technique": "bb-passing",
+        "notes": [
+          60,
+          54,
+          58,
+          43
+        ],
+        "margin": 1.314,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 7,
+      "tick": 5280,
+      "lead": 55,
+      "chord": "C7",
+      "category": "chord-tone",
+      "technique": "bb-root",
+      "notes": [
+        64,
+        55,
+        58,
+        48
+      ],
+      "why": "root in the bass, baritone above the lead",
+      "candidates": 7,
+      "runnerUp": {
+        "technique": "bb-root",
+        "notes": [
+          58,
+          55,
+          52,
+          48
+        ],
+        "margin": 1.88,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 8,
+      "tick": 5760,
+      "lead": 57,
+      "chord": "F",
+      "category": "chord-tone",
+      "technique": "bb-root",
+      "notes": [
+        65,
+        57,
+        60,
+        53
+      ],
+      "why": "root in the bass, baritone above the lead",
+      "candidates": 16,
+      "runnerUp": {
+        "technique": "bb-fifth",
+        "notes": [
+          65,
+          57,
+          60,
+          48
+        ],
+        "margin": 0.64,
+        "decidedBy": "doubles the root rather than the fifth"
+      }
+    },
+    {
+      "index": 9,
+      "tick": 7200,
+      "lead": 57,
+      "chord": "A7",
+      "category": "chord-tone",
+      "technique": "bb-fifth",
+      "notes": [
+        67,
+        57,
+        61,
+        52
+      ],
+      "why": "fifth in the bass, baritone above the lead",
+      "candidates": 5,
+      "runnerUp": {
+        "technique": "bb-fifth",
+        "notes": [
+          61,
+          57,
+          55,
+          52
+        ],
+        "margin": 0.96,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 10,
+      "tick": 8640,
+      "lead": 57,
+      "chord": "D7",
+      "category": "chord-tone",
+      "technique": "bb-root",
+      "notes": [
+        66,
+        57,
+        60,
+        50
+      ],
+      "why": "root in the bass, baritone above the lead",
+      "candidates": 5,
+      "runnerUp": {
+        "technique": "bb-root",
+        "notes": [
+          60,
+          57,
+          54,
+          50
+        ],
+        "margin": 0.94,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 11,
+      "tick": 11520,
+      "lead": 59,
+      "chord": "G7",
+      "category": "chord-tone",
+      "technique": "bb-root",
+      "notes": [
+        65,
+        59,
+        62,
+        43
+      ],
+      "why": "root in the bass, baritone above the lead",
+      "candidates": 12,
+      "runnerUp": {
+        "technique": "bb-fifth",
+        "notes": [
+          65,
+          59,
+          55,
+          50
+        ],
+        "margin": 0.563,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 12,
+      "tick": 12480,
+      "lead": 58,
+      "chord": "G7",
+      "category": "approach",
+      "technique": "bb-passing",
+      "notes": [
+        65,
+        58,
+        62,
+        43
+      ],
+      "why": "the lead passes; the others hold G7 (root in the bass, baritone above the lead)",
+      "candidates": 12,
+      "runnerUp": {
+        "technique": "bb-passing",
+        "notes": [
+          65,
+          58,
+          55,
+          50
+        ],
+        "margin": 0.563,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 13,
+      "tick": 12960,
+      "lead": 59,
+      "chord": "G7",
+      "category": "chord-tone",
+      "technique": "bb-root",
+      "notes": [
+        65,
+        59,
+        62,
+        43
+      ],
+      "why": "root in the bass, baritone above the lead",
+      "candidates": 12,
+      "runnerUp": {
+        "technique": "bb-fifth",
+        "notes": [
+          65,
+          59,
+          55,
+          50
+        ],
+        "margin": 0.563,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 14,
+      "tick": 13920,
+      "lead": 60,
+      "chord": "G7",
+      "category": "approach",
+      "technique": "bb-passing",
+      "notes": [
+        65,
+        60,
+        62,
+        43
+      ],
+      "why": "the lead passes; the others hold G7 (root in the bass, baritone above the lead)",
+      "candidates": 26,
+      "runnerUp": {
+        "technique": "bb-dominant",
+        "notes": [
+          66,
+          60,
+          62,
+          45
+        ],
+        "margin": 0.163,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 15,
+      "tick": 14400,
+      "lead": 62,
+      "chord": "G7",
+      "category": "chord-tone",
+      "technique": "bb-root",
+      "notes": [
+        65,
+        62,
+        59,
+        43
+      ],
+      "why": "root in the bass, baritone under the lead",
+      "candidates": 6,
+      "runnerUp": {
+        "technique": "bb-root",
+        "notes": [
+          65,
+          62,
+          59,
+          55
+        ],
+        "margin": 0.6,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 16,
+      "tick": 14880,
+      "lead": 59,
+      "chord": "G7",
+      "category": "chord-tone",
+      "technique": "bb-root",
+      "notes": [
+        65,
+        59,
+        62,
+        43
+      ],
+      "why": "root in the bass, baritone above the lead",
+      "candidates": 12,
+      "runnerUp": {
+        "technique": "bb-root",
+        "notes": [
+          62,
+          59,
+          53,
+          43
+        ],
+        "margin": 0.483,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 17,
+      "tick": 15840,
+      "lead": 57,
+      "chord": "G7",
+      "category": "tension",
+      "technique": "bb-root",
+      "notes": [
+        65,
+        57,
+        59,
+        43
+      ],
+      "why": "root in the bass, baritone above the lead, tension 2 replaces the fifth",
+      "candidates": 6,
+      "runnerUp": {
+        "technique": "bb-root",
+        "notes": [
+          59,
+          57,
+          53,
+          43
+        ],
+        "margin": 0.483,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 18,
+      "tick": 16800,
+      "lead": 59,
+      "chord": "G7",
+      "category": "chord-tone",
+      "technique": "bb-root",
+      "notes": [
+        65,
+        59,
+        62,
+        43
+      ],
+      "why": "root in the bass, baritone above the lead",
+      "candidates": 12,
+      "runnerUp": {
+        "technique": "bb-root",
+        "notes": [
+          62,
+          59,
+          53,
+          43
+        ],
+        "margin": 0.483,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 19,
+      "tick": 17280,
+      "lead": 55,
+      "chord": "C",
+      "category": "chord-tone",
+      "technique": "bb-root",
+      "notes": [
+        64,
+        55,
+        60,
+        48
+      ],
+      "why": "root in the bass, baritone above the lead",
+      "candidates": 15,
+      "runnerUp": {
+        "technique": "bb-root",
+        "notes": [
+          60,
+          55,
+          52,
+          48
+        ],
+        "margin": 0.483,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 20,
+      "tick": 18720,
+      "lead": 55,
+      "chord": "C",
+      "category": "chord-tone",
+      "technique": "bb-root",
+      "notes": [
+        64,
+        55,
+        60,
+        48
+      ],
+      "why": "root in the bass, baritone above the lead",
+      "candidates": 15,
+      "runnerUp": {
+        "technique": "bb-root",
+        "notes": [
+          60,
+          55,
+          52,
+          48
+        ],
+        "margin": 0.483,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 21,
+      "tick": 20160,
+      "lead": 55,
+      "chord": "G7",
+      "category": "chord-tone",
+      "technique": "bb-fifth",
+      "notes": [
+        65,
+        55,
+        59,
+        50
+      ],
+      "why": "fifth in the bass, baritone above the lead",
+      "candidates": 7,
+      "runnerUp": {
+        "technique": "bb-fifth",
+        "notes": [
+          59,
+          55,
+          53,
+          50
+        ],
+        "margin": 0.483,
+        "decidedBy": "less crowding low in the spectrum"
+      }
+    },
+    {
+      "index": 22,
+      "tick": 23040,
+      "lead": 52,
+      "chord": "C",
+      "category": "chord-tone",
+      "technique": "bb-root",
+      "notes": [
+        60,
+        52,
+        55,
+        48
+      ],
+      "why": "root in the bass, baritone above the lead",
+      "candidates": 9,
+      "runnerUp": {
+        "technique": "bb-fifth",
+        "notes": [
+          60,
+          52,
+          55,
+          43
+        ],
+        "margin": 1.6,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 23,
+      "tick": 24000,
+      "lead": 55,
+      "chord": "C",
+      "category": "chord-tone",
+      "technique": "bb-root",
+      "notes": [
+        60,
+        55,
+        52,
+        48
+      ],
+      "why": "root in the bass, baritone under the lead",
+      "candidates": 15,
+      "runnerUp": {
+        "technique": "bb-root",
+        "notes": [
+          64,
+          55,
+          60,
+          48
+        ],
+        "margin": 0.42,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 24,
+      "tick": 24480,
+      "lead": 60,
+      "chord": "C",
+      "category": "chord-tone",
+      "technique": "bb-root",
+      "notes": [
+        64,
+        60,
+        55,
+        48
+      ],
+      "why": "root in the bass, baritone under the lead",
+      "candidates": 14,
+      "runnerUp": {
+        "technique": "bb-root",
+        "notes": [
+          67,
+          60,
+          52,
+          48
+        ],
+        "margin": 0.98,
+        "decidedBy": "fewer leaps in the parts under the lead"
+      }
+    },
+    {
+      "index": 25,
+      "tick": 25440,
+      "lead": 62,
+      "chord": "C",
+      "category": "tension",
+      "technique": "bb-root",
+      "notes": [
+        64,
+        62,
+        60,
+        48
+      ],
+      "why": "root in the bass, baritone under the lead, tension 2 replaces the fifth",
+      "candidates": 13,
+      "runnerUp": {
+        "technique": "bb-root",
+        "notes": [
+          72,
+          62,
+          52,
+          48
+        ],
+        "margin": 1.2,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 26,
+      "tick": 25920,
+      "lead": 64,
+      "chord": "C",
+      "category": "chord-tone",
+      "technique": "bb-root",
+      "notes": [
+        67,
+        64,
+        60,
+        48
+      ],
+      "why": "root in the bass, baritone under the lead",
+      "candidates": 14,
+      "runnerUp": {
+        "technique": "bb-root",
+        "notes": [
+          67,
+          64,
+          55,
+          48
+        ],
+        "margin": 1.2,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 27,
+      "tick": 26400,
+      "lead": 55,
+      "chord": "C",
+      "category": "chord-tone",
+      "technique": "bb-root",
+      "notes": [
+        64,
+        55,
+        60,
+        48
+      ],
+      "why": "root in the bass, baritone above the lead",
+      "candidates": 15,
+      "runnerUp": {
+        "technique": "bb-root",
+        "notes": [
+          67,
+          55,
+          52,
+          48
+        ],
+        "margin": 1.26,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 28,
+      "tick": 27360,
+      "lead": 54,
+      "chord": "C7",
+      "category": "approach",
+      "technique": "bb-passing",
+      "notes": [
+        64,
+        54,
+        58,
+        48
+      ],
+      "why": "the lead passes; the others hold C7 (root in the bass, baritone above the lead)",
+      "candidates": 16,
+      "runnerUp": {
+        "technique": "bb-passing",
+        "notes": [
+          60,
+          54,
+          58,
+          43
+        ],
+        "margin": 1.314,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 29,
+      "tick": 28320,
+      "lead": 55,
+      "chord": "C7",
+      "category": "chord-tone",
+      "technique": "bb-root",
+      "notes": [
+        64,
+        55,
+        58,
+        48
+      ],
+      "why": "root in the bass, baritone above the lead",
+      "candidates": 7,
+      "runnerUp": {
+        "technique": "bb-root",
+        "notes": [
+          58,
+          55,
+          52,
+          48
+        ],
+        "margin": 1.9,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 30,
+      "tick": 28800,
+      "lead": 57,
+      "chord": "F",
+      "category": "chord-tone",
+      "technique": "bb-root",
+      "notes": [
+        65,
+        57,
+        60,
+        41
+      ],
+      "why": "root in the bass, baritone above the lead",
+      "candidates": 16,
+      "runnerUp": {
+        "technique": "bb-root",
+        "notes": [
+          65,
+          57,
+          60,
+          53
+        ],
+        "margin": 0,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 31,
+      "tick": 30240,
+      "lead": 57,
+      "chord": "A7",
+      "category": "chord-tone",
+      "technique": "bb-fifth",
+      "notes": [
+        67,
+        57,
+        61,
+        40
+      ],
+      "why": "fifth in the bass, baritone above the lead",
+      "candidates": 5,
+      "runnerUp": {
+        "technique": "bb-fifth",
+        "notes": [
+          67,
+          57,
+          61,
+          52
+        ],
+        "margin": 0,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 32,
+      "tick": 31680,
+      "lead": 62,
+      "chord": "D7",
+      "category": "chord-tone",
+      "technique": "bb-fifth",
+      "notes": [
+        66,
+        62,
+        60,
+        45
+      ],
+      "why": "fifth in the bass, baritone under the lead",
+      "candidates": 4,
+      "runnerUp": {
+        "technique": "bb-fifth",
+        "notes": [
+          66,
+          62,
+          60,
+          57
+        ],
+        "margin": 0.68,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 33,
+      "tick": 34560,
+      "lead": 62,
+      "chord": "F",
+      "category": "tension",
+      "technique": "bb-root",
+      "notes": [
+        65,
+        62,
+        57,
+        41
+      ],
+      "why": "root in the bass, baritone under the lead, tension 9 replaces the fifth",
+      "candidates": 10,
+      "runnerUp": {
+        "technique": "bb-root",
+        "notes": [
+          69,
+          62,
+          53,
+          41
+        ],
+        "margin": 0.494,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 34,
+      "tick": 35520,
+      "lead": 60,
+      "chord": "F",
+      "category": "chord-tone",
+      "technique": "bb-root",
+      "notes": [
+        65,
+        60,
+        57,
+        41
+      ],
+      "why": "root in the bass, baritone under the lead",
+      "candidates": 17,
+      "runnerUp": {
+        "technique": "bb-root",
+        "notes": [
+          69,
+          60,
+          53,
+          41
+        ],
+        "margin": 0.494,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 35,
+      "tick": 36000,
+      "lead": 59,
+      "chord": "F",
+      "category": "tension",
+      "technique": "bb-root",
+      "notes": [
+        65,
+        59,
+        57,
+        41
+      ],
+      "why": "root in the bass, baritone under the lead, tension 6 replaces the fifth",
+      "candidates": 13,
+      "runnerUp": {
+        "technique": "bb-root",
+        "notes": [
+          69,
+          59,
+          53,
+          41
+        ],
+        "margin": 0.494,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 36,
+      "tick": 36960,
+      "lead": 60,
+      "chord": "F",
+      "category": "chord-tone",
+      "technique": "bb-root",
+      "notes": [
+        65,
+        60,
+        57,
+        41
+      ],
+      "why": "root in the bass, baritone under the lead",
+      "candidates": 17,
+      "runnerUp": {
+        "technique": "bb-root",
+        "notes": [
+          69,
+          60,
+          53,
+          41
+        ],
+        "margin": 0.494,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 37,
+      "tick": 37440,
+      "lead": 64,
+      "chord": "C",
+      "category": "chord-tone",
+      "technique": "bb-root",
+      "notes": [
+        67,
+        64,
+        60,
+        48
+      ],
+      "why": "root in the bass, baritone under the lead",
+      "candidates": 14,
+      "runnerUp": {
+        "technique": "bb-fifth",
+        "notes": [
+          67,
+          64,
+          60,
+          43
+        ],
+        "margin": 0.7,
+        "decidedBy": "doubles the root rather than the fifth"
+      }
+    },
+    {
+      "index": 38,
+      "tick": 37920,
+      "lead": 55,
+      "chord": "C",
+      "category": "chord-tone",
+      "technique": "bb-root",
+      "notes": [
+        64,
+        55,
+        60,
+        48
+      ],
+      "why": "root in the bass, baritone above the lead",
+      "candidates": 15,
+      "runnerUp": {
+        "technique": "bb-fifth",
+        "notes": [
+          64,
+          55,
+          60,
+          43
+        ],
+        "margin": 1.02,
+        "decidedBy": "doubles the root rather than the fifth"
+      }
+    },
+    {
+      "index": 39,
+      "tick": 38880,
+      "lead": 65,
+      "chord": "A7",
+      "category": "approach",
+      "technique": "bb-passing",
+      "notes": [
+        67,
+        65,
+        61,
+        45
+      ],
+      "why": "the lead passes; the others hold A7 (root in the bass, baritone under the lead)",
+      "candidates": 9,
+      "runnerUp": {
+        "technique": "bb-passing",
+        "notes": [
+          73,
+          65,
+          55,
+          45
+        ],
+        "margin": 2.48,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 40,
+      "tick": 39840,
+      "lead": 64,
+      "chord": "A7",
+      "category": "chord-tone",
+      "technique": "bb-root",
+      "notes": [
+        67,
+        64,
+        61,
+        45
+      ],
+      "why": "root in the bass, baritone under the lead",
+      "candidates": 4,
+      "runnerUp": {
+        "technique": "bb-root",
+        "notes": [
+          73,
+          64,
+          55,
+          45
+        ],
+        "margin": 2.26,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 41,
+      "tick": 40320,
+      "lead": 57,
+      "chord": "D7",
+      "category": "chord-tone",
+      "technique": "bb-root",
+      "notes": [
+        66,
+        57,
+        60,
+        50
+      ],
+      "why": "root in the bass, baritone above the lead",
+      "candidates": 5,
+      "runnerUp": {
+        "technique": "bb-root",
+        "notes": [
+          60,
+          57,
+          54,
+          50
+        ],
+        "margin": 0.86,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 42,
+      "tick": 41760,
+      "lead": 59,
+      "chord": "G7",
+      "category": "chord-tone",
+      "technique": "bb-fifth",
+      "notes": [
+        65,
+        59,
+        55,
+        50
+      ],
+      "why": "fifth in the bass, baritone under the lead",
+      "candidates": 12,
+      "runnerUp": {
+        "technique": "bb-fifth",
+        "notes": [
+          67,
+          59,
+          53,
+          50
+        ],
+        "margin": 0.382,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 43,
+      "tick": 43200,
+      "lead": 60,
+      "chord": "C",
+      "category": "chord-tone",
+      "technique": "bb-root",
+      "notes": [
+        64,
+        60,
+        55,
+        48
+      ],
+      "why": "root in the bass, baritone under the lead",
+      "candidates": 14,
+      "runnerUp": {
+        "technique": "bb-root",
+        "notes": [
+          67,
+          60,
+          52,
+          48
+        ],
+        "margin": 0.32,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    }
+  ],
+  "summary": {
+    "notes": 44,
+    "techniques": {
+      "bb-root": 34,
+      "bb-passing": 5,
+      "bb-fifth": 5
+    },
+    "restingPartNotes": 0,
+    "cost": 61.627
+  }
+}

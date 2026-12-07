@@ -1,0 +1,13 @@
+{
+  "name": "@enkerli/musicxml",
+  "version": "0.1.0",
+  "description": "MusicXML in and out: lead sheets (a melody and its chord symbols) read, arrangements written as scores with transposing parts",
+  "type": "module",
+  "license": "CC0-1.0",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -b",
+    "test": "vitest run"
+  }
+}

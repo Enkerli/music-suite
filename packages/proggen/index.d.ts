@@ -28,6 +28,8 @@ export function generateProgression(
   variety?: string, trigrams?: unknown, smart?: number,
 ): string[];
 export function startLabel(table: TransitionTable, mode: Mode): string;
+/** Split a table label into its numeral and suffix ("♭VII7" → "♭VII", "7"). */
+export function splitLabel(label: string): { numeral: string; suffix: string } | null;
 
 export interface RealizedChord {
   label: string;

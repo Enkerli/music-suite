@@ -5,6 +5,7 @@ import {
   encodeTextMeta,
   encodeVariableLength,
   readSmfNotes,
+  createMultiTrackSMF,
 } from "./index.js";
 
 describe("variable-length quantities (SMF spec)", () => {
@@ -86,5 +87,30 @@ describe("readSmfNotes (the ingestion half of the codec)", () => {
 
   it("tolerates garbage without throwing", () => {
     expect(readSmfNotes(new Uint8Array([1, 2, 3])).notes).toEqual([]);
+  });
+});
+
+describe("createMultiTrackSMF (format 1, a lane per part)", () => {
+  it("writes a conductor track plus one named track per part, and reads back every note", () => {
+    const bytes = createMultiTrackSMF([
+      { name: "Alto 1", notes: [{ pitch: 75, startTick: 0, durationTicks: 480, channel: 0 }] },
+      { name: "Baritone", notes: [{ pitch: 48, startTick: 0, durationTicks: 480, channel: 4 }] },
+    ], { ticksPerBeat: 480 });
+    expect(bytes[9]).toBe(1);   // format 1
+    expect(bytes[11]).toBe(3);  // conductor + 2 tracks
+    const back = readSmfNotes(bytes);
+    // readSmfNotes reports channels 1-based
+    expect(back.notes.map((n) => [n.pitch, n.channel])).toEqual([[48, 5], [75, 1]]);
+    const text = new TextDecoder().decode(bytes);
+    expect(text).toContain("Alto 1");
+    expect(text).toContain("Baritone");
+  });
+  it("writes the meter when given (a 3/4 tune opens in 3/4)", () => {
+    const has = (b: Uint8Array, seq: number[]) => b.some((_, i) => seq.every((x, k) => b[i + k] === x));
+    const notes = [{ pitch: 60, startTick: 0, durationTicks: 480, channel: 0 }];
+    expect(has(createMultiTrackSMF([{ name: "Lead", notes }], { timeSignature: { beats: 3, beatType: 4 } }), [0xff, 0x58, 0x04, 3, 2, 24, 8])).toBe(true);
+    expect(has(createMultiTrackSMF([{ name: "Lead", notes }], { timeSignature: { beats: 6, beatType: 8 } }), [0xff, 0x58, 0x04, 6, 3, 24, 8])).toBe(true);
+    expect(has(createMultiTrackSMF([{ name: "Lead", notes }]), [0xff, 0x58])).toBe(false);
+    expect(readSmfNotes(createMultiTrackSMF([{ name: "Lead", notes }], { timeSignature: { beats: 3, beatType: 4 } })).notes).toHaveLength(1);
   });
 });

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <rect x="16" y="16" width="992" height="992" rx="208" fill="#f5f2eb"></rect>
+  <rect x="16" y="16" width="992" height="992" rx="208" fill="none" stroke="#ddd6ca" stroke-width="12"></rect>
+  <!-- a field notebook -->
+  <rect x="260" y="200" width="520" height="624" rx="36" fill="#fcfbf7" stroke="#2d2b27" stroke-width="22"></rect>
+  <line x1="350" y1="200" x2="350" y2="824" stroke="#2d2b27" stroke-width="16"></line>
+  <g stroke="#c8bda8" stroke-width="14" stroke-linecap="round"><line x1="410" y1="340" x2="700" y2="340"></line><line x1="410" y1="430" x2="700" y2="430"></line><line x1="410" y1="520" x2="640" y2="520"></line></g>
+  <path d="M410 640 C450 580 490 700 530 640 S610 580 650 640" fill="none" stroke="#2a9d8f" stroke-width="20" stroke-linecap="round"></path>
+</svg>

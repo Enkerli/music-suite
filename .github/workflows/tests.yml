@@ -64,6 +64,15 @@ jobs:
       # and is where the audit actually runs.
       - name: Run the test suite
         run: npm test
+      # The Consort plugin embeds a committed copy of the Consort page
+      # (plugins/arranger/WebUI/index.html, so the plugin builds without node).
+      # It went stale once, unnoticed: rebuild it here and fail if it differs
+      # from what's committed, apart from its build-time stamp. To fix:
+      # node plugins/arranger/WebUI/build.mjs, and commit the file.
+      - name: The Consort plugin's page is current
+        run: |
+          node plugins/arranger/WebUI/build.mjs
+          git diff --exit-code -I '__BUILD_TAG__ = ' -- plugins/arranger/WebUI/index.html
 
   # ── The bridge audit, which until now ran nowhere ────────────────────────
   # It needs the plugin repos: the JS half of every bridge is here in apps/,

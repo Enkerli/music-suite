@@ -1,0 +1,2900 @@
+{
+  "header": {
+    "engine": "arrange",
+    "engineVersion": "0.1.0",
+    "section": [
+      "Alto 1",
+      "Alto 2",
+      "Tenor 1",
+      "Tenor 2",
+      "Baritone"
+    ],
+    "frames": [
+      "D7",
+      "G7",
+      "C7",
+      "F",
+      "C+7",
+      "F",
+      "Em7",
+      "A7",
+      "D7",
+      "G7",
+      "Dm",
+      "A7",
+      "Dm",
+      "A7",
+      "F",
+      "E7",
+      "E♭7",
+      "D7",
+      "G7",
+      "C7",
+      "F7",
+      "E7",
+      "E♭7"
+    ],
+    "options": {
+      "ticksPerBeat": 480,
+      "anticipation": true,
+      "style": "soli"
+    }
+  },
+  "notes": [
+    {
+      "index": 0,
+      "tick": 0,
+      "lead": 62,
+      "chord": "D7",
+      "category": "chord-tone",
+      "technique": "close",
+      "notes": [
+        62,
+        60,
+        57,
+        54,
+        50
+      ],
+      "why": "four-way close over the root",
+      "candidates": 10,
+      "runnerUp": {
+        "technique": "drop2",
+        "notes": [
+          62,
+          57,
+          54,
+          48,
+          38
+        ],
+        "margin": 1.42,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 1,
+      "tick": 480,
+      "lead": 64,
+      "chord": "D7",
+      "category": "tension",
+      "technique": "close",
+      "notes": [
+        64,
+        60,
+        57,
+        54,
+        50
+      ],
+      "why": "four-way close over the root, tension 2 replaces member 0",
+      "candidates": 9,
+      "runnerUp": {
+        "technique": "drop2",
+        "notes": [
+          64,
+          57,
+          54,
+          48,
+          38
+        ],
+        "margin": 1.42,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 2,
+      "tick": 960,
+      "lead": 66,
+      "chord": "D7",
+      "category": "chord-tone",
+      "technique": "close",
+      "notes": [
+        66,
+        62,
+        60,
+        57,
+        50
+      ],
+      "why": "four-way close over the root",
+      "candidates": 9,
+      "runnerUp": {
+        "technique": "drop2",
+        "notes": [
+          66,
+          60,
+          57,
+          50,
+          38
+        ],
+        "margin": 1.42,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 3,
+      "tick": 1440,
+      "lead": 62,
+      "chord": "D7",
+      "category": "chord-tone",
+      "technique": "close",
+      "notes": [
+        62,
+        60,
+        57,
+        54,
+        50
+      ],
+      "why": "four-way close over the root",
+      "candidates": 10,
+      "runnerUp": {
+        "technique": "drop2",
+        "notes": [
+          62,
+          57,
+          54,
+          48,
+          38
+        ],
+        "margin": 1.42,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 4,
+      "tick": 1920,
+      "lead": 69,
+      "chord": "D7",
+      "category": "chord-tone",
+      "technique": "drop2",
+      "notes": [
+        69,
+        62,
+        60,
+        54,
+        50
+      ],
+      "why": "drop 2 over the root",
+      "candidates": 12,
+      "runnerUp": {
+        "technique": "close",
+        "notes": [
+          69,
+          66,
+          62,
+          60,
+          50
+        ],
+        "margin": 0.84,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 5,
+      "tick": 2400,
+      "lead": 66,
+      "chord": "D7",
+      "category": "chord-tone",
+      "technique": "close",
+      "notes": [
+        66,
+        62,
+        60,
+        57,
+        50
+      ],
+      "why": "four-way close over the root",
+      "candidates": 9,
+      "runnerUp": {
+        "technique": "five",
+        "notes": [
+          66,
+          60,
+          57,
+          52,
+          50
+        ],
+        "margin": 1.842,
+        "decidedBy": "less crowding low in the spectrum"
+      }
+    },
+    {
+      "index": 6,
+      "tick": 2880,
+      "lead": 71,
+      "chord": "D7",
+      "category": "tension",
+      "technique": "drop2",
+      "notes": [
+        71,
+        62,
+        60,
+        54,
+        50
+      ],
+      "why": "drop 2 over the root, tension 9 replaces member 7",
+      "candidates": 12,
+      "runnerUp": {
+        "technique": "close",
+        "notes": [
+          71,
+          66,
+          62,
+          60,
+          50
+        ],
+        "margin": 0.56,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 7,
+      "tick": 3360,
+      "lead": 69,
+      "chord": "D7",
+      "category": "chord-tone",
+      "technique": "drop2",
+      "notes": [
+        69,
+        62,
+        60,
+        54,
+        50
+      ],
+      "why": "drop 2 over the root",
+      "candidates": 12,
+      "runnerUp": {
+        "technique": "close",
+        "notes": [
+          69,
+          66,
+          62,
+          60,
+          50
+        ],
+        "margin": 0.56,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 8,
+      "tick": 3840,
+      "lead": 74,
+      "chord": "D7",
+      "category": "chord-tone",
+      "technique": "drop24",
+      "notes": [
+        74,
+        69,
+        60,
+        54,
+        50
+      ],
+      "why": "drop 2 and 4 over the root",
+      "candidates": 11,
+      "runnerUp": {
+        "technique": "five",
+        "notes": [
+          74,
+          66,
+          64,
+          60,
+          50
+        ],
+        "margin": 0.44,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 9,
+      "tick": 4800,
+      "lead": 69,
+      "chord": "D7",
+      "category": "chord-tone",
+      "technique": "drop2",
+      "notes": [
+        69,
+        62,
+        60,
+        54,
+        50
+      ],
+      "why": "drop 2 over the root",
+      "candidates": 12,
+      "runnerUp": {
+        "technique": "close",
+        "notes": [
+          69,
+          66,
+          62,
+          60,
+          50
+        ],
+        "margin": 0.44,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 10,
+      "tick": 5280,
+      "lead": 66,
+      "chord": "D7",
+      "category": "chord-tone",
+      "technique": "close",
+      "notes": [
+        66,
+        62,
+        60,
+        57,
+        50
+      ],
+      "why": "four-way close over the root",
+      "candidates": 9,
+      "runnerUp": {
+        "technique": "drop2",
+        "notes": [
+          66,
+          60,
+          57,
+          50,
+          38
+        ],
+        "margin": 0.366,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 11,
+      "tick": 5760,
+      "lead": 62,
+      "chord": "D7",
+      "category": "chord-tone",
+      "technique": "close",
+      "notes": [
+        62,
+        60,
+        57,
+        54,
+        50
+      ],
+      "why": "four-way close over the root",
+      "candidates": 10,
+      "runnerUp": {
+        "technique": "drop2",
+        "notes": [
+          62,
+          57,
+          54,
+          48,
+          38
+        ],
+        "margin": 0.366,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 12,
+      "tick": 7680,
+      "lead": 62,
+      "chord": "G7",
+      "category": "chord-tone",
+      "technique": "close",
+      "notes": [
+        62,
+        59,
+        55,
+        53,
+        43
+      ],
+      "why": "four-way close over the root",
+      "candidates": 8,
+      "runnerUp": {
+        "technique": "drop2",
+        "notes": [
+          62,
+          55,
+          53,
+          47,
+          43
+        ],
+        "margin": 0.366,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 13,
+      "tick": 8160,
+      "lead": 64,
+      "chord": "G7",
+      "category": "tension",
+      "technique": "close",
+      "notes": [
+        64,
+        59,
+        55,
+        53,
+        43
+      ],
+      "why": "four-way close over the root, tension 9 replaces member 7",
+      "candidates": 8,
+      "runnerUp": {
+        "technique": "drop2",
+        "notes": [
+          64,
+          55,
+          53,
+          47,
+          43
+        ],
+        "margin": 0.366,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 14,
+      "tick": 8640,
+      "lead": 65,
+      "chord": "G7",
+      "category": "chord-tone",
+      "technique": "drop2",
+      "notes": [
+        65,
+        59,
+        55,
+        50,
+        43
+      ],
+      "why": "drop 2 over the root",
+      "candidates": 8,
+      "runnerUp": {
+        "technique": "close",
+        "notes": [
+          65,
+          62,
+          59,
+          55,
+          43
+        ],
+        "margin": 0.36,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 15,
+      "tick": 9120,
+      "lead": 62,
+      "chord": "G7",
+      "category": "chord-tone",
+      "technique": "close",
+      "notes": [
+        62,
+        59,
+        55,
+        53,
+        43
+      ],
+      "why": "four-way close over the root",
+      "candidates": 8,
+      "runnerUp": {
+        "technique": "drop2",
+        "notes": [
+          62,
+          55,
+          53,
+          47,
+          43
+        ],
+        "margin": 0.093,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 16,
+      "tick": 9600,
+      "lead": 69,
+      "chord": "G7",
+      "category": "tension",
+      "technique": "drop2",
+      "notes": [
+        69,
+        62,
+        59,
+        53,
+        43
+      ],
+      "why": "drop 2 over the root, tension 2 replaces member 0",
+      "candidates": 10,
+      "runnerUp": {
+        "technique": "drop24",
+        "notes": [
+          69,
+          62,
+          53,
+          47,
+          43
+        ],
+        "margin": 1.006,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 17,
+      "tick": 10080,
+      "lead": 66,
+      "chord": "G7",
+      "category": "approach",
+      "technique": "approach-diminished",
+      "notes": [
+        66,
+        60,
+        57,
+        51,
+        43
+      ],
+      "why": "a diminished seventh on the lead (drop 2) over the root",
+      "candidates": 11,
+      "runnerUp": {
+        "technique": "approach-dominant",
+        "notes": [
+          66,
+          62,
+          60,
+          57,
+          50
+        ],
+        "margin": 0.38,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 18,
+      "tick": 10560,
+      "lead": 71,
+      "chord": "G7",
+      "category": "chord-tone",
+      "technique": "drop2",
+      "notes": [
+        71,
+        65,
+        62,
+        55,
+        43
+      ],
+      "why": "drop 2 over the root",
+      "candidates": 9,
+      "runnerUp": {
+        "technique": "drop24",
+        "notes": [
+          71,
+          65,
+          55,
+          50,
+          43
+        ],
+        "margin": 0.7,
+        "decidedBy": "stays with the same technique"
+      }
+    },
+    {
+      "index": 19,
+      "tick": 11040,
+      "lead": 69,
+      "chord": "G7",
+      "category": "tension",
+      "technique": "drop2",
+      "notes": [
+        69,
+        62,
+        59,
+        53,
+        43
+      ],
+      "why": "drop 2 over the root, tension 2 replaces member 0",
+      "candidates": 10,
+      "runnerUp": {
+        "technique": "spread",
+        "notes": [
+          69,
+          65,
+          62,
+          59,
+          43
+        ],
+        "margin": 0.54,
+        "decidedBy": "the technique suits a mid note (spread)"
+      }
+    },
+    {
+      "index": 20,
+      "tick": 11520,
+      "lead": 74,
+      "chord": "G7",
+      "category": "chord-tone",
+      "technique": "drop24",
+      "notes": [
+        74,
+        67,
+        59,
+        53,
+        43
+      ],
+      "why": "drop 2 and 4 over the root",
+      "candidates": 12,
+      "runnerUp": {
+        "technique": "spread",
+        "notes": [
+          74,
+          67,
+          65,
+          59,
+          43
+        ],
+        "margin": 0.54,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 21,
+      "tick": 12480,
+      "lead": 71,
+      "chord": "G7",
+      "category": "chord-tone",
+      "technique": "drop2",
+      "notes": [
+        71,
+        65,
+        62,
+        55,
+        43
+      ],
+      "why": "drop 2 over the root",
+      "candidates": 9,
+      "runnerUp": {
+        "technique": "drop3",
+        "notes": [
+          71,
+          67,
+          62,
+          53,
+          43
+        ],
+        "margin": 0.68,
+        "decidedBy": "stays with the same technique"
+      }
+    },
+    {
+      "index": 22,
+      "tick": 12960,
+      "lead": 69,
+      "chord": "G7",
+      "category": "tension",
+      "technique": "drop2",
+      "notes": [
+        69,
+        62,
+        59,
+        53,
+        43
+      ],
+      "why": "drop 2 over the root, tension 2 replaces member 0",
+      "candidates": 10,
+      "runnerUp": {
+        "technique": "drop3",
+        "notes": [
+          69,
+          65,
+          59,
+          50,
+          43
+        ],
+        "margin": 1,
+        "decidedBy": "stays with the same technique"
+      }
+    },
+    {
+      "index": 23,
+      "tick": 13440,
+      "lead": 67,
+      "chord": "G7",
+      "category": "chord-tone",
+      "technique": "drop2",
+      "notes": [
+        67,
+        62,
+        59,
+        53,
+        43
+      ],
+      "why": "drop 2 over the root",
+      "candidates": 11,
+      "runnerUp": {
+        "technique": "five",
+        "notes": [
+          67,
+          59,
+          57,
+          53,
+          43
+        ],
+        "margin": 0.606,
+        "decidedBy": "stays with the same technique"
+      }
+    },
+    {
+      "index": 24,
+      "tick": 15360,
+      "lead": 60,
+      "chord": "C7",
+      "category": "chord-tone",
+      "technique": "close",
+      "notes": [
+        60,
+        58,
+        55,
+        52,
+        48
+      ],
+      "why": "four-way close over the root",
+      "candidates": 9,
+      "runnerUp": {
+        "technique": "trio",
+        "notes": [
+          60,
+          58,
+          null,
+          null,
+          48
+        ],
+        "margin": 3.4,
+        "decidedBy": "fewer parts entering or leaving"
+      }
+    },
+    {
+      "index": 25,
+      "tick": 15840,
+      "lead": 62,
+      "chord": "C7",
+      "category": "tension",
+      "technique": "close",
+      "notes": [
+        62,
+        58,
+        55,
+        52,
+        48
+      ],
+      "why": "four-way close over the root, tension 2 replaces member 0",
+      "candidates": 8,
+      "runnerUp": {
+        "technique": "trio",
+        "notes": [
+          62,
+          58,
+          null,
+          null,
+          48
+        ],
+        "margin": 3.92,
+        "decidedBy": "fewer parts entering or leaving"
+      }
+    },
+    {
+      "index": 26,
+      "tick": 16320,
+      "lead": 64,
+      "chord": "C7",
+      "category": "chord-tone",
+      "technique": "close",
+      "notes": [
+        64,
+        60,
+        58,
+        55,
+        48
+      ],
+      "why": "four-way close over the root",
+      "candidates": 8,
+      "runnerUp": {
+        "technique": "five",
+        "notes": [
+          64,
+          58,
+          55,
+          50,
+          48
+        ],
+        "margin": 1.492,
+        "decidedBy": "less crowding low in the spectrum"
+      }
+    },
+    {
+      "index": 27,
+      "tick": 16800,
+      "lead": 60,
+      "chord": "C7",
+      "category": "chord-tone",
+      "technique": "close",
+      "notes": [
+        60,
+        58,
+        55,
+        52,
+        48
+      ],
+      "why": "four-way close over the root",
+      "candidates": 9,
+      "runnerUp": {
+        "technique": "trio",
+        "notes": [
+          60,
+          58,
+          null,
+          null,
+          48
+        ],
+        "margin": 3.08,
+        "decidedBy": "fewer parts entering or leaving"
+      }
+    },
+    {
+      "index": 28,
+      "tick": 17280,
+      "lead": 67,
+      "chord": "C7",
+      "category": "chord-tone",
+      "technique": "drop2",
+      "notes": [
+        67,
+        60,
+        58,
+        52,
+        48
+      ],
+      "why": "drop 2 over the root",
+      "candidates": 12,
+      "runnerUp": {
+        "technique": "five",
+        "notes": [
+          67,
+          62,
+          58,
+          52,
+          48
+        ],
+        "margin": 0.774,
+        "decidedBy": "the technique suits a mid note (five)"
+      }
+    },
+    {
+      "index": 29,
+      "tick": 17760,
+      "lead": 64,
+      "chord": "C7",
+      "category": "chord-tone",
+      "technique": "close",
+      "notes": [
+        64,
+        60,
+        58,
+        55,
+        48
+      ],
+      "why": "four-way close over the root",
+      "candidates": 8,
+      "runnerUp": {
+        "technique": "five",
+        "notes": [
+          64,
+          58,
+          55,
+          50,
+          48
+        ],
+        "margin": 1.892,
+        "decidedBy": "less crowding low in the spectrum"
+      }
+    },
+    {
+      "index": 30,
+      "tick": 18240,
+      "lead": 69,
+      "chord": "C7",
+      "category": "tension",
+      "technique": "drop2",
+      "notes": [
+        69,
+        60,
+        58,
+        52,
+        48
+      ],
+      "why": "drop 2 over the root, tension 9 replaces member 7",
+      "candidates": 12,
+      "runnerUp": {
+        "technique": "close",
+        "notes": [
+          69,
+          64,
+          60,
+          58,
+          48
+        ],
+        "margin": 0.56,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 31,
+      "tick": 18720,
+      "lead": 67,
+      "chord": "C7",
+      "category": "chord-tone",
+      "technique": "drop2",
+      "notes": [
+        67,
+        60,
+        58,
+        52,
+        48
+      ],
+      "why": "drop 2 over the root",
+      "candidates": 12,
+      "runnerUp": {
+        "technique": "close",
+        "notes": [
+          67,
+          64,
+          60,
+          58,
+          48
+        ],
+        "margin": 0.56,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 32,
+      "tick": 19200,
+      "lead": 72,
+      "chord": "C7",
+      "category": "chord-tone",
+      "technique": "drop24",
+      "notes": [
+        72,
+        67,
+        58,
+        52,
+        48
+      ],
+      "why": "drop 2 and 4 over the root",
+      "candidates": 11,
+      "runnerUp": {
+        "technique": "five",
+        "notes": [
+          72,
+          64,
+          62,
+          58,
+          48
+        ],
+        "margin": 0.44,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 33,
+      "tick": 20160,
+      "lead": 67,
+      "chord": "C7",
+      "category": "chord-tone",
+      "technique": "drop2",
+      "notes": [
+        67,
+        60,
+        58,
+        52,
+        48
+      ],
+      "why": "drop 2 over the root",
+      "candidates": 12,
+      "runnerUp": {
+        "technique": "close",
+        "notes": [
+          67,
+          64,
+          60,
+          58,
+          48
+        ],
+        "margin": 0.44,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 34,
+      "tick": 20640,
+      "lead": 64,
+      "chord": "C7",
+      "category": "chord-tone",
+      "technique": "close",
+      "notes": [
+        64,
+        60,
+        58,
+        55,
+        48
+      ],
+      "why": "four-way close over the root",
+      "candidates": 8,
+      "runnerUp": {
+        "technique": "five",
+        "notes": [
+          64,
+          58,
+          55,
+          50,
+          48
+        ],
+        "margin": 1.547,
+        "decidedBy": "less crowding low in the spectrum"
+      }
+    },
+    {
+      "index": 35,
+      "tick": 21120,
+      "lead": 60,
+      "chord": "C7",
+      "category": "chord-tone",
+      "technique": "close",
+      "notes": [
+        60,
+        58,
+        55,
+        52,
+        48
+      ],
+      "why": "four-way close over the root",
+      "candidates": 9,
+      "runnerUp": {
+        "technique": "trio",
+        "notes": [
+          60,
+          58,
+          null,
+          null,
+          48
+        ],
+        "margin": 3.92,
+        "decidedBy": "fewer parts entering or leaving"
+      }
+    },
+    {
+      "index": 36,
+      "tick": 21600,
+      "lead": 60,
+      "chord": "C7",
+      "category": "chord-tone",
+      "technique": "close",
+      "notes": [
+        60,
+        58,
+        55,
+        52,
+        48
+      ],
+      "why": "four-way close over the root",
+      "candidates": 9,
+      "runnerUp": {
+        "technique": "trio",
+        "notes": [
+          60,
+          58,
+          null,
+          null,
+          48
+        ],
+        "margin": 4.5,
+        "decidedBy": "fewer parts entering or leaving"
+      }
+    },
+    {
+      "index": 37,
+      "tick": 21840,
+      "lead": 62,
+      "chord": "C7",
+      "category": "tension",
+      "technique": "close",
+      "notes": [
+        62,
+        58,
+        55,
+        52,
+        48
+      ],
+      "why": "four-way close over the root, tension 2 replaces member 0",
+      "candidates": 8,
+      "runnerUp": {
+        "technique": "trio",
+        "notes": [
+          62,
+          58,
+          null,
+          null,
+          48
+        ],
+        "margin": 4.4,
+        "decidedBy": "fewer parts entering or leaving"
+      }
+    },
+    {
+      "index": 38,
+      "tick": 22320,
+      "lead": 60,
+      "chord": "C7",
+      "category": "chord-tone",
+      "technique": "close",
+      "notes": [
+        60,
+        58,
+        55,
+        52,
+        48
+      ],
+      "why": "four-way close over the root",
+      "candidates": 9,
+      "runnerUp": {
+        "technique": "four",
+        "notes": [
+          60,
+          55,
+          52,
+          46,
+          null
+        ],
+        "margin": 3.914,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 39,
+      "tick": 22560,
+      "lead": 62,
+      "chord": "C7",
+      "category": "tension",
+      "technique": "close",
+      "notes": [
+        62,
+        58,
+        55,
+        52,
+        48
+      ],
+      "why": "four-way close over the root, tension 2 replaces member 0",
+      "candidates": 8,
+      "runnerUp": {
+        "technique": "four",
+        "notes": [
+          62,
+          55,
+          52,
+          46,
+          null
+        ],
+        "margin": 2.86,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 40,
+      "tick": 23040,
+      "lead": 69,
+      "chord": "F",
+      "category": "chord-tone",
+      "technique": "drop2",
+      "notes": [
+        69,
+        62,
+        60,
+        53,
+        41
+      ],
+      "why": "drop 2 over the root",
+      "candidates": 9,
+      "runnerUp": {
+        "technique": "drop24",
+        "notes": [
+          69,
+          62,
+          53,
+          48,
+          41
+        ],
+        "margin": 0.06,
+        "decidedBy": "the technique suits a long note (drop24)"
+      }
+    },
+    {
+      "index": 41,
+      "tick": 25440,
+      "lead": 60,
+      "chord": "C+7",
+      "category": "chord-tone",
+      "technique": "close",
+      "notes": [
+        60,
+        58,
+        56,
+        52,
+        48
+      ],
+      "why": "four-way close over the root",
+      "candidates": 9,
+      "runnerUp": {
+        "technique": "four",
+        "notes": [
+          60,
+          56,
+          52,
+          46,
+          null
+        ],
+        "margin": 2.297,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 42,
+      "tick": 25680,
+      "lead": 62,
+      "chord": "C+7",
+      "category": "tension",
+      "technique": "close",
+      "notes": [
+        62,
+        58,
+        56,
+        52,
+        48
+      ],
+      "why": "four-way close over the root, tension 2 replaces member 0",
+      "candidates": 9,
+      "runnerUp": {
+        "technique": "four",
+        "notes": [
+          62,
+          56,
+          52,
+          46,
+          null
+        ],
+        "margin": 2.84,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 43,
+      "tick": 26160,
+      "lead": 60,
+      "chord": "C+7",
+      "category": "chord-tone",
+      "technique": "close",
+      "notes": [
+        60,
+        58,
+        56,
+        52,
+        48
+      ],
+      "why": "four-way close over the root",
+      "candidates": 9,
+      "runnerUp": {
+        "technique": "drop2",
+        "notes": [
+          60,
+          56,
+          52,
+          46,
+          36
+        ],
+        "margin": 2.921,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 44,
+      "tick": 26400,
+      "lead": 62,
+      "chord": "C+7",
+      "category": "tension",
+      "technique": "close",
+      "notes": [
+        62,
+        58,
+        56,
+        52,
+        48
+      ],
+      "why": "four-way close over the root, tension 2 replaces member 0",
+      "candidates": 9,
+      "runnerUp": {
+        "technique": "drop2",
+        "notes": [
+          62,
+          56,
+          52,
+          46,
+          36
+        ],
+        "margin": 2.921,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 45,
+      "tick": 26880,
+      "lead": 69,
+      "chord": "F",
+      "category": "chord-tone",
+      "technique": "drop2",
+      "notes": [
+        69,
+        62,
+        60,
+        53,
+        41
+      ],
+      "why": "drop 2 over the root",
+      "candidates": 9,
+      "runnerUp": {
+        "technique": "quartal",
+        "notes": [
+          69,
+          64,
+          59,
+          53,
+          41
+        ],
+        "margin": 1.12,
+        "decidedBy": "stays with the same technique"
+      }
+    },
+    {
+      "index": 46,
+      "tick": 28320,
+      "lead": 69,
+      "chord": "F",
+      "category": "chord-tone",
+      "technique": "drop2",
+      "notes": [
+        69,
+        62,
+        60,
+        53,
+        41
+      ],
+      "why": "drop 2 over the root",
+      "candidates": 9,
+      "runnerUp": {
+        "technique": "drop24",
+        "notes": [
+          69,
+          62,
+          53,
+          48,
+          41
+        ],
+        "margin": 1.66,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 47,
+      "tick": 28800,
+      "lead": 67,
+      "chord": "Em7",
+      "category": "chord-tone",
+      "technique": "drop2",
+      "notes": [
+        67,
+        62,
+        59,
+        52,
+        40
+      ],
+      "why": "drop 2 over the root",
+      "candidates": 8,
+      "runnerUp": {
+        "technique": "drop24",
+        "notes": [
+          67,
+          62,
+          52,
+          47,
+          40
+        ],
+        "margin": 1.66,
+        "decidedBy": "stays with the same technique"
+      }
+    },
+    {
+      "index": 48,
+      "tick": 29280,
+      "lead": 64,
+      "chord": "Em7",
+      "category": "chord-tone",
+      "technique": "drop2",
+      "notes": [
+        64,
+        59,
+        55,
+        50,
+        40
+      ],
+      "why": "drop 2 over the root",
+      "candidates": 10,
+      "runnerUp": {
+        "technique": "spread",
+        "notes": [
+          64,
+          62,
+          59,
+          55,
+          40
+        ],
+        "margin": 0.32,
+        "decidedBy": "the technique suits a mid note (spread)"
+      }
+    },
+    {
+      "index": 49,
+      "tick": 29760,
+      "lead": 69,
+      "chord": "A7",
+      "category": "chord-tone",
+      "technique": "five",
+      "notes": [
+        69,
+        61,
+        59,
+        55,
+        45
+      ],
+      "why": "five notes: the root in the baritone, a tension above, drop 2",
+      "candidates": 11,
+      "runnerUp": {
+        "technique": "drop2",
+        "notes": [
+          69,
+          64,
+          61,
+          55,
+          45
+        ],
+        "margin": 0.5,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 50,
+      "tick": 30720,
+      "lead": 62,
+      "chord": "D7",
+      "category": "chord-tone",
+      "technique": "close",
+      "notes": [
+        62,
+        60,
+        57,
+        54,
+        50
+      ],
+      "why": "four-way close over the root",
+      "candidates": 10,
+      "runnerUp": {
+        "technique": "drop2",
+        "notes": [
+          62,
+          57,
+          54,
+          48,
+          38
+        ],
+        "margin": 1.921,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 51,
+      "tick": 31200,
+      "lead": 64,
+      "chord": "D7",
+      "category": "tension",
+      "technique": "close",
+      "notes": [
+        64,
+        60,
+        57,
+        54,
+        50
+      ],
+      "why": "four-way close over the root, tension 2 replaces member 0",
+      "candidates": 9,
+      "runnerUp": {
+        "technique": "drop2",
+        "notes": [
+          64,
+          57,
+          54,
+          48,
+          38
+        ],
+        "margin": 1.921,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 52,
+      "tick": 31680,
+      "lead": 66,
+      "chord": "D7",
+      "category": "chord-tone",
+      "technique": "close",
+      "notes": [
+        66,
+        62,
+        60,
+        57,
+        50
+      ],
+      "why": "four-way close over the root",
+      "candidates": 9,
+      "runnerUp": {
+        "technique": "five",
+        "notes": [
+          66,
+          60,
+          57,
+          52,
+          50
+        ],
+        "margin": 1.442,
+        "decidedBy": "less crowding low in the spectrum"
+      }
+    },
+    {
+      "index": 53,
+      "tick": 32160,
+      "lead": 62,
+      "chord": "D7",
+      "category": "chord-tone",
+      "technique": "close",
+      "notes": [
+        62,
+        60,
+        57,
+        54,
+        50
+      ],
+      "why": "four-way close over the root",
+      "candidates": 10,
+      "runnerUp": {
+        "technique": "drop2",
+        "notes": [
+          62,
+          57,
+          54,
+          48,
+          38
+        ],
+        "margin": 1.921,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 54,
+      "tick": 32640,
+      "lead": 69,
+      "chord": "D7",
+      "category": "chord-tone",
+      "technique": "drop2",
+      "notes": [
+        69,
+        62,
+        60,
+        54,
+        50
+      ],
+      "why": "drop 2 over the root",
+      "candidates": 12,
+      "runnerUp": {
+        "technique": "close",
+        "notes": [
+          69,
+          66,
+          62,
+          60,
+          50
+        ],
+        "margin": 0.84,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 55,
+      "tick": 33120,
+      "lead": 66,
+      "chord": "D7",
+      "category": "chord-tone",
+      "technique": "close",
+      "notes": [
+        66,
+        62,
+        60,
+        57,
+        50
+      ],
+      "why": "four-way close over the root",
+      "candidates": 9,
+      "runnerUp": {
+        "technique": "five",
+        "notes": [
+          66,
+          60,
+          57,
+          52,
+          50
+        ],
+        "margin": 1.842,
+        "decidedBy": "less crowding low in the spectrum"
+      }
+    },
+    {
+      "index": 56,
+      "tick": 33600,
+      "lead": 71,
+      "chord": "D7",
+      "category": "tension",
+      "technique": "drop2",
+      "notes": [
+        71,
+        62,
+        60,
+        54,
+        50
+      ],
+      "why": "drop 2 over the root, tension 9 replaces member 7",
+      "candidates": 12,
+      "runnerUp": {
+        "technique": "close",
+        "notes": [
+          71,
+          66,
+          62,
+          60,
+          50
+        ],
+        "margin": 0.56,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 57,
+      "tick": 34080,
+      "lead": 69,
+      "chord": "D7",
+      "category": "chord-tone",
+      "technique": "drop2",
+      "notes": [
+        69,
+        62,
+        60,
+        54,
+        50
+      ],
+      "why": "drop 2 over the root",
+      "candidates": 12,
+      "runnerUp": {
+        "technique": "close",
+        "notes": [
+          69,
+          66,
+          62,
+          60,
+          50
+        ],
+        "margin": 0.56,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 58,
+      "tick": 34560,
+      "lead": 74,
+      "chord": "D7",
+      "category": "chord-tone",
+      "technique": "drop24",
+      "notes": [
+        74,
+        69,
+        60,
+        54,
+        50
+      ],
+      "why": "drop 2 and 4 over the root",
+      "candidates": 11,
+      "runnerUp": {
+        "technique": "five",
+        "notes": [
+          74,
+          66,
+          64,
+          60,
+          50
+        ],
+        "margin": 0.44,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 59,
+      "tick": 35520,
+      "lead": 69,
+      "chord": "D7",
+      "category": "chord-tone",
+      "technique": "drop2",
+      "notes": [
+        69,
+        62,
+        60,
+        54,
+        50
+      ],
+      "why": "drop 2 over the root",
+      "candidates": 12,
+      "runnerUp": {
+        "technique": "close",
+        "notes": [
+          69,
+          66,
+          62,
+          60,
+          50
+        ],
+        "margin": 0.44,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 60,
+      "tick": 36000,
+      "lead": 66,
+      "chord": "D7",
+      "category": "chord-tone",
+      "technique": "close",
+      "notes": [
+        66,
+        62,
+        60,
+        57,
+        50
+      ],
+      "why": "four-way close over the root",
+      "candidates": 9,
+      "runnerUp": {
+        "technique": "drop2",
+        "notes": [
+          66,
+          60,
+          57,
+          50,
+          38
+        ],
+        "margin": 0.366,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 61,
+      "tick": 36480,
+      "lead": 62,
+      "chord": "D7",
+      "category": "chord-tone",
+      "technique": "close",
+      "notes": [
+        62,
+        60,
+        57,
+        54,
+        50
+      ],
+      "why": "four-way close over the root",
+      "candidates": 10,
+      "runnerUp": {
+        "technique": "drop2",
+        "notes": [
+          62,
+          57,
+          54,
+          48,
+          38
+        ],
+        "margin": 0.366,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 62,
+      "tick": 38400,
+      "lead": 62,
+      "chord": "G7",
+      "category": "chord-tone",
+      "technique": "close",
+      "notes": [
+        62,
+        59,
+        55,
+        53,
+        43
+      ],
+      "why": "four-way close over the root",
+      "candidates": 8,
+      "runnerUp": {
+        "technique": "drop2",
+        "notes": [
+          62,
+          55,
+          53,
+          47,
+          43
+        ],
+        "margin": 0.366,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 63,
+      "tick": 38880,
+      "lead": 64,
+      "chord": "G7",
+      "category": "tension",
+      "technique": "close",
+      "notes": [
+        64,
+        59,
+        55,
+        53,
+        43
+      ],
+      "why": "four-way close over the root, tension 9 replaces member 7",
+      "candidates": 8,
+      "runnerUp": {
+        "technique": "drop2",
+        "notes": [
+          64,
+          55,
+          53,
+          47,
+          43
+        ],
+        "margin": 0.366,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 64,
+      "tick": 39360,
+      "lead": 65,
+      "chord": "G7",
+      "category": "chord-tone",
+      "technique": "drop2",
+      "notes": [
+        65,
+        59,
+        55,
+        50,
+        43
+      ],
+      "why": "drop 2 over the root",
+      "candidates": 8,
+      "runnerUp": {
+        "technique": "close",
+        "notes": [
+          65,
+          62,
+          59,
+          55,
+          43
+        ],
+        "margin": 0.36,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 65,
+      "tick": 39840,
+      "lead": 62,
+      "chord": "G7",
+      "category": "chord-tone",
+      "technique": "close",
+      "notes": [
+        62,
+        59,
+        55,
+        53,
+        43
+      ],
+      "why": "four-way close over the root",
+      "candidates": 8,
+      "runnerUp": {
+        "technique": "drop2",
+        "notes": [
+          62,
+          55,
+          53,
+          47,
+          43
+        ],
+        "margin": 0.093,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 66,
+      "tick": 40320,
+      "lead": 69,
+      "chord": "G7",
+      "category": "tension",
+      "technique": "drop2",
+      "notes": [
+        69,
+        62,
+        59,
+        53,
+        43
+      ],
+      "why": "drop 2 over the root, tension 2 replaces member 0",
+      "candidates": 10,
+      "runnerUp": {
+        "technique": "drop24",
+        "notes": [
+          69,
+          62,
+          53,
+          47,
+          43
+        ],
+        "margin": 1.126,
+        "decidedBy": "stays with the same technique"
+      }
+    },
+    {
+      "index": 67,
+      "tick": 40800,
+      "lead": 65,
+      "chord": "G7",
+      "category": "chord-tone",
+      "technique": "drop2",
+      "notes": [
+        65,
+        59,
+        55,
+        50,
+        43
+      ],
+      "why": "drop 2 over the root",
+      "candidates": 8,
+      "runnerUp": {
+        "technique": "close",
+        "notes": [
+          65,
+          62,
+          59,
+          55,
+          43
+        ],
+        "margin": 0.2,
+        "decidedBy": "stays with the same technique"
+      }
+    },
+    {
+      "index": 68,
+      "tick": 41280,
+      "lead": 71,
+      "chord": "G7",
+      "category": "chord-tone",
+      "technique": "drop2",
+      "notes": [
+        71,
+        65,
+        62,
+        55,
+        43
+      ],
+      "why": "drop 2 over the root",
+      "candidates": 9,
+      "runnerUp": {
+        "technique": "drop24",
+        "notes": [
+          71,
+          65,
+          55,
+          50,
+          43
+        ],
+        "margin": 0.82,
+        "decidedBy": "stays with the same technique"
+      }
+    },
+    {
+      "index": 69,
+      "tick": 41760,
+      "lead": 69,
+      "chord": "G7",
+      "category": "tension",
+      "technique": "drop2",
+      "notes": [
+        69,
+        62,
+        59,
+        53,
+        43
+      ],
+      "why": "drop 2 over the root, tension 2 replaces member 0",
+      "candidates": 10,
+      "runnerUp": {
+        "technique": "spread",
+        "notes": [
+          69,
+          65,
+          62,
+          59,
+          43
+        ],
+        "margin": 0.54,
+        "decidedBy": "the technique suits a mid note (spread)"
+      }
+    },
+    {
+      "index": 70,
+      "tick": 42240,
+      "lead": 74,
+      "chord": "G7",
+      "category": "chord-tone",
+      "technique": "drop24",
+      "notes": [
+        74,
+        67,
+        59,
+        53,
+        43
+      ],
+      "why": "drop 2 and 4 over the root",
+      "candidates": 12,
+      "runnerUp": {
+        "technique": "spread",
+        "notes": [
+          74,
+          67,
+          65,
+          59,
+          43
+        ],
+        "margin": 0.54,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 71,
+      "tick": 43200,
+      "lead": 71,
+      "chord": "G7",
+      "category": "chord-tone",
+      "technique": "drop2",
+      "notes": [
+        71,
+        65,
+        62,
+        55,
+        43
+      ],
+      "why": "drop 2 over the root",
+      "candidates": 9,
+      "runnerUp": {
+        "technique": "drop3",
+        "notes": [
+          71,
+          67,
+          62,
+          53,
+          43
+        ],
+        "margin": 0.68,
+        "decidedBy": "stays with the same technique"
+      }
+    },
+    {
+      "index": 72,
+      "tick": 43680,
+      "lead": 69,
+      "chord": "G7",
+      "category": "tension",
+      "technique": "drop2",
+      "notes": [
+        69,
+        62,
+        59,
+        53,
+        43
+      ],
+      "why": "drop 2 over the root, tension 2 replaces member 0",
+      "candidates": 10,
+      "runnerUp": {
+        "technique": "drop3",
+        "notes": [
+          69,
+          65,
+          59,
+          50,
+          43
+        ],
+        "margin": 1.56,
+        "decidedBy": "stays with the same technique"
+      }
+    },
+    {
+      "index": 73,
+      "tick": 44160,
+      "lead": 67,
+      "chord": "G7",
+      "category": "chord-tone",
+      "technique": "drop2",
+      "notes": [
+        67,
+        62,
+        59,
+        53,
+        43
+      ],
+      "why": "drop 2 over the root",
+      "candidates": 11,
+      "runnerUp": {
+        "technique": "drop3",
+        "notes": [
+          67,
+          65,
+          59,
+          50,
+          43
+        ],
+        "margin": 1.76,
+        "decidedBy": "stays with the same technique"
+      }
+    },
+    {
+      "index": 74,
+      "tick": 46080,
+      "lead": 69,
+      "chord": "Dm",
+      "category": "chord-tone",
+      "technique": "drop2",
+      "notes": [
+        69,
+        62,
+        59,
+        53,
+        50
+      ],
+      "why": "drop 2 over the root",
+      "candidates": 11,
+      "runnerUp": {
+        "technique": "five",
+        "notes": [
+          69,
+          64,
+          59,
+          53,
+          50
+        ],
+        "margin": 2.12,
+        "decidedBy": "stays with the same technique"
+      }
+    },
+    {
+      "index": 75,
+      "tick": 46800,
+      "lead": 69,
+      "chord": "Dm",
+      "category": "chord-tone",
+      "technique": "drop2",
+      "notes": [
+        69,
+        62,
+        59,
+        53,
+        50
+      ],
+      "why": "drop 2 over the root",
+      "candidates": 11,
+      "runnerUp": {
+        "technique": "five",
+        "notes": [
+          69,
+          64,
+          59,
+          53,
+          50
+        ],
+        "margin": 2.12,
+        "decidedBy": "stays with the same technique"
+      }
+    },
+    {
+      "index": 76,
+      "tick": 48000,
+      "lead": 67,
+      "chord": "A7",
+      "category": "chord-tone",
+      "technique": "drop2",
+      "notes": [
+        67,
+        61,
+        57,
+        52,
+        45
+      ],
+      "why": "drop 2 over the root",
+      "candidates": 8,
+      "runnerUp": {
+        "technique": "close",
+        "notes": [
+          67,
+          64,
+          61,
+          57,
+          45
+        ],
+        "margin": 1.119,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 77,
+      "tick": 48240,
+      "lead": 64,
+      "chord": "A7",
+      "category": "chord-tone",
+      "technique": "drop2",
+      "notes": [
+        64,
+        57,
+        55,
+        49,
+        45
+      ],
+      "why": "drop 2 over the root",
+      "candidates": 8,
+      "runnerUp": {
+        "technique": "close",
+        "notes": [
+          64,
+          61,
+          57,
+          55,
+          45
+        ],
+        "margin": 0.219,
+        "decidedBy": "stays with the same technique"
+      }
+    },
+    {
+      "index": 78,
+      "tick": 48720,
+      "lead": 69,
+      "chord": "A7",
+      "category": "chord-tone",
+      "technique": "drop2",
+      "notes": [
+        69,
+        64,
+        61,
+        55,
+        45
+      ],
+      "why": "drop 2 over the root",
+      "candidates": 11,
+      "runnerUp": {
+        "technique": "five",
+        "notes": [
+          69,
+          61,
+          59,
+          55,
+          45
+        ],
+        "margin": 0.779,
+        "decidedBy": "stays with the same technique"
+      }
+    },
+    {
+      "index": 79,
+      "tick": 49920,
+      "lead": 69,
+      "chord": "Dm",
+      "category": "chord-tone",
+      "technique": "drop2",
+      "notes": [
+        69,
+        62,
+        59,
+        53,
+        50
+      ],
+      "why": "drop 2 over the root",
+      "candidates": 11,
+      "runnerUp": {
+        "technique": "five",
+        "notes": [
+          69,
+          64,
+          59,
+          53,
+          50
+        ],
+        "margin": 1.699,
+        "decidedBy": "stays with the same technique"
+      }
+    },
+    {
+      "index": 80,
+      "tick": 50400,
+      "lead": 69,
+      "chord": "Dm",
+      "category": "chord-tone",
+      "technique": "drop2",
+      "notes": [
+        69,
+        62,
+        59,
+        53,
+        50
+      ],
+      "why": "drop 2 over the root",
+      "candidates": 11,
+      "runnerUp": {
+        "technique": "five",
+        "notes": [
+          69,
+          64,
+          59,
+          53,
+          50
+        ],
+        "margin": 2.12,
+        "decidedBy": "stays with the same technique"
+      }
+    },
+    {
+      "index": 81,
+      "tick": 50880,
+      "lead": 69,
+      "chord": "Dm",
+      "category": "chord-tone",
+      "technique": "drop2",
+      "notes": [
+        69,
+        62,
+        59,
+        53,
+        50
+      ],
+      "why": "drop 2 over the root",
+      "candidates": 11,
+      "runnerUp": {
+        "technique": "five",
+        "notes": [
+          69,
+          64,
+          59,
+          53,
+          50
+        ],
+        "margin": 2.12,
+        "decidedBy": "stays with the same technique"
+      }
+    },
+    {
+      "index": 82,
+      "tick": 51360,
+      "lead": 69,
+      "chord": "Dm",
+      "category": "chord-tone",
+      "technique": "drop2",
+      "notes": [
+        69,
+        62,
+        59,
+        53,
+        50
+      ],
+      "why": "drop 2 over the root",
+      "candidates": 11,
+      "runnerUp": {
+        "technique": "five",
+        "notes": [
+          69,
+          64,
+          59,
+          53,
+          50
+        ],
+        "margin": 2,
+        "decidedBy": "stays with the same technique"
+      }
+    },
+    {
+      "index": 83,
+      "tick": 51840,
+      "lead": 67,
+      "chord": "A7",
+      "category": "chord-tone",
+      "technique": "drop2",
+      "notes": [
+        67,
+        61,
+        57,
+        52,
+        45
+      ],
+      "why": "drop 2 over the root",
+      "candidates": 8,
+      "runnerUp": {
+        "technique": "five",
+        "notes": [
+          67,
+          61,
+          59,
+          52,
+          45
+        ],
+        "margin": 1.08,
+        "decidedBy": "stays with the same technique"
+      }
+    },
+    {
+      "index": 84,
+      "tick": 52080,
+      "lead": 64,
+      "chord": "A7",
+      "category": "chord-tone",
+      "technique": "drop2",
+      "notes": [
+        64,
+        57,
+        55,
+        49,
+        45
+      ],
+      "why": "drop 2 over the root",
+      "candidates": 8,
+      "runnerUp": {
+        "technique": "five",
+        "notes": [
+          64,
+          59,
+          55,
+          49,
+          45
+        ],
+        "margin": 0.28,
+        "decidedBy": "stays with the same technique"
+      }
+    },
+    {
+      "index": 85,
+      "tick": 52560,
+      "lead": 69,
+      "chord": "A7",
+      "category": "chord-tone",
+      "technique": "drop24",
+      "notes": [
+        69,
+        64,
+        55,
+        49,
+        45
+      ],
+      "why": "drop 2 and 4 over the root",
+      "candidates": 11,
+      "runnerUp": {
+        "technique": "five",
+        "notes": [
+          69,
+          61,
+          59,
+          55,
+          45
+        ],
+        "margin": 0.538,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 86,
+      "tick": 53760,
+      "lead": 60,
+      "chord": "F",
+      "category": "chord-tone",
+      "technique": "close",
+      "notes": [
+        60,
+        57,
+        53,
+        50,
+        41
+      ],
+      "why": "four-way close over the root",
+      "candidates": 7,
+      "runnerUp": {
+        "technique": "drop2",
+        "notes": [
+          60,
+          53,
+          50,
+          45,
+          41
+        ],
+        "margin": 1.971,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 87,
+      "tick": 54240,
+      "lead": 62,
+      "chord": "F",
+      "category": "tension",
+      "technique": "drop2",
+      "notes": [
+        62,
+        57,
+        53,
+        48,
+        41
+      ],
+      "why": "drop 2 over the root",
+      "candidates": 8,
+      "runnerUp": {
+        "technique": "close",
+        "notes": [
+          62,
+          60,
+          57,
+          53,
+          41
+        ],
+        "margin": 0.16,
+        "decidedBy": "the technique suits a mid note (close)"
+      }
+    },
+    {
+      "index": 88,
+      "tick": 54720,
+      "lead": 65,
+      "chord": "E7",
+      "category": "approach",
+      "technique": "approach-dominant",
+      "notes": [
+        65,
+        59,
+        57,
+        51,
+        47
+      ],
+      "why": "as the next chord's dominant: drop 2 over the root, tension 6 replaces member 7",
+      "candidates": 10,
+      "runnerUp": {
+        "technique": "approach-dominant",
+        "notes": [
+          65,
+          63,
+          59,
+          57,
+          47
+        ],
+        "margin": 0.16,
+        "decidedBy": "fewer leaps in the parts under the lead"
+      }
+    },
+    {
+      "index": 89,
+      "tick": 55200,
+      "lead": 69,
+      "chord": "E7",
+      "category": "approach",
+      "technique": "approach-diminished",
+      "notes": [
+        69,
+        63,
+        60,
+        54,
+        52
+      ],
+      "why": "a diminished seventh on the lead (drop 2) over the root",
+      "candidates": 3,
+      "runnerUp": {
+        "technique": "approach-diminished",
+        "notes": [
+          69,
+          66,
+          63,
+          60,
+          52
+        ],
+        "margin": 0.298,
+        "decidedBy": "smoother movement in the parts under the lead"
+      }
+    },
+    {
+      "index": 90,
+      "tick": 55680,
+      "lead": 72,
+      "chord": "E♭7",
+      "category": "tension",
+      "technique": "drop2",
+      "notes": [
+        72,
+        63,
+        61,
+        55,
+        51
+      ],
+      "why": "drop 2 over the root, tension 9 replaces member 7",
+      "candidates": 12,
+      "runnerUp": {
+        "technique": "close",
+        "notes": [
+          72,
+          67,
+          63,
+          61,
+          51
+        ],
+        "margin": 0.378,
+        "decidedBy": "stays with the same technique"
+      }
+    },
+    {
+      "index": 91,
+      "tick": 56160,
+      "lead": 73,
+      "chord": "E♭7",
+      "category": "chord-tone",
+      "technique": "drop2",
+      "notes": [
+        73,
+        67,
+        63,
+        58,
+        51
+      ],
+      "why": "drop 2 over the root",
+      "candidates": 10,
+      "runnerUp": {
+        "technique": "close",
+        "notes": [
+          73,
+          70,
+          67,
+          63,
+          51
+        ],
+        "margin": 1.298,
+        "decidedBy": "stays with the same technique"
+      }
+    },
+    {
+      "index": 92,
+      "tick": 56640,
+      "lead": 74,
+      "chord": "D7",
+      "category": "chord-tone",
+      "technique": "drop2",
+      "notes": [
+        74,
+        69,
+        66,
+        60,
+        50
+      ],
+      "why": "drop 2 over the root",
+      "candidates": 11,
+      "runnerUp": {
+        "technique": "five",
+        "notes": [
+          74,
+          66,
+          64,
+          60,
+          50
+        ],
+        "margin": 0.8,
+        "decidedBy": "stays with the same technique"
+      }
+    },
+    {
+      "index": 93,
+      "tick": 57120,
+      "lead": 69,
+      "chord": "D7",
+      "category": "chord-tone",
+      "technique": "drop2",
+      "notes": [
+        69,
+        62,
+        60,
+        54,
+        50
+      ],
+      "why": "drop 2 over the root",
+      "candidates": 12,
+      "runnerUp": {
+        "technique": "close",
+        "notes": [
+          69,
+          66,
+          62,
+          60,
+          50
+        ],
+        "margin": 0.24,
+        "decidedBy": "stays with the same technique"
+      }
+    },
+    {
+      "index": 94,
+      "tick": 57600,
+      "lead": 67,
+      "chord": "G7",
+      "category": "chord-tone",
+      "technique": "drop2",
+      "notes": [
+        67,
+        62,
+        59,
+        53,
+        43
+      ],
+      "why": "drop 2 over the root",
+      "candidates": 11,
+      "runnerUp": {
+        "technique": "spread",
+        "notes": [
+          67,
+          65,
+          62,
+          59,
+          43
+        ],
+        "margin": 0.24,
+        "decidedBy": "stays with the same technique"
+      }
+    },
+    {
+      "index": 95,
+      "tick": 58560,
+      "lead": 72,
+      "chord": "C7",
+      "category": "chord-tone",
+      "technique": "drop2",
+      "notes": [
+        72,
+        67,
+        64,
+        58,
+        48
+      ],
+      "why": "drop 2 over the root",
+      "candidates": 11,
+      "runnerUp": {
+        "technique": "drop24",
+        "notes": [
+          72,
+          67,
+          58,
+          52,
+          48
+        ],
+        "margin": 0.1,
+        "decidedBy": "stays with the same technique"
+      }
+    },
+    {
+      "index": 96,
+      "tick": 59040,
+      "lead": 69,
+      "chord": "C7",
+      "category": "tension",
+      "technique": "drop2",
+      "notes": [
+        69,
+        60,
+        58,
+        52,
+        48
+      ],
+      "why": "drop 2 over the root, tension 9 replaces member 7",
+      "candidates": 12,
+      "runnerUp": {
+        "technique": "close",
+        "notes": [
+          69,
+          64,
+          60,
+          58,
+          48
+        ],
+        "margin": 0.68,
+        "decidedBy": "stays with the same technique"
+      }
+    },
+    {
+      "index": 97,
+      "tick": 59520,
+      "lead": 65,
+      "chord": "F7",
+      "category": "chord-tone",
+      "technique": "drop2",
+      "notes": [
+        65,
+        60,
+        57,
+        51,
+        41
+      ],
+      "why": "drop 2 over the root",
+      "candidates": 11,
+      "runnerUp": {
+        "technique": "close",
+        "notes": [
+          65,
+          63,
+          60,
+          57,
+          53
+        ],
+        "margin": 0.68,
+        "decidedBy": "stays with the same technique"
+      }
+    }
+  ],
+  "summary": {
+    "notes": 98,
+    "techniques": {
+      "close": 36,
+      "drop2": 52,
+      "drop24": 6,
+      "approach-diminished": 2,
+      "five": 1,
+      "approach-dominant": 1
+    },
+    "restingPartNotes": 0,
+    "cost": 113.745
+  }
+}
