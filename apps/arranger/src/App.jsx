@@ -24,12 +24,12 @@ import {
   framesFromLeadsheet, arrangeVersions, learnFromChoice, defaultWeights, monophonic, lineAndChords,
   createPreferenceModel, parsePreferenceModel, serializePreferenceModel, effectiveWeights, SECTIONS, sectionStyle,
   counterVersions, learnCounterChoice, defaultCounterWeights,
-  perform, controlEvents, setupMessages, assignMpeChannels, leadIndex, labelLine, applyRoles,
+  perform, controlEvents, setupMessages, assignMpeChannels, leadIndex, labelLine, applyRoles, adaptiveTuning,
 } from "@enkerli/arrange";
 import { melodyVersions, learnMelodyChoice, learnFromExample, defaultMelodyWeights } from "@enkerli/melody";
 import { chordVersions, learnChordChoice, defaultHarmonyWeights, tonicPc } from "@enkerli/harmonize";
 import Grid, { Legend, noteName } from "./Grid.jsx";
-import { play, padNotes, tuned, TUNINGS } from "./audio.js";
+import { play, padNotes, tuned, adaptiveOf, TUNINGS } from "./audio.js";
 import { midiSchedule, midiOutputs, playMidi, hasWebMidi } from "./midiout.js";
 import { createBridge } from "./bridge.js";
 import { playhead, follow, fromTick, pluginTick } from "./playhead.js";
@@ -296,7 +296,7 @@ export default function App() {
   function playedOf(notes, toMidi = inPlugin) {
     const p = settings.perform;
     const mpe = toMidi && p.output === "mpe";
-    if (!p.on) return mpe ? assignMpeChannels(notes.map((n) => ({ ...n, channel: n.channel ?? 0 }))) : notes;
+    const adaptive = adaptiveOf(tuning);
     const groups = new Map();
     for (const n of notes) {
       const ch = n.channel ?? 0;
@@ -306,11 +306,20 @@ export default function App() {
     const chans = [...groups.keys()].sort((a, b) => a - b);
     const leadCh = chans.find((c) => groups.get(c).some((n) => n.lead)) ?? chans[0];
     const parts = chans.map((c) => ({ notes: groups.get(c), lead: c === leadCh, channel: c }));
+    if (!p.on) {
+      // As written: adaptive tuning still reaches the page's sound (as each note's cents), not MIDI out.
+      if (adaptive && !toMidi && parts.length) {
+        const lines = parts.map((x) => [...x.notes].sort((a, b) => a.startTick - b.startTick));
+        const t = adaptiveTuning(lines, Math.max(0, chans.indexOf(leadCh)), { ...adaptive, ticksPerBeat: TPB, beatsPerBar: bars.barTicks / TPB, bpm });
+        return lines.flatMap((l, pi) => l.map((n, i) => ({ ...n, cents: t.cents[pi][i] })));
+      }
+      return mpe ? assignMpeChannels(notes.map((n) => ({ ...n, channel: n.channel ?? 0 }))) : notes;
+    }
     const played = perform(parts, {
       ticksPerBeat: TPB, beatsPerBar: bars.barTicks / TPB, barStart: sheet?.pickup ?? 0, bpm, seed: p.take,
       swing: p.swing, lilt: p.lilt, drift: p.drift, accents: p.accents, jazzAccents: p.jazzAccents, blend: p.blend,
       timing: p.timing, dynamics: p.dynamics, vibrato: p.vibrato, tremolo: p.tremolo, scoop: p.scoop,
-      output: mpe ? "mpe" : "section",
+      output: mpe ? "mpe" : "section", tuning: adaptive,
     });
     return played.map((n) => ({ ...n, pan: groups.get(chans[n.part])[0].pan ?? 0 }));
   }
@@ -1051,7 +1060,7 @@ export default function App() {
         )}
         {parsed.error && <p className="ar-error" role="alert">{parsed.error}</p>}
         {!parsed.error && <p className="ar-note ar-mono">{frames.map((f) => f.chord.symbol).join("  ·  ")}</p>}
-        {!parsed.error && tuning !== "equal" && <Readings frames={frames} tuning={tuning} />}
+        {!parsed.error && tuning !== "equal" && !adaptiveOf(tuning) && <Readings frames={frames} tuning={tuning} />}
         <div className="ar-row">
           <FileButton label="Chords for a line (MIDI)" accept=".mid,.midi,audio/midi" patterns="*.mid;*.midi" onFile={chordsForLine} />
           <label className="ar-field"><span>Harmony</span>
@@ -1124,7 +1133,7 @@ export default function App() {
           <label className="ar-check"><input type="checkbox" checked={withPad} onChange={(e) => setWithPad(e.target.checked)} /> chords under it</label>
           <label className="ar-field"><span>Tuning</span>
             <select className="es-control" value={tuning} onChange={(e) => setTuning(e.target.value)}
-              title={inPlugin ? "Heard in the page's preview; the host still gets equal-tempered MIDI" : "Each chord a slice of one harmonic series"}>
+              title={adaptiveOf(tuning) ? "The voices tune to one another as they sound; with Played, MIDI out carries it on the pitch bends" : inPlugin ? "Heard in the page's preview; the host still gets equal-tempered MIDI" : "Each chord a slice of one harmonic series"}>
               {Object.entries(TUNINGS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
             </select>
           </label>

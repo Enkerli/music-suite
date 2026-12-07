@@ -128,5 +128,5 @@ which go out first, so a note's starting bend and pressure arrive before its not
 MIDI file downloads stay as written (no controllers in them yet). MusicXML writes triplets
 (3:2 brackets, snapping to the nearer of the 32nd and the triplet-sixteenth grids) but no other
 tuplets; quarter-note triplets come out as tied triplet eighths. The melody grid (12 per beat)
-has no quintuplets. Recording can snap to triplets, and counterlines can move in triplet eighths. Tuning cents could ride on the
-per-channel bend in section mode; presets made for Consort (Frankensax first) come later.
+has no quintuplets. Recording can snap to triplets, and counterlines can move in triplet eighths. Tuning cents ride on the
+bends with adaptive tuning ([CONSORT_TUNING.md](CONSORT_TUNING.md), `perform`'s `tuning` option); presets made for Consort (Frankensax first) come later.
