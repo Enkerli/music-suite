@@ -11,6 +11,11 @@ describe("recording's grid", () => {
   it("settings keep the choice, and default to sixteenths", () => {
     expect(sanitizeSettings({}).melody.recordGrid).toBe("sixteenths");
     expect(sanitizeSettings({ melody: { recordGrid: "triplets" } }).melody.recordGrid).toBe("triplets");
+    expect(sanitizeSettings({ melody: { recordGrid: "eighths" } }).melody.recordGrid).toBe("eighths");
+    expect([100, 130, 370].map((t) => snapTick(t, "eighths", 480))).toEqual([0, 240, 480]);
+    expect(sanitizeSettings({}).perform.singerTuning).toBe(true);
+    expect(sanitizeSettings({}).perform.asSung).toBe(false);
+    expect(sanitizeSettings({ perform: { singerTuning: false, asSung: true } }).perform).toMatchObject({ singerTuning: false, asSung: true });
     expect(sanitizeSettings({ melody: { recordGrid: "quintuplets" } }).melody.recordGrid).toBe("sixteenths");
   });
 });

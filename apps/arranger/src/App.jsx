@@ -34,6 +34,7 @@ import { midiSchedule, midiOutputs, playMidi, hasWebMidi } from "./midiout.js";
 import { createBridge } from "./bridge.js";
 import { playhead, follow, fromTick, pluginTick } from "./playhead.js";
 import { makeZip } from "./zip.js";
+import { svpLines, svpLine, singerMap, isSvpName } from "./svp-import.js";
 import {
   readSheet, framesFor, exactFrames, clipBars, tonicPcOf, arrangementScore, leadsheetScore,
   MUSICXML_ACCEPT, MUSICXML_PATTERNS, isMusicXmlName,
@@ -56,6 +57,8 @@ const bridge = createBridge();
 const inPlugin = bridge.inPlugin; // JUCE or DPF shell: the page needn't know which
 const PAD_CHANNEL = 15; // 0-based: the chords under it go out on MIDI channel 16
 let pendingOpen = null; // the handler waiting for a native file dialog's answer
+// A line from a file: MIDI, or a SynthV project (a take converted from a recording, docs/CONSORT_SVP.md).
+const LINE_ACCEPT = ".mid,.midi,.svp,audio/midi", LINE_PATTERNS = "*.mid;*.midi;*.svp";
 
 const TPB = 480;
 const TONICS = ["C", "D♭", "D", "E♭", "E", "F", "G♭", "G", "A♭", "A", "B♭", "B"];
@@ -261,6 +264,8 @@ export default function App() {
   // A lead sheet opened from MusicXML: its chords where the file puts them, its metre and pickup (musicxml.js).
   const [sheet, setSheet] = useState(null);
   const [dragging, setDragging] = useState(false);
+  // A SynthV project with more than one track of notes, waiting for one to be picked: { name, project, tracks, then }.
+  const [svpChoice, setSvpChoice] = useState(null);
   const edit = (fn) => setSettings((s) => { const n = structuredClone(s); fn(n); return sanitizeSettings(n); });
   const restamp = (k) => setStamps((st) => ({ ...st, [k]: nextStamp(st[k]) }));
 
@@ -296,7 +301,6 @@ export default function App() {
   function playedOf(notes, toMidi = inPlugin) {
     const p = settings.perform;
     const mpe = toMidi && p.output === "mpe";
-    if (!p.on) return mpe ? assignMpeChannels(notes.map((n) => ({ ...n, channel: n.channel ?? 0 }))) : notes;
     const groups = new Map();
     for (const n of notes) {
       const ch = n.channel ?? 0;
@@ -305,12 +309,29 @@ export default function App() {
     }
     const chans = [...groups.keys()].sort((a, b) => a - b);
     const leadCh = chans.find((c) => groups.get(c).some((n) => n.lead)) ?? chans[0];
-    const parts = chans.map((c) => ({ notes: groups.get(c), lead: c === leadCh, channel: c }));
+    // A converted take's melody (svp-import.js): the singer's tuning and sung places, on the lead's notes.
+    const sm = singerMap(notes.some((n) => n.detune !== undefined || n.sung) ? notes : melody);
+    const singer = (n) => {
+      const x = sm.get(n.startTick);
+      if (!x) return n;
+      return { ...n, ...(p.singerTuning && x.detune && { cents: x.detune }), ...(p.asSung && x.sung && { sung: x.sung }) };
+    };
+    if (!p.on) {
+      if (mpe) return assignMpeChannels(notes.map((n) => ({ ...n, channel: n.channel ?? 0 })));
+      // As written, the page's own sound still keeps the singer's tuning (MIDI out has no bends without Played).
+      if (toMidi || !sm.size || !p.singerTuning) return notes;
+      return notes.map((n) => {
+        if ((n.channel ?? 0) !== leadCh) return n;
+        const x = singer(n);
+        return x.cents ? { ...x, singer: true } : x;
+      });
+    }
+    const parts = chans.map((c) => ({ notes: c === leadCh && sm.size ? groups.get(c).map(singer) : groups.get(c), lead: c === leadCh, channel: c }));
     const played = perform(parts, {
       ticksPerBeat: TPB, beatsPerBar: bars.barTicks / TPB, barStart: sheet?.pickup ?? 0, bpm, seed: p.take,
       swing: p.swing, lilt: p.lilt, drift: p.drift, accents: p.accents, jazzAccents: p.jazzAccents, blend: p.blend,
       timing: p.timing, dynamics: p.dynamics, vibrato: p.vibrato, tremolo: p.tremolo, scoop: p.scoop,
-      output: mpe ? "mpe" : "section",
+      output: mpe ? "mpe" : "section", asSung: p.asSung,
     });
     return played.map((n) => ({ ...n, pan: groups.get(chans[n.part])[0].pan ?? 0 }));
   }
@@ -374,7 +395,12 @@ export default function App() {
     if (midiOut) {
       const m = midiOf(notes, fr);
       h = playMidi(midiOut, scheduleFrom(midiSchedule(m.all, m), from), { bpm, ticksPerBeat: TPB });
-    } else h = play(fromTick(tuned([...playedOf(notes), ...(withPad ? padNotes(fr) : [])], fr, tuning).notes, from), { bpm, ticksPerBeat: TPB });
+    } else {
+      const heard = [...playedOf(notes), ...(withPad ? padNotes(fr) : [])];
+      // A singer's notes keep their own tuning (in their bend when played, else their cents), not the chords' tuning.
+      const t = tuned(heard, fr, tuning).notes.map((n, i) => (heard[i].singer ? { ...n, cents: heard[i].cents ?? 0 } : n));
+      h = play(fromTick(t, from), { bpm, ticksPerBeat: TPB });
+    }
     if (!h) { setMessage("That MIDI output is gone: choose another, or this page's sound."); setMidiOut(""); return; }
     player.current = h;
     previewClock.current = { startedAt: performance.now() + 80, from }; // play() and playMidi() start 80 ms ahead
@@ -522,6 +548,7 @@ export default function App() {
   }
 
   async function chordsForLine(file) {
+    if (isSvpName(file.name)) { openSvp(file, "chords"); return; }
     const smf = readSmfNotes(new Uint8Array(await file.arrayBuffer()));
     const k = TPB / smf.ticksPerBeat;
     const notes = monophonic(smf.notes.map((n) => ({ pitch: n.pitch, startTick: Math.round(n.startTick * k), durationTicks: Math.round(n.durationTicks * k) })));
@@ -546,12 +573,42 @@ export default function App() {
   }
 
   async function bringLine(file) {
+    if (isSvpName(file.name)) { openSvp(file, "line"); return; }
     const smf = readSmfNotes(new Uint8Array(await file.arrayBuffer()));
     const k = TPB / smf.ticksPerBeat;
     const notes = monophonic(smf.notes.map((n) => ({ pitch: n.pitch, startTick: Math.round(n.startTick * k), durationTicks: Math.round(n.durationTicks * k) })));
     if (!notes.length) { setMessage(`${file.name} has no notes.`); return; }
     takeLine(notes, `your line (${file.name})`);
     setMessage(`Using the top line of ${file.name}.`);
+  }
+
+  // ── A SynthV project: a track's notes, put on a beat (docs/CONSORT_SVP.md) ──
+  async function openSvp(file, then) {
+    let read;
+    try { read = svpLines(new Uint8Array(await file.arrayBuffer())); }
+    catch (e) { setMessage(`${file.name}: couldn't read it as a SynthV project (${e.message ?? e}).`); return; }
+    const name = file.name.replace(/\.svp$/i, "");
+    if (!read.tracks.length) { setMessage(`${file.name} has no notes in any track.`); return; }
+    const choice = { name, project: read.project, tracks: read.tracks, then };
+    if (read.tracks.length === 1) svpTrack(choice, read.tracks[0].index);
+    else { setSvpChoice(choice); setMessage(`${file.name} has ${read.tracks.length} tracks with notes: pick one under step 2's buttons.`); }
+  }
+
+  function svpTrack(choice, index) {
+    setSvpChoice(null);
+    const line = svpLine(choice.project, index, { grid: settings.melody.recordGrid, beatsPerBar: bars.barTicks / TPB, ticksPerBeat: TPB });
+    if (!line) return;
+    const tempo = Math.min(260, Math.max(40, Math.round(line.fit.bpm)));
+    setBpm(tempo);
+    const source = `${line.name} (${choice.name}.svp)`;
+    const warn = choice.project.warnings.length ? ` The reader says: ${choice.project.warnings.join("; ")}.` : "";
+    if (choice.then === "chords") {
+      suggestChordsFor(line.notes, source);
+      setMessage(`Chords for ${source}: ${line.notes.length} notes, ${line.report}. The tempo is now ${tempo}.${warn}`);
+      return;
+    }
+    takeLine(line.notes, `your line: ${source}`);
+    setMessage(`Using ${source}: ${line.notes.length} notes, ${line.report}. The tempo is now ${tempo}.${warn}`);
   }
 
   /** New bars typed in step 1: the versions made over the old ones go, except a sheet's own melody, which stays to be voiced again. */
@@ -1053,7 +1110,7 @@ export default function App() {
         {!parsed.error && <p className="ar-note ar-mono">{frames.map((f) => f.chord.symbol).join("  ·  ")}</p>}
         {!parsed.error && tuning !== "equal" && <Readings frames={frames} tuning={tuning} />}
         <div className="ar-row">
-          <FileButton label="Chords for a line (MIDI)" accept=".mid,.midi,audio/midi" patterns="*.mid;*.midi" onFile={chordsForLine} />
+          <FileButton label="Chords for a line (MIDI or SynthV)" accept={LINE_ACCEPT} patterns={LINE_PATTERNS} onFile={chordsForLine} />
           <label className="ar-field"><span>Harmony</span>
             <select className="es-control" value={hStyle}
               onChange={(e) => { const st = e.target.value; setHStyle(st); if (cLine) suggestChordsFor(cLine.notes, cLine.source, cLine.key, st); }}>
@@ -1108,7 +1165,7 @@ export default function App() {
           <button className="es-btn es-primary" onClick={writeMelodies} disabled={!frames.length}>
             {mVersions.length ? `${settings.versions} more` : `Write ${settings.versions} melodies`}
           </button>
-          <FileButton label="Bring your own line (MIDI)" accept=".mid,.midi,audio/midi" patterns="*.mid;*.midi" onFile={bringLine} />
+          <FileButton label="Bring your own line (MIDI or SynthV)" accept={LINE_ACCEPT} patterns={LINE_PATTERNS} onFile={bringLine} />
           {melody && (
             <button className="es-btn" onClick={() => {
               suggestChordsFor(melody, "the chosen melody", { tonic: ASCII_TONIC(tonic), mode });
@@ -1153,13 +1210,32 @@ export default function App() {
             </label>
           )}
         </div>
+        {svpChoice && (
+          <div className="ar-row" role="group" aria-label={`Tracks of ${svpChoice.name}`}>
+            <span className="ar-note">{svpChoice.name}: which track{svpChoice.then === "chords" ? " should chords be suggested for" : " is the line"}?</span>
+            {svpChoice.tracks.map((t) => (
+              <button key={t.index} className="es-btn es-small" onClick={() => svpTrack(svpChoice, t.index)}>{t.name} ({t.count} notes)</button>
+            ))}
+            <button className="es-btn es-small" onClick={() => { setSvpChoice(null); setMessage(""); }}>Cancel</button>
+          </div>
+        )}
+        {melody?.some((n) => n.detune !== undefined || n.sung) && (
+          <div className="ar-row" role="group" aria-label="The singer's take">
+            <label className="ar-check" title={inPlugin || midiOut ? "With Played, MIDI out carries it on the melody's pitch bends (per note in MPE)" : "Each note's own cents, as SynthV heard them"}>
+              <input type="checkbox" checked={settings.perform.singerTuning} onChange={(e) => edit((s) => { s.perform.singerTuning = e.target.checked; })} /> Keep the singer's tuning
+            </label>
+            <label className="ar-check" title="Played: the melody where it was sung on the beat found, every part with it (instead of swing, lilt, drift and timing)">
+              <input type="checkbox" checked={settings.perform.asSung} onChange={(e) => edit((s) => { s.perform.asSung = e.target.checked; })} /> Play it as sung
+            </label>
+          </div>
+        )}
         <PlayedSwitch settings={settings} edit={edit} />
         <MelodySettings settings={settings} edit={edit} inPlugin={inPlugin} />
         <ExpressionSettings settings={settings} edit={edit} midi={inPlugin || !!midiOut} inPlugin={inPlugin} />
         {recording && (
           <p className="ar-note" role="status">
             Play a line into the plugin's MIDI input{withPad && frames.length ? ": the chords loop under you, and the pass you start in is kept" : ", with chords under it if you like: they become step 1"}.
-            Stop when you're done; notes snap to {settings.melody.recordGrid === "triplets" ? "sixteenths or triplet eighths, whichever is nearer" : "sixteenths"}.
+            Stop when you're done; notes snap to {settings.melody.recordGrid === "triplets" ? "sixteenths or triplet eighths, whichever is nearer" : settings.melody.recordGrid}.
           </p>
         )}
         <ol className="ar-versions">

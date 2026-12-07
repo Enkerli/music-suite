@@ -154,7 +154,12 @@ function frame({ sheet, frames, exact, tonicPc, mode, bpm, ticksPerBeat, subtitl
   };
 }
 
-const clean = (notes) => notes.map((n) => ({ pitch: n.pitch, startTick: n.startTick, durationTicks: n.durationTicks }));
+/** A note's lyric as a score shows it: a word or syllable; not SynthV's phonemes (".iy d") or its "-" (hold) and "+" (word goes on). */
+export const scoreLyric = (lyric) => (typeof lyric === "string" && lyric.trim() && !/^[.+-]/.test(lyric.trim()) ? lyric.trim() : undefined);
+const clean = (notes) => notes.map((n) => {
+  const lyric = scoreLyric(n.lyric);
+  return { pitch: n.pitch, startTick: n.startTick, durationTicks: n.durationTicks, ...(lyric && { lyric }) };
+});
 
 /**
  * An arrangement as a score: a part per voice (transposing instruments in

@@ -20,6 +20,10 @@ export interface PerformNote {
   startTick: number;
   durationTicks: number;
   velocity?: number;
+  /** The note's own tuning (a singer's, from a converted take), in cents from its pitch: it rides on the note's bend. */
+  cents?: number;
+  /** Where the note was sung, in ticks on the same grid (fractional): `asSung` plays it there. */
+  sung?: { startTick: number; durationTicks: number };
 }
 
 /** One part: its notes (a line: no two at once), whether it carries the melody, its channel (0-15). */
@@ -78,6 +82,13 @@ export interface PerformOptions {
   bendRange?: number;
   /** Curves are sampled about this often, in milliseconds. */
   controlStepMs?: number;
+  /**
+   * The lead as it was sung: its notes where their `sung` places are, and every part with it (a
+   * written tick goes where the lead's sung places put it, between them in proportion). No swing,
+   * lilt, drift or timing walk: the singer's own timing replaces them; the other parts keep their
+   * small leads and lags.
+   */
+  asSung?: boolean;
 }
 
 export const DEFAULT_VIBRATO: VibratoOptions = Object.freeze({ depth: 15, rate: 5.3, delay: 0.28, grow: 0.45, drift: 0.4 });
@@ -119,6 +130,8 @@ export interface PlayedNote extends MidiNote {
   /** 0-1: how accented the line makes it (drives scoops and brightness). */
   accent: number;
   curve: NoteCurve;
+  /** The note's own tuning (PerformNote.cents) is in its bend. */
+  singer?: boolean;
 }
 
 /** The member channels of an MPE lower zone used here (0-based: MIDI channels 2-15); 16 stays for the chords. */
@@ -395,7 +408,8 @@ export function perform(parts: readonly PerformPart[], opts: PerformOptions = {}
   const lastTick = Math.max(...lines.flat().map((x) => x.startTick + x.durationTicks), 0);
   const lilts = o.lilt > 0 ? liltShifts(Math.ceil(lastTick / tpb) + 2, o.lilt, rng(seed * 7 + 3)) : [];
   const drifts = o.drift > 0 ? driftOffsets(Math.ceil(lastTick / bar) + 2, bar * secPerTick, o.drift, rng(seed * 7 + 4)) : [];
-  const heard = (t: number) => swingTick(t, o.swing, tpb, lilts[Math.floor(t / tpb)] ?? 0);
+  const warp = opts.asSung ? sungWarp(lead) : null;
+  const heard = warp ?? ((t: number) => swingTick(t, o.swing, tpb, lilts[Math.floor(t / tpb)] ?? 0));
   const driftMs = (t: number) => {
     if (!drifts.length) return 0;
     const b = Math.floor(t / bar), f = t / bar - b;
@@ -417,6 +431,7 @@ export function perform(parts: readonly PerformPart[], opts: PerformOptions = {}
       const arc = arcFor(nt.startTick);
       const lean = o.timing * (arc.x - 0.4) * 10; // pushes into the phrase, lays back at its end (ms)
       const loose = pi === li ? 0 : (pl.r() * 2 - 1) * 3 * o.timing;
+      if (warp) return Math.max(0, (pi === li && nt.sung ? nt.sung.startTick : warp(nt.startTick)) + msToTicks(pl.bias + loose));
       const ms = timeWalk[k]! * MAX_MS * o.timing + lean + pl.bias + loose + driftMs(nt.startTick);
       return Math.max(0, heard(nt.startTick) + msToTicks(ms));
     });
@@ -425,6 +440,7 @@ export function perform(parts: readonly PerformPart[], opts: PerformOptions = {}
       const next = line[i + 1];
       const writtenEnd = nt.startTick + nt.durationTicks;
       let end = next && writtenEnd >= next.startTick ? starts[i + 1]! : heard(writtenEnd) + (starts[i]! - heard(nt.startTick));
+      if (warp && pi === li && nt.sung) end = nt.sung.startTick + nt.sung.durationTicks;
       if (next) end = Math.min(end, starts[i + 1]!);
       const start = starts[i]!;
       const dur = Math.max(tpb / 64, end - start);
@@ -447,15 +463,36 @@ export function perform(parts: readonly PerformPart[], opts: PerformOptions = {}
         seconds, velocity: vel, accent, lead: pi === li, scoopCents, vibrato, tremolo: o.tremolo,
         seed: seed * 7919 + pi * 104729 + i * 31,
       }, stepSeconds);
+      const own = nt.cents ?? 0;
+      if (own) curves.bend = curves.bend.map((b) => b + own);
       out.push({
         pitch: nt.pitch, startTick: start, durationTicks: dur,
         velocity: Math.round(clamp(vel, 1, 127)), channel: parts[pi]!.channel, part: pi, accent,
         curve: { stepTicks: stepSeconds / secPerTick, ...curves },
+        ...(own && { singer: true }),
       });
     });
   });
   const sorted = out.sort((x, y) => x.startTick - y.startTick || x.part - y.part);
   return o.output === "mpe" ? assignMpeChannels(sorted) : sorted;
+}
+
+/**
+ * Written ticks to where a line was sung: through its notes' (written start, sung start) pairs,
+ * in proportion between them, by the nearest pair's offset outside them. Null without sung places.
+ */
+export function sungWarp(line: readonly PerformNote[]): ((tick: number) => number) | null {
+  const pts = line.filter((n) => n.sung).map((n) => [n.startTick, n.sung!.startTick] as const).sort((a, b) => a[0] - b[0]);
+  if (!pts.length) return null;
+  return (t: number) => {
+    if (t <= pts[0]![0]) return t + pts[0]![1] - pts[0]![0];
+    const last = pts[pts.length - 1]!;
+    if (t >= last[0]) return t + last[1] - last[0];
+    let lo = 0, hi = pts.length - 1;
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (pts[m]![0] <= t) lo = m; else hi = m; }
+    const [a, sa] = pts[lo]!, [b, sb] = pts[hi]!;
+    return sa + ((t - a) / (b - a)) * (sb - sa);
+  };
 }
 
 // ─── MIDI ────────────────────────────────────────────────────────────────────

@@ -39,6 +39,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
     output: "section",      // plugin MIDI out: "section" (a channel per part) or "mpe" (a channel per note)
     bendRange: 0,           // 0: the usual for the output (2 for a section, 48 for MPE)
     take: 1,                // the humanizing's seed: another take, another seed
+    singerTuning: true,     // a converted take's own tuning (its notes' detune) on the melody's bends
+    asSung: false,          // a converted take's melody where it was sung, every part with it
   },
   voicing: {
     exclude: [],          // techniques left out
@@ -80,7 +82,7 @@ export function sanitizeSettings(s) {
       chromatic: num(m.chromatic, 0, 1, d.melody.chromatic),
       low: Math.min(low, high - 7), high: Math.max(high, low + 7),
       rhythm: RHYTHM_CHOICES[m.rhythm] ? m.rhythm : d.melody.rhythm,
-      recordGrid: m.recordGrid === "triplets" ? "triplets" : "sixteenths",
+      recordGrid: ["eighths", "triplets"].includes(m.recordGrid) ? m.recordGrid : "sixteenths",
     },
     perform: {
       on: p.on !== false,
@@ -96,6 +98,7 @@ export function sanitizeSettings(s) {
       output: p.output === "mpe" ? "mpe" : "section",
       bendRange: Math.round(num(p.bendRange, 0, 96, 0)),
       take: Math.round(num(p.take, 1, 1e6, 1)),
+      singerTuning: p.singerTuning !== false, asSung: !!p.asSung,
     },
     voicing: {
       exclude: Array.isArray(v.exclude) ? v.exclude.filter((t) => typeof t === "string") : [],
@@ -193,6 +196,7 @@ export function fileName({ stamp, what, key, bpm, ext = "mid" }) {
  * the Swing setting to write them as eighths and play them swung.
  */
 export function snapTick(tick, grid, tpb) {
+  if (grid === "eighths") return Math.round(tick / (tpb / 2)) * (tpb / 2);
   const s = Math.round(tick / (tpb / 4)) * (tpb / 4);
   if (grid !== "triplets") return s;
   const t = Math.round(tick / (tpb / 3)) * (tpb / 3);

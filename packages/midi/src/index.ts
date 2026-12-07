@@ -382,3 +382,4 @@ export function readSmfNotes(bytes: Uint8Array): SmfNotesResult {
 }
 
 export * from "./leadsheet-smf.js";
+export * from "./svp-read.js";

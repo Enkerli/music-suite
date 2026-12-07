@@ -13,3 +13,4 @@ export * from "./perform.js";
 export * from "./labels.js";
 export * from "./pulse.js";
 export * from "./roles/index.js";
+export * from "./beatfit.js";

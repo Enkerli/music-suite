@@ -3,7 +3,7 @@ import { deflateRawSync } from "node:zlib";
 import { readLeadsheet, readScoreParts } from "@enkerli/musicxml";
 import { arrangeVersions, counterVersions, SECTIONS } from "@enkerli/arrange";
 import {
-  readSheet, framesFor, exactFrames, clipBars, tonicPcOf, fifthsOf, arrangementScore, leadsheetScore, musicXmlText, isMusicXmlName,
+  readSheet, framesFor, exactFrames, clipBars, tonicPcOf, fifthsOf, arrangementScore, leadsheetScore, musicXmlText, isMusicXmlName, scoreLyric,
 } from "./musicxml.js";
 
 const TPB = 480;
@@ -133,6 +133,14 @@ describe("saving scores", () => {
   const sheet = readSheet(enc(WALTZ), { ticksPerBeat: TPB });
   const frames = framesFor(sheet.bars, { sheet, ticksPerBeat: TPB, tonic: "G", mode: "minor" });
   const base = { sheet, frames, exact: true, tonicPc: 7, mode: "minor", bpm: 96, ticksPerBeat: TPB };
+
+  it("writes a converted take's word lyrics, not its phonemes or holds", () => {
+    expect([".iy d", "-", "+", " la ", "", undefined].map(scoreLyric)).toEqual([undefined, undefined, undefined, "la", undefined, undefined]);
+    const notes = sheet.notes.map((n, i) => ({ ...n, lyric: ["di", ".aa d", "-"][i % 3] }));
+    const xml = leadsheetScore({ ...base, notes }).xml;
+    expect((xml.match(/<lyric /g) ?? []).length).toBe(notes.filter((_, i) => i % 3 === 0).length);
+    expect(xml).not.toContain(".aa d");
+  });
 
   it("writes the melody and its chords as a lead sheet that reads back the same", () => {
     const w = leadsheetScore({ ...base, notes: sheet.notes });
