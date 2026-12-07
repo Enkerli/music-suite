@@ -16,8 +16,7 @@
  * previous vowel, "+" carries a word on to the next note.
  */
 
-/** Blicks to a quarter note (as svp.ts, the writer, has it). */
-const BLICKS = 705_600_000;
+import { BLICKS_PER_QUARTER as BLICKS } from "./svp.js";
 
 export interface SvpReadNote {
   startSeconds: number;
