@@ -59,18 +59,21 @@ export const ROLE_LIBRARY = [
     about: "With the lead, a third below in the key: parallel thirds, little motion of its own.",
     source: "Québécois néo-trad singing",
     rhythm: { kind: "lead" }, duration: { kind: "untilNext" }, pitch: { kind: "parallel", interval: -3, scale: "diatonic" },
+    feel: "turlutte",
   }),
   role({
     id: "tamdilam-above", name: "tamdilam thirds above",
     about: "With the lead, a third above in the key or mode: the upper voice of parallel thirds.",
     source: "Québécois néo-trad singing (Les Charbonniers de l'Enfer, La comète)",
     rhythm: { kind: "lead" }, duration: { kind: "untilNext" }, pitch: { kind: "parallel", interval: 3, scale: "diatonic" },
+    feel: "turlutte",
   }),
   role({
     id: "unison", name: "unison (with the lead)",
     about: "The lead's notes, sung with it (an octave away when the part sits lower or higher): a turlutte's unison, or a break.",
     source: "Acadian and Québécois turlutte (Sirens, Turlutte acadienne montréalaise; the breaks in La comète)",
     rhythm: { kind: "lead" }, duration: { kind: "untilNext" }, pitch: { kind: "parallel", interval: 0, scale: "chromatic" },
+    feel: "turlutte",
   }),
   role({
     id: "ethiopiques", name: "Éthiopiques horns",
