@@ -103,3 +103,8 @@ details.ar-note ul { margin: var(--es-space-1) 0 0; padding-left: 1.2em; }
 .ar-abc-tune:focus-visible { outline: 2px solid var(--es-focus-ring); outline-offset: -2px; }
 .ar-abc-title { font-weight: 600; }
 .ar-abc-line { color: var(--es-fg-muted); font-size: 0.9em; }
+
+/* The shape controls (step 3) and each version's shape in numbers. */
+.ar-shape { border: 1px solid var(--es-border, var(--es-fg-muted)); border-radius: 6px; padding: var(--es-space-2) var(--es-space-3); margin: var(--es-space-2) 0; }
+.ar-shape legend { font-size: var(--es-text-sm); color: var(--es-fg-2); padding: 0 var(--es-space-1); }
+.ar-shape-words { color: var(--es-fg-2); font-variant-numeric: tabular-nums; }

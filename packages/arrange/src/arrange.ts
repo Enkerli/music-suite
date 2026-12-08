@@ -9,7 +9,7 @@ import { createMultiTrackSMF, type MidiNote } from "@enkerli/midi";
 import { candidatesFor, categorize, TECHNIQUES, type Candidate, type CandidateOptions, type Chord, type NoteContext } from "./candidates.js";
 import { jitter, recordChoice, rng, type PreferenceModel } from "./preference.js";
 import { SAX_SOLI, leadIndex, sectionStyle, type Part } from "./section.js";
-import { defaultWeights, search, pathFeatures, transitionFeatures, satbTransition, dot, addInto, type Weights, type Transition } from "./search.js";
+import { defaultWeights, search, pathFeatures, transitionFeatures, satbTransition, shapeTransition, dot, addInto, type Weights, type Transition } from "./search.js";
 
 export const ENGINE = "arrange";
 export const ENGINE_VERSION = "0.1.0";
@@ -129,6 +129,8 @@ export interface ArrangeOptions {
   anticipation?: boolean;
   /** Move the melody by octaves into the lead part's comfortable range (default true). */
   fitLead?: boolean;
+  /** Tie a part's repeated note into one held note (SATB and plain harmony always do). */
+  tie?: boolean;
 }
 
 /** Octaves (in semitones) to move a line that doesn't fit a part's full range:
@@ -225,7 +227,10 @@ export function arrange(melodyIn: readonly MelodyNote[], frames: readonly Frame[
     ...(style === "barbershop" ? { ring: true } : {}),
     ...(opts.candidates ?? {}),
   };
-  const trans: Transition = style === "satb" ? satbTransition : transitionFeatures;
+  const base: Transition = style === "satb" ? satbTransition : transitionFeatures;
+  // The shape controls' move features, only when a control weighs them (so the defaults stay as they were).
+  const shaped = !!(w.withLead || w.held);
+  const trans: Transition = shaped ? (a, b, l) => ({ ...base(a, b, l), ...shapeTransition(a, b, l) }) : base;
 
   const chords = melody.map((n) => chordFor(n, frames, tpb, opts.anticipation ?? true));
   const ctxs: NoteContext[] = melody.map((n, i) => ({
@@ -272,7 +277,7 @@ export function arrange(melodyIn: readonly MelodyNote[], frames: readonly Frame[
   });
 
   // In SATB a voice that stays on a pitch is tied, not struck again (the melody keeps its own notes).
-  const tie = style === "satb" || (copts.plain ?? false);
+  const tie = style === "satb" || (copts.plain ?? false) || (opts.tie ?? false);
   const outParts = parts.map((part, pi) => {
     const out: MidiNote[] = [];
     melody.forEach((n, i) => {

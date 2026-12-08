@@ -70,6 +70,8 @@ export interface CandidateOptions {
    * doubled in unison. Approach voicings are kept for a lead moving into a chord change.
    */
   plain?: boolean;
+  /** Offer plain triads (no added 6th or 9th) next to the soli's voicings, for the Tension control to choose. */
+  triads?: boolean;
 }
 
 /** The odd harmonics up to the 15th, in cents above the fundamental's pitch class. */
@@ -172,6 +174,12 @@ function finish(
   };
   if (opts.ring) features.ring = ringCost(sounding);
   if (clash) features.clash = clash;
+  // Tension (the shape controls, docs/ARRANGING_SPEC.md §3.2): parts under the lead on a note outside the
+  // chord heard. No weight by default; the Tension control gives it one, either way.
+  const chordPcs = new Set(intervalsAbove(ctx.chord.rootPc, ctx.chord.pcs).map((i) => mod12(ctx.chord.rootPc + i)));
+  let outsideChord = 0;
+  notes.forEach((n, i) => { if (i !== li && n !== null && !chordPcs.has(mod12(n))) outsideChord++; });
+  if (outsideChord) features.outsideChord = outsideChord;
   return { technique, notes, features, why };
 }
 
@@ -246,6 +254,14 @@ function blockCandidates(
   if (scale && !opts.plain) {
     const q = quartal(lead, scale.scalePcs, Math.max(1, parts.length - 1), { perfectOnly: !(opts.quartalDiatonic ?? true) });
     if (q) add("quartal", rootBass(q, chord.rootPc), "fourths in the chord-scale over the root");
+  }
+  // Plain triads too, when asked (the Tension control turned down).
+  if (opts.triads && !opts.plain && triad && ctx.category === "chord-tone") {
+    for (const c of blockCandidates(lead, chord, ctx, parts, { ...opts, plain: true, triads: false }, label)) {
+      if (c.technique === "trio") continue;
+      c.why = `${c.why}, a plain triad`;
+      out.push(c);
+    }
   }
   return out;
 }

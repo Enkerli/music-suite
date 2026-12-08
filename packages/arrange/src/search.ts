@@ -85,6 +85,28 @@ export function defaultWeights(): Weights {
 const family = (t: Technique) =>
   t.startsWith("approach-") || t === "bb-passing" || t === "bb-dominant" || t === "soli-passing" ? "approach" : t.startsWith("bb-") ? "bb" : t;
 
+/**
+ * The shape controls' features of a move (docs/ARRANGING_SPEC.md §2): for the parts under the lead,
+ * `withLead` counts those moving the same way as the lead (homophony), `held` those staying on their
+ * note (held, tied when the arrangement ties). Neither has a weight unless a control gives it one.
+ */
+export function shapeTransition(a: Candidate, b: Candidate, lead = 0): Record<string, number> {
+  const f: Record<string, number> = {};
+  const la = a.notes[lead], lb = b.notes[lead];
+  const dl = la != null && lb != null ? Math.sign(lb - la) : 0;
+  let withLead = 0, held = 0;
+  for (let i = 0; i < a.notes.length; i++) {
+    if (i === lead) continue;
+    const x = a.notes[i], y = b.notes[i];
+    if (x == null || y == null) continue;
+    if (x === y) held++;
+    else if (dl !== 0 && Math.sign(y - x) === dl) withLead++;
+  }
+  if (withLead) f.withLead = withLead;
+  if (held) f.held = held;
+  return f;
+}
+
 /** Features of moving from one candidate to the next. `lead` is the melody part's index. */
 export function transitionFeatures(a: Candidate, b: Candidate, lead = 0): Record<string, number> {
   let motion = 0, leap = 0, divisi = 0, parallel = 0;

@@ -69,6 +69,13 @@ class id is DPF's, not JUCE's. Sessions saved with **Consort Next** (`Arrn`,
   sound (added 6ths and 9ths, tensions, approach chords); *auto* is plain for
   a tune opened from ABC and jazz otherwise. Such a tune also gets functional
   chord suggestions (docs/ARRANGING_SPEC.md §3.4).
+- **Shape** (step 3, sections and quartets): *Tension* (calmer keeps the parts
+  on chord notes, with plain triads on offer; tenser looks for notes outside
+  the chord), *Space* (parts resting, where the section allows it),
+  *Independence* (parts moving against the melody or staying put) and *Held
+  notes* (a part keeps its note, tied). Moving one makes the versions again,
+  and under each version its shape in numbers: how much sits outside the
+  chord, rests, moves with the melody, and is held (docs/ARRANGING_SPEC.md §2).
 - **Mute and solo.** Each part's name in step 3 has an **M** (mute) and an
   **S** (solo) button. With any part soloed, only the soloed parts are heard;
   otherwise every part but the muted ones. This changes what is heard (the
