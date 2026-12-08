@@ -103,7 +103,7 @@ Where it goes:
   the tempo; the notes, controllers and setup are sent at once with timestamps
   (`apps/arranger/src/midiout.js`). Stopping clears what is queued, sends all-notes-off and centres the bend.
 
-## Plugin (`plugins/arranger`)
+## Plugin (`plugins/consort-dpf`)
 
 The clip from the page keeps `{ startBeat, lengthBeats, pitch, velocity, channel }` for notes
 (fractional beats now carry the microtiming), and gains:

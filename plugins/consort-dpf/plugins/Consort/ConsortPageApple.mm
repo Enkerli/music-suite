@@ -26,7 +26,7 @@ typedef NSView ConsortNativeView;
 #include <mutex>
 #include <vector>
 
-// The page, built in (apple/CMakeLists.txt makes this from plugins/arranger/WebUI/index.html).
+// The page, built in (apple/CMakeLists.txt makes this from WebUI/index.html).
 extern "C" const unsigned char consort_page_html[];
 extern "C" const unsigned int consort_page_html_len;
 

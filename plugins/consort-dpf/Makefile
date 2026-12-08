@@ -1,6 +1,6 @@
 #!/usr/bin/make -f
-# Consort Next on DPF (Linux). `make` builds bin/: consort-next (JACK),
-# consort-next.lv2, .clap, .vst3; `make test` runs the core tests and the
+# Consort on DPF (Linux). `make` builds bin/: Consort (JACK), Consort.lv2,
+# .clap, .vst3 (the JUCE build's names); `make test` runs the core tests and the
 # CLAP host test; `make install` copies the plug-ins into ~/.lv2, ~/.clap and
 # ~/.vst3. On a Mac or for the iPad: apple/build.sh.
 
@@ -19,7 +19,7 @@ dgl: patch
 	$(MAKE) -C dpf/dgl USE_WEB_VIEW=true
 
 plugins: dgl
-	$(MAKE) all -C plugins/ConsortNext
+	$(MAKE) all -C plugins/Consort
 
 ifneq ($(CROSS_COMPILING),true)
 gen: plugins dpf/utils/lv2_ttl_generator
@@ -39,14 +39,15 @@ test: plugins test-core
 
 install: all
 	mkdir -p ~/.lv2 ~/.clap ~/.vst3
+	rm -rf ~/.lv2/Consort.lv2 ~/.clap/Consort.clap ~/.vst3/Consort.vst3
 	rm -rf ~/.lv2/consort-next.lv2 ~/.clap/consort-next.clap ~/.vst3/consort-next.vst3
-	cp -r bin/consort-next.lv2 ~/.lv2/
-	cp -r bin/consort-next.clap ~/.clap/
-	cp -r bin/consort-next.vst3 ~/.vst3/
+	cp -r bin/Consort.lv2 ~/.lv2/
+	cp -r bin/Consort.clap ~/.clap/
+	cp -r bin/Consort.vst3 ~/.vst3/
 
 clean:
 	$(MAKE) clean -C dpf/dgl
-	$(MAKE) clean -C plugins/ConsortNext
+	$(MAKE) clean -C plugins/Consort
 	rm -rf bin build
 
 .PHONY: all patch dgl plugins gen test test-core install clean

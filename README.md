@@ -29,7 +29,7 @@ Thirteen webapps, each at `https://enkerli.github.io/music-suite/apps/<slug>/`:
 
 Most of them are also plugins and standalones for macOS, iPadOS and Linux,
 built from separate repos that read their UI from `apps/` here (the
-Consort's plugin is the exception, in [plugins/arranger](plugins/arranger)
+Consort's plugin is the exception, in [plugins/consort-dpf](plugins/consort-dpf)
 for now). A thirteenth
 app directory, `apps/rnd-companion`, is the UI of the RND Companion plugin.
 The full list, with plugin codes and formats, is

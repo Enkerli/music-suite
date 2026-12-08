@@ -1,14 +1,19 @@
-# Consort Next on Apple platforms: DPF's CLAP (the MIDI and the state, without
+# Consort on Apple platforms: DPF's CLAP (the MIDI and the state, without
 # DPF's UI), a window of our own (ConsortGlue.cpp, ConsortPageApple.mm), and
 # clap-wrapper for the formats, as Twirl (twirl-dpf) does:
 #   macOS:  CLAP, VST3, AUv2 (a MIDI processor, aumi)
-#   iPadOS: the AUv3, in an app that is also a standalone Consort Next (-G Xcode)
+#   iPadOS: the AUv3, in an app that is also a standalone Consort (-G Xcode)
 #
 #   cmake -S apple -B build-mac && cmake --build build-mac --config Release
 #   cmake -S apple -B build-ios -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCONSORT_IOS_TEAM=XXXXXXXXXX
 #   cmake --build build-ios --config Release -- -allowProvisioningUpdates
 #
-# The page is plugins/arranger/WebUI/index.html, the JUCE build's own.
+# The page is WebUI/index.html (apps/arranger, built by WebUI/build.mjs).
+#
+# The identity is the JUCE Consort's, which this build replaced (README:
+# "Identity"): the name, the bundle id com.enkerli.arranger, the AU codes
+# aumi Arrg Enke, JUCE's VST3 class id and its AU state key, so sessions saved
+# with the JUCE build open here. The CLAP id is in DistrhoPluginInfo.h.
 # clap-wrapper from a checkout beside music-suite, else fetched (its `next`).
 
 cmake_minimum_required(VERSION 3.21)
@@ -19,18 +24,18 @@ else()
     set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "macOS version")
 endif()
 
-project(ConsortNext VERSION 0.3.0 LANGUAGES C CXX OBJC OBJCXX)
+project(Consort VERSION 0.3.0 LANGUAGES C CXX OBJC OBJCXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 get_filename_component(CONSORT_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
 get_filename_component(SUITE_ROOT "${CONSORT_ROOT}/../.." ABSOLUTE)
 set(DPF "${CONSORT_ROOT}/dpf")
-set(CONSORT_SRC "${CONSORT_ROOT}/plugins/ConsortNext")
+set(CONSORT_SRC "${CONSORT_ROOT}/plugins/Consort")
 
 option(CONSORT_INSTALL "Copy the macOS plug-ins into ~/Library/Audio/Plug-Ins" ON)
 set(CONSORT_IOS_TEAM "" CACHE STRING "Apple team that signs the iPad app")
-set(CONSORT_BUNDLE_ID "com.enkerli.consort-next")
+set(CONSORT_BUNDLE_ID "com.enkerli.arranger")
 
 if(NOT EXISTS "${DPF}/distrho/DistrhoPluginMain.cpp")
     message(FATAL_ERROR "DPF not found at ${DPF}: git submodule update --init --recursive plugins/consort-dpf/dpf")
@@ -47,9 +52,9 @@ else()
 endif()
 
 # ── The page, built in ───────────────────────────────────────────────────────
-set(CONSORT_PAGE "${SUITE_ROOT}/plugins/arranger/WebUI/index.html")
+set(CONSORT_PAGE "${CONSORT_ROOT}/WebUI/index.html")
 if(NOT EXISTS "${CONSORT_PAGE}")
-    message(FATAL_ERROR "Consort's page not found at ${CONSORT_PAGE} (node plugins/arranger/WebUI/build.mjs makes it)")
+    message(FATAL_ERROR "Consort's page not found at ${CONSORT_PAGE} (node plugins/consort-dpf/WebUI/build.mjs makes it)")
 endif()
 add_custom_command(
     OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/consort_page.c"
@@ -61,15 +66,17 @@ add_custom_command(
 # ── The plugin: DPF's CLAP and the window ────────────────────────────────────
 add_library(consort-impl STATIC
     "${DPF}/distrho/DistrhoPluginMain.cpp"
-    "${CONSORT_SRC}/ConsortNextPlugin.cpp"
+    "${CONSORT_SRC}/ConsortPlugin.cpp"
     "${CONSORT_SRC}/ConsortPageApple.mm"
     ConsortGlue.cpp
+    ConsortJuceAUv3.mm
     "${CMAKE_CURRENT_BINARY_DIR}/consort_page.c")
 target_include_directories(consort-impl PRIVATE "${CONSORT_SRC}" "${DPF}/distrho")
 target_compile_definitions(consort-impl PRIVATE CONSORT_APPLE=1 DISTRHO_PLUGIN_TARGET_CLAP=1)
 # DPF's entry, renamed: ConsortGlue.cpp wraps it, and ConsortEntry.cpp is the one exported.
 set_source_files_properties("${DPF}/distrho/DistrhoPluginMain.cpp" PROPERTIES
     COMPILE_DEFINITIONS "clap_entry=consort_dpf_clap_entry")
+set_source_files_properties(ConsortJuceAUv3.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 set_source_files_properties("${CONSORT_SRC}/ConsortPageApple.mm" PROPERTIES COMPILE_OPTIONS "-fobjc-arc"
     COMPILE_DEFINITIONS "CONSORT_APP_BUNDLE_ID=\"${CONSORT_BUNDLE_ID}\"")   # the iPad app's (below)
 target_link_libraries(consort-impl PUBLIC clap clap-wrapper-extensions
@@ -86,7 +93,7 @@ endif()
 make_clapfirst_plugins(
     TARGET_NAME consort
     IMPL_TARGET consort-impl
-    OUTPUT_NAME "Consort Next"
+    OUTPUT_NAME "Consort"
     ENTRY_SOURCE ConsortEntry.cpp
     BUNDLE_IDENTIFIER "${CONSORT_BUNDLE_ID}"
     BUNDLE_VERSION ${PROJECT_VERSION}
@@ -94,10 +101,22 @@ make_clapfirst_plugins(
     PLUGIN_FORMATS ${CONSORT_FORMATS}
     AUV2_MANUFACTURER_NAME "Enkerli"
     AUV2_MANUFACTURER_CODE "Enke"
-    AUV2_SUBTYPE_CODE "Arrn"
+    AUV2_SUBTYPE_CODE "Arrg"
     AUV2_INSTRUMENT_TYPE "aumi")
 
-# ── The iPad's app: holds the AUv3, and is a standalone Consort Next ─────────
+# Sessions the JUCE build saved. The AU keeps its state where JUCE did, under
+# "jucePluginState" (clap-wrapper's JUCE format), and reads it from there. The
+# VST3 has JUCE's class id for Enke/Arrg (its moduleinfo.json said
+# ABCDEF019182FAEB456E6B6541727267). What either hands over is the JUCE
+# session, which ConsortGlue.cpp gives DPF as its own stream.
+# (The iPad's AUv3 reads "jucePluginState" too: ConsortJuceAUv3.mm.)
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    target_compile_definitions(consort_auv2 PRIVATE DICTIONARY_STREAM_FORMAT_JUCE=1)
+    target_compile_options(consort_vst3-clap-wrapper-vst3-lib PRIVATE
+        -DCLAP_VST3_TUID_STRING="ABCDEF019182FAEB456E6B6541727267")
+endif()
+
+# ── The iPad's app: holds the AUv3, and is a standalone Consort ──────────────
 if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
     add_executable(consort_ios_host)
     # ConsortSceneDelegate.m: iPadOS 27 stops apps without a scene at launch.
@@ -106,14 +125,14 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
     target_add_auv3_standalone_ios_wrapper(
         TARGET consort_ios_host
         AUV3_TARGET consort_auv3
-        OUTPUT_NAME "Consort Next"
+        OUTPUT_NAME "Consort"
         BUNDLE_IDENTIFIER "${CONSORT_BUNDLE_ID}"
         BUNDLE_VERSION ${PROJECT_VERSION}
         AU_TYPE "aumi"
-        AU_SUBTYPE "Arrn"
+        AU_SUBTYPE "Arrg"
         AU_MANUFACTURER "Enke"
         DEVELOPMENT_TEAM "${CONSORT_IOS_TEAM}"
-        ICON_ASSET_CATALOG "${CMAKE_CURRENT_SOURCE_DIR}/Assets.xcassets"   # plugins/arranger/Resources/icon.png
+        ICON_ASSET_CATALOG "${CMAKE_CURRENT_SOURCE_DIR}/Assets.xcassets"   # Resources/icon.png
         EXTRA_INFO_PLIST_ENTRIES
             "<key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/><key>UISceneConfigurations</key><dict><key>UIWindowSceneSessionRoleApplication</key><array><dict><key>UISceneConfigurationName</key><string>Default Configuration</string><key>UISceneDelegateClassName</key><string>ConsortSceneDelegate</string></dict></array></dict></dict>")
     # The AUv3 shows Consort's icon too (in AUM and other hosts), as the app does.

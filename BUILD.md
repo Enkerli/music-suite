@@ -103,10 +103,10 @@ are in **§4** below.
   **`rnd-companion`** (the Cymaforma RND Synth companion, `aumi Rndc`),
   **`Flue`** (the Breath Router as a MIDI effect, its panel from
   `examples/breath-router`), and two plug-ins that live in other repos'
-  folders: **Consort** (`plugins/arranger` here) and **Cushion** (`Cushion/`
-  in Vane). And **`twirl-dpf`**, Twirl's plugin without JUCE: DPF, with
-  clap-wrapper for macOS (CLAP/VST3/AUv2) and the iPad (AUv3), built by its
-  own `apple/build.sh`. `suite-build` knows all thirteen (`--list`).
+  folders: **Consort** (`plugins/consort-dpf` here) and **Cushion** (`Cushion/`
+  in Vane). Consort and **`twirl-dpf`** (Twirl) are built without JUCE: DPF,
+  with clap-wrapper for macOS (CLAP/VST3/AUv2) and the iPad (AUv3), each by
+  its own `apple/build.sh`. `suite-build` knows all thirteen (`--list`).
 - **`enkerli-juce`**, the shared CMake foundation, is a submodule of **five**
   of them (Serpe, PitchFold, MIDIcurator, Progression Studio, Suite Workspace).
   **Vane and DrawnQurve reimplement it inline** and so inherit nothing from it —
@@ -394,18 +394,18 @@ What the build tools expect, and how to bend it:
 
 ### 4.0b The plugin in this repo
 
-Consort's plugin (formerly the Arranger's) lives here, in `plugins/arranger`, until it has a
-repo of its own. It finds enkerli-juce as a sibling of music-suite (the
-layout above) and JUCE the usual way. `suite-build consort` builds it (and
-regenerates its committed web UI first); by hand:
+Consort's plugin (formerly the Arranger's) lives here, in `plugins/consort-dpf`, until it has a
+repo of its own. It is built on DPF, not JUCE (until 2026-12-07 a JUCE build in `plugins/arranger`
+had its identity; this one took it over, so old sessions open in it). `suite-build consort` builds it
+(and regenerates its committed page first); by hand, from `music-suite/plugins/consort-dpf`:
 
 ```bash
-cmake -S music-suite/plugins/arranger -B build/arranger -DCMAKE_BUILD_TYPE=Release
-cmake --build build/arranger
+node WebUI/build.mjs      # the page, when apps/arranger changed
+apple/build.sh            # macOS: CLAP, VST3, AUv2, installed in ~/Library/Audio/Plug-Ins
+make && make test         # Linux
 ```
 
-Its README has the rest (the web UI regeneration, headless tests, Linux
-display note).
+Its README has the rest (the iPad, the tests, the identity).
 
 ### 4.1 Build flags
 

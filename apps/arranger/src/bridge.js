@@ -1,14 +1,14 @@
 // Copied from enkerli-juce/web/enkerli-bridge.js (the suite's one JS<->C++ contract).
 // Keep in step with that file; the Consort plugin's own events (consortFreeRun,
 // consortRecord, consortCapture) go through send()/on() and are listed in
-// plugins/arranger/README.md.
+// plugins/consort-dpf/README.md.
 
 /**
  * enkerli-bridge.js — one UI codebase, four environments (CONVENTIONS F7):
  *
  *   - JUCE WebView (plugin): window.__JUCE__ native integration
  *   - DPF shell (plugin):    window.__ENKERLI__, set up by the shell before the
- *                            page's own scripts (enkerli-dpf; Consort Next).
+ *                            page's own scripts (enkerli-dpf; Consort).
  *                            One string channel each way, see DPF wire below.
  *   - Chromium browser:      real WebMIDI for output
  *   - WebKit browser:        no MIDI — UI still fully works (progressive

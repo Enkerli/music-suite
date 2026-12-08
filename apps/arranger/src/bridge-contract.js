@@ -1,8 +1,8 @@
 /**
  * The page ↔ shell contract for Consort, as data (Consort Next refactor brief §4).
  *
- * Frozen for P0: the JUCE shell (plugins/arranger) and the DPF shell
- * (consort-dpf) must both honour exactly these messages. Read from
+ * Frozen for P0: the JUCE shell (plugins/arranger, retired 2026-12-07) and the DPF shell
+ * (plugins/consort-dpf) had to honour exactly these messages; the DPF shell still does. Read from
  * PluginEditor.h, PluginProcessor.h, ExpressionLane.h and this app on
  * 2026-12-06 (music-suite cf3e946). Add messages only with a new entry here;
  * never change a payload's meaning in place.

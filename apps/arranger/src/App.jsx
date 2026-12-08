@@ -48,7 +48,7 @@ import {
 import { MelodySettings, ArrangeSettings, RoleSettings, Setups, PlayedSwitch, ExpressionSettings } from "./SettingsPanel.jsx";
 
 // One page, two homes. In a browser it plays through Web Audio and downloads
-// files. Inside the Consort plugin (plugins/arranger) the same page plays
+// files. Inside the Consort plugin (plugins/consort-dpf) the same page plays
 // through the host instead: the chosen version loops with the DAW's
 // transport, a MIDI channel per part, and auditions play with the host (on
 // the plugin's own clock while it's stopped, unless they wait for its Play);

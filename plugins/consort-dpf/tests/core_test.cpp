@@ -1,9 +1,10 @@
 // Consort's core (core/ConsortCore.hpp), checked as the JUCE build's
-// processor is (plugins/arranger/Tests/ProcessorTests.cpp), case for case,
+// processor was (plugins/arranger/Tests/ProcessorTests.cpp, retired: git history), case for case,
 // plus the page's messages, the session format and the JSON underneath.
 // Build: make -C tests core   (also with sanitizers: core-asan, core-tsan)
 
 #include "../core/ConsortCore.hpp"
+#include "../core/JuceSession.hpp"
 
 #include <atomic>
 #include <cmath>
@@ -184,6 +185,31 @@ static void testPlaybackAndSession()
     r.restoreSession("{\n  \"v\": 1,\n  \"ui\": {\"chords\": \"C\"},\n  \"clip\": " + clip({ note(0, 1, 62, 1) }, 4, true).dump() + "\n}");
     Host h2; h2.playing = true;
     CHECK(Json::parse(r.uiStateJson()).text("chords") == "C" && h2.ons(r, 20).count({ 1, 62 }), "a JUCE build's session reads the same");
+    // ...and as the JUCE build saved it, through the stream DPF's CLAP reads (core/JuceSession.hpp):
+    // VST3 adds JUCE's private data after the session; AU, AUv3 and CLAP give the session alone.
+    const std::string juceSession = "{\"v\":1,\"ui\":{\"chords\":\"F\"},\"clip\":" + clip({ note(0, 1, 65, 1) }, 4, true).dump() + "}";
+    std::string vst3 = juceSession;
+    vst3.append(8, '\0');
+    vst3 += std::string("\x01\x02tree", 6);
+    vst3.append("\x06\0\0\0\0\0\0\0", 8);
+    vst3 += "JUCEPrivateData";
+    for (const std::string& saved : { juceSession, vst3, "\n " + juceSession })
+    {
+        std::string stream;
+        CHECK(consort::sessionFromJuce(saved, stream), "a JUCE state becomes DPF's stream");
+        // DPF's stream: key, value, ... split by NULs; the session is the value after "session".
+        const std::string head = std::string("__dpf_state_begin__\0session\0", 28);
+        CHECK(stream.compare(0, head.size(), head) == 0, "  ...the one state, \"session\"");
+        const std::string value = stream.substr(head.size(), stream.find('\0', head.size()) - head.size());
+        CHECK(value == juceSession, "  ...the session alone, without JUCE's private data");
+        ConsortCore j;
+        j.restoreSession(value);
+        Host h3; h3.playing = true;
+        CHECK(Json::parse(j.uiStateJson()).text("chords") == "F" && h3.ons(j, 20).count({ 1, 65 }), "  ...and it plays");
+    }
+    std::string untouched;
+    CHECK(! consort::sessionFromJuce(std::string("__dpf_state_begin__\0session\0{}\0__dpf_state_end__\0", 49), untouched)
+          && ! consort::sessionFromJuce("", untouched), "DPF's own stream, or nothing, is left alone");
     ConsortCore bad;
     bad.restoreSession("not json");
     CHECK(bad.uiStateJson() == "null" && ! bad.hasKeptClip(), "a damaged session: nothing, and no crash");

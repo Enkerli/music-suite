@@ -62,7 +62,7 @@ naming a sender/target in the protocol.
   quartet, a choir (SATB) or counterlines, each step offering versions; your picks teach a
   taste kept on the device (docs/ARRANGE.md).
   Engines: `@enkerli/melody`, `@enkerli/arrange`. Also a MIDI-effect
-  plugin, `plugins/arranger` (code `Arrg`), the one plugin built in this
+  plugin, `plugins/consort-dpf` (code `Arrg`, on DPF), the one plugin built in this
   repo.
 - **exquisite-fingerings** — fingering builder for isomorphic grid
   instruments (Exquis / Launchpad-style). (App id: `exquisite-fingerings`.)
