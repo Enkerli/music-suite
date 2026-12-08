@@ -59,6 +59,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   leaveOut: {},           // { [sectionId]: [partId, …] }: parts left out (saxes only)
   counter: { lines: [{ position: "above" }, { position: "below" }], beam: 96 },
   degrees: true,          // under each grid: every note's degree over its chord, and its non-chord-tone kind
+  voiceLeading: false,    // on each grid: each part's move at every chord change (packages/arrange/src/voiceleading.ts)
   roles: {},              // { [sectionId]: { [partId]: role } }: what a part does with its notes (voiced when absent)
   roleScale: "key",       // the scale diatonic roles move in: "key" (the chords' major or minor) or a mode on the tonic
   // The shape controls (docs/ARRANGING_SPEC.md §2.5): tension (0.5 = as the taste has it), and space,
@@ -111,6 +112,7 @@ export function sanitizeSettings(s) {
   return {
     versions: Math.round(num(s.versions, 2, 6, d.versions)),
     degrees: s.degrees !== false,
+    voiceLeading: s.voiceLeading === true,
     roles: sanitizeRoles(s.roles),
     mutes: sanitizeMutes(s.mutes),
     shape: {

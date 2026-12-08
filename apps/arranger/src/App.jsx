@@ -26,9 +26,11 @@ import {
   counterVersions, learnCounterChoice, defaultCounterWeights,
   perform, controlEvents, setupMessages, assignMpeChannels, leadIndex, labelLine, applyRoles, adaptiveTuning,
   shapeOf, shapeWords, shapeWeights, shapeCandidateOptions, shapeTies,
+  voiceLeading, voiceLeadingSummary, voiceLeadingSummaryWords, changeWords, applyEdits, sanitizeEdits,
 } from "@enkerli/arrange";
 import { melodyVersions, learnMelodyChoice, learnFromExample, defaultMelodyWeights } from "@enkerli/melody";
 import { chordVersions, learnChordChoice, defaultHarmonyWeights, tonicPc } from "@enkerli/harmonize";
+import ChordEditor from "./ChordEditor.jsx";
 import Grid, { Legend, noteName } from "./Grid.jsx";
 import { play, padNotes, tuned, adaptiveOf, noteCents, soundCents, TUNINGS } from "./audio.js";
 import { midiSchedule, midiOutputs, playMidi, hasWebMidi } from "./midiout.js";
@@ -312,12 +314,19 @@ export default function App() {
   const melody = mPick !== null ? mVersions[mPick]?.melody.notes : null;
   /** The versions as heard: each part in its role (packages/arrange/src/roles/, docs/ROLES.md). aVersions stays as voiced, for learning and the session. */
   const roleMap = TEXTURES[sectionId]?.lines || TEXTURES[sectionId]?.custom ? null : settings.roles[sectionId] ?? null;
-  const shown = useMemo(() => (roleMap
+  const roled = useMemo(() => (roleMap
     ? aVersions.map((v) => ({ ...v, result: applyRoles(v.result, roleMap, {
       frames, ticksPerBeat: TPB, beatsPerBar: bars.barTicks / TPB,
       key: { tonicPc: Math.max(0, TONICS.indexOf(tonic)), mode: settings.roleScale === "key" ? mode : settings.roleScale },
     }) }))
     : aVersions), [aVersions, roleMap, frames, bars.barTicks, tonic, mode, settings.roleScale]);
+  /** Then each version's own edits by chord (ChordEditor, packages/arrange/src/edits.ts): heard, shown, saved and exported. */
+  const shown = useMemo(() => roled.map((v) => (v.edits?.length ? { ...v, result: applyEdits(v.result, v.edits) } : v)), [roled]);
+  /** The version being edited and the chord it is edited at. */
+  const [editing, setEditing] = useState(null);
+  const [editFrame, setEditFrame] = useState(0);
+  const setEdits = (i, edits) => setAVersions((vs) => vs.map((v, k) => (k === i ? { ...v, edits } : v)));
+  const frameAt = (tick) => Math.max(0, frames.findIndex((f) => tick >= f.start && tick < f.end));
   const arrangement = aPick !== null ? shown[aPick]?.result : null;
 
   const pad = (fr = frames) => (withPad ? padNotes(fr).map((n) => ({ ...n, channel: PAD_CHANNEL })) : []);
@@ -553,7 +562,7 @@ export default function App() {
       setMessage(`No versions with these settings (${e.message ?? e}). Allow more voicings or wider ranges, or go back to the default settings.`);
       return;
     }
-    setAVersions(vs); setAPick(null); setALearned(false); setNote(null); restamp("a");
+    setAVersions(vs); setAPick(null); setALearned(false); setNote(null); setEditing(null); restamp("a");
   }
 
   function pickMelody(i) {
@@ -954,6 +963,9 @@ export default function App() {
   const melodyAsPart = (notes) => [{ name: "Melody", notes }];
   const partsOf = (r) => r.parts.map((p) => ({ name: p.part.name, notes: p.notes }));
   /** Each part's notes labelled over the chords (degree, non-chord tone), for the grid's lanes; off: none. */
+  /** Each version's voice leading at its chord changes, when asked for (packages/arrange/src/voiceleading.ts). */
+  const vl = useMemo(() => shown.map((v) => (settings.voiceLeading && !lines && frames.length > 1 ? voiceLeading(partsOf(v.result), frames) : null)),
+    [shown, settings.voiceLeading, lines, frames]); // eslint-disable-line react-hooks/exhaustive-deps
   const degreesOf = (parts, fr) => (settings.degrees && fr?.length ? parts.map((p) => labelLine(p.notes, fr, { ticksPerBeat: TPB })) : undefined);
   const allNotes = (r) => {
     const li = leadIndex(r.parts.map((p) => p.part));
@@ -1018,7 +1030,8 @@ export default function App() {
     const pickIn = (p, list) => (Number.isInteger(p) && p >= 0 && p < list.length ? p : null);
     // Every version, as it was: melodies, arrangements, chord suggestions, and the picks.
     const ms = Array.isArray(s.melodies?.versions) ? s.melodies.versions.filter((v) => Array.isArray(v?.melody?.notes)) : [];
-    const as = Array.isArray(s.arrangements?.versions) ? s.arrangements.versions.filter((v) => Array.isArray(v?.result?.parts)) : [];
+    const as = (Array.isArray(s.arrangements?.versions) ? s.arrangements.versions.filter((v) => Array.isArray(v?.result?.parts)) : [])
+      .map((v) => (v.edits === undefined ? v : { ...v, edits: sanitizeEdits(v.edits) }));
     const cs = Array.isArray(s.chordVersions?.versions) && Array.isArray(s.chordVersions.line?.notes)
       ? s.chordVersions.versions.filter((v) => Array.isArray(v?.suggestion?.frames)) : [];
     if (ms.length) {
@@ -1441,6 +1454,11 @@ export default function App() {
             <input type="checkbox" checked={settings.degrees} onChange={(e) => edit((s) => { s.degrees = e.target.checked; })} /> degrees
           </label>
           {!lines && (
+            <label className="ar-check" title="On each grid: what every part does at each chord change. Dotted: a common tone (the same note, held or struck again). Solid: a step. Bold: a leap. Red: parallel fifths or octaves, or parts crossing. Named moves are written in: 7→3 (the 7th resolves to the next chord's 3rd), 3=7 (the 3rd stays and becomes the 7th), LT (the leading tone rises to the root). Under each grid, the same in words.">
+              <input type="checkbox" checked={settings.voiceLeading} onChange={(e) => edit((s) => { s.voiceLeading = e.target.checked; })} /> voice leading
+            </label>
+          )}
+          {!lines && (
             <label className="ar-field" title="Plain: a triad stays a triad (no 6th or 9th added), and the other parts hold the chord while the melody passes, instead of doubling its passing notes. Jazz: added 6ths and 9ths, tensions, approach chords, the sax soli sound. Auto: plain for tunes from ABC files, jazz otherwise.">
               <span>Harmony in the parts</span>
               <select className="es-control" value={settings.voicing.plain}
@@ -1476,13 +1494,27 @@ export default function App() {
                     <button className="es-btn es-small" onClick={() => pickArrangement(i)} disabled={aPick === i}>
                       {aPick === i ? "Chosen" : "This one"}
                     </button>
+                    {!lines && frames.length > 0 && (
+                      <button className="es-btn es-small" aria-pressed={editing === i} onClick={() => setEditing(editing === i ? null : i)}
+                        title="Change notes chord by chord: a part's degree, a passing note, hold the note before, or rest. Undo any change.">
+                        {editing === i ? "Done editing" : `Edit${v.edits?.length ? ` (${v.edits.length})` : ""}`}
+                      </button>
+                    )}
                     <button className="es-btn es-small" onClick={() => saveMidi(arrangementFile(i))} aria-label={`Save version ${i + 1} as MIDI`}>MIDI</button>
                     <button className="es-btn es-small" onClick={() => saveScore(arrangementScoreFile(i))} aria-label={`Save version ${i + 1} as a score (MusicXML)`}>MusicXML</button>
                     <button className="es-btn es-small" onClick={() => saveSvp(arrangementSvpFile(i))} aria-label={`Save version ${i + 1} for Synthesizer V (.svp)`}>SynthV</button>
                   </div>
                   <Grid parts={partsOf(v.result)} frames={frames} barTicks={bars.barTicks} pickup={sheet?.pickup ?? 0} height={200} label={`Voicing ${i + 1}`}
-                    degrees={degreesOf(partsOf(v.result), frames)} playId={`a${i}`} onSeek={seek}
-                    highlight={aPick === i ? note : null} onPick={aPick === i ? setNote : undefined} />
+                    degrees={degreesOf(partsOf(v.result), frames)} playId={`a${i}`} onSeek={seek} moves={vl[i]}
+                    span={editing === i ? frames[editFrame] : undefined}
+                    highlight={aPick === i && editing !== i ? note : null}
+                    onPick={editing === i ? (t) => setEditFrame(frameAt(t)) : aPick === i ? setNote : undefined} />
+                  {editing === i && (
+                    <ChordEditor result={v.result} written={roled[i].result} frames={frames} frame={Math.min(editFrame, frames.length - 1)} onFrame={setEditFrame}
+                      edits={v.edits ?? []} onEdits={(e) => setEdits(i, e)} barTicks={bars.barTicks} pickup={sheet?.pickup ?? 0}
+                      labels={frames.length ? partsOf(v.result).map((p) => labelLine(p.notes, frames, { ticksPerBeat: TPB })) : undefined} />
+                  )}
+                  {vl[i] && <VoiceLeadingWords changes={vl[i]} names={partsOf(v.result).map((p) => p.name)} />}
                 </li>
               ))}
             </ol>
@@ -1615,5 +1647,17 @@ function Readings({ frames, tuning }) {
         </span>
       ))}
     </p>
+  );
+}
+
+/** A version's voice leading in words: counted in the summary, a line per chord change when opened. */
+function VoiceLeadingWords({ changes, names }) {
+  return (
+    <details className="ar-vl-words">
+      <summary className="ar-note">Voice leading: {voiceLeadingSummaryWords(voiceLeadingSummary(changes))}</summary>
+      <ol className="ar-vl-list">
+        {changes.map((c, k) => <li key={k} className={c.warnings.length ? "ar-vl-warned" : undefined}>{changeWords(c, names)}</li>)}
+      </ol>
+    </details>
   );
 }

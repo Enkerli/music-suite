@@ -16,3 +16,5 @@ export * from "./roles/index.js";
 export * from "./beatfit.js";
 export * from "./tune.js";
 export * from "./shape.js";
+export * from "./voiceleading.js";
+export * from "./edits.js";

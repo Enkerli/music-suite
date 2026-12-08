@@ -82,6 +82,13 @@ class id is DPF's, not JUCE's. Sessions saved with **Consort Next** (`Arrn`,
   page's sound, the plugin's host playback and auditions, MIDI out) and never
   the notes: saved files keep every part. Mutes are kept per texture with the
   settings, so a session brings them back (docs/ARRANGING_SPEC.md §5).
+- **Voice leading and edits by chord.** *Voice leading* draws each part's
+  move at every chord change on the grids (common tone, step, leap, named
+  moves such as 7→3, warnings for parallels and crossings), and says it in
+  words underneath. *Edit* on a version opens a chord-by-chord editor: change
+  a part's note to another degree, a step, a passing note, the note before
+  held over, or a rest; every change is listed and can be undone. Edits are
+  heard, exported and saved with the session (docs/ARRANGING_SPEC.md §4).
 - **Played, not only written** (docs/CONSORT_EXPRESSION.md). With *Played*
   on the page, the notes come with swing, accents, the melody over the
   other parts and microtiming, and each part's channel carries its own pitch
