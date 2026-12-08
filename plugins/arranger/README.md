@@ -37,6 +37,10 @@ one channel per part, ready for your own instruments.
   finds its beat, snaps it to the grid and reports the timing error. With *Keep
   the singer's tuning* and *Played*, the melody's channel bends to each note's
   own cents.
+- **Tunes from ABC tune books** (docs/CONSORT_ABC.md). Step 1's *Open ABC tunes*
+  lists every tune in one or more `.abc` files, to search by title, key, metre,
+  rhythm or book, or to take at random. The tune picked becomes the lead sheet:
+  its melody, key, metre and chords, or chords suggested when it has none.
 - **Auditions follow the host.** Play on a version sends it to the host
   instead of the page's own sound. While the host plays, the audition is
   locked to its beats: the clip's first beat falls on the host's beat 0, so

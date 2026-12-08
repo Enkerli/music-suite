@@ -44,6 +44,7 @@ import {
   recordChoice, effectiveWeights, lineAndChords, type PreferenceModel,
 } from "@enkerli/arrange";
 import { isZip, readLeadsheet, unzipMxl, writeScore, type Clef, type Leadsheet } from "@enkerli/musicxml";
+import { abcTuneMatches, listAbcTunes, readAbcTune } from "@enkerli/abc";
 import { inflateRawSync } from "node:zlib";
 import {
   generateMelody, melodyVersions, learnFromExample, defaultMelodyWeights, FORMS, type FormName,
@@ -118,7 +119,7 @@ const USAGE = `msuite <command> …\n  --version                      which buil
                                         (the line on top), a barbershop quartet (the line in the
                                         lead, under the tenor) or a choir (SATB, the line in the
                                         soprano), a track each; --line is note:beats, r for a rest
-  arrange --leadsheet song.mxl [--section …] [-o out.mid] [--musicxml out.musicxml] [--credit "<text>"]
+  arrange --leadsheet song.mxl|tunes.abc [--tune X|words] [--section …] [-o out.mid] [--musicxml out.musicxml] [--credit "<text>"]
                                         a lead sheet in MusicXML (.mxl or .musicxml: the melody and
                                         its chord symbols, repeats played out) instead of --chords and
                                         a line; --musicxml writes the arrangement as a score, each
@@ -132,7 +133,7 @@ const USAGE = `msuite <command> …\n  --version                      which buil
                                         against the melody, each with its own rhythm; the melody
                                         and each line get a track
   counter --choose K --versions-file stem.versions.json --model counter-taste.json
-  chords (--melody line.mid | --line "Eb5:1 D5:1 …" | --leadsheet song.mxl) [--key Eb|Cm] [--style contemporary|functional]
+  chords (--melody line.mid | --line "Eb5:1 D5:1 …" | --leadsheet song.mxl|tunes.abc [--tune X|words]) [--key Eb|Cm] [--style contemporary|functional]
          [--palette triads|sevenths|all] [--rhythm bar|half|beat] [--beats-per-bar N] [--model chord-taste.json]
          [--explain] [-o chords.mid] [--bpm N] [--versions N [--seed N]] [--arrange soli.mid [--section …]] [--json]
                                         chords for a melody (docs/HARMONIZE.md): bar notation out, ready for
@@ -244,8 +245,23 @@ const one = (a: Args, n: string): string | undefined => a.flags.get(n)?.[0];
 
 /** A melody from --melody file.mid or --line "Eb5:1 D5:1 r:1 …" (note:beats, r for a rest). */
 /** A lead sheet from a .mxl (zipped) or .musicxml / .xml file. */
-function readLeadsheetFile(path: string, tpb: number): Leadsheet {
+/**
+ * A lead sheet from a file: MusicXML (.musicxml, .xml, .mxl) or a tune from an
+ * ABC tune book (.abc). In a book, `tune` picks one: its X: number, or words
+ * from its title (the first tune by default).
+ */
+function readLeadsheetFile(path: string, tpb: number, tune?: string): Leadsheet {
   const bytes = new Uint8Array(readFileSync(path));
+  if (/\.abc$/i.test(path)) {
+    let text: string;
+    try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch { text = new TextDecoder("latin1").decode(bytes); }
+    const tunes = listAbcTunes(text);
+    if (!tunes.length) throw new Error(`${path}: no tunes in ABC`);
+    const pick = tune === undefined ? tunes[0] : tunes.find((t) => t.x === tune) ?? tunes.find((t) => abcTuneMatches(t, tune));
+    if (!pick) throw new Error(`${path}: no tune is X:${tune} or has "${tune}" in its title (${tunes.length} tunes)`);
+    if (tunes.length > 1) console.log(`${path}: X:${pick.x} ${pick.title} (of ${tunes.length} tunes; --tune picks another)`);
+    return readAbcTune(pick.text, { ticksPerBeat: tpb });
+  }
   const xml = isZip(bytes) ? unzipMxl(bytes, (d) => new Uint8Array(inflateRawSync(d))) : new TextDecoder().decode(bytes);
   return readLeadsheet(xml, { ticksPerBeat: tpb });
 }
@@ -1186,7 +1202,7 @@ async function main(): Promise<number> {
       let melody: MelodyNote[];
       let frames: Frame[];
       if (leadsheetPath) {
-        leadsheet = readLeadsheetFile(leadsheetPath, tpb);
+        leadsheet = readLeadsheetFile(leadsheetPath, tpb, one(args, "tune"));
         for (const w of leadsheet.warnings) console.log(`arrange: ${leadsheetPath}: ${w}`);
         const last = leadsheet.measures[leadsheet.measures.length - 1];
         frames = framesFromChordTimes(leadsheet.harmonies, last ? last.startTick + last.lengthTicks : 0);
@@ -1370,7 +1386,7 @@ async function main(): Promise<number> {
       let melody: MelodyNote[];
       let sheetFrames: Frame[] | undefined;
       if (sheetPath) {
-        leadsheet = readLeadsheetFile(sheetPath, tpb);
+        leadsheet = readLeadsheetFile(sheetPath, tpb, one(args, "tune"));
         for (const w of leadsheet.warnings) console.error(`chords: ${sheetPath}: ${w}`);
         melody = leadsheet.notes;
         if (!melody.length) throw new Error(`chords: ${sheetPath} has no melody notes`);

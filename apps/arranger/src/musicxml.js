@@ -42,7 +42,11 @@ export function fifthsOf(pc, mode) {
  *   harmonies, notes, warnings, bars (the chords as step 1's text) }
  */
 export function readSheet(bytes, { ticksPerBeat = 480 } = {}) {
-  const ls = readLeadsheet(musicXmlText(bytes), { ticksPerBeat });
+  return sheetOf(readLeadsheet(musicXmlText(bytes), { ticksPerBeat }));
+}
+
+/** A sheet from a lead sheet as the readers give it (MusicXML's, or an ABC tune's). */
+export function sheetOf(ls) {
   const last = ls.measures[ls.measures.length - 1];
   const endTick = Math.max(last ? last.startTick + last.lengthTicks : 0, ...ls.notes.map((n) => n.startTick + n.durationTicks));
   const sheet = {

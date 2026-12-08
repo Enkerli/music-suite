@@ -14,19 +14,20 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@enkerli/theory": "*",
-    "@enkerli/midi": "*",
-    "@enkerli/protocol": "*",
-    "@enkerli/upi": "*",
-    "@enkerli/control": "*",
-    "@enkerli/proggen": "*",
+    "@enkerli/abc": "*",
     "@enkerli/accompaniment": "*",
-    "@enkerli/voice-routing": "*",
-    "@enkerli/drumsynth": "*",
-    "@enkerli/rnd": "*",
     "@enkerli/arrange": "*",
+    "@enkerli/control": "*",
+    "@enkerli/drumsynth": "*",
+    "@enkerli/harmonize": "*",
     "@enkerli/melody": "*",
+    "@enkerli/midi": "*",
     "@enkerli/musicxml": "*",
-    "@enkerli/harmonize": "*"
+    "@enkerli/proggen": "*",
+    "@enkerli/protocol": "*",
+    "@enkerli/rnd": "*",
+    "@enkerli/theory": "*",
+    "@enkerli/upi": "*",
+    "@enkerli/voice-routing": "*"
   }
 }

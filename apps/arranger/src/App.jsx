@@ -36,6 +36,7 @@ import { playhead, follow, fromTick, pluginTick } from "./playhead.js";
 import { makeZip } from "./zip.js";
 import { svpTracks, SYNTHV_VOICES } from "./synthv.js";
 import { svpLines, svpLine, singerMap, isSvpName } from "./svp-import.js";
+import { ABC_ACCEPT, ABC_PATTERNS, isAbcName, addAbcFile, searchAbc, abcTuneLine, readAbcSheet, randomTune } from "./abc.js";
 import {
   readSheet, framesFor, exactFrames, clipBars, tonicPcOf, arrangementScore, leadsheetScore,
   MUSICXML_ACCEPT, MUSICXML_PATTERNS, isMusicXmlName,
@@ -64,6 +65,8 @@ const LINE_ACCEPT = ".mid,.midi,.svp,audio/midi", LINE_PATTERNS = "*.mid;*.midi;
 const TPB = 480;
 const TONICS = ["C", "D♭", "D", "E♭", "E", "F", "G♭", "G", "A♭", "A", "B♭", "B"];
 const ASCII_TONIC = (t) => t.replace("♭", "b");
+/** How many tunes the ABC list shows at once. */
+const ABC_SHOWN = 60;
 // The storage keys keep the Arranger's names, so tastes taught before the rename stay.
 const STORE = { melody: "arranger.melody-taste", arrange: "arranger.arrange-taste", counter: "arranger.counter-taste", harmonize: "arranger.chord-taste" };
 const KINDS = Object.keys(STORE);
@@ -136,11 +139,15 @@ function save(name, data, type) {
 }
 
 /** A file picker: an <input type=file> in a browser, the host's native dialog in the plugin. */
-function FileButton({ label, accept, patterns, onFile }) {
+function FileButton({ label, accept, patterns, onFile, multiple = false }) {
   if (!inPlugin) {
     return (
       <label className="es-btn ar-file">{label}
-        <input type="file" accept={accept} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) onFile(f); }} />
+        <input type="file" accept={accept} multiple={multiple} onChange={(e) => {
+          const files = [...(e.target.files ?? [])];
+          e.target.value = "";
+          for (const f of multiple ? files : files.slice(0, 1)) onFile(f);
+        }} />
       </label>
     );
   }
@@ -267,6 +274,21 @@ export default function App() {
   const [dragging, setDragging] = useState(false);
   // A SynthV project with more than one track of notes, waiting for one to be picked: { name, project, tracks, then }.
   const [svpChoice, setSvpChoice] = useState(null);
+  // ABC tune books opened in step 1: the tunes, the search, the one picked.
+  const [abcBook, setAbcBook] = useState([]);
+  const [abcQuery, setAbcQuery] = useState("");
+  const [abcPick, setAbcPick] = useState(null);
+  const abcMatches = useMemo(() => searchAbc(abcBook, abcQuery), [abcBook, abcQuery]);
+  // The tunes shown: the first ones that match, with the one picked kept in sight at the top.
+  const abcShown = useMemo(() => {
+    const first = abcMatches.slice(0, ABC_SHOWN);
+    const picked = abcPick && !first.some((t) => t.id === abcPick) && abcMatches.find((t) => t.id === abcPick);
+    return picked ? [picked, ...first.slice(0, ABC_SHOWN - 1)] : first;
+  }, [abcMatches, abcPick]);
+  // The tune picked (at random, say) scrolled into view in the list, when it is shown.
+  useEffect(() => {
+    if (abcPick) document.querySelector('.ar-abc-tune[aria-pressed="true"]')?.scrollIntoView({ block: "nearest" });
+  }, [abcPick]);
   const edit = (fn) => setSettings((s) => { const n = structuredClone(s); fn(n); return sanitizeSettings(n); });
   const restamp = (k) => setStamps((st) => ({ ...st, [k]: nextStamp(st[k]) }));
 
@@ -630,9 +652,33 @@ export default function App() {
     let sh;
     try { sh = readSheet(new Uint8Array(await file.arrayBuffer()), { ticksPerBeat: TPB }); }
     catch (e) { setMessage(`${file.name}: couldn't read it as MusicXML (${e.message ?? e}).`); return; }
-    const name = sh.title || file.name.replace(/\.[^.]+$/, "");
+    takeSheet(sh, file.name);
+  }
+
+  // ── ABC tune books: every tune listed, searched, picked (or picked at random) ──
+  async function openAbc(file) {
+    const { book: tunes, added } = addAbcFile([], file.name, new Uint8Array(await file.arrayBuffer()));
+    if (!added) { setMessage(`${file.name} has no tunes in ABC (an X: line, a K: line, then notes).`); return; }
+    setAbcBook((b) => [...b.filter((t) => t.file !== file.name), ...tunes]);
+    if (added === 1 && !abcBook.length) { pickAbc(tunes[0]); return; }
+    setMessage(`${file.name}: ${added} tune${added === 1 ? "" : "s"} added to the list in step 1. Search them, pick one, or take one at random.`);
+  }
+
+  function pickAbc(tune) {
+    if (!tune) return;
+    let sh;
+    try { sh = readAbcSheet(tune, { ticksPerBeat: TPB }); }
+    catch (e) { setMessage(`${tune.title} (${tune.file}): couldn't read it (${e.message ?? e}).`); return; }
+    if (!sh.title) sh.title = tune.title;
+    setAbcPick(tune.id);
+    takeSheet(sh, tune.file);
+  }
+
+  /** A lead sheet read from a file (MusicXML, or an ABC tune): its melody, chords, key, metre, tempo and pickup. */
+  function takeSheet(sh, fileName) {
+    const name = sh.title || fileName.replace(/\.[^.]+$/, "");
     sh.title = name;
-    if (!sh.notes.length) { setMessage(`${file.name} has no melody notes in its first part.`); return; }
+    if (!sh.notes.length) { setMessage(`${fileName} has no melody notes in its first part.`); return; }
     stop();
     const t = TONICS[tonicPcOf(sh.key)];
     setSheet(sh); setTonic(t); setMode(sh.key.mode);
@@ -1062,17 +1108,20 @@ export default function App() {
       onDragOver={(e) => { if ([...(e.dataTransfer?.types ?? [])].includes("Files")) { e.preventDefault(); setDragging(true); } }}
       onDragLeave={(e) => { if (e.currentTarget === e.target) setDragging(false); }}
       onDrop={(e) => {
-        const f = e.dataTransfer?.files?.[0];
-        if (!f) return;
+        const files = [...(e.dataTransfer?.files ?? [])];
+        if (!files.length) return;
         e.preventDefault(); setDragging(false);
-        if (isMusicXmlName(f.name)) openSheet(f);
-        else setMessage(`${f.name}: drop a lead sheet in MusicXML (.musicxml, .xml or .mxl) here.`);
+        const abc = files.filter((f) => isAbcName(f.name));
+        const xml = files.find((f) => isMusicXmlName(f.name));
+        abc.forEach((f) => openAbc(f));
+        if (xml) openSheet(xml);
+        if (!abc.length && !xml) setMessage(`${files[0].name}: drop a lead sheet in MusicXML (.musicxml, .xml or .mxl) or tunes in ABC (.abc) here.`);
       }}>
       <header className="ar-head">
         <div>
           <p className="es-eyebrow">Music suite</p>
           <h2 className="ar-title">Consort</h2>
-          <p className="ar-sub">Chords, then a melody, then saxes, a barbershop quartet, a choir, or lines against it. Or a melody first, and chords suggested for it. Pick the version you like at each step: the picks teach it your taste. Every version can be saved as MIDI as soon as it's made, and arrangements as scores (MusicXML). A lead sheet in MusicXML brings its melody and chords: open one in step 1{inPlugin ? "" : " or drop it on the page"}.</p>
+          <p className="ar-sub">Chords, then a melody, then saxes, a barbershop quartet, a choir, or lines against it. Or a melody first, and chords suggested for it. Pick the version you like at each step: the picks teach it your taste. Every version can be saved as MIDI as soon as it's made, and arrangements as scores (MusicXML). A lead sheet in MusicXML, or a tune from an ABC tune book, brings its melody and chords: open one in step 1{inPlugin ? "" : " or drop it on the page"}.</p>
           {inPlugin && (
             <p className="ar-note" role="status">
               {host && host.bpm > 0 ? `Host: ${Math.round(host.bpm)} BPM, ${host.playing ? "playing" : "stopped"}. ` : host ? "No host transport here: Play uses the tempo below. " : ""}
@@ -1128,13 +1177,43 @@ export default function App() {
           </label>
           <button className="es-btn" onClick={newProgression}>New progression</button>
           <FileButton label="Open a lead sheet (MusicXML)" accept={MUSICXML_ACCEPT} patterns={MUSICXML_PATTERNS} onFile={openSheet} />
+          <FileButton label={abcBook.length ? "Add ABC tunes" : "Open ABC tunes"} accept={ABC_ACCEPT} patterns={ABC_PATTERNS} onFile={openAbc} multiple />
           <button className="es-btn" disabled={!frames.length} onClick={() => saveMidi(chordsFile())}>Save chords (MIDI)</button>
         </div>
+        {abcBook.length > 0 && (
+          <div className="ar-abc" role="group" aria-labelledby="abc-head">
+            <div className="ar-row">
+              <label className="ar-field ar-grow">
+                <span id="abc-head">ABC tunes: {abcQuery ? `${abcMatches.length} of ${abcBook.length}` : abcBook.length} from {[...new Set(abcBook.map((t) => t.file))].join(", ")}</span>
+                <input type="search" className="es-control" value={abcQuery} placeholder="Search: title, key, metre, rhythm, book…"
+                  aria-label="Search the ABC tunes" onChange={(e) => setAbcQuery(e.target.value)} />
+              </label>
+              <button className="es-btn" disabled={!abcMatches.length} onClick={() => pickAbc(randomTune(abcMatches, abcPick))}>
+                {abcQuery ? "A random one of these" : "A random tune"}
+              </button>
+              <button className="es-btn es-small" onClick={() => { setAbcBook([]); setAbcQuery(""); setAbcPick(null); }}>Close the list</button>
+            </div>
+            {abcMatches.length ? (
+              <ul className="ar-abc-list">
+                {abcShown.map((t) => (
+                  <li key={t.id}>
+                    <button className="ar-abc-tune" aria-pressed={abcPick === t.id} onClick={() => pickAbc(t)}>
+                      <span className="ar-abc-title">{t.title}</span> <span className="ar-abc-line">{abcTuneLine(t)}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : <p className="ar-note">No tune matches every word of the search.</p>}
+            {abcMatches.length > ABC_SHOWN && <p className="ar-note">The first {ABC_SHOWN} are shown: add a word to the search to narrow them, or take one at random.</p>}
+          </div>
+        )}
         {sheet && (
           <p className="ar-note">
-            From <strong>{sheet.title}</strong>{sheet.composer ? ` (${sheet.composer})` : ""}: {sheet.time.beats}/{sheet.time.beatType}
+            From <strong>{sheet.title}</strong>{sheet.composer ? ` (${sheet.composer})` : ""}: {sheet.time.beats}/{sheet.time.beatType}{sheet.modeName ? `, in ${sheet.modeName} (played as ${sheet.key.mode})` : ""}
             {sheet.pickup ? `, a pickup of ${pickupWords(sheet)}` : ""}.{" "}
-            {exact
+            {!sheet.bars && !chords.trim()
+              ? "It has no chord symbols: pick one of the chord versions suggested below, or type bars."
+              : exact
               ? "The chords sit where the file puts them; edit the bars and they're spread evenly in each bar instead."
               : <>The bars are edited, so each one's chords are spread evenly. <button type="button" className="es-btn es-small" onClick={() => editChords(sheet.bars)}>The file's chords again</button></>}
           </p>
@@ -1144,7 +1223,7 @@ export default function App() {
             <ul>{sheet.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>
           </details>
         )}
-        {parsed.error && <p className="ar-error" role="alert">{parsed.error}</p>}
+        {parsed.error && !(sheet && !chords.trim()) && <p className="ar-error" role="alert">{parsed.error}</p>}
         {!parsed.error && <p className="ar-note ar-mono">{frames.map((f) => f.chord.symbol).join("  ·  ")}</p>}
         {!parsed.error && tuning !== "equal" && !adaptiveOf(tuning) && <Readings frames={frames} tuning={tuning} />}
         <div className="ar-row">

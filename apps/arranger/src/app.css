@@ -87,3 +87,15 @@ details.ar-note ul { margin: var(--es-space-1) 0 0; padding-left: 1.2em; }
 .ar-grid-deg-tension { fill: var(--es-fg-2); }
 .ar-grid-deg-nct { fill: var(--es-accent); font-weight: 600; }
 .ar-grid-nct-note { stroke: var(--es-fg); stroke-width: 1.5; stroke-dasharray: 3 2; }
+
+/* ABC tune books in step 1: a searchable list of tunes */
+.ar-abc { margin-block: 0.5rem; }
+.ar-abc-list { list-style: none; margin: 0.25rem 0 0; padding: 0; max-height: 18rem; overflow-y: auto; display: grid; gap: 2px;
+  border: 1px solid var(--es-border); border-radius: var(--es-radius-md); }
+.ar-abc-tune { display: block; width: 100%; text-align: start; padding: 0.4rem 0.6rem; min-height: 44px; border: 0; background: transparent;
+  color: inherit; font: inherit; cursor: pointer; }
+.ar-abc-tune:hover { background: var(--es-bg-raised); }
+.ar-abc-tune[aria-pressed="true"] { background: var(--es-bg-sunken); box-shadow: inset 3px 0 0 var(--es-accent); }
+.ar-abc-tune:focus-visible { outline: 2px solid var(--es-focus-ring); outline-offset: -2px; }
+.ar-abc-title { font-weight: 600; }
+.ar-abc-line { color: var(--es-fg-muted); font-size: 0.9em; }
