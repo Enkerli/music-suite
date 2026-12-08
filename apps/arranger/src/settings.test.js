@@ -77,3 +77,11 @@ describe("harmony in the parts", () => {
     expect(sanitizeSettings({ voicing: { plain: "loud" } }).voicing.plain).toBe("auto");
   });
 });
+
+describe("shape controls", () => {
+  it("default to the taste as it is, and stay within 0-1", () => {
+    expect(sanitizeSettings({}).shape).toEqual({ tension: 0.5, space: 0, independence: 0, holds: 0 });
+    expect(sanitizeSettings({ shape: { tension: 3, space: -1, independence: 0.4, holds: "x" } }).shape)
+      .toEqual({ tension: 1, space: 0, independence: 0.4, holds: 0 });
+  });
+});

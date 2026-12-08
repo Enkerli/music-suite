@@ -61,6 +61,9 @@ export const DEFAULT_SETTINGS = Object.freeze({
   degrees: true,          // under each grid: every note's degree over its chord, and its non-chord-tone kind
   roles: {},              // { [sectionId]: { [partId]: role } }: what a part does with its notes (voiced when absent)
   roleScale: "key",       // the scale diatonic roles move in: "key" (the chords' major or minor) or a mode on the tonic
+  // The shape controls (docs/ARRANGING_SPEC.md §2.5): tension (0.5 = as the taste has it), and space,
+  // independence from the melody's motion and holds (0 = off). Sections and quartets; not counterlines.
+  shape: { tension: 0.5, space: 0, independence: 0, holds: 0 },
   mutes: {},              // { [sectionId]: { [part name]: "mute" | "solo" } }: what is heard (no note changes)
   // Synthesizer V projects (.svp): the voice database every part sings with, and any part's own (by part name).
   synthv: { voice: "Choir Voices #1", parts: {} },
@@ -110,6 +113,10 @@ export function sanitizeSettings(s) {
     degrees: s.degrees !== false,
     roles: sanitizeRoles(s.roles),
     mutes: sanitizeMutes(s.mutes),
+    shape: {
+      tension: num(s.shape?.tension, 0, 1, 0.5), space: num(s.shape?.space, 0, 1, 0),
+      independence: num(s.shape?.independence, 0, 1, 0), holds: num(s.shape?.holds, 0, 1, 0),
+    },
     roleScale: ROLE_MODES.includes(s.roleScale) && s.roleScale !== "major" && s.roleScale !== "minor" ? s.roleScale : "key",
     melody: {
       form: FORM_CHOICES[m.form] ? m.form : "auto",

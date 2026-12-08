@@ -82,6 +82,22 @@ A new pitch kind, `line`, has a role write a line rather than take one from the 
 - **Entries:** voices may come in one after another at a phrase start (the brief's staggered entries).
 
 ### 2.5 The sliders
+
+**Built 2026-12-08, a first set** (to be streamlined with the design pass): *Shape* in step 3, with
+Tension, Space, Independence and Held notes. They add weights to the search (`shapeWeights`,
+`packages/arrange/src/shape.ts`): a note outside the chord (`outsideChord`), a resting part (`rests`), a part
+moving the melody's way (`withLead`), a part staying on its note (`held`, then tied). Turning tension down
+also offers plain triads. Under each version, `shapeOf` gives its shape in numbers. On a test tune, with
+the five saxes:
+- Independence at full: parts moving with the melody, 84% → 50%;
+- Tension down: notes outside the chord more than halved;
+- Space at full: about half the parts resting.
+
+The quartet and the choir always sing in four, so Space does nothing there; their tension barely moves,
+since they keep to the chord already. These measure the voicing, before the roles change its rhythm.
+Herd (§2.1) is measured but not shown yet.
+
+Originally proposed:
 The brief's three sliders (voice movement, rhythmic independence, texture density) gain a fourth, **space**.
 Each moves the weights of the rules above and shows which ones. So the herd number and the space number move
 when the slider moves, and the trace says why.

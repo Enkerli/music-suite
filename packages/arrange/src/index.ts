@@ -15,3 +15,4 @@ export * from "./pulse.js";
 export * from "./roles/index.js";
 export * from "./beatfit.js";
 export * from "./tune.js";
+export * from "./shape.js";

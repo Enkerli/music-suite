@@ -25,6 +25,7 @@ import {
   createPreferenceModel, parsePreferenceModel, serializePreferenceModel, effectiveWeights, SECTIONS, sectionStyle,
   counterVersions, learnCounterChoice, defaultCounterWeights,
   perform, controlEvents, setupMessages, assignMpeChannels, leadIndex, labelLine, applyRoles, adaptiveTuning,
+  shapeOf, shapeWords, shapeWeights, shapeCandidateOptions, shapeTies,
 } from "@enkerli/arrange";
 import { melodyVersions, learnMelodyChoice, learnFromExample, defaultMelodyWeights } from "@enkerli/melody";
 import { chordVersions, learnChordChoice, defaultHarmonyWeights, tonicPc } from "@enkerli/harmonize";
@@ -45,7 +46,7 @@ import {
   DEFAULT_SETTINGS, sanitizeSettings, sectionFor, withEmphasis, candidateOptions,
   loadSetups, saveSetups, mergeSetups, stampOf, fileName, snapTick, heardNotes, plainHarmony,
 } from "./settings.js";
-import { MelodySettings, ArrangeSettings, RoleSettings, Setups, PlayedSwitch, ExpressionSettings } from "./SettingsPanel.jsx";
+import { MelodySettings, ArrangeSettings, ShapeControls, RoleSettings, Setups, PlayedSwitch, ExpressionSettings } from "./SettingsPanel.jsx";
 
 // One page, two homes. In a browser it plays through Web Audio and downloads
 // files. Inside the Consort plugin (plugins/consort-dpf) the same page plays
@@ -541,8 +542,9 @@ export default function App() {
         const style = sectionStyle(parts);
         vs = arrangeVersions(notes, fr, {
           count: st.versions, seed: s, ticksPerBeat: TPB, section: parts,
-          weights: withEmphasis(effectiveWeights(arrangeModel, defaultWeights()), st.voicing),
-          candidates: { style, ...candidateOptions(st.voicing, style, fromAbcNow.current) },
+          weights: shapeWeights(withEmphasis(effectiveWeights(arrangeModel, defaultWeights()), st.voicing), st.shape),
+          candidates: { style, ...candidateOptions(st.voicing, style, fromAbcNow.current), ...shapeCandidateOptions(st.shape) },
+          tie: shapeTies(st.shape),
           fitLead: st.voicing.fitLead, anticipation: st.voicing.anticipation,
         });
       }
@@ -1043,6 +1045,17 @@ export default function App() {
   // is still playing, and leave it be until it stops.
   const auditionOn = !host || (host.audition ?? "off") !== "off";
   const performKey = JSON.stringify(settings.perform);
+
+  // A move of a shape control makes the versions again (after the slider settles), when there are some.
+  const shapeKey = JSON.stringify(settings.shape);
+  const lastShape = useRef(shapeKey);
+  useEffect(() => {
+    if (lastShape.current === shapeKey) return undefined;
+    lastShape.current = shapeKey;
+    if (!melody || !aVersions.length || linesOf(sectionId)) return undefined;
+    const t = setTimeout(() => voice(melody), 350);
+    return () => clearTimeout(t);
+  }, [shapeKey]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!inPlugin || !hydrated || playing || recording || auditionOn) return;
     if (chosen?.length) sendClip(chosen, true);
@@ -1441,6 +1454,7 @@ export default function App() {
           <Legend names={partNames} states={partStates} onState={setPartState} />
         </div>
         <p className="ar-note">{texture.note}</p>
+        {!lines && <ShapeControls settings={settings} edit={edit} />}
         <ArrangeSettings sectionId={sectionId} lines={lines} settings={settings} edit={edit} />
         {!lines && <RoleSettings sectionId={sectionId} parts={section} settings={settings} edit={edit} tonic={tonic} mode={mode} />}
         {!melody && <p className="ar-note">Choose a melody first.</p>}
@@ -1454,7 +1468,8 @@ export default function App() {
                 <li key={i} className={`ar-version${aPick === i ? " ar-picked" : ""}`}>
                   <div className="ar-version-head">
                     <span className="es-num">{i + 1}</span>
-                    <span className="ar-note">{Object.entries(v.result.trace.summary.techniques).map(([k, n]) => `${k} ${n}`).join(", ")}</span>
+                    <span className="ar-note">{Object.entries(v.result.trace.summary.techniques).map(([k, n]) => `${k} ${n}`).join(", ")}
+                      {!lines && aVersions[i] && frames.length > 0 && <><br /><span className="ar-shape-words">{shapeWords(shapeOf(aVersions[i].result, frames))}</span></>}</span>
                     <button className="es-btn es-small" onClick={() => toggle(`a${i}`, allNotes(v.result))} aria-pressed={playing === `a${i}`}>
                       {playing === `a${i}` ? "Stop" : "Play"}
                     </button>

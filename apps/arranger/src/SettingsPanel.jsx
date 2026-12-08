@@ -20,6 +20,37 @@ function Pitch({ label, value, onChange, min = 24, max = 96 }) {
   );
 }
 
+/**
+ * The shape controls, in step 3 (docs/ARRANGING_SPEC.md §2.5, §3.2). Each moves rules of the search, and the
+ * numbers under each version say what came of it.
+ */
+export function ShapeControls({ settings, edit }) {
+  const sh = settings.shape;
+  const pc = (x) => `${Math.round(x * 100)}%`;
+  const tension = (x) => (x === 0.5 ? "as it comes" : x < 0.5 ? `calmer (${pc(1 - 2 * x)})` : `tenser (${pc(2 * x - 1)})`);
+  const amount = (x) => (x === 0 ? "off" : pc(x));
+  return (
+    <fieldset className="ar-shape">
+      <legend>Shape</legend>
+      <div className="ar-row">
+        <Slider label="Tension" value={sh.tension} min={0} max={1} step={0.05} show={tension}
+          onChange={(x) => edit((s) => { s.shape.tension = x; })} />
+        <Slider label="Space (parts resting)" value={sh.space} min={0} max={1} step={0.05} show={amount}
+          onChange={(x) => edit((s) => { s.shape.space = x; })} />
+        <Slider label="Independence (against the melody's motion)" value={sh.independence} min={0} max={1} step={0.05} show={amount}
+          onChange={(x) => edit((s) => { s.shape.independence = x; })} />
+        <Slider label="Held notes" value={sh.holds} min={0} max={1} step={0.05} show={amount}
+          onChange={(x) => edit((s) => { s.shape.holds = x; })} />
+      </div>
+      <p className="ar-note">
+        Tension: calmer keeps the parts on chord notes (plain triads on offer), tenser looks for notes outside the chord.
+        Space lets parts rest (the saxes; a quartet and a choir always sing in four). Independence makes the parts move
+        against the melody or stay put; held notes keep a part on its note, tied. The versions are made again as you move one.
+      </p>
+    </fieldset>
+  );
+}
+
 function Slider({ label, value, min, max, step, onChange, show = (v) => v }) {
   return (
     <label className="ar-field ar-slider">
