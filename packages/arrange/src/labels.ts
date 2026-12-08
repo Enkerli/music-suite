@@ -149,23 +149,84 @@ const NATURAL = [0, 2, 4, 5, 7, 9, 11];
 const ACC: Record<number, string> = { [-2]: "𝄫", [-1]: "♭", 0: "", 1: "♯", 2: "𝄪" };
 const FLATS = ["C", "D♭", "D", "E♭", "E", "F", "G♭", "G", "A♭", "A", "B♭", "B"];
 
+const MODES: Record<string, number[]> = {
+  major: [0, 2, 4, 5, 7, 9, 11], ionian: [0, 2, 4, 5, 7, 9, 11], minor: [0, 2, 3, 5, 7, 8, 10], aeolian: [0, 2, 3, 5, 7, 8, 10],
+  dorian: [0, 2, 3, 5, 7, 9, 10], phrygian: [0, 1, 3, 5, 7, 8, 10], lydian: [0, 2, 4, 6, 7, 9, 11],
+  mixolydian: [0, 2, 4, 5, 7, 9, 10], locrian: [0, 1, 3, 5, 6, 8, 10],
+};
+
+/** A key to spell in: its tonic's pitch class and its mode (major, minor, dorian…). */
+export interface SpellKey { tonicPc: number; mode: string }
+
 /**
- * A pitch spelled from its chord: the letter its degree gives counting up from the root's letter, then
- * the accidental that makes the pitch. Over Dm7 a major seventh is C♯4, not D♭4; over A7 the 3rd is C♯,
- * over E♭7 it is G; over G7 a ♯9 is A♯, its ♭9 A♭. Without a chord (or one whose symbol doesn't start
- * with a letter), flats.
+ * A key's scale as spelled pitch classes: [letter index, accidental] per degree, the tonic spelled with
+ * the fewest accidentals over the scale (C♯ minor, not D♭ minor; E♭ major, not D♯). A tie (G♭ or F♯
+ * major) goes to flats.
  */
-export function spellOver(pitch: number, chord: Chord | undefined, octave = true): string {
-  const flat = () => `${FLATS[mod12(pitch)]}${octave ? Math.floor(pitch / 12) - 1 : ""}`;
-  const m = chord && /^([A-G])/.exec(chord.symbol);
-  if (!chord || !m) return flat();
-  const deg = degreeOf(pitch, chord).degree;
-  const num = deg === "R" ? 1 : Number(/\d+/.exec(deg)?.[0] ?? NaN);
-  if (!Number.isFinite(num)) return flat();
-  const li = (LETTERS.indexOf(m[1]!) + num - 1) % 7;
-  let acc = mod12(pitch) - NATURAL[li]!;
+export function keyScale(key: SpellKey): { letter: number; acc: number; pc: number }[] {
+  const steps = MODES[key.mode.toLowerCase()] ?? MODES.major!;
+  let best: { letter: number; acc: number; pc: number }[] | null = null, bestCost = Infinity;
+  for (let l = 0; l < 7; l++) {
+    let acc = mod12(key.tonicPc) - NATURAL[l]!;
+    if (acc > 6) acc -= 12;
+    if (acc < -6) acc += 12;
+    if (Math.abs(acc) > 1) continue;
+    const scale = steps.map((st, i) => {
+      const letter = (l + i) % 7, pc = mod12(key.tonicPc + st);
+      let a = pc - NATURAL[letter]!;
+      if (a > 6) a -= 12;
+      if (a < -6) a += 12;
+      return { letter, acc: a, pc };
+    });
+    if (scale.some((d) => Math.abs(d.acc) > 2)) continue;
+    const cost = scale.reduce((c, d) => c + Math.abs(d.acc), 0) + (acc > 0 ? 0.5 : 0);
+    if (cost < bestCost) { best = scale; bestCost = cost; }
+  }
+  return best ?? steps.map((st) => ({ letter: 0, acc: 0, pc: mod12(key.tonicPc + st) }));
+}
+
+const spelled = (pitch: number, letter: number, octave: boolean): string | null => {
+  let acc = mod12(pitch) - NATURAL[letter]!;
   if (acc > 6) acc -= 12;
   if (acc < -6) acc += 12;
-  if (Math.abs(acc) > 2) return flat();
-  return `${LETTERS[li]}${ACC[acc]}${octave ? Math.floor((pitch - acc) / 12) - 1 : ""}`;
+  if (Math.abs(acc) > 2) return null;
+  return `${LETTERS[letter]}${ACC[acc]}${octave ? Math.floor((pitch - acc) / 12) - 1 : ""}`;
+};
+
+/**
+ * A pitch spelled from its chord and its key.
+ * - A chord tone is spelled from the chord: the letter its degree gives counting up from the root's
+ *   letter, then the accidental that makes the pitch. Over A7 in C, the 3rd is C♯; over E7 in A minor,
+ *   G♯; over E♭7, G.
+ * - Any other note that is in the key takes the key's letter: in C, a passing note over A7 between C♯
+ *   and E is D; in E♭, an A♭ over B♭7 is A♭ (not G♯).
+ * - A note in neither is spelled from the chord too (over Dm7, a major seventh is C♯; over G7 a ♯9 is
+ *   A♯, its ♭9 A♭), or, with no chord, from the key's side: sharps in a sharp key, flats in a flat one.
+ * Without either, flats.
+ */
+export function spellOver(pitch: number, chord: Chord | undefined, key?: SpellKey, octave = true): string {
+  const flat = () => `${FLATS[mod12(pitch)]}${octave ? Math.floor(pitch / 12) - 1 : ""}`;
+  const m = chord && /^([A-G])/.exec(chord.symbol);
+  const fromChord = (): string | null => {
+    if (!chord || !m) return null;
+    const deg = degreeOf(pitch, chord).degree;
+    const num = deg === "R" ? 1 : Number(/\d+/.exec(deg)?.[0] ?? NaN);
+    if (!Number.isFinite(num)) return null;
+    return spelled(pitch, (LETTERS.indexOf(m[1]!) + num - 1) % 7, octave);
+  };
+  if (chord && m && degreeOf(pitch, chord).chordTone) return fromChord() ?? flat();
+  if (key) {
+    const scale = keyScale(key);
+    const d = scale.find((x) => x.pc === mod12(pitch));
+    if (d) return spelled(pitch, d.letter, octave) ?? flat();
+    const viaChord = fromChord();
+    if (viaChord) return viaChord;
+    // Sharps in a sharp key, flats in a flat one; with neither (C, A minor, D dorian), the usual
+    // C♯ E♭ F♯ G♯ B♭.
+    const sum = scale.reduce((c, x) => c + x.acc, 0);
+    const sharp = sum > 0 || (sum === 0 && [1, 6, 8].includes(mod12(pitch)));
+    const near = scale.find((x) => x.pc === mod12(pitch + (sharp ? -1 : 1)));
+    return (near && spelled(pitch, near.letter, octave)) ?? flat();
+  }
+  return fromChord() ?? flat();
 }

@@ -326,6 +326,8 @@ export default function App() {
   const [editing, setEditing] = useState(null);
   const [editFrame, setEditFrame] = useState(0);
   const setEdits = (i, edits) => setAVersions((vs) => vs.map((v, k) => (k === i ? { ...v, edits } : v)));
+  /** The key notes are spelled in (spellOver: the key's letters, chord tones by the chord). */
+  const spellKey = useMemo(() => ({ tonicPc: Math.max(0, TONICS.indexOf(tonic)), mode }), [tonic, mode]);
   const chordAt = (tick) => frames.find((f) => tick >= f.start && tick < f.end)?.chord;
   const frameAt = (tick) => Math.max(0, frames.findIndex((f) => tick >= f.start && tick < f.end));
   const arrangement = aPick !== null ? shown[aPick]?.result : null;
@@ -1417,7 +1419,7 @@ export default function App() {
                 </button>
                 <button className="es-btn es-small" onClick={() => saveMidi(melodyFile(i))} aria-label={`Save melody ${LETTER(i)} as MIDI`}>MIDI</button>
               </div>
-              <Grid parts={melodyAsPart(v.melody.notes)} frames={frames} barTicks={bars.barTicks} pickup={sheet?.pickup ?? 0} height={110}
+              <Grid parts={melodyAsPart(v.melody.notes)} frames={frames} barTicks={bars.barTicks} pickup={sheet?.pickup ?? 0} height={110} spellKey={spellKey}
                 degrees={degreesOf(melodyAsPart(v.melody.notes), frames)} playId={`m${i}`} onSeek={seek}
                 label={`Melody ${String.fromCharCode(65 + i)}: ${v.melody.notes.map((n) => noteName(n.pitch)).join(" ")}`} />
             </li>
@@ -1507,12 +1509,12 @@ export default function App() {
                   </div>
                   <Grid parts={partsOf(v.result)} frames={frames} barTicks={bars.barTicks} pickup={sheet?.pickup ?? 0} height={200} label={`Voicing ${i + 1}`}
                     degrees={degreesOf(partsOf(v.result), frames)} playId={`a${i}`} onSeek={seek} moves={vl[i]}
-                    span={editing === i ? frames[editFrame] : undefined}
+                    span={editing === i ? frames[editFrame] : undefined} spellKey={spellKey}
                     highlight={aPick === i && editing !== i ? note : null}
                     onPick={editing === i ? (t) => setEditFrame(frameAt(t)) : aPick === i ? setNote : undefined} />
                   {editing === i && (
                     <ChordEditor result={v.result} written={roled[i].result} frames={frames} frame={Math.min(editFrame, frames.length - 1)} onFrame={setEditFrame}
-                      edits={v.edits ?? []} onEdits={(e) => setEdits(i, e)} barTicks={bars.barTicks} pickup={sheet?.pickup ?? 0}
+                      edits={v.edits ?? []} onEdits={(e) => setEdits(i, e)} barTicks={bars.barTicks} pickup={sheet?.pickup ?? 0} spellKey={spellKey}
                       labels={frames.length ? partsOf(v.result).map((p) => labelLine(p.notes, frames, { ticksPerBeat: TPB })) : undefined} />
                   )}
                   {vl[i] && <VoiceLeadingWords changes={vl[i]} names={partsOf(v.result).map((p) => p.name)} />}
@@ -1526,9 +1528,9 @@ export default function App() {
                 <ol className="ar-trace">
                   {trace.map((t) => (
                     <li key={t.index} className={current === t ? "ar-current" : ""} onClick={() => setNote(t.tick)}>
-                      <span className="ar-mono">{t.chord} · {t.lead >= 0 ? spellOver(t.lead, chordAt(t.tick)) : "rest"}</span>
+                      <span className="ar-mono">{t.chord} · {t.lead >= 0 ? spellOver(t.lead, chordAt(t.tick), spellKey) : "rest"}</span>
                       <strong>{t.technique}</strong>
-                      <span className="ar-mono">{t.notes.map((n) => (n === null ? "rest" : spellOver(n, chordAt(t.tick)))).join(" ")}</span>
+                      <span className="ar-mono">{t.notes.map((n) => (n === null ? "rest" : spellOver(n, chordAt(t.tick), spellKey))).join(" ")}</span>
                       <span>{t.why}{t.runnerUp ? `; chosen over ${t.runnerUp.technique} because it ${t.runnerUp.decidedBy}` : ""}</span>
                     </li>
                   ))}

@@ -36,7 +36,7 @@ export const noteName = (n) => `${NAMES[((n % 12) + 12) % 12]}${Math.floor(n / 1
  *           playId?: string, onSeek?: (tick:number, final:boolean)=>void,
  *           degrees?: ({degree,chordTone,nct,chord}|null)[][] }} props   (labelLine's, a list per part)
  */
-export default function Grid({ parts, frames, ticksPerBeat = 480, beatsPerBar = 4, barTicks, pickup = 0, height = 180, label, highlight = null, onPick, degrees, playId, onSeek, moves, span }) {
+export default function Grid({ parts, frames, ticksPerBeat = 480, beatsPerBar = 4, barTicks, pickup = 0, height = 180, label, highlight = null, onPick, degrees, playId, onSeek, moves, span, spellKey }) {
   const all = parts.flatMap((p) => p.notes);
   if (!all.length) return null;
   const end = Math.max(frames[frames.length - 1]?.end ?? 0, ...all.map((n) => n.startTick + n.durationTicks));
@@ -49,7 +49,7 @@ export default function Grid({ parts, frames, ticksPerBeat = 480, beatsPerBar = 
   height = gridH + lanes;
   const x = (t) => left + (t / end) * (W - left - 4);
   /** A note's name spelled from the chord it starts in (C♯ over Dm7, not D♭). */
-  const spell = (n) => spellOver(n.pitch, frames.find((f) => n.startTick >= f.start && n.startTick < f.end)?.chord);
+  const spell = (n) => spellOver(n.pitch, frames.find((f) => n.startTick >= f.start && n.startTick < f.end)?.chord, spellKey);
   const row = (gridH - top - 4) / (hi - lo + 1);
   const y = (p) => top + (hi - p) * row;
   // Bar lines: a lead sheet's own bar length, after its pickup (if any).
