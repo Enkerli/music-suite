@@ -129,11 +129,26 @@ from John Chambers' books (not the private scores, not The Session):
   chord suggestions do not.
 - **The pickup.** The pickup is read, but check that the first chord lands on the first full bar and not
   under the pickup.
+- **Non-chord tones under simple chords** (Alex, 2026-12-08). The "contemporary" chords played a part,
+  but some of the tension came over simple chords, and those tense notes were non-chord tones. The block
+  arranger is the likely source.
+  - A lead note that is neither a chord tone nor a tension of its chord gets an **approach** voicing
+    (`candidates.ts`: approach-chromatic, -diatonic, -dominant, -diminished): the next voicing a half step
+    or a scale step away, or a diminished chord.
+  - So every voice takes a non-chord tone at once, under every passing note of the lead.
+  - In a sax soli that is idiomatic. In a reel, where every other eighth note passes, it fills the tune with
+    chromatic parallel non-chord tones from the first bar. The same move also makes the texture
+    homophonic (§1).
+  - To check: count the approach voicings and the non-chord tones per beat (`labelLine`) on a Chambers
+    tune, against the same tune with approaches left out.
 
 Proposed fix: a **trad profile**, chosen automatically when the tune comes from ABC (or picked by hand).
 It uses:
 - triads and open fifths;
 - tension level "consonant";
+- **holding under passing tones:** when the lead passes or neighbours, the other voices hold the chord
+  (oblique motion) instead of taking an approach voicing. Approaches stay for the places that want them
+  (a chromatic lead into a chord change, a cadence), and the tension level (§3.2) sets how often;
 - the tune's own mode for chords and voicings;
 - functional or modal chord suggestions;
 - the turlutte feel offered rather than imposed.
@@ -190,10 +205,53 @@ The data policy (PLAN_2027 §3.1.1) holds throughout:
 - Public-domain sources, like Chambers' books with their basses, can ship as fixtures.
 - The Session is never read.
 
-## 7. Order, each step judged by ear
+## 7. Feel that learns from more examples
 
-1. **Mute and solo** (small, §5).
-2. **The ABC diagnosis and a trad profile** (§3.4). It answers a complaint heard now, on public-domain
+**Where it stands.** The turlutte feel (`FEELS.turlutte`: swing 1.38, lilt 1, drift 1, timing 0.6) came
+from three excerpts, through voice-to-MIDI transcriptions. Alex doubts it drew the right conclusions
+(2026-12-08), and he is right to:
+- three excerpts are few;
+- one swing ratio for the whole tune hides how the timing varies by beat and by tempo;
+- "lilt" and "drift" are constructs made up for those excerpts, not measured against other singers;
+- nobody has yet set the feel next to a recording of the same tune and compared them by ear.
+
+**What is wanted:** a feel that adapts as more examples come in, rather than four numbers fixed once.
+
+**A feel as a learned profile, with its examples.**
+- **Measured per metric position, not as one swing number:** for each position in the bar (each eighth or
+  sixteenth), the mean and spread of how early or late it lands, how long notes there last (articulation),
+  and how loud they are (accent). Swing is then what the profile shows, not an input.
+- **By tempo:** swing and lilt often shrink as the tempo rises. The profile keeps its tempo range, and
+  examples at different tempos form a curve rather than an average.
+- **With its sources:** each example is listed (title, performer, where it is kept), and so is its weight and
+  the number of notes it gave. Fair-dealing examples stay local and the profile keeps only numbers
+  (PLAN_2027 §3.1.1).
+- **Updated, not replaced:** adding an example updates running means and spreads, so a profile grows from 3
+  examples to 30 without being rebuilt. Each example can be switched off, or marked "not this style".
+- **With a confidence:** a position with few notes falls back toward straight time, so a thin profile plays
+  safe.
+
+**Where examples come from.**
+- Converted takes: the .svp import already keeps where each note was sung (`asSung`). A "learn the feel from
+  this take" button adds the take to a profile.
+- MIDI performances (played, not quantized) and MusicXML with no timing are told apart: only played timing
+  teaches a feel.
+- Later, pitch tracking and stem splitting (PLAN_2027 §3.1).
+
+**Checking it.**
+- Leave one example out, play the same tune with the profile, and compare its timing with the example
+  left out.
+- Then by ear: the recording, Consort's version with the learned feel, and the same with today's fixed feel,
+  side by side.
+
+**A first step:** re-measure the three turlutte excerpts as profiles per position, show them next to the
+fixed numbers, and let Alex hear both before anything replaces `FEELS.turlutte`.
+
+## 8. Order, each step judged by ear
+
+1. **Mute and solo** (small, §5). *Done 2026-12-08, #125.*
+2. **The ABC diagnosis and a trad profile** (§3.4): first, approaches and non-chord tones counted on a
+   public-domain tune. It answers a complaint heard now, on public-domain
    tunes.
 3. **The metrics, shown with each version** (§2.1, §3.1). Everything after this depends on them, and they
    help legibility.
@@ -201,14 +259,17 @@ The data policy (PLAN_2027 §3.1.1) holds throughout:
 5. **The `line` role and the herd rule** (§2.2, §2.3), then space and the texture plan (§2.4), then the
    sliders (§2.5).
 6. **Note edits through degrees** (§4).
-7. **Learning from arrangements** (§6), first on one Chambers book with basses, then on Alex's own scores,
+7. **Feel profiles** (§7), starting by re-measuring the turlutte excerpts. This can run alongside the rest,
+   since it touches only `perform`.
+8. **Learning from arrangements** (§6), first on one Chambers book with basses, then on Alex's own scores,
    locally.
 
-## 8. Questions for Alex
+## 9. Questions for Alex
 
 - **Tension:** should tension be one slider (level) with a fixed shape, or a level and a shape (for
   example, "build up through the tune")?
 - **Playing out:** which recordings or arrangements do this best, as the first reference?
 - **Edits:** are degree changes, the runner-up and hold/rest enough, or is moving a note in time needed too?
+- **Feel:** which recordings, beyond the three turlutte excerpts, should a feel profile learn from first?
 - **Learning:** which arrangement should come first? Ideally one where the voices are independent in the way
   Consort's are not.
