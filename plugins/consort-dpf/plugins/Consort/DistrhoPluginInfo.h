@@ -1,25 +1,27 @@
 /*
- * Consort Next: Consort (music-suite's arranger) on DPF. The page
- * (apps/arranger, the same one-file build as the JUCE plugin's
- * plugins/arranger/WebUI/index.html) in a web view, and a pure MIDI effect
+ * Consort (music-suite's arranger) on DPF. The page (apps/arranger, built into
+ * WebUI/index.html) in a web view, and a pure MIDI effect
  * that plays the chosen version with the host (core/ConsortCore.hpp).
  *
- * Its own identity for now, so it installs beside the JUCE Consort
- * (Enke/Arrg, com.enkerli.arranger) and the two can be compared in the same
- * host. Taking over Consort's identity is a separate step (README).
+ * It has the JUCE Consort's identity, which it replaces: the name, the AU
+ * codes Enke/Arrg, the CLAP id com.enkerli.arranger, the JUCE VST3 class id
+ * (apple/CMakeLists.txt) and the Linux LV2 URI. So sessions saved with the
+ * JUCE build open in it, and an installed JUCE Consort is replaced, not
+ * doubled (README: "Identity").
  */
 
 #ifndef DISTRHO_PLUGIN_INFO_H_INCLUDED
 #define DISTRHO_PLUGIN_INFO_H_INCLUDED
 
 #define DISTRHO_PLUGIN_BRAND   "Enkerli"
-#define DISTRHO_PLUGIN_NAME    "Consort Next"
-#define DISTRHO_PLUGIN_URI     "https://github.com/Enkerli/music-suite/tree/main/plugins/consort-dpf"
-#define DISTRHO_PLUGIN_CLAP_ID "com.enkerli.consort-next"
+#define DISTRHO_PLUGIN_NAME    "Consort"
+// The JUCE build's LV2 URI (enkerli-juce's default for its target, Consort).
+#define DISTRHO_PLUGIN_URI     "https://enkerli.com/plugins/Consort"
+#define DISTRHO_PLUGIN_CLAP_ID "com.enkerli.arranger"
 
-// AU codes as the JUCE plugins' (manufacturer Enke), a new subtype.
+// The JUCE Consort's AU codes (it kept the Arranger's).
 #define DISTRHO_PLUGIN_BRAND_ID  Enke
-#define DISTRHO_PLUGIN_UNIQUE_ID Arrn
+#define DISTRHO_PLUGIN_UNIQUE_ID Arrg
 
 // On Apple platforms (apple/: clap-wrapper's CLAP, VST3, AUv2 and AUv3, the
 // iPad's included), the window is the wrapper's: apple/ConsortGlue.cpp adds
@@ -35,7 +37,7 @@
 // An AU MIDI processor (aumi) needs an output bus: hosts such as AUM fail to
 // initialize one without (OSStatus -10875). JUCE gives every MIDI effect a stereo
 // output in AU and AUv3; clap-wrapper does so for AUv2 but not for AUv3. So on the
-// iPad, Consort Next has a silent stereo output (run() clears it).
+// iPad, Consort has a silent stereo output (run() clears it).
 #if defined(__APPLE__)
 # include <TargetConditionals.h>
 #endif

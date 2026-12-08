@@ -1,12 +1,12 @@
-# Consort Next: Consort on DPF (plugins/consort-dpf). Linux: DPF's own JACK, LV2, CLAP and VST3, the core
+# Consort on DPF (plugins/consort-dpf), with the JUCE Consort's identity (the JUCE build is retired). Linux: DPF's own JACK, LV2, CLAP and VST3, the core
 # tests (plain, ASan/UBSan, TSan) and the built CLAP through a minimal host. macOS: DPF's CLAP wrapped by
 # clap-wrapper (CLAP, VST3, AUv2 aumi), and the same host test on that CLAP.
 name: consort-dpf
 on:
   push:
-    paths: [ "plugins/consort-dpf/**", "plugins/arranger/WebUI/index.html", ".github/workflows/consort-dpf.yml" ]
+    paths: [ "plugins/consort-dpf/**", ".github/workflows/consort-dpf.yml" ]
   pull_request:
-    paths: [ "plugins/consort-dpf/**", "plugins/arranger/WebUI/index.html", ".github/workflows/consort-dpf.yml" ]
+    paths: [ "plugins/consort-dpf/**", ".github/workflows/consort-dpf.yml" ]
   workflow_dispatch:
 
 jobs:
@@ -27,7 +27,7 @@ jobs:
         run: make test
       - uses: actions/upload-artifact@v4
         with:
-          name: consort-next-linux
+          name: consort-linux
           path: plugins/consort-dpf/bin/
 
   macos:
@@ -47,4 +47,4 @@ jobs:
       - name: Test
         run: |
           make test-core
-          make -C tests clap CLAP="../build-mac/Consort Next.clap/Contents/MacOS/Consort Next"
+          make -C tests clap CLAP="../build-mac/Consort.clap/Contents/MacOS/Consort"

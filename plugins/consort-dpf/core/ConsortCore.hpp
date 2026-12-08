@@ -2,7 +2,7 @@
  * ConsortCore: everything the Consort plugin does, without a framework, so
  * the DPF plugin is a thin shell and the tests drive the same code a host
  * does. A port of the JUCE build's ConsortProcessor and ConsortEditor
- * (plugins/arranger/Source), message for message
+ * (plugins/arranger/Source, retired 2026-12-07: see the git history), message for message
  * (apps/arranger/src/bridge-contract.js):
  *
  *   - plays the chosen version as a host-synced looping clip, a MIDI channel

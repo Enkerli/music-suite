@@ -1,5 +1,5 @@
 /*
- * Consort Next: Consort on DPF (DistrhoPluginInfo.h says what it is).
+ * Consort on DPF (DistrhoPluginInfo.h says what it is).
  *
  * A thin shell around core/ConsortCore.hpp, which does what the JUCE build's
  * processor and editor did: this file only connects it to DPF (the host's
@@ -33,22 +33,22 @@
 
 START_NAMESPACE_DISTRHO
 
-class ConsortNextPlugin : public Plugin,
+class ConsortPlugin : public Plugin,
                           public ConsortPage::Listener,
                           public ConsortPageAccess,
                           public consort::Shell
 {
 public:
-    ConsortNextPlugin()
+    ConsortPlugin()
         : Plugin(0, 0, 1), // no parameters, no programs, one state: the session
-          fAlive(std::make_shared<ConsortNextPlugin*>(this))
+          fAlive(std::make_shared<ConsortPlugin*>(this))
     {
 #ifdef CONSORT_APPLE
         consortLastCreated() = this;
 #endif
     }
 
-    ~ConsortNextPlugin() override
+    ~ConsortPlugin() override
     {
         *fAlive = nullptr; // a file picker still open must not call back into a plugin that's gone
         closePage();
@@ -58,7 +58,7 @@ protected:
    /* --------------------------------------------------------------------------------------------------------
     * Information */
 
-    const char* getLabel() const override { return "ConsortNext"; }
+    const char* getLabel() const override { return "Consort"; }
     const char* getDescription() const override
     {
         return "Chords, a melody, then a sax soli, a barbershop quartet, a choir or counterlines: "
@@ -238,9 +238,9 @@ protected:
         ConsortPage* const page = fLive.load();
         if (page == nullptr)
             return;
-        const std::shared_ptr<ConsortNextPlugin*> alive = fAlive;
+        const std::shared_ptr<ConsortPlugin*> alive = fAlive;
         page->openFile(patterns, [alive](const std::string& name, const std::vector<uint8_t>& bytes) {
-            if (ConsortNextPlugin* const self = *alive)
+            if (ConsortPlugin* const self = *alive)
                 self->emit("fileOpened", consort::ConsortCore::fileOpenedPayload(name, bytes));
         });
     }
@@ -285,7 +285,7 @@ private:
     std::mutex fPageMutex;
     std::unique_ptr<ConsortPage> fPage;          // the window's thread (open, close)
     std::atomic<ConsortPage*> fLive { nullptr }; // the same, for the page's own thread
-    const std::shared_ptr<ConsortNextPlugin*> fAlive;
+    const std::shared_ptr<ConsortPlugin*> fAlive;
     uint32_t fIdleCount = 0;
 
     void closePage()
@@ -324,12 +324,12 @@ private:
 #endif
     }
 
-    DISTRHO_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ConsortNextPlugin)
+    DISTRHO_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ConsortPlugin)
 };
 
 Plugin* createPlugin()
 {
-    return new ConsortNextPlugin();
+    return new ConsortPlugin();
 }
 
 END_NAMESPACE_DISTRHO

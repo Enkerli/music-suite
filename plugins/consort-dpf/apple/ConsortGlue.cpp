@@ -14,12 +14,18 @@
  * (get_extension, to add the GUI; destroy, to forget it), so DPF sees its own
  * pointers throughout. The plugin behind each one is the one DPF made inside
  * create_plugin (consortLastCreated, ConsortShared.hpp).
+ *
+ * The state extension is wrapped too: Consort has the JUCE build's identity,
+ * so hosts hand it sessions the JUCE build saved, which DPF can't read as they
+ * are. Those become DPF's stream first (core/JuceSession.hpp); DPF's own
+ * stream goes through untouched, and saving is DPF's alone.
  */
 
 #include <clap/clap.h>
 
 #include <TargetConditionals.h>
 
+#include <algorithm>
 #include <cstring>
 #include <map>
 #include <mutex>
@@ -29,8 +35,10 @@
 #define CONSORT_APPLE 1
 #endif
 #include "ConsortShared.hpp"
+#include "../core/JuceSession.hpp"
 
 extern "C" const clap_plugin_entry_t consort_dpf_clap_entry;
+void consortReadJuceAUv3State(); // ConsortJuceAUv3.mm
 
 namespace {
 
@@ -51,6 +59,7 @@ std::map<const void*, Instance> gInstances;   // by DPF's plugin_data
 const clap_plugin_factory_t* gDpfFactory = nullptr;
 const void* (CLAP_ABI* gDpfGetExtension)(const clap_plugin_t*, const char*) = nullptr;
 void (CLAP_ABI* gDpfDestroy)(const clap_plugin_t*) = nullptr;
+const clap_plugin_state_t* gDpfState = nullptr;
 
 Instance* instanceOf(const clap_plugin_t* const plugin)
 {
@@ -152,12 +161,56 @@ const clap_plugin_gui_t kGui = {
     guiSuggestTitle, guiShow, guiHide,
 };
 
+// ── The state: sessions the JUCE build saved, read too ────────────────────
+
+struct Bytes {
+    const std::string* data;
+    std::size_t at;
+};
+
+int64_t CLAP_ABI bytesRead(const clap_istream_t* const stream, void* const buffer, const uint64_t size)
+{
+    Bytes* const b = static_cast<Bytes*>(stream->ctx);
+    const std::size_t n = std::min<std::size_t>(static_cast<std::size_t>(size), b->data->size() - b->at);
+    std::memcpy(buffer, b->data->data() + b->at, n);
+    b->at += n;
+    return static_cast<int64_t>(n);
+}
+
+bool CLAP_ABI stateSave(const clap_plugin_t* const plugin, const clap_ostream_t* const stream)
+{
+    return gDpfState->save(plugin, stream);
+}
+
+bool CLAP_ABI stateLoad(const clap_plugin_t* const plugin, const clap_istream_t* const stream)
+{
+    std::string saved;
+    char block[4096];
+    for (int64_t n; (n = stream->read(stream, block, sizeof(block))) != 0;)
+    {
+        if (n < 0)
+            return false;
+        saved.append(block, static_cast<std::size_t>(n));
+    }
+    std::string dpf;
+    Bytes bytes { consort::sessionFromJuce(saved, dpf) ? &dpf : &saved, 0 };
+    const clap_istream_t in { &bytes, bytesRead };
+    return gDpfState->load(plugin, &in);
+}
+
+const clap_plugin_state_t kState = { stateSave, stateLoad };
+
 // ── DPF's plugins, wrapped ─────────────────────────────────────────────────
 
 const void* CLAP_ABI pluginGetExtension(const clap_plugin_t* const plugin, const char* const id)
 {
     if (id != nullptr && std::strcmp(id, CLAP_EXT_GUI) == 0)
         return &kGui;
+    if (id != nullptr && std::strcmp(id, CLAP_EXT_STATE) == 0)
+    {
+        gDpfState = static_cast<const clap_plugin_state_t*>(gDpfGetExtension(plugin, id));
+        return gDpfState != nullptr ? &kState : nullptr;
+    }
     return gDpfGetExtension(plugin, id);
 }
 
@@ -204,6 +257,7 @@ const clap_plugin_t* CLAP_ABI factoryCreate(const clap_plugin_factory_t*, const 
 {
     if (! dpfReady())
         return nullptr;
+    consortReadJuceAUv3State();
     consortLastCreated() = nullptr;
     const clap_plugin_t* const plugin = gDpfFactory->create_plugin(gDpfFactory, host, id);
     if (plugin == nullptr)

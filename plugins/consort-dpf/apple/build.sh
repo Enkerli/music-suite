@@ -1,5 +1,5 @@
 #!/bin/bash
-# Consort Next on Apple platforms, in one go (apple/CMakeLists.txt does the work).
+# Consort on Apple platforms, in one go (apple/CMakeLists.txt does the work).
 #
 #   apple/build.sh                macOS: CLAP, VST3, AUv2, installed in ~/Library/Audio/Plug-Ins
 #   apple/build.sh --no-install   macOS, built only (build-mac/)
@@ -8,7 +8,7 @@
 # For --ios: IOS_TEAM (or CONSORT_IOS_TEAM), the Apple team that signs it, and
 # IPAD, the iPad's name or UDID (xcrun devicectl list devices); without IPAD,
 # or with --no-install, the app is built only (build-ios/Release-iphoneos).
-# enkerli-juce's tools/suite-build runs this for `consort-next`.
+# enkerli-juce's tools/suite-build runs this for `consort`.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -27,14 +27,14 @@ die() { echo "FAIL: $*" >&2; exit 1; }
 
 if [ $IOS = 0 ]; then
   B="$ROOT/build-mac"; mkdir -p "$B"
-  echo "== Consort Next for macOS"
+  echo "== Consort for macOS"
   cmake -S "$ROOT/apple" -B "$B" -DCMAKE_BUILD_TYPE=Release -DCONSORT_INSTALL=$([ $INSTALL = 1 ] && echo ON || echo OFF) \
         > "$B/configure.log" 2>&1 || die "configure failed (see $B/configure.log)"
   cmake --build "$B" --config Release -j "$(sysctl -n hw.ncpu)" > "$B/build.log" 2>&1 || die "build failed (see $B/build.log)"
   # The AUv2 just changed: have macOS look at it again.
   if [ $INSTALL = 1 ]; then
     killall -9 AudioComponentRegistrar 2>/dev/null || true
-    echo "  installed Consort Next.clap, Consort Next.vst3, Consort Next.component"
+    echo "  installed Consort.clap, Consort.vst3, Consort.component"
   fi
   exit 0
 fi
@@ -42,18 +42,18 @@ fi
 TEAM="${IOS_TEAM:-${CONSORT_IOS_TEAM:-}}"
 [ -n "$TEAM" ] || die "--ios needs IOS_TEAM (the Apple team that signs the app)"
 B="$ROOT/build-ios"; mkdir -p "$B"
-echo "== Consort Next for iPadOS (team $TEAM)"
+echo "== Consort for iPadOS (team $TEAM)"
 cmake -S "$ROOT/apple" -B "$B" -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCONSORT_IOS_TEAM="$TEAM" \
       > "$B/configure.log" 2>&1 || die "configure failed (see $B/configure.log)"
-xcodebuild -project "$B/ConsortNext.xcodeproj" -target consort_ios_host -configuration Release -sdk iphoneos \
+xcodebuild -project "$B/Consort.xcodeproj" -target consort_ios_host -configuration Release -sdk iphoneos \
            -allowProvisioningUpdates DEVELOPMENT_TEAM="$TEAM" > "$B/build.log" 2>&1 || die "xcodebuild failed (see $B/build.log)"
-APP="$B/Release-iphoneos/Consort Next.app"
-[ -d "$APP/PlugIns/Consort Next.appex" ] || die "no Consort Next.app with its AUv3 in $B/Release-iphoneos"
+APP="$B/Release-iphoneos/Consort.app"
+[ -d "$APP/PlugIns/Consort.appex" ] || die "no Consort.app with its AUv3 in $B/Release-iphoneos"
 if [ $INSTALL = 1 ] && [ -n "${IPAD:-}" ]; then
-  echo "  installing Consort Next.app on $IPAD"
+  echo "  installing Consort.app on $IPAD"
   xcrun devicectl device install app --device "$IPAD" "$APP" 2>&1 | grep -E "App installed|rejecting|ERROR" || true
-  xcrun devicectl device info apps --device "$IPAD" --bundle-id com.enkerli.consort-next 2>/dev/null | grep -q com.enkerli.consort-next \
-    || die "Consort Next.app is not on $IPAD (an install signed by another team is the usual cause)"
+  xcrun devicectl device info apps --device "$IPAD" --bundle-id com.enkerli.arranger 2>/dev/null | grep -q com.enkerli.arranger \
+    || die "Consort.app is not on $IPAD (an install signed by another team is the usual cause)"
 else
   echo "  built: $APP"
 fi

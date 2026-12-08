@@ -1,4 +1,4 @@
-// A minimal CLAP host: loads Consort Next's CLAP (bin/ on Linux, build-mac/ on the Mac) as a host would, drives it
+// A minimal CLAP host: loads Consort's CLAP (bin/ on Linux, build-mac/ on the Mac) as a host would, drives it
 // with a host transport and checks the MIDI it sends out. This tests DPF's
 // real CLAP wrapper (and so the path clap-wrapper's AU/VST3 take on Apple),
 // not only the core.
@@ -175,7 +175,7 @@ static std::string dpfState(const std::string& json)
 
 int main(int argc, char** argv)
 {
-    const char* path = argc > 1 ? argv[1] : "bin/consort-next.clap/consort-next.clap";
+    const char* path = argc > 1 ? argv[1] : "bin/Consort.clap/Consort.clap";
     void* lib = dlopen(path, RTLD_NOW | RTLD_LOCAL);
     if (! lib) { std::printf("cannot load %s: %s\n", path, dlerror()); return 2; }
     auto* entry = (const clap_plugin_entry_t*) dlsym(lib, "clap_entry");
@@ -184,7 +184,7 @@ int main(int argc, char** argv)
     CHECK(factory && factory->get_plugin_count(factory) == 1, "one plugin in the factory");
     const clap_plugin_descriptor_t* d = factory->get_plugin_descriptor(factory, 0);
     std::printf("plugin: %s (%s) %s\n", d->name, d->id, d->version);
-    CHECK(! std::strcmp(d->id, "com.enkerli.consort-next"), "CLAP id");
+    CHECK(! std::strcmp(d->id, "com.enkerli.arranger"), "CLAP id (the JUCE build's)");
     bool noteEffect = false;
     for (const char* const* f = d->features; f && *f; ++f) { std::printf("  feature: %s\n", *f); if (! std::strcmp(*f, CLAP_PLUGIN_FEATURE_NOTE_EFFECT)) noteEffect = true; }
     CHECK(noteEffect, "note-effect feature (clap-wrapper maps it to AU aumi)");
@@ -207,6 +207,34 @@ int main(int argc, char** argv)
     // The host restores a session (window closed, as when a project opens).
     auto* st = (const clap_plugin_state_t*) s.p->get_extension(s.p, CLAP_EXT_STATE);
     CHECK(st != nullptr, "state extension");
+#ifdef __APPLE__
+    // A session the JUCE Consort saved, as hosts hand it over (apple/ConsortGlue.cpp reads it): the
+    // session alone (AU, AUv3, CLAP), and with JUCE's VST3 private data after it.
+    {
+        std::string vst3 = sessionJson();
+        vst3.append(8, '\0');
+        vst3 += std::string("\x01\x02tree", 6);
+        vst3.append("\x06\0\0\0\0\0\0\0", 8);
+        vst3 += "JUCEPrivateData";
+        for (const std::string& juce : { sessionJson(), vst3 })
+        {
+            Session fresh;
+            fresh.p = factory->create_plugin(factory, &gHost, d->id);
+            CHECK(fresh.p && fresh.p->init(fresh.p), "create and init (for a JUCE session)");
+            auto* fst = (const clap_plugin_state_t*) fresh.p->get_extension(fresh.p, CLAP_EXT_STATE);
+            Bytes jin; jin.data = juce;
+            clap_istream_t jis { &jin, Bytes::read };
+            CHECK(fst && fst->load(fresh.p, &jis), "a JUCE session loads (%zu bytes)", juce.size());
+            Bytes jout;
+            clap_ostream_t jos { &jout, Bytes::write };
+            CHECK(fst && fst->save(fresh.p, &jos) && jout.data.find("\"keep\":true") != std::string::npos
+                  && jout.data.find("\"chords\":\"C\"") != std::string::npos,
+                  "  ...and holds its clip and the page's state");
+            fresh.p->destroy(fresh.p);
+            fresh.p = nullptr;
+        }
+    }
+#endif
     Bytes in; in.data = dpfState(sessionJson());
     clap_istream_t is { &in, Bytes::read };
     CHECK(st && st->load(s.p, &is), "session loads");

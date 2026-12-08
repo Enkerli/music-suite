@@ -18,7 +18,7 @@ import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { createRequire } from "node:module";
 
-const here = import.meta.dirname;          // plugins/arranger/WebUI
+const here = import.meta.dirname;          // plugins/consort-dpf/WebUI
 const pluginDir = resolve(here, "..");
 
 // The app: an explicit argument, $MUSIC_SUITE, this plugin nested in the
@@ -27,8 +27,8 @@ const appDir = (() => {
   const candidates = [
     process.argv[2],
     process.env.MUSIC_SUITE && join(process.env.MUSIC_SUITE, "apps/arranger"),
-    resolve(pluginDir, "../../apps/arranger"),             // nested: music-suite/plugins/arranger
-    resolve(pluginDir, "../music-suite/apps/arranger"),    // sibling: arranger-plugin beside music-suite
+    resolve(pluginDir, "../../apps/arranger"),             // nested: music-suite/plugins/consort-dpf
+    resolve(pluginDir, "../music-suite/apps/arranger"),    // sibling: a plugin repo beside music-suite
   ].filter(Boolean).map((p) => resolve(p));
   const found = candidates.find((p) => existsSync(join(p, "package.json")));
   if (!found) {

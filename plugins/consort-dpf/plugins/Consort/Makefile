@@ -1,10 +1,10 @@
 #!/usr/bin/make -f
-# Consort Next as a DPF plugin: LV2, CLAP, VST3 and a JACK standalone (Linux).
+# Consort as a DPF plugin: LV2, CLAP, VST3 and a JACK standalone (Linux).
 # Apple platforms build through apple/ (clap-wrapper) instead.
 
-NAME = consort-next
+NAME = Consort
 
-FILES_DSP = ConsortNextPlugin.cpp
+FILES_DSP = ConsortPlugin.cpp
 FILES_UI  = ConsortUI.cpp
 
 CLAP_BUNDLE = true
@@ -18,8 +18,8 @@ TARGETS += lv2
 TARGETS += vst3
 TARGETS += clap
 
-# The page: the same one-file build as the JUCE plugin's (plugins/arranger/WebUI).
-PAGE = ../../../arranger/WebUI/index.html
+# The page: apps/arranger built into one file (WebUI/build.mjs).
+PAGE = ../../WebUI/index.html
 
 clapfiles += $(TARGET_DIR)/$(NAME).clap/resources/index.html
 jackfiles += $(TARGET_DIR)/resources/index.html
