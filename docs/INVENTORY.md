@@ -100,7 +100,7 @@ RND Companion talks to Cymaforma RND hardware over Web MIDI.)*
 ## Documentation set (docs/)
 
 CODE_CENSUS (dead code + stopped migrations, 2026-07-27) · GLOSSARY (vocabulary) · BUILD (all build commands) · HEADLESS (CLI/where
-things run) · MASTER_PLAN (roadmap spine) · USE_CASES · CONTROL_PLANE ·
+things run) · MASTER_PLAN (roadmap spine) · PLAN_2027 (the current front map) · USE_CASES · CONTROL_PLANE ·
 WORKSPACE_PLUGIN · GLORIARP_BRIEF + GLORIARP_AUDIT · LIBRARY_SPEC +
 schemas/ · JUCE_INDEPENDENCE · A11Y_TEST_PLAN + A11Y_AUDIT + UX_AUDIT ·
 BROWSER_TEST · NOTATION_SYSTEMS · MVANE_YARD (the FM-1 firmware) · TUNING
