@@ -39,6 +39,7 @@ const TECH_COST: Record<Technique, [number, number, number]> = {
   "satb-inv2": [1.2, 1.5, 1.8],
   "satb-inv3": [0.6, 0.6, 0.6],
   "satb-passing": [0.1, 0.5, 1.5],
+  "soli-passing": [0.1, 0.5, 1.5],
 };
 
 /** The starting weights: a plain, sensible soli. Your choices move them (model.ts). */
@@ -82,7 +83,7 @@ export function defaultWeights(): Weights {
 }
 
 const family = (t: Technique) =>
-  t.startsWith("approach-") || t === "bb-passing" || t === "bb-dominant" ? "approach" : t.startsWith("bb-") ? "bb" : t;
+  t.startsWith("approach-") || t === "bb-passing" || t === "bb-dominant" || t === "soli-passing" ? "approach" : t.startsWith("bb-") ? "bb" : t;
 
 /** Features of moving from one candidate to the next. `lead` is the melody part's index. */
 export function transitionFeatures(a: Candidate, b: Candidate, lead = 0): Record<string, number> {
@@ -111,7 +112,14 @@ export function transitionFeatures(a: Candidate, b: Candidate, lead = 0): Record
   }
   const fa = family(a.technique), fb = family(b.technique);
   const sw = fa !== "approach" && fb !== "approach" && fa !== fb ? 1 : 0;
-  return { motion, leap, divisi, parallel, switch: sw };
+  const f: Record<string, number> = { motion, leap, divisi, parallel, switch: sw };
+  // Plain harmony: a part that moves under a passing lead (it should hold the chord).
+  if (b.technique === "soli-passing") {
+    let moved = 0;
+    for (let i = 0; i < n; i++) if (i !== lead && a.notes[i] !== b.notes[i]) moved++;
+    if (moved) f.moveOnPassing = moved;
+  }
+  return f;
 }
 
 export function dot(w: Weights, f: Record<string, number>): number {

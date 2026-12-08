@@ -232,7 +232,7 @@ export function arrange(melodyIn: readonly MelodyNote[], frames: readonly Frame[
     lead: n.pitch,
     beats: n.durationTicks / tpb,
     chord: chords[i]!,
-    category: categorize(n.pitch, chords[i]!),
+    category: categorize(n.pitch, chords[i]!, copts.plain ?? false),
     ...(melody[i + 1] && { next: { lead: melody[i + 1]!.pitch, chord: chords[i + 1]! } }),
   }));
   const cands = ctxs.map((c) => candidatesFor(c, parts, copts));
@@ -272,7 +272,7 @@ export function arrange(melodyIn: readonly MelodyNote[], frames: readonly Frame[
   });
 
   // In SATB a voice that stays on a pitch is tied, not struck again (the melody keeps its own notes).
-  const tie = style === "satb";
+  const tie = style === "satb" || (copts.plain ?? false);
   const outParts = parts.map((part, pi) => {
     const out: MidiNote[] = [];
     melody.forEach((n, i) => {
@@ -355,7 +355,7 @@ export function arrangeVersions(
   });
   // Lean only toward techniques this line can actually use.
   const used = new Set(versions[0]!.result.candidates.flat().map((c) => c.technique));
-  const leanable = TECHNIQUES.filter((t) => used.has(t) && !t.startsWith("approach-") && t !== "unison" && t !== "bb-passing");
+  const leanable = TECHNIQUES.filter((t) => used.has(t) && !t.startsWith("approach-") && t !== "unison" && t !== "bb-passing" && t !== "soli-passing");
   for (let tries = 0; versions.length < count && tries < 24; tries++) {
     const w = jitter(base, rand);
     const t = leanable[Math.floor(rand() * leanable.length)]!;

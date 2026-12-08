@@ -135,18 +135,19 @@ from John Chambers' books (not the private scores, not The Session):
 **Counted on 2026-12-08**, on the 89 tunes of 16+ notes in Mackintosh (c. 1797) and Dabney (c. 1760) from
 John Chambers' books. Each tune was arranged with the page's defaults, as functional and contemporary chord
 suggestions, and on the 12 tunes with their own chords. The count is of the notes, besides the lead's, that
-fall outside the chord sounding at that moment.
+fall outside the chord sounding at that moment (9ths, 11ths and 13ths included: a first count that left
+them out gave lower numbers).
 
-| Chords, section | Other voices' notes outside the chord | On a beat | Approach voicings (of lead notes) |
-|---|---|---|---|
-| the file's, five saxes | 16.7% | 58% | 6.0% |
-| functional, five saxes | 13.4% | 40% | 3.2% |
-| contemporary, five saxes | 1.5% | 37% | 1.3% |
-| any, SATB | 0.0–0.3% | | 0% |
+| Chords, section | Outside the chord | With plain harmony | Moments with (nearly) every part outside, of lead notes | With plain harmony |
+|---|---|---|---|---|
+| the file's, five saxes | 25.7% | 3.9% | 13.9% | 4.4% |
+| functional, five saxes | 20.5% | 3.7% | 10.4% | 3.5% |
+| contemporary, five saxes | 12.5% | 4.8% | 8.6% | 3.0% |
+| any, SATB | 0.2–3.3% | the same | 0.2–0.3% | the same |
 
 So the five saxes, Consort's default section, are where it happens; SATB is almost clean. With
-contemporary chords, the colour is in the chords themselves (so the count is low, and the tension is
-heard anyway). With simple chords, it comes from three places:
+contemporary chords, much of the colour is in the chords themselves. With simple chords, it comes from
+three places:
 1. **The 6th and the 9th added to plain triads:** 44–63% of those notes are the 6th and 16–36% the 9th. A
    sax soli voices a triad as a 6 or add-9 chord, as the jazz practice goes ("C means C6"). Over a reel's
    G and D it sounds like misplaced tension.
@@ -156,9 +157,17 @@ heard anyway). With simple chords, it comes from three places:
 3. **Approach voicings** (the next voicing a step away, or a diminished chord): 3–15% of those notes, and
    28% on the tunes with their own chords. It is a smaller share than expected.
 
-Leaving the approach voicings out did not help: the non-chord tones stayed near the same share, and the
+"Plain harmony" (the columns above) is built: see below. Leaving the approach voicings out did not help: the non-chord tones stayed near the same share, and the
 moments with every voice on one went up, because unison took over. The counting script is local (session
 scratchpad), and only these numbers are kept.
+
+**Built 2026-12-08 (first part):** *Harmony in the parts* in step 3, `plain`, `jazz` or `auto` (plain for a
+tune opened from ABC). Plain keeps triads as triads (the lead doubled an octave below), counts only the
+chord's own notes as chord tones, and has the other parts hold the chord, tied, while the lead passes
+(`soli-passing`); approach voicings stay only for a lead moving into another chord. An ABC tune without
+chord symbols also gets functional chord suggestions rather than contemporary ones. What remains outside
+the chord is mostly the sevenths of the functional chords, and unison where the tune sits too low for a
+voicing under it. Not built yet: the tune's mode for chords and voicings, and the tension level. Unheard.
 
 Proposed fix: a **trad profile**, chosen automatically when the tune comes from ABC (or picked by hand).
 It uses:

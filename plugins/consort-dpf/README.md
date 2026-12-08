@@ -64,6 +64,11 @@ class id is DPF's, not JUCE's. Sessions saved with **Consort Next** (`Arrn`,
   on 1 to 4, the melody and counterlines on 1 to 3, and the chords under
   it ("chords under it" on the page) on 16. Put an instrument per channel
   after the plugin, or filter by channel on separate tracks.
+- **Harmony in the parts** (step 3): *plain* keeps triads as triads and has the
+  other parts hold the chord while the melody passes; *jazz* is the sax soli
+  sound (added 6ths and 9ths, tensions, approach chords); *auto* is plain for
+  a tune opened from ABC and jazz otherwise. Such a tune also gets functional
+  chord suggestions (docs/ARRANGING_SPEC.md §3.4).
 - **Mute and solo.** Each part's name in step 3 has an **M** (mute) and an
   **S** (solo) button. With any part soloed, only the soloed parts are heard;
   otherwise every part but the muted ones. This changes what is heard (the
