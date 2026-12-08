@@ -143,3 +143,29 @@ export function labelLine(notes: readonly LineNote[], frames: readonly Frame[], 
     return label;
   });
 }
+
+const LETTERS = ["C", "D", "E", "F", "G", "A", "B"];
+const NATURAL = [0, 2, 4, 5, 7, 9, 11];
+const ACC: Record<number, string> = { [-2]: "𝄫", [-1]: "♭", 0: "", 1: "♯", 2: "𝄪" };
+const FLATS = ["C", "D♭", "D", "E♭", "E", "F", "G♭", "G", "A♭", "A", "B♭", "B"];
+
+/**
+ * A pitch spelled from its chord: the letter its degree gives counting up from the root's letter, then
+ * the accidental that makes the pitch. Over Dm7 a major seventh is C♯4, not D♭4; over A7 the 3rd is C♯,
+ * over E♭7 it is G; over G7 a ♯9 is A♯, its ♭9 A♭. Without a chord (or one whose symbol doesn't start
+ * with a letter), flats.
+ */
+export function spellOver(pitch: number, chord: Chord | undefined, octave = true): string {
+  const flat = () => `${FLATS[mod12(pitch)]}${octave ? Math.floor(pitch / 12) - 1 : ""}`;
+  const m = chord && /^([A-G])/.exec(chord.symbol);
+  if (!chord || !m) return flat();
+  const deg = degreeOf(pitch, chord).degree;
+  const num = deg === "R" ? 1 : Number(/\d+/.exec(deg)?.[0] ?? NaN);
+  if (!Number.isFinite(num)) return flat();
+  const li = (LETTERS.indexOf(m[1]!) + num - 1) % 7;
+  let acc = mod12(pitch) - NATURAL[li]!;
+  if (acc > 6) acc -= 12;
+  if (acc < -6) acc += 12;
+  if (Math.abs(acc) > 2) return flat();
+  return `${LETTERS[li]}${ACC[acc]}${octave ? Math.floor((pitch - acc) / 12) - 1 : ""}`;
+}

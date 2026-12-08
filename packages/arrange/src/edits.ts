@@ -10,7 +10,7 @@
  */
 
 import type { ArrangeResult, Frame } from "./arrange.js";
-import { degreeOf } from "./labels.js";
+import { degreeOf, spellOver } from "./labels.js";
 
 const mod12 = (n: number) => ((n % 12) + 12) % 12;
 
@@ -65,8 +65,6 @@ export interface EditChoice {
   current?: boolean;
 }
 
-const NAMES = ["C", "D♭", "D", "E♭", "E", "F", "G♭", "G", "A♭", "A", "B♭", "B"];
-const name = (p: number) => `${NAMES[mod12(p)]}${Math.floor(p / 12) - 1}`;
 
 /**
  * What a note could become, over the chord it starts in: each chord tone at its nearest octave, the
@@ -81,6 +79,7 @@ export function editChoices(notes: readonly Note[], index: number, frames: reado
   const frame = frames.find((f) => n.startTick >= f.start && n.startTick < f.end) ?? frames[frames.length - 1];
   if (!frame) return [];
   const chord = frame.chord;
+  const name = (p: number) => spellOver(p, chord);
   const low = opts.low ?? -Infinity, high = opts.high ?? Infinity;
   const pitches = new Set<number>([n.pitch]);
   const add = (p: number) => { if (p >= low && p <= high) pitches.add(p); };
@@ -121,6 +120,7 @@ export function editChoices(notes: readonly Note[], index: number, frames: reado
 
 /** An edit in words, for the undo list: "Tenor 1, bar 3 (G7): B3 → C4 (R)". */
 export function editWords(e: NoteEdit, partName: string, before: Note | undefined, frame: Frame | undefined, bar?: number): string {
+  const name = (p: number) => spellOver(p, frame?.chord);
   const where = `${partName}${bar !== undefined ? `, bar ${bar}` : ""}${frame ? ` (${frame.chord.symbol})` : ""}`;
   const was = before ? name(before.pitch) : "a note";
   if (e.op.kind === "rest") return `${where}: ${was} → rest`;

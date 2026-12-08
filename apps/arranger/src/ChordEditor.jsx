@@ -6,8 +6,8 @@
  * time or all at once. The melody is the tune, so it isn't edited here.
  */
 import React from "react";
-import { applyEdits, editChoices, editWords, degreeOf, NCT_SHORT } from "@enkerli/arrange";
-import { PART_COLORS, noteName } from "./Grid.jsx";
+import { applyEdits, editChoices, editWords, degreeOf, spellOver, NCT_SHORT } from "@enkerli/arrange";
+import { PART_COLORS } from "./Grid.jsx";
 
 /** The bar a tick falls in, counted as the grid shows it (a pickup is bar 0). */
 export const barOf = (tick, barTicks, pickup = 0) => (pickup ? (tick < pickup ? 0 : Math.floor((tick - pickup) / barTicks) + 1) : Math.floor(tick / barTicks) + 1);
@@ -54,11 +54,11 @@ export default function ChordEditor({ result, written, frames, frame, onFrame, e
               {here.map(({ n, i }) => {
                 const choices = editChoices(p.notes, i, frames, { low: p.part.range?.[0], high: p.part.range?.[1] });
                 const l = labels?.[pi]?.[i];
-                const now = `${noteName(n.pitch)} ${l ? `${l.degree}${l.nct ? ` ${NCT_SHORT[l.nct]}` : ""}` : degreeOf(n.pitch, f.chord).degree}`;
+                const now = `${spellOver(n.pitch, f.chord)} ${l ? `${l.degree}${l.nct ? ` ${NCT_SHORT[l.nct]}` : ""}` : degreeOf(n.pitch, f.chord).degree}`;
                 return (
                   <label key={n.startTick} className="ar-edit-note" title={`${p.part.name}, beat at tick ${n.startTick}: ${now}`}>
                     <span className="ar-mono">{now}</span>
-                    <select className="es-control" value="" aria-label={`${p.part.name}: change ${noteName(n.pitch)}`}
+                    <select className="es-control" value="" aria-label={`${p.part.name}: change ${spellOver(n.pitch, f.chord)}`}
                       onChange={(e) => {
                         const c = choices[Number(e.target.value)];
                         if (c && !c.current) onEdits([...edits, { part: p.part.id, tick: n.startTick, op: c.op }]);

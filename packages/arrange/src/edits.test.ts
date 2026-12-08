@@ -38,8 +38,8 @@ describe("edits", () => {
     const labels = c.map((x) => x.label);
     expect(labels).toContain("5 (G4)");
     expect(labels).toContain("3 (E4)");
-    // E4 to G4 is a minor third: F4 (as it is) or G♭4 (F♯4) between them.
-    expect(labels.filter((l) => l.startsWith("passing:"))).toEqual(["passing: ♯11 (G♭4), between E4 and G4"]);
+    // E4 to G4 is a minor third: F4 (as it is) or F♯4 between them.
+    expect(labels.filter((l) => l.startsWith("passing:"))).toEqual(["passing: ♯11 (F♯4), between E4 and G4"]);
     expect(labels).toContain("hold E4 over (3)");
     expect(labels[labels.length - 1]).toBe("rest");
   });
@@ -67,5 +67,13 @@ describe("saved edits", () => {
     expect(sanitizeEdits([{ part: "a", tick: 0, op: { kind: "rest" } }, { part: "a", tick: 0, op: { kind: "pitch", pitch: 300 } }, null, { tick: 1 }]))
       .toEqual([{ part: "a", tick: 0, op: { kind: "rest" } }]);
     expect(sanitizeEdits("x")).toEqual([]);
+  });
+});
+
+describe("spelling in the choices", () => {
+  it("spells each choice from the chord", () => {
+    const c = editChoices([n(62, 0)], 0, framesFromLeadsheet("Dm7"));
+    expect(c.map((x) => x.label)).toContain("7 (C♯4)");
+    expect(c.map((x) => x.label)).not.toContain("7 (D♭4)");
   });
 });

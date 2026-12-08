@@ -26,7 +26,7 @@ import {
   counterVersions, learnCounterChoice, defaultCounterWeights,
   perform, controlEvents, setupMessages, assignMpeChannels, leadIndex, labelLine, applyRoles, adaptiveTuning,
   shapeOf, shapeWords, shapeWeights, shapeCandidateOptions, shapeTies,
-  voiceLeading, voiceLeadingSummary, voiceLeadingSummaryWords, changeWords, applyEdits, sanitizeEdits,
+  voiceLeading, voiceLeadingSummary, voiceLeadingSummaryWords, changeWords, applyEdits, sanitizeEdits, spellOver,
 } from "@enkerli/arrange";
 import { melodyVersions, learnMelodyChoice, learnFromExample, defaultMelodyWeights } from "@enkerli/melody";
 import { chordVersions, learnChordChoice, defaultHarmonyWeights, tonicPc } from "@enkerli/harmonize";
@@ -326,6 +326,7 @@ export default function App() {
   const [editing, setEditing] = useState(null);
   const [editFrame, setEditFrame] = useState(0);
   const setEdits = (i, edits) => setAVersions((vs) => vs.map((v, k) => (k === i ? { ...v, edits } : v)));
+  const chordAt = (tick) => frames.find((f) => tick >= f.start && tick < f.end)?.chord;
   const frameAt = (tick) => Math.max(0, frames.findIndex((f) => tick >= f.start && tick < f.end));
   const arrangement = aPick !== null ? shown[aPick]?.result : null;
 
@@ -1525,9 +1526,9 @@ export default function App() {
                 <ol className="ar-trace">
                   {trace.map((t) => (
                     <li key={t.index} className={current === t ? "ar-current" : ""} onClick={() => setNote(t.tick)}>
-                      <span className="ar-mono">{t.chord} · {t.lead >= 0 ? noteName(t.lead) : "rest"}</span>
+                      <span className="ar-mono">{t.chord} · {t.lead >= 0 ? spellOver(t.lead, chordAt(t.tick)) : "rest"}</span>
                       <strong>{t.technique}</strong>
-                      <span className="ar-mono">{t.notes.map((n) => (n === null ? "rest" : noteName(n))).join(" ")}</span>
+                      <span className="ar-mono">{t.notes.map((n) => (n === null ? "rest" : spellOver(n, chordAt(t.tick)))).join(" ")}</span>
                       <span>{t.why}{t.runnerUp ? `; chosen over ${t.runnerUp.technique} because it ${t.runnerUp.decidedBy}` : ""}</span>
                     </li>
                   ))}

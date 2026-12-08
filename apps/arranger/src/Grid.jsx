@@ -20,7 +20,7 @@
  */
 import React, { useSyncExternalStore } from "react";
 import { playhead } from "./playhead.js";
-import { NCT_SHORT, NCT_WORDS, moveShort, moveWords } from "@enkerli/arrange";
+import { NCT_SHORT, NCT_WORDS, moveShort, moveWords, spellOver } from "@enkerli/arrange";
 
 export const PART_COLORS = [
   "var(--es-dim-breath)", "var(--es-dim-expr)", "var(--es-dim-pressure)", "var(--es-dim-slide)", "var(--es-dim-bend)",
@@ -48,6 +48,8 @@ export default function Grid({ parts, frames, ticksPerBeat = 480, beatsPerBar = 
   const gridH = height;
   height = gridH + lanes;
   const x = (t) => left + (t / end) * (W - left - 4);
+  /** A note's name spelled from the chord it starts in (C♯ over Dm7, not D♭). */
+  const spell = (n) => spellOver(n.pitch, frames.find((f) => n.startTick >= f.start && n.startTick < f.end)?.chord);
   const row = (gridH - top - 4) / (hi - lo + 1);
   const y = (p) => top + (hi - p) * row;
   // Bar lines: a lead sheet's own bar length, after its pickup (if any).
@@ -85,12 +87,12 @@ export default function Grid({ parts, frames, ticksPerBeat = 480, beatsPerBar = 
             rx={2} style={{ fill: PART_COLORS[pi % PART_COLORS.length] }} className={d?.nct ? "ar-grid-nct-note" : undefined}
             onClick={onPick ? () => onPick(n.startTick) : undefined}
           >
-            <title>{`${p.name}: ${noteName(n.pitch)}${describe(d)}`}</title>
+            <title>{`${p.name}: ${spell(n)}${describe(d)}`}</title>
           </rect>
         );
       }))}
       {moves && <Moves changes={moves} x={x} y={(p) => y(p) + row / 2} />}
-      {degrees && parts.map((p, pi) => <Lane key={pi} part={p} labels={degrees[pi] ?? []} y={gridH + 4 + pi * LANE} x={x} color={PART_COLORS[pi % PART_COLORS.length]} />)}
+      {degrees && parts.map((p, pi) => <Lane key={pi} spell={spell} part={p} labels={degrees[pi] ?? []} y={gridH + 4 + pi * LANE} x={x} color={PART_COLORS[pi % PART_COLORS.length]} />)}
     </svg>
     </div>
   );
@@ -177,7 +179,7 @@ const CHAR = 6.2; // a character's width at the lanes' font size, in viewBox uni
  * before the next one, the short one ("PT", or the degree) where only that
  * fits, nothing where neither does (the note's own tooltip still says it).
  */
-function Lane({ part, labels, y, x, color }) {
+function Lane({ part, labels, y, x, color, spell }) {
   const items = part.notes.map((n, i) => ({ n, d: labels[i] })).filter((o) => o.d).sort((a, b) => a.n.startTick - b.n.startTick);
   const out = [];
   let free = -Infinity;
@@ -190,7 +192,7 @@ function Lane({ part, labels, y, x, color }) {
     const text = at + full.length * CHAR <= nextAt ? full : short;
     out.push(
       <text key={k} x={at} y={y + 9} className={d.nct ? "ar-grid-deg ar-grid-deg-nct" : d.chordTone ? "ar-grid-deg" : "ar-grid-deg ar-grid-deg-tension"}>
-        {text}<title>{`${part.name}: ${noteName(n.pitch)}${describe(d)}`}</title>
+        {text}<title>{`${part.name}: ${spell(n)}${describe(d)}`}</title>
       </text>,
     );
     free = at + text.length * CHAR + 2;
