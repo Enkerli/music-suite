@@ -37,7 +37,7 @@ directory, `apps/rnd-companion`, is the RND Companion plugin's UI and is not
 on Pages. The slugs above are checked against `scripts/sync-apps.mjs`'s
 `MANIFEST` by `npm run check-inventory`.
 
-## Packages (21, `@enkerli/*`, TypeScript/JS)
+## Packages (22, `@enkerli/*`, TypeScript/JS)
 
 | Package | One line (from its manifest) |
 |---|---|
@@ -53,6 +53,7 @@ on Pages. The slugs above are checked against `scripts/sync-apps.mjs`'s
 | melody | Melodies over a progression: a motive developed through a form, ranked by a taste learned from your choices ([ARRANGE.md](ARRANGE.md) §15) |
 | harmonize | Chords for a melody: the corpus's chords in a key (plus colour chords in the contemporary style), ranked over the whole melody by named features, in versions a taste learns from; traced ([HARMONIZE.md](HARMONIZE.md); `msuite chords`, the Consort page) |
 | musicxml | MusicXML in and out: lead sheets read (melody, chord symbols, repeats played out), arrangements written as scores with transposing parts ([ARRANGING_EXAMPLES.md](ARRANGING_EXAMPLES.md)) |
+| abc | ABC notation in: tune books listed (titles, keys, rhythms, sources) and a tune read as a lead sheet (melody, chord symbols, repeats played out, other voices kept) |
 | control | Binding layer: keyboard / MIDI-CC / MIDI-note → param/command via tool manifests |
 | drumsynth | A small synthesised drum kit — x0x-style voices, no samples, ten sounds on ten distinct pitch classes. Renders hits for `msuite upi --wav`, the examples and the Workspace |
 | voice-routing | Voice routing primitives: round-robin Voice Split + priority note-stealing Mono Merge (extracted from PitchFold, KT item 8) |
