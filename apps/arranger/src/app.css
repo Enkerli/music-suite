@@ -91,6 +91,15 @@ details.ar-note ul { margin: var(--es-space-1) 0 0; padding-left: 1.2em; }
 .ar-grid-deg-tension { fill: var(--es-fg-2); }
 .ar-grid-deg-nct { fill: var(--es-accent); font-weight: 600; }
 .ar-grid-nct-note { stroke: var(--es-fg); stroke-width: 1.5; stroke-dasharray: 3 2; }
+/* Voice leading on the grids (Grid.jsx Moves): dotted common tones, solid steps, bold leaps, warnings in the danger colour. */
+.ar-vl line { stroke: var(--es-fg-2); stroke-width: 1.2; vector-effect: non-scaling-stroke; }
+.ar-vl .ar-vl-common, .ar-vl .ar-vl-held { stroke-dasharray: 2 2; }
+.ar-vl .ar-vl-leap { stroke-width: 2.2; }
+.ar-vl .ar-vl-warn { stroke: var(--es-danger); stroke-width: 2.2; }
+.ar-vl-tag { fill: var(--es-fg); font-family: var(--es-font-mono); font-size: 9px; font-weight: 600; }
+.ar-vl-list { margin: 0.25rem 0 0; padding-inline-start: 1.2rem; font-size: var(--es-text-sm); }
+.ar-vl-list li { margin-block: 2px; }
+.ar-vl-list .ar-vl-warned { color: var(--es-danger); }
 
 /* ABC tune books in step 1: a searchable list of tunes */
 .ar-abc { margin-block: 0.5rem; }
@@ -108,3 +117,15 @@ details.ar-note ul { margin: var(--es-space-1) 0 0; padding-left: 1.2em; }
 .ar-shape { border: 1px solid var(--es-border, var(--es-fg-muted)); border-radius: 6px; padding: var(--es-space-2) var(--es-space-3); margin: var(--es-space-2) 0; }
 .ar-shape legend { font-size: var(--es-text-sm); color: var(--es-fg-2); padding: 0 var(--es-space-1); }
 .ar-shape-words { color: var(--es-fg-2); font-variant-numeric: tabular-nums; }
+
+/* Editing a version by chord (ChordEditor.jsx). */
+.ar-grid-span { fill: var(--es-accent); opacity: 0.12; pointer-events: none; }
+.ar-edit { border: 1px solid var(--es-border, var(--es-fg-muted)); border-radius: 6px; padding: var(--es-space-2) var(--es-space-3); margin-top: var(--es-space-2); }
+.ar-edit-parts { list-style: none; margin: var(--es-space-2) 0 0; padding: 0; display: grid; gap: var(--es-space-1); }
+.ar-edit-parts > li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--es-space-2); }
+.ar-edit-name { min-width: 6rem; font-weight: 600; }
+.ar-edit-note { display: inline-flex; align-items: center; gap: var(--es-space-1); }
+.ar-edit-note .es-control { min-height: 32px; max-width: 18rem; }
+.ar-edit-list ol { margin: var(--es-space-1) 0 0; padding-inline-start: 1.2rem; }
+.ar-edit-list li { display: flex; gap: var(--es-space-1); align-items: center; }
+.ar-link { background: transparent; border-color: transparent; text-align: start; }

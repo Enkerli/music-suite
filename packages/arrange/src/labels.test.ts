@@ -84,3 +84,19 @@ describe("non-chord tones", () => {
     expect(labelLine(line([["C4", 1]]), [])).toEqual([null]);
   });
 });
+
+describe("spelling over a chord", () => {
+  it("counts the letter up from the root by the degree", async () => {
+    const { spellOver } = await import("./index.js");
+    expect(spellOver(m("Db4"), chord("Dm7"))).toBe("C♯4");   // a major 7th over D
+    expect(spellOver(m("Db4"), chord("A7"))).toBe("C♯4");    // A7's 3rd
+    expect(spellOver(m("G3"), chord("Eb7"))).toBe("G3");
+    expect(spellOver(m("Bb3"), chord("G7#9"))).toBe("A♯3");  // the ♯9 over a major 3rd
+    expect(spellOver(m("Ab3"), chord("G7"))).toBe("A♭3");
+    expect(spellOver(m("F#4"), chord("C"))).toBe("F♯4");     // ♯11
+    expect(spellOver(m("C4"), chord("C#m"))).toBe("B♯3");    // C#m's 7, an octave lower by its letter
+    expect(spellOver(m("Gb4"), chord("Gb"))).toBe("G♭4");
+    expect(spellOver(m("Gb4"), undefined)).toBe("G♭4");
+    expect(spellOver(m("Eb4"), chord("Cm"), false)).toBe("E♭");
+  });
+});

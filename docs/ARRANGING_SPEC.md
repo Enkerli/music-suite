@@ -215,6 +215,27 @@ Edits are kept as a list on the version, not baked into it. So they:
 - are saved with the session;
 - show in the trace ("edited: tenor, bar 3, 5 → 6").
 
+**Built 2026-12-08 (unheard):**
+- **Editing by chord.** Each version has an **Edit** button. Pick a chord from the menu, step with the
+  arrows, or click a note in the grid. Every note of the other parts in that chord then gets a menu: each
+  chord tone at its nearest octave, a half or whole step away, the passing note between its neighbours (a
+  third apart), the note before held over (named a suspension when it is not in the chord), or a rest.
+  The melody is not edited there.
+- **The undo list** sits under it: each change in words ("Tenor 1, bar 3 (G7): B3 → C4 (R)"), with undo
+  for one, the last, or all. Edits are stored on the version (`packages/arrange/src/edits.ts`), applied
+  after roles, and so heard, exported and saved with the session. They go when versions are remade.
+- **Not built yet:** the runner-up, typing a degree, lock and regenerate, and edits shown in the trace.
+  The shape numbers still measure the version as voiced.
+- **Voice leading, shown** (`packages/arrange/src/voiceleading.ts`). With *voice leading* checked, each
+  grid draws every part's move at each chord change:
+  - dotted for a common tone, solid for a step, bold for a leap;
+  - red for parallel fifths or octaves and for crossings;
+  - the named moves written in: 7→3 (the 7th resolves to the 3rd), 3=7 (the 3rd stays as the 7th), LT
+    (the leading tone rises).
+  
+  Under each grid, the same in words, counted and then chord by chord. It is meant to help people learn
+  arranging by seeing what the parts do.
+
 To find the few notes that don't fit, the validator **flags** the highest-tension notes with low agreement
 (§3.3), so the grid shows where to look.
 

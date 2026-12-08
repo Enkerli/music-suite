@@ -10,10 +10,17 @@
  * cue (where the next Play starts) shows while nothing plays. With `onSeek`,
  * the chord row is a scrub strip: click or drag along it (or focus it and use
  * the arrow keys) to move the playhead.
+ *
+ * With `moves` (voiceLeading's chord changes), each part's move at every chord
+ * change is drawn from its last note in one chord to its first in the next:
+ * dotted for a common tone, solid for a step, bold for a leap, and in the
+ * warning colour for parallel fifths or octaves and crossings. Named moves
+ * (7→3, LT, 3=7) are written beside them. With `span`, a chord's stretch is
+ * shaded (the one being edited).
  */
 import React, { useSyncExternalStore } from "react";
 import { playhead } from "./playhead.js";
-import { NCT_SHORT, NCT_WORDS } from "@enkerli/arrange";
+import { NCT_SHORT, NCT_WORDS, moveShort, moveWords, spellOver } from "@enkerli/arrange";
 
 export const PART_COLORS = [
   "var(--es-dim-breath)", "var(--es-dim-expr)", "var(--es-dim-pressure)", "var(--es-dim-slide)", "var(--es-dim-bend)",
@@ -29,7 +36,7 @@ export const noteName = (n) => `${NAMES[((n % 12) + 12) % 12]}${Math.floor(n / 1
  *           playId?: string, onSeek?: (tick:number, final:boolean)=>void,
  *           degrees?: ({degree,chordTone,nct,chord}|null)[][] }} props   (labelLine's, a list per part)
  */
-export default function Grid({ parts, frames, ticksPerBeat = 480, beatsPerBar = 4, barTicks, pickup = 0, height = 180, label, highlight = null, onPick, degrees, playId, onSeek }) {
+export default function Grid({ parts, frames, ticksPerBeat = 480, beatsPerBar = 4, barTicks, pickup = 0, height = 180, label, highlight = null, onPick, degrees, playId, onSeek, moves, span }) {
   const all = parts.flatMap((p) => p.notes);
   if (!all.length) return null;
   const end = Math.max(frames[frames.length - 1]?.end ?? 0, ...all.map((n) => n.startTick + n.durationTicks));
@@ -41,6 +48,8 @@ export default function Grid({ parts, frames, ticksPerBeat = 480, beatsPerBar = 
   const gridH = height;
   height = gridH + lanes;
   const x = (t) => left + (t / end) * (W - left - 4);
+  /** A note's name spelled from the chord it starts in (C♯ over Dm7, not D♭). */
+  const spell = (n) => spellOver(n.pitch, frames.find((f) => n.startTick >= f.start && n.startTick < f.end)?.chord);
   const row = (gridH - top - 4) / (hi - lo + 1);
   const y = (p) => top + (hi - p) * row;
   // Bar lines: a lead sheet's own bar length, after its pickup (if any).
@@ -63,6 +72,7 @@ export default function Grid({ parts, frames, ticksPerBeat = 480, beatsPerBar = 
       {frames.map((f, i) => (
         <text key={i} x={x(f.start) + 3} y={12} className="ar-grid-chord">{f.chord.symbol}</text>
       ))}
+      {span && <rect x={x(span.start)} y={top - 4} width={Math.max(2, x(span.end) - x(span.start))} height={gridH - top + 4} className="ar-grid-span" />}
       {highlight !== null && (
         <rect x={x(highlight)} y={top - 4} width={6} height={gridH - top + 4} className="ar-grid-now" />
       )}
@@ -77,17 +87,17 @@ export default function Grid({ parts, frames, ticksPerBeat = 480, beatsPerBar = 
             rx={2} style={{ fill: PART_COLORS[pi % PART_COLORS.length] }} className={d?.nct ? "ar-grid-nct-note" : undefined}
             onClick={onPick ? () => onPick(n.startTick) : undefined}
           >
-            <title>{`${p.name}: ${noteName(n.pitch)}${describe(d)}`}</title>
+            <title>{`${p.name}: ${spell(n)}${describe(d)}`}</title>
           </rect>
         );
       }))}
-      {degrees && parts.map((p, pi) => <Lane key={pi} part={p} labels={degrees[pi] ?? []} y={gridH + 4 + pi * LANE} x={x} color={PART_COLORS[pi % PART_COLORS.length]} />)}
+      {moves && <Moves changes={moves} x={x} y={(p) => y(p) + row / 2} />}
+      {degrees && parts.map((p, pi) => <Lane key={pi} spell={spell} part={p} labels={degrees[pi] ?? []} y={gridH + 4 + pi * LANE} x={x} color={PART_COLORS[pi % PART_COLORS.length]} />)}
     </svg>
     </div>
   );
 }
 
-/** " — 3 over C7", " — 11 over C, passing tone", or "" without a label. */
 /** The playhead while this grid's version plays; the cue (dashed) while nothing plays. */
 function Playhead({ id, x, y1, y2, end }) {
   const s = useSyncExternalStore(playhead.subscribe, playhead.get);
@@ -127,6 +137,33 @@ function Scrub({ W, left, top, end, beat, onSeek, label }) {
   );
 }
 
+/** Each part's move at each chord change, as a connector; held notes sound across, so they get a tick mark only. */
+function Moves({ changes, x, y }) {
+  return (
+    <g className="ar-vl" aria-hidden="true">
+      {changes.flatMap((c, ci) => {
+        const warned = new Set(c.warnings.flatMap((w) => w.parts));
+        return c.moves.map((m) => {
+          const x1 = x(Math.min(m.from.end, c.tick)), x2 = x(m.to.tick);
+          const y1 = y(m.from.pitch), y2 = y(m.to.pitch);
+          const cls = `ar-vl-${m.kind}${warned.has(m.part) ? " ar-vl-warn" : ""}`;
+          const tip = moveWords(m) + c.warnings.filter((w) => w.parts.includes(m.part)).map((w) => `; ${w.kind.replace("-", " ")}`).join("");
+          return (
+            <g key={`${ci}-${m.part}`}>
+              {m.kind === "held"
+                ? <line x1={x(c.tick)} x2={x(c.tick)} y1={y1 - 4} y2={y1 + 4} className={cls} />
+                : <line x1={x1} x2={Math.max(x1 + 2, x2)} y1={y1} y2={y2} className={cls} />}
+              {m.tag && <text x={x(c.tick) + 2} y={Math.min(y1, y2) - 3} className="ar-vl-tag">{moveShort(m)}</text>}
+              <title>{tip}</title>
+            </g>
+          );
+        });
+      })}
+    </g>
+  );
+}
+
+/** " — 3 over C7", " — 11 over C, passing tone", or "" without a label. */
 function describe(d) {
   if (!d) return "";
   return ` — ${d.degree} over ${d.chord}${d.nct ? `, ${NCT_WORDS[d.nct]}` : d.chordTone ? "" : " (a tension)"}`;
@@ -142,7 +179,7 @@ const CHAR = 6.2; // a character's width at the lanes' font size, in viewBox uni
  * before the next one, the short one ("PT", or the degree) where only that
  * fits, nothing where neither does (the note's own tooltip still says it).
  */
-function Lane({ part, labels, y, x, color }) {
+function Lane({ part, labels, y, x, color, spell }) {
   const items = part.notes.map((n, i) => ({ n, d: labels[i] })).filter((o) => o.d).sort((a, b) => a.n.startTick - b.n.startTick);
   const out = [];
   let free = -Infinity;
@@ -155,7 +192,7 @@ function Lane({ part, labels, y, x, color }) {
     const text = at + full.length * CHAR <= nextAt ? full : short;
     out.push(
       <text key={k} x={at} y={y + 9} className={d.nct ? "ar-grid-deg ar-grid-deg-nct" : d.chordTone ? "ar-grid-deg" : "ar-grid-deg ar-grid-deg-tension"}>
-        {text}<title>{`${part.name}: ${noteName(n.pitch)}${describe(d)}`}</title>
+        {text}<title>{`${part.name}: ${spell(n)}${describe(d)}`}</title>
       </text>,
     );
     free = at + text.length * CHAR + 2;
