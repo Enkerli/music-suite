@@ -169,12 +169,28 @@ function Lane({ part, labels, y, x, color }) {
   );
 }
 
-export function Legend({ names }) {
+/** The parts' colours and names; with onState, a mute (M) and a solo (S) button for each part. */
+export function Legend({ names, states = {}, onState }) {
+  const soloing = Object.values(states).includes("solo");
   return (
     <ul className="ar-legend" aria-label="Parts">
-      {names.map((n, i) => (
-        <li key={n}><span className="ar-swatch" style={{ background: PART_COLORS[i % PART_COLORS.length] }} aria-hidden="true" />{n}</li>
-      ))}
+      {names.map((n, i) => {
+        const st = states[n];
+        const silent = soloing ? st !== "solo" : st === "mute";
+        return (
+          <li key={n} className={silent ? "ar-silent" : undefined}>
+            <span className="ar-swatch" style={{ background: PART_COLORS[i % PART_COLORS.length] }} aria-hidden="true" />{n}
+            {onState && (
+              <span className="ar-ms">
+                <button type="button" className="es-btn es-small" aria-pressed={st === "mute"} onClick={() => onState(n, "mute")}
+                  aria-label={`Mute ${n}`} title={`Mute ${n} (heard only: no notes change)`}>M</button>
+                <button type="button" className="es-btn es-small" aria-pressed={st === "solo"} onClick={() => onState(n, "solo")}
+                  aria-label={`Solo ${n}`} title={`Solo ${n}: only soloed parts are heard`}>S</button>
+              </span>
+            )}
+          </li>
+        );
+      })}
     </ul>
   );
 }

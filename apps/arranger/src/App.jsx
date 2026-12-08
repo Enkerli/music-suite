@@ -43,7 +43,7 @@ import {
 } from "./musicxml.js";
 import {
   DEFAULT_SETTINGS, sanitizeSettings, sectionFor, withEmphasis, candidateOptions,
-  loadSetups, saveSetups, mergeSetups, stampOf, fileName, snapTick,
+  loadSetups, saveSetups, mergeSetups, stampOf, fileName, snapTick, heardNotes,
 } from "./settings.js";
 import { MelodySettings, ArrangeSettings, RoleSettings, Setups, PlayedSwitch, ExpressionSettings } from "./SettingsPanel.jsx";
 
@@ -380,7 +380,7 @@ export default function App() {
 
   /** Plugin: hand notes to the host, as they are heard. `keep` marks the chosen version, which the session remembers. */
   function sendClip(notes, keep, fr = frames) {
-    const { all, events, setup } = midiOf(notes, fr);
+    const { all, events, setup } = midiOf(heardNotes(notes, partStates), fr);
     if (!all.length) { bridge.send("enkerliClearClip", {}); return; }
     const clip = toClip(all, fr, bars);
     clipLength.current = clip.lengthBeats;
@@ -421,11 +421,12 @@ export default function App() {
     }
     // A MIDI output chosen: the notes go there (as the plugin would send them), not to the page's sound.
     let h;
+    const notesHeard = heardNotes(notes, partStates);
     if (midiOut) {
-      const m = midiOf(notes, fr);
+      const m = midiOf(notesHeard, fr);
       h = playMidi(midiOut, scheduleFrom(midiSchedule(m.all, m), from), { bpm, ticksPerBeat: TPB });
     } else {
-      const heard = [...playedOf(notes), ...(withPad ? padNotes(fr) : [])];
+      const heard = [...playedOf(notesHeard), ...(withPad ? padNotes(fr) : [])];
       // A singer's notes keep their own tuning (in their bend when played, else their cents), not the chords' tuning.
       h = play(fromTick(soundCents(heard, tuned(heard, fr, tuning).notes), from), { bpm, ticksPerBeat: TPB });
     }
@@ -509,6 +510,14 @@ export default function App() {
     ? ["Melody", ...lines.map((_, i) => (lines.length > 1 ? `Counterline ${i + 1}` : "Counterline"))]
     : section.map((p) => p.name);
   /** What a file calls this texture: "Four saxes" when one sits out. */
+  /** Each part's mute or solo in this texture (by part name): what is heard, never what is written. */
+  const partStates = settings.mutes[sectionId] ?? {};
+  const mutesKey = JSON.stringify(partStates);
+  const setPartState = (name, st) => edit((s) => {
+    const m = { ...(s.mutes[sectionId] ?? {}) };
+    if (m[name] === st) delete m[name]; else m[name] = st;
+    s.mutes[sectionId] = m;
+  });
   const textureFile = sectionId === "sax-soli" ? SAX_COUNT[section.length] : texture.file;
 
   function voice(notes, s = seed, id = sectionId, eighths = busy, fr = frames, st = settings) {
@@ -936,7 +945,7 @@ export default function App() {
   const allNotes = (r) => {
     const li = leadIndex(r.parts.map((p) => p.part));
     return r.parts.flatMap((p, i) => p.notes.map((n) => ({
-      ...n, channel: n.channel ?? p.part.channel, pan: (i - (r.parts.length - 1) / 2) * 0.3, ...(i === li && { lead: true }),
+      ...n, part: p.part.name, channel: n.channel ?? p.part.channel, pan: (i - (r.parts.length - 1) / 2) * 0.3, ...(i === li && { lead: true }),
     })));
   };
   const chosen = arrangement ? allNotes(arrangement) : melody;
@@ -1026,7 +1035,7 @@ export default function App() {
     if (!inPlugin || !hydrated || playing || recording || auditionOn) return;
     if (chosen?.length) sendClip(chosen, true);
     else bridge.send("enkerliClearClip", {});
-  }, [hydrated, playing, recording, auditionOn, melody, arrangement, withPad, frames, sheet, performKey, bpm]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [hydrated, playing, recording, auditionOn, melody, arrangement, withPad, frames, sheet, performKey, mutesKey, bpm]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A change to how it's played is heard at once: the plugin swaps the audition's clip in time;
   // the page starts the preview again (after the slider settles).
@@ -1035,7 +1044,7 @@ export default function App() {
     if (!playing || !c || c.id !== playing) return undefined;
     const t = setTimeout(() => { if (inPlugin) sendClip(c.notes, false, c.fr); else start(c.id, c.notes, c.fr, playhead.get().tick ?? undefined); }, inPlugin ? 100 : 300);
     return () => clearTimeout(t);
-  }, [performKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [performKey, mutesKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Settings and the waiting preference stay on this device; the plugin hears the preference.
   useEffect(() => { try { localStorage.setItem(SETTINGS, JSON.stringify(settings)); } catch { /* blocked */ } }, [settings]);
@@ -1406,7 +1415,7 @@ export default function App() {
           <label className="ar-check" title="Under each grid: every note's degree over its chord (R, 3, ♭7, 9…) and its kind of non-chord tone (PT passing, NT neighbour, SUS suspension, RET retardation, APP appoggiatura, ESC escape, ANT anticipation), outlined in the grid">
             <input type="checkbox" checked={settings.degrees} onChange={(e) => edit((s) => { s.degrees = e.target.checked; })} /> degrees
           </label>
-          <Legend names={partNames} />
+          <Legend names={partNames} states={partStates} onState={setPartState} />
         </div>
         <p className="ar-note">{texture.note}</p>
         <ArrangeSettings sectionId={sectionId} lines={lines} settings={settings} edit={edit} />

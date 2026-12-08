@@ -59,6 +59,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   degrees: true,          // under each grid: every note's degree over its chord, and its non-chord-tone kind
   roles: {},              // { [sectionId]: { [partId]: role } }: what a part does with its notes (voiced when absent)
   roleScale: "key",       // the scale diatonic roles move in: "key" (the chords' major or minor) or a mode on the tonic
+  mutes: {},              // { [sectionId]: { [part name]: "mute" | "solo" } }: what is heard (no note changes)
   // Synthesizer V projects (.svp): the voice database every part sings with, and any part's own (by part name).
   synthv: { voice: "Choir Voices #1", parts: {} },
 });
@@ -67,6 +68,32 @@ const clone = (o) => JSON.parse(JSON.stringify(o));
 /** A voice database's name as typed: trimmed, at most 64 characters, "" if not a string. */
 const voiceName = (v) => (typeof v === "string" ? v.trim().slice(0, 64) : "");
 const num = (v, lo, hi, d) => (Number.isFinite(Number(v)) ? Math.min(hi, Math.max(lo, Number(v))) : d);
+
+/** Mutes and solos from anything: section ids to part names to "mute" or "solo"; anything else dropped. */
+export function sanitizeMutes(m) {
+  const out = {};
+  if (!m || typeof m !== "object" || Array.isArray(m)) return out;
+  for (const [sec, parts] of Object.entries(m)) {
+    if (!parts || typeof parts !== "object" || Array.isArray(parts)) continue;
+    const kept = {};
+    for (const [name, st] of Object.entries(parts)) if (st === "mute" || st === "solo") kept[String(name).slice(0, 64)] = st;
+    if (Object.keys(kept).length) out[String(sec).slice(0, 64)] = kept;
+  }
+  return out;
+}
+
+/** Whether a part is heard: with any part soloed, only the soloed ones; otherwise all but the muted. */
+export function partHeard(name, states = {}) {
+  const st = states[name];
+  if (Object.values(states).includes("solo")) return st === "solo";
+  return st !== "mute";
+}
+
+/** The notes that are heard: a note of a part (its `part` name) only if that part is heard. Notes with no part (a melody alone) always are. */
+export function heardNotes(notes, states = {}) {
+  if (!Object.keys(states).length) return notes;
+  return notes.filter((n) => n.part === undefined || partHeard(n.part, states));
+}
 
 /** Settings from anything (a session, a file, an older version): defaults where missing or wrong. */
 export function sanitizeSettings(s) {
@@ -80,6 +107,7 @@ export function sanitizeSettings(s) {
     versions: Math.round(num(s.versions, 2, 6, d.versions)),
     degrees: s.degrees !== false,
     roles: sanitizeRoles(s.roles),
+    mutes: sanitizeMutes(s.mutes),
     roleScale: ROLE_MODES.includes(s.roleScale) && s.roleScale !== "major" && s.roleScale !== "minor" ? s.roleScale : "key",
     melody: {
       form: FORM_CHOICES[m.form] ? m.form : "auto",

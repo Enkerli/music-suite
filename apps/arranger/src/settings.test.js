@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { snapTick, sanitizeSettings, DEFAULT_SETTINGS } from "./settings.js";
+import { snapTick, sanitizeSettings, sanitizeMutes, partHeard, heardNotes, DEFAULT_SETTINGS } from "./settings.js";
 
 describe("recording's grid", () => {
   it("sixteenths: everything to the nearest sixteenth", () => {
@@ -38,5 +38,26 @@ describe("the lilt and the drift", () => {
     expect(s.perform.drift).toBe(0);
     expect(sanitizeSettings({ perform: { lilt: "x" } }).perform.lilt).toBe(0);
     expect(sanitizeSettings({ perform: { lilt: 0.5, drift: 1 } }).perform).toMatchObject({ lilt: 0.5, drift: 1 });
+  });
+});
+
+describe("mutes and solos", () => {
+  it("keeps only mute and solo, per section and part name", () => {
+    expect(sanitizeMutes({ satb: { Alto: "mute", Bass: "solo", Tenor: "loud" }, x: 3, y: {} })).toEqual({ satb: { Alto: "mute", Bass: "solo" } });
+    expect(sanitizeMutes(null)).toEqual({});
+    expect(sanitizeSettings({ mutes: { satb: { Alto: "mute" } } }).mutes).toEqual({ satb: { Alto: "mute" } });
+    expect(sanitizeSettings({}).mutes).toEqual({});
+  });
+  it("hears all but the muted, or only the soloed", () => {
+    expect(partHeard("Alto", { Alto: "mute" })).toBe(false);
+    expect(partHeard("Bass", { Alto: "mute" })).toBe(true);
+    expect(partHeard("Bass", { Alto: "solo" })).toBe(false);
+    expect(partHeard("Alto", { Alto: "solo", Bass: "mute" })).toBe(true);
+  });
+  it("filters notes by their part, and leaves notes with no part alone", () => {
+    const notes = [{ part: "Alto", pitch: 60 }, { part: "Bass", pitch: 48 }, { pitch: 72 }];
+    expect(heardNotes(notes, {})).toBe(notes);
+    expect(heardNotes(notes, { Bass: "mute" }).map((n) => n.pitch)).toEqual([60, 72]);
+    expect(heardNotes(notes, { Bass: "solo" }).map((n) => n.pitch)).toEqual([48, 72]);
   });
 });
