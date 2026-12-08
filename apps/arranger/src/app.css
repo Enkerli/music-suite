@@ -40,6 +40,10 @@ body { margin: 0; background: var(--es-bg); }
 .ar-grid rect[style] { cursor: default; }
 .ar-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--es-space-3); font-size: var(--es-text-sm); color: var(--es-fg-2); }
 .ar-legend li { display: inline-flex; align-items: center; gap: var(--es-space-1); }
+.ar-ms { display: inline-flex; gap: 2px; margin-left: var(--es-space-1); }
+.ar-ms .es-btn { min-width: 1.6rem; padding: 0 0.3rem; }
+.ar-ms .es-btn[aria-pressed="true"] { background: var(--es-accent); border-color: var(--es-accent); color: var(--es-accent-fg); }
+.ar-legend li.ar-silent { opacity: 0.55; }
 .ar-swatch { width: 0.9rem; height: 0.9rem; border-radius: 3px; display: inline-block; }
 .ar-why summary { cursor: pointer; color: var(--es-fg); }
 .ar-trace { margin: var(--es-space-2) 0 0; padding: 0; list-style: none; display: grid; gap: var(--es-space-1); max-height: 22rem; overflow: auto; }

@@ -64,6 +64,12 @@ class id is DPF's, not JUCE's. Sessions saved with **Consort Next** (`Arrn`,
   on 1 to 4, the melody and counterlines on 1 to 3, and the chords under
   it ("chords under it" on the page) on 16. Put an instrument per channel
   after the plugin, or filter by channel on separate tracks.
+- **Mute and solo.** Each part's name in step 3 has an **M** (mute) and an
+  **S** (solo) button. With any part soloed, only the soloed parts are heard;
+  otherwise every part but the muted ones. This changes what is heard (the
+  page's sound, the plugin's host playback and auditions, MIDI out) and never
+  the notes: saved files keep every part. Mutes are kept per texture with the
+  settings, so a session brings them back (docs/ARRANGING_SPEC.md §5).
 - **Played, not only written** (docs/CONSORT_EXPRESSION.md). With *Played*
   on the page, the notes come with swing, accents, the melody over the
   other parts and microtiming, and each part's channel carries its own pitch
