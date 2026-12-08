@@ -8,7 +8,7 @@ code, wherever the primitives below suffice.
 
 This is the first piece of the brief's Phase B (`docs/CONSORT_NEXT_BRIEF.md` §5): a role is that brief's
 "texture" for one voice, with its own rhythm. The recipes, rules and validator come next and reuse the same
-schema conventions:
+schema conventions (the musical goals they serve are in `docs/ARRANGING_SPEC.md`):
 - versioned;
 - unknown fields rejected, with the field's path;
 - known but unimplemented features reported, never ignored.
