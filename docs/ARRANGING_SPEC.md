@@ -130,24 +130,42 @@ from John Chambers' books (not the private scores, not The Session):
 - **The pickup.** The pickup is read, but check that the first chord lands on the first full bar and not
   under the pickup.
 - **Non-chord tones under simple chords** (Alex, 2026-12-08). The "contemporary" chords played a part,
-  but some of the tension came over simple chords, and those tense notes were non-chord tones. The block
-  arranger is the likely source.
-  - A lead note that is neither a chord tone nor a tension of its chord gets an **approach** voicing
-    (`candidates.ts`: approach-chromatic, -diatonic, -dominant, -diminished): the next voicing a half step
-    or a scale step away, or a diminished chord.
-  - So every voice takes a non-chord tone at once, under every passing note of the lead.
-  - In a sax soli that is idiomatic. In a reel, where every other eighth note passes, it fills the tune with
-    chromatic parallel non-chord tones from the first bar. The same move also makes the texture
-    homophonic (§1).
-  - To check: count the approach voicings and the non-chord tones per beat (`labelLine`) on a Chambers
-    tune, against the same tune with approaches left out.
+  but some of the tension came over simple chords, and those tense notes were non-chord tones.
+
+**Counted on 2026-12-08**, on the 89 tunes of 16+ notes in Mackintosh (c. 1797) and Dabney (c. 1760) from
+John Chambers' books. Each tune was arranged with the page's defaults, as functional and contemporary chord
+suggestions, and on the 12 tunes with their own chords. The count is of the notes, besides the lead's, that
+fall outside the chord sounding at that moment.
+
+| Chords, section | Other voices' notes outside the chord | On a beat | Approach voicings (of lead notes) |
+|---|---|---|---|
+| the file's, five saxes | 16.7% | 58% | 6.0% |
+| functional, five saxes | 13.4% | 40% | 3.2% |
+| contemporary, five saxes | 1.5% | 37% | 1.3% |
+| any, SATB | 0.0–0.3% | | 0% |
+
+So the five saxes, Consort's default section, are where it happens; SATB is almost clean. With
+contemporary chords, the colour is in the chords themselves (so the count is low, and the tension is
+heard anyway). With simple chords, it comes from three places:
+1. **The 6th and the 9th added to plain triads:** 44–63% of those notes are the 6th and 16–36% the 9th. A
+   sax soli voices a triad as a 6 or add-9 chord, as the jazz practice goes ("C means C6"). Over a reel's
+   G and D it sounds like misplaced tension.
+2. **Unison under a passing note:** in 30–62% of the cases, the lead is on a non-chord tone and the chosen
+   technique is unison. Every sax then doubles the lead's passing note, so the whole section sits on a
+   non-chord tone at once.
+3. **Approach voicings** (the next voicing a step away, or a diminished chord): 3–15% of those notes, and
+   28% on the tunes with their own chords. It is a smaller share than expected.
+
+Leaving the approach voicings out did not help: the non-chord tones stayed near the same share, and the
+moments with every voice on one went up, because unison took over. The counting script is local (session
+scratchpad), and only these numbers are kept.
 
 Proposed fix: a **trad profile**, chosen automatically when the tune comes from ABC (or picked by hand).
 It uses:
-- triads and open fifths;
+- triads and open fifths: no 6th or 9th added to a plain triad (point 1 above);
 - tension level "consonant";
 - **holding under passing tones:** when the lead passes or neighbours, the other voices hold the chord
-  (oblique motion) instead of taking an approach voicing. Approaches stay for the places that want them
+  (oblique motion) instead of doubling the lead in unison (point 2) or taking an approach voicing (point 3). Approaches stay for the places that want them
   (a chromatic lead into a chord change, a cadence), and the tension level (§3.2) sets how often;
 - the tune's own mode for chords and voicings;
 - functional or modal chord suggestions;
@@ -250,8 +268,8 @@ fixed numbers, and let Alex hear both before anything replaces `FEELS.turlutte`.
 ## 8. Order, each step judged by ear
 
 1. **Mute and solo** (small, §5). *Done 2026-12-08, #125.*
-2. **The ABC diagnosis and a trad profile** (§3.4): first, approaches and non-chord tones counted on a
-   public-domain tune. It answers a complaint heard now, on public-domain
+2. **A trad profile** (§3.4): triads without added 6ths and 9ths, and holding under the lead's passing
+   notes rather than unison. Counted again on the same tunes, then heard. It answers a complaint heard now, on public-domain
    tunes.
 3. **The metrics, shown with each version** (§2.1, §3.1). Everything after this depends on them, and they
    help legibility.
