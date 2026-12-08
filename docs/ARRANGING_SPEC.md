@@ -235,6 +235,11 @@ Edits are kept as a list on the version, not baked into it. So they:
   
   Under each grid, the same in words, counted and then chord by chord. It is meant to help people learn
   arranging by seeing what the parts do.
+- **Spelling** (`spellOver` in `packages/arrange/src/labels.ts`). Chord tones are spelled from the chord
+  (C♯ in A7, G♯ in E7 in A minor). Other notes in the key take its letters (in C, D between C♯ and E).
+  Notes in neither are spelled from the chord again (over Dm7 in C, a major 7th is C♯). The key's own
+  spelling has the fewest accidentals (C♯ minor, not D♭ minor). Not done yet: spelling by direction
+  (raised going up, lowered going down).
 
 To find the few notes that don't fit, the validator **flags** the highest-tension notes with low agreement
 (§3.3), so the grid shows where to look.
