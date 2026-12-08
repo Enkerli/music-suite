@@ -42,6 +42,7 @@ export function readAbcSheet(tune, { ticksPerBeat = 480 } = {}) {
   const sheet = sheetOf(ls);
   if (ls.modeName) sheet.modeName = ls.modeName;
   if (ls.rhythm) sheet.rhythm = ls.rhythm;
+  sheet.source = "abc";
   return sheet;
 }
 

@@ -43,7 +43,7 @@ import {
 } from "./musicxml.js";
 import {
   DEFAULT_SETTINGS, sanitizeSettings, sectionFor, withEmphasis, candidateOptions,
-  loadSetups, saveSetups, mergeSetups, stampOf, fileName, snapTick, heardNotes,
+  loadSetups, saveSetups, mergeSetups, stampOf, fileName, snapTick, heardNotes, plainHarmony,
 } from "./settings.js";
 import { MelodySettings, ArrangeSettings, RoleSettings, Setups, PlayedSwitch, ExpressionSettings } from "./SettingsPanel.jsx";
 
@@ -271,6 +271,12 @@ export default function App() {
   const [stamps, setStamps] = useState({ c: null, m: null, a: null });
   // A lead sheet opened from MusicXML: its chords where the file puts them, its metre and pickup (musicxml.js).
   const [sheet, setSheet] = useState(null);
+  /** Whether the melody being voiced came from an ABC tune ("auto" harmony is then plain, docs/ARRANGING_SPEC.md §3.4).
+   *  The ref is for a voicing that runs before the state catches up. */
+  const [fromAbc, setFromAbc] = useState(false);
+  const fromAbcNow = useRef(false);
+  fromAbcNow.current = fromAbc;
+  const markAbc = (v) => { fromAbcNow.current = v; setFromAbc(v); };
   const [dragging, setDragging] = useState(false);
   // A SynthV project with more than one track of notes, waiting for one to be picked: { name, project, tracks, then }.
   const [svpChoice, setSvpChoice] = useState(null);
@@ -490,6 +496,7 @@ export default function App() {
 
   function writeMelodies() {
     if (!frames.length) return;
+    markAbc(false);
     const s = seed + 1;
     setSeed(s);
     const m = settings.melody;
@@ -535,7 +542,7 @@ export default function App() {
         vs = arrangeVersions(notes, fr, {
           count: st.versions, seed: s, ticksPerBeat: TPB, section: parts,
           weights: withEmphasis(effectiveWeights(arrangeModel, defaultWeights()), st.voicing),
-          candidates: { style, ...candidateOptions(st.voicing, style) },
+          candidates: { style, ...candidateOptions(st.voicing, style, fromAbcNow.current) },
           fitLead: st.voicing.fitLead, anticipation: st.voicing.anticipation,
         });
       }
@@ -572,7 +579,7 @@ export default function App() {
 
   // ── Chords for a melody (docs/HARMONIZE.md) ──
   /** Three chord versions for a line. key: the page's key (a melody written here), else estimated from the line. */
-  function suggestChordsFor(notes, source, key, style = hStyle) {
+  function suggestChordsFor(notes, source, key, style = hStyle, abc = false) {
     if (!notes?.length) return;
     const s = seed + 1;
     setSeed(s);
@@ -580,7 +587,7 @@ export default function App() {
       table, style, count: settings.versions, seed: s, ticksPerBeat: TPB, beatsPerBar: 4, ...(key && { key }),
       weights: effectiveWeights(chordModel, defaultHarmonyWeights(style)),
     });
-    setCLine({ notes, source, key }); setCVersions(vs); setCLearned(false); restamp("c");
+    setCLine({ notes, source, key, ...(abc && { abc: true }) }); setCVersions(vs); setCLearned(false); restamp("c");
     setMessage("");
   }
 
@@ -604,7 +611,7 @@ export default function App() {
     setChords(v.suggestion.leadsheet); setSheet(null);
     setTonic(TONICS[tonicPc(key.tonic)]); setMode(key.mode);
     setAVersions([]); setAPick(null);
-    takeLine(cLine.notes, cLine.source, v.suggestion.frames);
+    takeLine(cLine.notes, cLine.source, v.suggestion.frames, !!cLine.abc);
     setCVersions([]);
     setMessage(`The chords of version ${String.fromCharCode(65 + i)} are now step 1, with ${cLine.source} as the melody.`);
   }
@@ -699,16 +706,20 @@ export default function App() {
     if (!fr) {
       // No chord symbols: the melody alone, with chords suggested for it.
       setChords("");
-      suggestChordsFor(sh.notes, `the melody of ${name}`, { tonic: ASCII_TONIC(t), mode: sh.key.mode });
-      setMessage(`Opened ${name}: ${what}, ${sh.notes.length} notes and no chord symbols, so chords are suggested for its melody in step 1.${warn}`);
+      // A trad tune (ABC) with plain harmony on "auto": functional chords, not the contemporary colour chords.
+      const trad = sh.source === "abc" && plainHarmony(settings.voicing, true) && hStyle === "contemporary";
+      if (trad) setHStyle("functional");
+      suggestChordsFor(sh.notes, `the melody of ${name}`, { tonic: ASCII_TONIC(t), mode: sh.key.mode }, trad ? "functional" : hStyle, sh.source === "abc");
+      setMessage(`Opened ${name}: ${what}, ${sh.notes.length} notes and no chord symbols, so chords are suggested for its melody in step 1${trad ? " (functional chords, as for a trad tune: Harmony in step 1 changes it)" : ""}.${warn}`);
       return;
     }
     setChords(sh.bars);
-    takeLine(sh.notes, `the melody of ${name}`, fr);
+    takeLine(sh.notes, `the melody of ${name}`, fr, sh.source === "abc");
     setMessage(`Opened ${name}: ${what}, ${sh.notes.length} notes, ${fr.length} chords. Its melody is step 2's, voiced in step 3.${warn}`);
   }
 
-  function takeLine(notes, lean, fr = frames) {
+  function takeLine(notes, lean, fr = frames, abc = false) {
+    markAbc(abc);
     setMVersions([{ index: 0, lean, melody: { notes, form: "yours", roles: [], features: {}, cost: 0 } }]);
     setMPick(0); setMLearned(true); restamp("m");
     voice(notes, seed, sectionId, busy, fr);
@@ -981,6 +992,7 @@ export default function App() {
   function restore(s) {
     if (typeof s.chords === "string") setChords(s.chords);
     if (s.sheet && Array.isArray(s.sheet.harmonies) && Array.isArray(s.sheet.measures) && s.sheet.time) setSheet(s.sheet);
+    if (s.fromAbc === true) markAbc(true);
     if (TONICS.includes(s.tonic)) setTonic(s.tonic);
     if (s.mode === "major" || s.mode === "minor") setMode(s.mode);
     if (Number(s.bpm) > 0) setBpm(Number(s.bpm));
@@ -1072,7 +1084,7 @@ export default function App() {
   useEffect(() => {
     if (!inPlugin || !hydrated) return undefined;
     pendingState.current = {
-      v: 1, chords, sheet, tonic, mode, bpm, sectionId, busy, withPad, tuning, hStyle, settings, setups, waitForHost, stamps,
+      v: 1, chords, sheet, fromAbc, tonic, mode, bpm, sectionId, busy, withPad, tuning, hStyle, settings, setups, waitForHost, stamps,
       tastes: {
         melody: serializePreferenceModel(melodyModel), arrange: serializePreferenceModel(arrangeModel),
         counter: serializePreferenceModel(counterModel), harmonize: serializePreferenceModel(chordModel),
@@ -1089,7 +1101,7 @@ export default function App() {
     sentShape.current = shape;
     const t = setTimeout(flushState, now ? 0 : 400);
     return () => clearTimeout(t);
-  }, [hydrated, chords, sheet, tonic, mode, bpm, sectionId, busy, withPad, tuning, hStyle, settings, setups, waitForHost, stamps,
+  }, [hydrated, chords, sheet, fromAbc, tonic, mode, bpm, sectionId, busy, withPad, tuning, hStyle, settings, setups, waitForHost, stamps,
     melodyModel, arrangeModel, counterModel, chordModel, mVersions, mPick, mLearned, aVersions, aPick, aLearned,
     cLine, cVersions, cLearned, playing, resumeId]);
   useEffect(() => {
@@ -1415,6 +1427,17 @@ export default function App() {
           <label className="ar-check" title="Under each grid: every note's degree over its chord (R, 3, ♭7, 9…) and its kind of non-chord tone (PT passing, NT neighbour, SUS suspension, RET retardation, APP appoggiatura, ESC escape, ANT anticipation), outlined in the grid">
             <input type="checkbox" checked={settings.degrees} onChange={(e) => edit((s) => { s.degrees = e.target.checked; })} /> degrees
           </label>
+          {!lines && (
+            <label className="ar-field" title="Plain: a triad stays a triad (no 6th or 9th added), and the other parts hold the chord while the melody passes, instead of doubling its passing notes. Jazz: added 6ths and 9ths, tensions, approach chords, the sax soli sound. Auto: plain for tunes from ABC files, jazz otherwise.">
+              <span>Harmony in the parts</span>
+              <select className="es-control" value={settings.voicing.plain}
+                onChange={(e) => { const v = e.target.value; edit((s) => { s.voicing.plain = v; }); if (melody) voice(melody, seed, sectionId, busy, frames, { ...settings, voicing: { ...settings.voicing, plain: v } }); }}>
+                <option value="auto">{`auto (${plainHarmony(settings.voicing, fromAbc) ? "plain" : "jazz"} here)`}</option>
+                <option value="plain">plain: triads, parts hold under passing notes</option>
+                <option value="jazz">jazz: added 6ths and 9ths, approaches</option>
+              </select>
+            </label>
+          )}
           <Legend names={partNames} states={partStates} onState={setPartState} />
         </div>
         <p className="ar-note">{texture.note}</p>

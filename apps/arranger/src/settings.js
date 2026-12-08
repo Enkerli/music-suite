@@ -46,6 +46,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
     exclude: [],          // techniques left out
     minHz: 30,            // two notes closer than this many Hz crowd each other (theory's crowding)
     quartalDiatonic: false,
+    plain: "auto",        // harmony in the voices: "plain" (triads stay triads, parts hold under passing notes),
+                          // "jazz" (added 6ths and 9ths, tensions, approaches), "auto" (plain for ABC tunes)
     ring: "auto",         // "auto" (barbershop only), "on", "off"
     fitLead: true,        // move the melody by octaves into the lead's range
     anticipation: true,   // a note just before a chord change takes the new chord
@@ -137,6 +139,7 @@ export function sanitizeSettings(s) {
       exclude: Array.isArray(v.exclude) ? v.exclude.filter((t) => typeof t === "string") : [],
       minHz: num(v.minHz, 5, 120, d.voicing.minHz),
       quartalDiatonic: !!v.quartalDiatonic,
+      plain: ["auto", "plain", "jazz"].includes(v.plain) ? v.plain : "auto",
       ring: ["auto", "on", "off"].includes(v.ring) ? v.ring : "auto",
       fitLead: v.fitLead !== false,
       anticipation: v.anticipation !== false,
@@ -183,8 +186,14 @@ export function withEmphasis(w, v) {
 }
 
 /** The engines' candidate options from the settings, for a section of a style. */
-export function candidateOptions(v, style) {
+/** Whether the voices keep to plain harmony: chosen, or "auto" and the tune came from ABC (docs/ARRANGING_SPEC.md §3.4). */
+export function plainHarmony(v, fromAbc = false) {
+  return v.plain === "plain" || (v.plain !== "jazz" && fromAbc);
+}
+
+export function candidateOptions(v, style, fromAbc = false) {
   return {
+    ...(plainHarmony(v, fromAbc) && { plain: true }),
     ...(v.exclude.length && { exclude: v.exclude }),
     ...(v.minHz !== 30 && { minHz: v.minHz }),
     ...(v.quartalDiatonic && { quartalDiatonic: true }),

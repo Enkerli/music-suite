@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { snapTick, sanitizeSettings, sanitizeMutes, partHeard, heardNotes, DEFAULT_SETTINGS } from "./settings.js";
+import { snapTick, sanitizeSettings, sanitizeMutes, partHeard, heardNotes, plainHarmony, candidateOptions, DEFAULT_SETTINGS } from "./settings.js";
 
 describe("recording's grid", () => {
   it("sixteenths: everything to the nearest sixteenth", () => {
@@ -59,5 +59,21 @@ describe("mutes and solos", () => {
     expect(heardNotes(notes, {})).toBe(notes);
     expect(heardNotes(notes, { Bass: "mute" }).map((n) => n.pitch)).toEqual([60, 72]);
     expect(heardNotes(notes, { Bass: "solo" }).map((n) => n.pitch)).toEqual([48, 72]);
+  });
+});
+
+describe("harmony in the parts", () => {
+  it("defaults to auto: plain for ABC tunes, jazz otherwise", () => {
+    const v = sanitizeSettings({}).voicing;
+    expect(v.plain).toBe("auto");
+    expect(plainHarmony(v, true)).toBe(true);
+    expect(plainHarmony(v, false)).toBe(false);
+    expect(candidateOptions(v, "soli", true).plain).toBe(true);
+    expect(candidateOptions(v, "soli", false).plain).toBeUndefined();
+  });
+  it("can be set either way, whatever the source", () => {
+    expect(plainHarmony(sanitizeSettings({ voicing: { plain: "plain" } }).voicing, false)).toBe(true);
+    expect(plainHarmony(sanitizeSettings({ voicing: { plain: "jazz" } }).voicing, true)).toBe(false);
+    expect(sanitizeSettings({ voicing: { plain: "loud" } }).voicing.plain).toBe("auto");
   });
 });

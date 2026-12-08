@@ -18,6 +18,7 @@ export const TECHNIQUES = [
   "approach-chromatic", "approach-diatonic", "approach-dominant", "approach-diminished",
   "bb-root", "bb-fifth", "bb-passing", "bb-dominant",
   "satb-root", "satb-inv1", "satb-inv2", "satb-inv3", "satb-passing",
+  "soli-passing",
 ] as const;
 export type Technique = (typeof TECHNIQUES)[number];
 
@@ -62,6 +63,13 @@ export interface CandidateOptions {
   ring?: boolean;
   /** Which voicing generator: block soli (the default), barbershop or SATB. */
   style?: "soli" | "barbershop" | "satb";
+  /**
+   * Plain harmony (the trad profile, docs/ARRANGING_SPEC.md §3.4): a triad stays a triad (no 6th or 9th
+   * added; the lead is doubled an octave below instead), only the chord's own notes are chord tones, and a
+   * lead outside the chord passes over the others holding the chord ("soli-passing") rather than being
+   * doubled in unison. Approach voicings are kept for a lead moving into a chord change.
+   */
+  plain?: boolean;
 }
 
 /** The odd harmonics up to the 15th, in cents above the fundamental's pitch class. */
@@ -100,10 +108,11 @@ export function lengthBucket(beats: number): "short" | "mid" | "long" {
 }
 
 /** How the lead relates to the chord: a member, a usable tension, or neither. */
-export function categorize(lead: number, chord: Chord): NoteContext["category"] {
+export function categorize(lead: number, chord: Chord, plain = false): NoteContext["category"] {
   const iv = intervalsAbove(chord.rootPc, chord.pcs);
   const li = mod12(lead - chord.rootPc);
   if (iv.includes(li)) return "chord-tone";
+  if (plain) return "approach";
   return blockMembers(chord.rootPc, chord.pcs, lead) ? "tension" : "approach";
 }
 
@@ -182,10 +191,16 @@ function blockCandidates(
     const c = finish(label(t), assign(v, parts), why, ctx, parts, opts, chord);
     if (c) out.push(c);
   };
-  const m = blockMembers(chord.rootPc, chord.pcs, lead);
+  const triad = intervalsAbove(chord.rootPc, chord.pcs).length === 3;
+  const plainTriad = opts.plain && triad;
+  const m = plainTriad
+    ? { pcs: intervalsAbove(chord.rootPc, chord.pcs).map((i) => mod12(chord.rootPc + i)), reason: "", substituted: undefined }
+    : blockMembers(chord.rootPc, chord.pcs, lead);
   if (!m) return out;
   const sub = m.substituted ? `, ${m.reason}` : "";
-  const close = closeBelow(lead, m.pcs);
+  // A plain triad in four: its three notes closed under the lead, and the lead again an octave below.
+  const three = plainTriad ? closeBelow(lead, m.pcs) : null;
+  const close = plainTriad ? (three ? [...three, lead - 12] : null) : closeBelow(lead, m.pcs);
   if (close) {
     add("close", rootBass(close, chord.rootPc), `four-way close over the root${sub}`);
     add("drop2", rootBass(drop(close, [2]), chord.rootPc), `drop 2 over the root${sub}`);
@@ -208,7 +223,7 @@ function blockCandidates(
   // notes in drop 2: the other members and a tension of the chord-scale (with the root on top, the tension
   // takes the fifth's place).
   const scale = chordScaleFor(chord.rootPc, chord.pcs);
-  if (scale) {
+  if (scale && !opts.plain) {
     const r = mod12(chord.rootPc);
     const pref = [2, 9, 5, 6, 1, 3, 8].map((i) => mod12(chord.rootPc + i));
     const t = pref.find((pc) => scale.tensions.includes(pc) && !m.pcs.includes(pc) && pc !== mod12(lead));
@@ -228,7 +243,7 @@ function blockCandidates(
     add("spread", spread(lead, chord.rootPc, m.pcs, g), `spread, root bass, guide tone ${g}${sub}`);
   }
   // Quartal: fourths down from the lead in the chord-scale, root under them.
-  if (scale) {
+  if (scale && !opts.plain) {
     const q = quartal(lead, scale.scalePcs, Math.max(1, parts.length - 1), { perfectOnly: !(opts.quartalDiatonic ?? true) });
     if (q) add("quartal", rootBass(q, chord.rootPc), "fourths in the chord-scale over the root");
   }
@@ -472,6 +487,31 @@ function barbershopCandidates(ctx: NoteContext, parts: readonly Part[], opts: Ca
   return out;
 }
 
+/**
+ * Plain harmony, a lead outside the chord: the others hold the chord while it passes. Built as the chord's
+ * voicings under a neighbouring chord tone (a step either way), with the lead put back on top. The search's
+ * motion costs then keep the voicing that was already sounding; the arrangement ties the held notes.
+ */
+function soliPassingCandidates(ctx: NoteContext, parts: readonly Part[], opts: CandidateOptions): Candidate[] {
+  const out: Candidate[] = [];
+  const li = leadIndex(parts);
+  const pcs = intervalsAbove(ctx.chord.rootPc, ctx.chord.pcs).map((i) => mod12(ctx.chord.rootPc + i));
+  for (const d of [-2, -1, 1, 2]) {
+    const nb = ctx.lead + d;
+    if (!pcs.includes(mod12(nb))) continue;
+    for (const c of blockCandidates(nb, ctx.chord, { ...ctx, lead: nb, category: "chord-tone" }, parts, opts)) {
+      if (c.technique === "trio") continue;
+      const notes = [...c.notes];
+      notes[li] = ctx.lead;
+      // The parts under the lead stay under it.
+      if (notes.some((p, i) => i > li && p !== null && p >= ctx.lead)) continue;
+      const f = finish("soli-passing", notes, `the lead passes; the others hold ${ctx.chord.symbol || "the chord"} (${c.why})`, ctx, parts, opts, ctx.chord, true);
+      if (f) out.push(f);
+    }
+  }
+  return out;
+}
+
 /** Approach techniques for a lead outside the chord (§6.2). */
 function approachCandidates(ctx: NoteContext, parts: readonly Part[], opts: CandidateOptions): Candidate[] {
   const out: Candidate[] = [];
@@ -538,11 +578,19 @@ export function candidatesFor(ctx: NoteContext, parts: readonly Part[], opts: Ca
     ? barbershopCandidates(ctx, parts, opts)
     : opts.style === "satb"
       ? satbCandidates(ctx, parts, opts)
+    : ctx.category === "approach" && opts.plain
+      ? [
+          ...soliPassingCandidates(ctx, parts, opts),
+          // Approaches only where the lead moves into another chord.
+          ...(ctx.next && ctx.next.chord.symbol !== ctx.chord.symbol ? approachCandidates(ctx, parts, opts) : []),
+        ]
     : ctx.category === "approach"
       ? approachCandidates(ctx, parts, opts)
       : blockCandidates(ctx.lead, ctx.chord, ctx, parts, opts);
-  // Unison is always on offer to the soli; barbershop keeps it for when no chord fits.
-  if ((opts.style !== "barbershop" && opts.style !== "satb") || !out.length) {
+  // Unison is always on offer to the soli; barbershop keeps it for when no chord fits. Plain harmony keeps
+  // it off a lead outside the chord (every part would double the passing note), unless nothing else fits.
+  const plainPassing = opts.plain && ctx.category === "approach";
+  if ((opts.style !== "barbershop" && opts.style !== "satb" && !plainPassing) || !out.length) {
     const u = finish("unison", unison(ctx.lead, parts), "every part on the lead, in octaves", ctx, parts, opts, ctx.chord);
     if (u) out.push(u);
   }
