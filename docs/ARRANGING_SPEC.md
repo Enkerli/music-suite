@@ -217,7 +217,7 @@ Edits are kept as a list on the version, not baked into it. So they:
 
 **Built 2026-12-08 (unheard):**
 - **Editing by chord.** Each version has an **Edit** button. Pick a chord from the menu, step with the
-  arrows, or click a note in the grid. Every note of the other parts in that chord then gets a menu: each
+  arrows, or click a chord name, a bar or a note in the grid (this opens the editor too). Every note of the other parts in that chord then gets a menu: each
   chord tone at its nearest octave, a half or whole step away, the passing note between its neighbours (a
   third apart), the note before held over (named a suspension when it is not in the chord), or a rest.
   The melody is not edited there.

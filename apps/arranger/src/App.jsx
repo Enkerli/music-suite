@@ -1510,6 +1510,7 @@ export default function App() {
                   <Grid parts={partsOf(v.result)} frames={frames} barTicks={bars.barTicks} pickup={sheet?.pickup ?? 0} height={200} label={`Voicing ${i + 1}`}
                     degrees={degreesOf(partsOf(v.result), frames)} playId={`a${i}`} onSeek={seek} moves={vl[i]}
                     span={editing === i ? frames[editFrame] : undefined} spellKey={spellKey}
+                    onChord={lines ? undefined : (k) => { setEditing(i); setEditFrame(k); }}
                     highlight={aPick === i && editing !== i ? note : null}
                     onPick={editing === i ? (t) => setEditFrame(frameAt(t)) : aPick === i ? setNote : undefined} />
                   {editing === i && (

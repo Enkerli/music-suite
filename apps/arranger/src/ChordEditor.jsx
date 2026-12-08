@@ -1,6 +1,6 @@
 /**
  * Editing a version by chord (docs/ARRANGING_SPEC.md §4): pick a chord (from the menu, the arrows, or
- * a note in the grid), then change what each part plays over it. Every note of the other parts in that
+ * by clicking its name, its bar or a note in the grid), then change what each part plays over it. Every note of the other parts in that
  * chord gets a menu: the chord's degrees, a step away, a passing note between its neighbours, the note
  * before held over (a suspension), or a rest. Each change goes on a list that can be undone, one at a
  * time or all at once. The melody is the tune, so it isn't edited here.
@@ -40,7 +40,7 @@ export default function ChordEditor({ result, written, frames, frame, onFrame, e
           </select>
         </label>
         <button type="button" className="es-btn es-small" disabled={frame >= frames.length - 1} onClick={() => onFrame(frame + 1)} aria-label="The next chord">▶</button>
-        <span className="ar-note">Or click a note in the grid.</span>
+        <span className="ar-note">Or click a chord, a bar or a note in the grid.</span>
       </div>
       <ul className="ar-edit-parts">
         {result.parts.map((p, pi) => {
