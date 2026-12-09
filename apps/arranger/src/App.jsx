@@ -25,7 +25,7 @@ import {
   createPreferenceModel, parsePreferenceModel, serializePreferenceModel, effectiveWeights, SECTIONS, sectionStyle,
   counterVersions, learnCounterChoice, defaultCounterWeights,
   perform, controlEvents, setupMessages, assignMpeChannels, leadIndex, labelLine, applyRoles, adaptiveTuning,
-  shapeOf, shapeWords, shapeWeights, shapeCandidateOptions, shapeTies,
+  shapeOf, shapeWords, shapeWeights, shapeCandidateOptions, shapeTies, spiceWeights, spiceCandidateOptions,
   voiceLeading, voiceLeadingSummary, voiceLeadingSummaryWords, changeWords, applyEdits, sanitizeEdits, spellOver, lineDirection,
 } from "@enkerli/arrange";
 import { melodyVersions, learnMelodyChoice, learnFromExample, defaultMelodyWeights } from "@enkerli/melody";
@@ -48,7 +48,7 @@ import {
   DEFAULT_SETTINGS, sanitizeSettings, sectionFor, withEmphasis, candidateOptions,
   loadSetups, saveSetups, mergeSetups, stampOf, fileName, snapTick, heardNotes, plainHarmony,
 } from "./settings.js";
-import { MelodySettings, ArrangeSettings, ShapeControls, RoleSettings, Setups, PlayedSwitch, ExpressionSettings } from "./SettingsPanel.jsx";
+import { MelodySettings, ArrangeSettings, ShapeControls, SpiceControls, RoleSettings, Setups, PlayedSwitch, ExpressionSettings } from "./SettingsPanel.jsx";
 
 // One page, two homes. In a browser it plays through Web Audio and downloads
 // files. Inside the Consort plugin (plugins/consort-dpf) the same page plays
@@ -557,8 +557,11 @@ export default function App() {
         const style = sectionStyle(parts);
         vs = arrangeVersions(notes, fr, {
           count: st.versions, seed: s, ticksPerBeat: TPB, section: parts,
-          weights: shapeWeights(withEmphasis(effectiveWeights(arrangeModel, defaultWeights()), st.voicing), st.shape),
-          candidates: { style, ...candidateOptions(st.voicing, style, fromAbcNow.current), ...shapeCandidateOptions(st.shape) },
+          weights: spiceWeights(shapeWeights(withEmphasis(effectiveWeights(arrangeModel, defaultWeights()), st.voicing), st.shape), style === "soli" ? st.spices : []),
+          candidates: {
+            style, ...candidateOptions(st.voicing, style, fromAbcNow.current), ...shapeCandidateOptions(st.shape),
+            ...(style === "soli" ? spiceCandidateOptions(st.spices) : {}),
+          },
           tie: shapeTies(st.shape),
           fitLead: st.voicing.fitLead, anticipation: st.voicing.anticipation,
         });
@@ -1066,7 +1069,7 @@ export default function App() {
   const performKey = JSON.stringify(settings.perform);
 
   // A move of a shape control makes the versions again (after the slider settles), when there are some.
-  const shapeKey = JSON.stringify(settings.shape);
+  const shapeKey = JSON.stringify([settings.shape, settings.spices]);
   const lastShape = useRef(shapeKey);
   useEffect(() => {
     if (lastShape.current === shapeKey) return undefined;
@@ -1479,6 +1482,7 @@ export default function App() {
         </div>
         <p className="ar-note">{texture.note}</p>
         {!lines && <ShapeControls settings={settings} edit={edit} />}
+        {!lines && sectionStyle(sectionFor(sectionId, settings)) === "soli" && <SpiceControls settings={settings} edit={edit} />}
         <ArrangeSettings sectionId={sectionId} lines={lines} settings={settings} edit={edit} />
         {!lines && <RoleSettings sectionId={sectionId} parts={section} settings={settings} edit={edit} tonic={tonic} mode={mode} />}
         {!melody && <p className="ar-note">Choose a melody first.</p>}

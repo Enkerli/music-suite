@@ -19,6 +19,8 @@ export const TECHNIQUES = [
   "bb-root", "bb-fifth", "bb-passing", "bb-dominant",
   "satb-root", "satb-inv1", "satb-inv2", "satb-inv3", "satb-passing",
   "soli-passing",
+  // Spices (spices.ts): offered only when a spice asks for them.
+  "augmented", "fifths", "upper-triad", "pedal",
 ] as const;
 export type Technique = (typeof TECHNIQUES)[number];
 
@@ -72,6 +74,10 @@ export interface CandidateOptions {
   plain?: boolean;
   /** Offer plain triads (no added 6th or 9th) next to the soli's voicings, for the Tension control to choose. */
   triads?: boolean;
+  /** Spice techniques to offer too (spices.ts): soli only. */
+  spices?: readonly Technique[];
+  /** The pedal's pitch class, for the "pedal" spice (arrange takes the first chord's root when absent). */
+  pedalPc?: number;
 }
 
 /** The odd harmonics up to the 15th, in cents above the fundamental's pitch class. */
@@ -588,6 +594,51 @@ function approachCandidates(ctx: NoteContext, parts: readonly Part[], opts: Cand
   return out;
 }
 
+/**
+ * Spice voicings (spices.ts) under the lead, over the chord's root; where the root makes a minor ninth,
+ * over the voicing's own lowest note an octave down instead.
+ */
+function spiceCandidates(ctx: NoteContext, parts: readonly Part[], opts: CandidateOptions): Candidate[] {
+  const out: Candidate[] = [];
+  const want = new Set(opts.spices ?? []);
+  const upperCount = Math.max(1, parts.length - 1);
+  const { lead, chord } = ctx;
+  const add = (t: Technique, upper: number[], why: string, extra: Record<string, number> = {}) => {
+    for (const [bass, how] of [[noteBelow(chord.rootPc, Math.min(...upper)), "over the root"],
+      [Math.min(...upper) - 12, "over its own lowest note"]] as const) {
+      const c = finish(t, assign([...upper, bass], parts), `${why}, ${how}`, ctx, parts, opts, chord);
+      if (c) { Object.assign(c.features, extra); out.push(c); return; }
+    }
+  };
+  // Offsets below the lead, taken as far as there are upper parts (repeated an octave down if needed).
+  const stack = (offs: readonly number[]) =>
+    Array.from({ length: upperCount }, (_, i) => lead - offs[i % offs.length]! - 12 * Math.floor(i / offs.length));
+  if (want.has("augmented")) {
+    add("augmented", stack([0, 4, 8]), "an augmented triad under the lead");
+    add("augmented", stack([0, 8, 16]), "an augmented triad under the lead, open (drop 2)");
+  }
+  if (want.has("fifths")) {
+    add("fifths", stack([0, 7]), "the lead doubled a fifth and an octave below");
+    add("fifths", Array.from({ length: upperCount }, (_, i) => lead - 7 * i), "fifths stacked down from the lead");
+  }
+  if (want.has("upper-triad")) {
+    // A major triad with the lead on top: as its root (a fourth under it), its third, or its fifth.
+    for (const [offs, top] of [[[0, 5, 8], "root"], [[0, 4, 9], "third"], [[0, 3, 7], "fifth"]] as const)
+      add("upper-triad", stack(offs), `a major triad with the lead on top as its ${top}`, top === "root" ? {} : { notRootTop: 1 });
+  }
+  if (want.has("pedal") && opts.pedalPc !== undefined && ctx.category !== "approach") {
+    for (const c of blockCandidates(lead, chord, ctx, parts, { ...opts, spices: [] })) {
+      if (c.technique !== "close" && c.technique !== "drop2") continue;
+      const upper = c.notes.slice(0, -1).filter((n): n is number => n != null);
+      if (upper.length !== parts.length - 1) continue;
+      const bass = noteBelow(opts.pedalPc, Math.min(...upper));
+      const f = finish("pedal", [...upper, bass], `${c.technique === "close" ? "close" : "drop 2"} over the pedal`, ctx, parts, opts, chord, true);
+      if (f) out.push(f);
+    }
+  }
+  return out;
+}
+
 /** All candidates for one note: block techniques, approaches, and unison (always there). */
 export function candidatesFor(ctx: NoteContext, parts: readonly Part[], opts: CandidateOptions = {}): Candidate[] {
   const out = opts.style === "barbershop"
@@ -603,6 +654,7 @@ export function candidatesFor(ctx: NoteContext, parts: readonly Part[], opts: Ca
     : ctx.category === "approach"
       ? approachCandidates(ctx, parts, opts)
       : blockCandidates(ctx.lead, ctx.chord, ctx, parts, opts);
+  if (opts.spices?.length && opts.style !== "barbershop" && opts.style !== "satb") out.push(...spiceCandidates(ctx, parts, opts));
   // Unison is always on offer to the soli; barbershop keeps it for when no chord fits. Plain harmony keeps
   // it off a lead outside the chord (every part would double the passing note), unless nothing else fits.
   const plainPassing = opts.plain && ctx.category === "approach";

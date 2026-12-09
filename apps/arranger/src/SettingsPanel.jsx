@@ -4,7 +4,7 @@
  * of them and come back to it.
  */
 import React, { useState } from "react";
-import { SECTIONS, sectionStyle, leadIndex, ROLES, ROLE_WORDS, ROLE_LIBRARY, ROLE_MODES, FEELS } from "@enkerli/arrange";
+import { SECTIONS, sectionStyle, leadIndex, ROLES, ROLE_WORDS, ROLE_LIBRARY, ROLE_MODES, FEELS, SPICES } from "@enkerli/arrange";
 import { noteName } from "./Grid.jsx";
 import { TECHNIQUE_CHOICES, FORM_CHOICES, RHYTHM_CHOICES, SWING_PRESETS, DEFAULT_SETTINGS } from "./settings.js";
 
@@ -46,6 +46,35 @@ export function ShapeControls({ settings, edit }) {
         Tension: calmer keeps the parts on chord notes (plain triads on offer), tenser looks for notes outside the chord.
         Space lets parts rest (the saxes; a quartet and a choir always sing in four). Independence makes the parts move
         against the melody or stay put; held notes keep a part on its note, tied. The versions are made again as you move one.
+      </p>
+    </fieldset>
+  );
+}
+
+/**
+ * The spices, in step 3 (docs/SPICES.md): colour voicings for a soli, each on or off. Several can be on;
+ * the search picks among their voicings and the soli's own.
+ */
+export function SpiceControls({ settings, edit }) {
+  const on = new Set(settings.spices ?? []);
+  const toggle = (id) => edit((s) => {
+    const next = new Set(s.spices ?? []);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    s.spices = SPICES.map((x) => x.id).filter((x) => next.has(x));
+  });
+  return (
+    <fieldset className="ar-shape ar-spices">
+      <legend>Spices</legend>
+      <div className="ar-row">
+        {SPICES.map((sp) => (
+          <label key={sp.id} className="ar-field ar-check" title={sp.description}>
+            <input type="checkbox" checked={on.has(sp.id)} onChange={() => toggle(sp.id)} /> {sp.name}
+          </label>
+        ))}
+      </div>
+      <p className="ar-note">
+        Colour voicings over the tune's own chords, moved as blocks where the colour asks for it. Hover a spice for what
+        it does. The versions are made again as you turn one on or off.
       </p>
     </fieldset>
   );
