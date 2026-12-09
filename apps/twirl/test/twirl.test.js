@@ -2326,6 +2326,30 @@ describe.skipIf(!browser)("Twirl · new sounds: a music box, a Foley kit, more s
     await context.close();
   });
 
+  it("the Music box always writes a tune: at least three heights, whatever the tune, key, scale or spacing", async () => {
+    const { page, context, errors } = await openTwirl(browser);
+    const worst = await page.evaluate(() => {
+      const rand = Math.random, out = [];
+      for (const spread of ["register", "even"]) for (const grid of ["ionian", "pentMaj", "aeolian"]) for (const range of [1, 2, 3]) for (let root = 0; root < 12; root += 5) {
+        Object.assign(state, { spread, grid, range, root });
+        TUNES.forEach((tune, t) => {
+          Math.random = () => (t + 0.5) / TUNES.length;   // this tune
+          loops.splice(0).forEach(fadeOut);
+          dropToy("musicbox", [600, 400]);
+          Math.random = rand;
+          const lp = loops.at(-1), H = sheet.clientHeight, W = sheet.clientWidth;
+          const heights = new Set(lp.events.map((e) => Math.round(notePos(lp, e, e.off, W, H)[1])));
+          out.push({ n: heights.size, case: `${tune.name} ${spread} ${grid} ${range} ${root}` });
+        });
+      }
+      Math.random = rand;
+      return out.sort((a, b) => a.n - b.n)[0];
+    });
+    expect(worst.n, worst.case).toBeGreaterThanOrEqual(3);
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+
   it("Foley and Music box are packs like the others: in the pickers, codes, the host's list; Foley's drums by height", async () => {
     const { page, context, errors } = await openTwirl(browser);
     const r = await page.evaluate(() => {

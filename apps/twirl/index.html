@@ -3791,6 +3791,23 @@ function rowForStep(step, baseRow) {
   return 1 - (edge[best] + (edge[best + 1] ?? 1)) / 2;
 }
 
+/**
+ * A music box tune's heights on the sheet: always a tune, never two notes rocking. Its major-scale steps go
+ * on the nearest rows from a third of the way up; where the sheet has thinned its low rows (spread by
+ * register), two steps can share a row, so the tune moves up until it has as many heights as it has steps
+ * (three at least). If no place fits, each step takes its own row.
+ */
+function musicBoxRows(deg) {
+  const { degs, edge } = sheetRows(), want = Math.min(3, new Set(deg).size);
+  const start = Math.floor(degs.length * 0.35);
+  for (let base = start; base < degs.length; base++) {
+    const ys = deg.map((step) => rowForStep(step, base));
+    if (new Set(ys).size >= want) return ys;
+  }
+  const lo = Math.min(...deg), top = Math.max(0, Math.min(start, degs.length - 1 - (Math.max(...deg) - lo)));
+  return deg.map((step) => { const r = Math.min(degs.length - 1, top + step - lo); return 1 - (edge[r] + (edge[r + 1] ?? 1)) / 2; });
+}
+
 /** "Simple yet expressive": a few accent shapes for 16ths. */
 const SHAKER_FEELS = [
   [1, 0.4, 0.65, 0.4],
@@ -3869,10 +3886,10 @@ function dropToy(kind, where, size = 1) {
     // Mechanical: every note as loud as the next, no Vary, no accents, and it
     // stays still (no Morph). Its own sounds: Music box.
     const tune = TUNES[Math.floor(Math.random() * TUNES.length)], beats = tune.len.reduce((a, b) => a + b, 0);
-    const w = Math.min(W * 0.6, m * 0.9) * size, base = Math.floor(sheetRows().degs.length * 0.35);
+    const w = Math.min(W * 0.6, m * 0.9) * size, ys = musicBoxRows(tune.deg);
     let b = 0;
     tune.deg.forEach((step, i) => {
-      const yN = rowForStep(step, base), x0 = cx - w / 2 + (w * b) / beats, x1 = cx - w / 2 + (w * (b + tune.len[i])) / beats;
+      const yN = ys[i], x0 = cx - w / 2 + (w * b) / beats, x1 = cx - w / 2 + (w * (b + tune.len[i])) / beats;
       s.pts.push({ x: x0 / W, y: yN, b }, { x: x1 / W, y: yN, b: Math.min(beats - 0.01, b + tune.len[i] - 0.01) });
       s.events.push({ off: b, x: x0 / W, y: yN, heading: 0, fixed: "pluck", vel: 0.7, ms: 0, flashAt: -1 });
       b += tune.len[i];
