@@ -9,6 +9,7 @@ import { createMultiTrackSMF, type MidiNote } from "@enkerli/midi";
 import { candidatesFor, categorize, TECHNIQUES, type Candidate, type CandidateOptions, type Chord, type NoteContext } from "./candidates.js";
 import { jitter, recordChoice, rng, type PreferenceModel } from "./preference.js";
 import { SAX_SOLI, leadIndex, sectionStyle, type Part } from "./section.js";
+import { spiceTransition } from "./spices.js";
 import { defaultWeights, search, pathFeatures, transitionFeatures, satbTransition, shapeTransition, dot, addInto, type Weights, type Transition } from "./search.js";
 
 export const ENGINE = "arrange";
@@ -227,10 +228,16 @@ export function arrange(melodyIn: readonly MelodyNote[], frames: readonly Frame[
     ...(style === "barbershop" ? { ring: true } : {}),
     ...(opts.candidates ?? {}),
   };
+  // The pedal spice holds the first chord's root unless told otherwise.
+  if (copts.spices?.includes("pedal") && copts.pedalPc === undefined && frames[0]) copts.pedalPc = frames[0].chord.rootPc;
   const base: Transition = style === "satb" ? satbTransition : transitionFeatures;
   // The shape controls' move features, only when a control weighs them (so the defaults stay as they were).
   const shaped = !!(w.withLead || w.held);
-  const trans: Transition = shaped ? (a, b, l) => ({ ...base(a, b, l), ...shapeTransition(a, b, l) }) : base;
+  // The spices' move features, likewise only when a spice weighs them.
+  const spiced = !!(w.planed || w.outerContrary);
+  const trans: Transition = shaped || spiced
+    ? (a, b, l) => ({ ...base(a, b, l), ...(shaped ? shapeTransition(a, b, l) : {}), ...(spiced ? spiceTransition(a, b, l) : {}) })
+    : base;
 
   const chords = melody.map((n) => chordFor(n, frames, tpb, opts.anticipation ?? true));
   const ctxs: NoteContext[] = melody.map((n, i) => ({

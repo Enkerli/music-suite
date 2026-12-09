@@ -6,7 +6,7 @@
  * section, busier lines, chords under it, tuning, harmony style). Setups are
  * kept on the device (like tastes) and in the plugin's session.
  */
-import { SECTIONS, DEFAULT_PERFORM, DEFAULT_VIBRATO, ROLE_MODES, sanitizeRoles } from "@enkerli/arrange";
+import { SECTIONS, DEFAULT_PERFORM, DEFAULT_VIBRATO, ROLE_MODES, sanitizeRoles, SPICE_IDS } from "@enkerli/arrange";
 
 /** Techniques each kind of section can use, with what they are on the page. */
 export const TECHNIQUE_CHOICES = {
@@ -65,6 +65,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   // The shape controls (docs/ARRANGING_SPEC.md §2.5): tension (0.5 = as the taste has it), and space,
   // independence from the melody's motion and holds (0 = off). Sections and quartets; not counterlines.
   shape: { tension: 0.5, space: 0, independence: 0, holds: 0 },
+  spices: [],             // the spices on (packages/arrange/src/spices.ts, docs/SPICES.md): soli sections only
   mutes: {},              // { [sectionId]: { [part name]: "mute" | "solo" } }: what is heard (no note changes)
   // Synthesizer V projects (.svp): the voice database every part sings with, and any part's own (by part name).
   synthv: { voice: "Choir Voices #1", parts: {} },
@@ -119,6 +120,7 @@ export function sanitizeSettings(s) {
       tension: num(s.shape?.tension, 0, 1, 0.5), space: num(s.shape?.space, 0, 1, 0),
       independence: num(s.shape?.independence, 0, 1, 0), holds: num(s.shape?.holds, 0, 1, 0),
     },
+    spices: Array.isArray(s.spices) ? SPICE_IDS.filter((id) => s.spices.includes(id)) : [],
     roleScale: ROLE_MODES.includes(s.roleScale) && s.roleScale !== "major" && s.roleScale !== "minor" ? s.roleScale : "key",
     melody: {
       form: FORM_CHOICES[m.form] ? m.form : "auto",

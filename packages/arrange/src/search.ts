@@ -40,6 +40,11 @@ const TECH_COST: Record<Technique, [number, number, number]> = {
   "satb-inv3": [0.6, 0.6, 0.6],
   "satb-passing": [0.1, 0.5, 1.5],
   "soli-passing": [0.1, 0.5, 1.5],
+  // Spices (spices.ts) set their own; these only matter if one is offered without its spice's weights.
+  augmented: [1, 1, 1],
+  fifths: [1, 1, 1],
+  "upper-triad": [1, 1, 1],
+  pedal: [1, 1, 1],
 };
 
 /** The starting weights: a plain, sensible soli. Your choices move them (model.ts). */

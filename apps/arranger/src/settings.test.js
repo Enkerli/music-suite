@@ -85,3 +85,11 @@ describe("shape controls", () => {
       .toEqual({ tension: 1, space: 0, independence: 0.4, holds: 0 });
   });
 });
+
+describe("spices", () => {
+  it("default to none, and keep only known spices, in their own order", () => {
+    expect(sanitizeSettings({}).spices).toEqual([]);
+    expect(sanitizeSettings({ spices: ["pedal", "nope", "augmented", "pedal"] }).spices).toEqual(["augmented", "pedal"]);
+    expect(sanitizeSettings({ spices: "augmented" }).spices).toEqual([]);
+  });
+});

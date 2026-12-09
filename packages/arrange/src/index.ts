@@ -18,3 +18,4 @@ export * from "./tune.js";
 export * from "./shape.js";
 export * from "./voiceleading.js";
 export * from "./edits.js";
+export * from "./spices.js";
