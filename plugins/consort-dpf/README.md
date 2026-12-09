@@ -85,8 +85,9 @@ class id is DPF's, not JUCE's. Sessions saved with **Consort Next** (`Arrn`,
 - **Voice leading and edits by chord.** *Voice leading* draws each part's
   move at every chord change on the grids (common tone, step, leap, named
   moves such as 7→3, warnings for parallels and crossings), and says it in
-  words underneath. *Edit* on a version, or a click on a chord name or a bar
-  in its grid, opens a chord-by-chord editor: change
+  words underneath. A click on a chord name or a bar selects that chord;
+  a second click, Enter, or *Edit* opens a chord-by-chord editor there (the arrows
+  move the selection, Escape lets go): change
   a part's note to another degree, a step, a passing note, the note before
   held over, or a rest; every change is listed and can be undone. Edits are
   heard, exported and saved with the session (docs/ARRANGING_SPEC.md §4).
