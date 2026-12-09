@@ -25,7 +25,7 @@ import {
   createPreferenceModel, parsePreferenceModel, serializePreferenceModel, effectiveWeights, SECTIONS, sectionStyle,
   counterVersions, learnCounterChoice, defaultCounterWeights,
   perform, controlEvents, setupMessages, assignMpeChannels, leadIndex, labelLine, applyRoles, adaptiveTuning,
-  shapeOf, shapeWords, shapeWeights, shapeCandidateOptions, shapeTies, spiceWeights, spiceCandidateOptions,
+  shapeOf, shapeWords, shapeWeights, shapeCandidateOptions, shapeTies, spiceWeights, spiceCandidateOptions, colourFrames,
   voiceLeading, voiceLeadingSummary, voiceLeadingSummaryWords, changeWords, applyEdits, sanitizeEdits, spellOver, lineDirection,
 } from "@enkerli/arrange";
 import { melodyVersions, learnMelodyChoice, learnFromExample, defaultMelodyWeights } from "@enkerli/melody";
@@ -48,7 +48,7 @@ import {
   DEFAULT_SETTINGS, sanitizeSettings, sectionFor, withEmphasis, candidateOptions,
   loadSetups, saveSetups, mergeSetups, stampOf, fileName, snapTick, heardNotes, plainHarmony,
 } from "./settings.js";
-import { MelodySettings, ArrangeSettings, ShapeControls, SpiceControls, RoleSettings, Setups, PlayedSwitch, ExpressionSettings } from "./SettingsPanel.jsx";
+import { MelodySettings, ArrangeSettings, ShapeControls, SpiceControls, ChordColours, RoleSettings, Setups, PlayedSwitch, ExpressionSettings } from "./SettingsPanel.jsx";
 
 // One page, two homes. In a browser it plays through Web Audio and downloads
 // files. Inside the Consort plugin (plugins/consort-dpf) the same page plays
@@ -302,10 +302,18 @@ export default function App() {
   const restamp = (k) => setStamps((st) => ({ ...st, [k]: nextStamp(st[k]) }));
 
   const framesOf = (text, sh = sheet, t = tonic, m = mode) => framesFor(text, { sheet: sh, ticksPerBeat: TPB, tonic: ASCII_TONIC(t), mode: m });
+  // The chord colours (packages/arrange/src/colours.ts) apply on top of the bars as typed, fitting the chosen
+  // melody where there is one; `edits` says what they changed.
+  const pickedLine = mPick !== null ? mVersions[mPick]?.melody.notes ?? null : null;
   const parsed = useMemo(() => {
-    try { return { frames: framesOf(chords) }; }
-    catch (e) { return { error: String(e.message ?? e) }; }
-  }, [chords, tonic, mode, sheet]); // eslint-disable-line react-hooks/exhaustive-deps
+    try {
+      const base = framesOf(chords);
+      const { frames: coloured, edits } = colourFrames(base, settings.chordColours, {
+        tonicPc: tonicPc(ASCII_TONIC(tonic)), mode, ticksPerBeat: TPB, ...(pickedLine && { melody: pickedLine }),
+      });
+      return { frames: coloured, edits };
+    } catch (e) { return { error: String(e.message ?? e) }; }
+  }, [chords, tonic, mode, sheet, settings.chordColours, pickedLine]); // eslint-disable-line react-hooks/exhaustive-deps
   const frames = parsed.frames ?? [];
   /** The chords are the sheet's own, where its file puts them (step 1's text not edited). */
   const exact = !!sheet && chords === sheet.bars;
@@ -1069,7 +1077,7 @@ export default function App() {
   const performKey = JSON.stringify(settings.perform);
 
   // A move of a shape control makes the versions again (after the slider settles), when there are some.
-  const shapeKey = JSON.stringify([settings.shape, settings.spices]);
+  const shapeKey = JSON.stringify([settings.shape, settings.spices, settings.chordColours]);
   const lastShape = useRef(shapeKey);
   useEffect(() => {
     if (lastShape.current === shapeKey) return undefined;
@@ -1281,6 +1289,7 @@ export default function App() {
         )}
         {parsed.error && !(sheet && !chords.trim()) && <p className="ar-error" role="alert">{parsed.error}</p>}
         {!parsed.error && <p className="ar-note ar-mono">{frames.map((f) => f.chord.symbol).join("  ·  ")}</p>}
+        <ChordColours settings={settings} edit={edit} edits={parsed.edits ?? []} />
         {!parsed.error && tuning !== "equal" && !adaptiveOf(tuning) && <Readings frames={frames} tuning={tuning} />}
         <div className="ar-row">
           <FileButton label="Chords for a line (MIDI or SynthV)" accept={LINE_ACCEPT} patterns={LINE_PATTERNS} onFile={chordsForLine} />
