@@ -1,5 +1,33 @@
 # Spices
 
+Spices come in two layers: **chord colours** choose chords (step 1), and **voicing spices** voice them
+(step 3). Motion (planing, a pedal) is part of both for now; it may move to Shape.
+
+## Chords (step 1)
+
+Code: `packages/arrange/src/colours.ts`. They rewrite the step 1 frames, whatever made them (typed, New
+progression, suggested for a line, a lead sheet), on top of the bars as typed: the line under the bars
+shows the chords as heard, and the Chord colours box lists each change. Turn a colour off and the chords
+come back. Where a melody is chosen, a change is kept only if the melody's notes of a beat or longer fit
+the new chord (a chord tone or a tension, never a half step above a chord tone).
+
+| Colour | What changes | Example |
+|---|---|---|
+| Augmented passing chords | a major chord rising a fourth, or going to its relative minor, passes through its augmented triad (second half of its span) | C F → C C+ F |
+| Chromatic mediants | a minor chord a third from the major chord before it becomes major | C Am → C A |
+| Tritone and minor-third substitutes | a dominant falling a fifth becomes the dominant a tritone or minor third away (the octatonic family) | G7 C → Db7 C, Bb7 C or E7 C |
+| Constant structure | every chord becomes a major triad on its own root | Dm7 G7 C → D G C |
+| Modal colour | in major, IV becomes II (Lydian); in minor, iv becomes IV (Dorian) | C F G → C D G |
+
+They apply in that table's reverse order (substitutes, modal, mediants, constant, augmented), so an
+augmented passing chord can lead into a substitute. Seeded: the same chords give the same colours.
+
+Not yet: octatonic progressions beyond substitution, minor triads moved by thirds, modal pedals in the
+chords, an amount per colour, and the step 1 Harmony control (which only shapes chords suggested for a line)
+brought together with these (the information-architecture pass).
+
+## Voicing (step 3)
+
 Colour voicings for a soli, over the tune's own chords. Code: `packages/arrange/src/spices.ts`; the
 voicings are in `candidates.ts` (`spiceCandidates`). On the page: step 3, the Spices row, under Shape
 (saxophone sections only; barbershop and SATB keep their own rules).

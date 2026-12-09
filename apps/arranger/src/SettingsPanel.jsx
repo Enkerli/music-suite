@@ -4,7 +4,7 @@
  * of them and come back to it.
  */
 import React, { useState } from "react";
-import { SECTIONS, sectionStyle, leadIndex, ROLES, ROLE_WORDS, ROLE_LIBRARY, ROLE_MODES, FEELS, SPICES } from "@enkerli/arrange";
+import { SECTIONS, sectionStyle, leadIndex, ROLES, ROLE_WORDS, ROLE_LIBRARY, ROLE_MODES, FEELS, SPICES, CHORD_COLOURS } from "@enkerli/arrange";
 import { noteName } from "./Grid.jsx";
 import { TECHNIQUE_CHOICES, FORM_CHOICES, RHYTHM_CHOICES, SWING_PRESETS, DEFAULT_SETTINGS } from "./settings.js";
 
@@ -75,6 +75,39 @@ export function SpiceControls({ settings, edit }) {
       <p className="ar-note">
         Colour voicings over the tune's own chords, moved as blocks where the colour asks for it. Hover a spice for what
         it does. The versions are made again as you turn one on or off.
+      </p>
+    </fieldset>
+  );
+}
+
+/**
+ * The chord colours, in step 1 (packages/arrange/src/colours.ts): spices that choose chords. They apply on top
+ * of the bars as typed; the line above shows the chords as heard, and this lists what changed.
+ */
+export function ChordColours({ settings, edit, edits }) {
+  const on = new Set(settings.chordColours ?? []);
+  const toggle = (id) => edit((s) => {
+    const next = new Set(s.chordColours ?? []);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    s.chordColours = CHORD_COLOURS.map((x) => x.id).filter((x) => next.has(x));
+  });
+  const nameOf = Object.fromEntries(CHORD_COLOURS.map((c) => [c.id, c.name.toLowerCase()]));
+  return (
+    <fieldset className="ar-shape ar-colours">
+      <legend>Chord colours</legend>
+      <div className="ar-row">
+        {CHORD_COLOURS.map((c) => (
+          <label key={c.id} className="ar-field ar-check" title={c.description}>
+            <input type="checkbox" checked={on.has(c.id)} onChange={() => toggle(c.id)} /> {c.name}
+          </label>
+        ))}
+      </div>
+      <p className="ar-note">
+        {on.size === 0
+          ? "Colours change the chords on top of the bars as typed; turn one off and the chords come back. Hover one for what it does."
+          : edits.length
+            ? <>Changed: {edits.map((e, i) => <span key={i}>{i ? "; " : ""}<span className="ar-mono">{e.from} → {e.to}</span> ({nameOf[e.colour]})</span>)}.</>
+            : "Nothing to change in these chords (or the melody's long notes wouldn't fit the change)."}
       </p>
     </fieldset>
   );

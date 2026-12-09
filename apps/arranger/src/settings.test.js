@@ -93,3 +93,10 @@ describe("spices", () => {
     expect(sanitizeSettings({ spices: "augmented" }).spices).toEqual([]);
   });
 });
+
+describe("chord colours", () => {
+  it("default to none, and keep only known colours, in their own order", () => {
+    expect(sanitizeSettings({}).chordColours).toEqual([]);
+    expect(sanitizeSettings({ chordColours: ["modal", "x", "augmented"] }).chordColours).toEqual(["augmented", "modal"]);
+  });
+});
