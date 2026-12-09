@@ -26,7 +26,7 @@ import {
   counterVersions, learnCounterChoice, defaultCounterWeights,
   perform, controlEvents, setupMessages, assignMpeChannels, leadIndex, labelLine, applyRoles, adaptiveTuning,
   shapeOf, shapeWords, shapeWeights, shapeCandidateOptions, shapeTies,
-  voiceLeading, voiceLeadingSummary, voiceLeadingSummaryWords, changeWords, applyEdits, sanitizeEdits, spellOver,
+  voiceLeading, voiceLeadingSummary, voiceLeadingSummaryWords, changeWords, applyEdits, sanitizeEdits, spellOver, lineDirection,
 } from "@enkerli/arrange";
 import { melodyVersions, learnMelodyChoice, learnFromExample, defaultMelodyWeights } from "@enkerli/melody";
 import { chordVersions, learnChordChoice, defaultHarmonyWeights, tonicPc } from "@enkerli/harmonize";
@@ -1541,11 +1541,14 @@ export default function App() {
                 <summary>{lines ? "Why each note of the lines is where it is" : "Why each chord sounds the way it does"}</summary>
                 <p className="ar-note">Click a note in the chosen version to jump to it.</p>
                 <ol className="ar-trace">
-                  {trace.map((t) => (
+                  {trace.map((t, ti) => (
                     <li key={t.index} className={current === t ? "ar-current" : ""} onClick={() => setNote(t.tick)}>
-                      <span className="ar-mono">{t.chord} · {t.lead >= 0 ? spellOver(t.lead, chordAt(t.tick), spellKey) : "rest"}</span>
+                      <span className="ar-mono">{t.chord} · {t.lead >= 0 ? spellOver(t.lead, chordAt(t.tick), spellKey, true,
+                        lineDirection(trace[ti - 1]?.lead >= 0 ? trace[ti - 1].lead : undefined, t.lead, trace[ti + 1]?.lead >= 0 ? trace[ti + 1].lead : undefined)) : "rest"}</span>
                       <strong>{t.technique}</strong>
-                      <span className="ar-mono">{t.notes.map((n) => (n === null ? "rest" : spellOver(n, chordAt(t.tick), spellKey))).join(" ")}</span>
+                      {/* Each voice spelled the way it moves from the step before to the step after. */}
+                      <span className="ar-mono">{t.notes.map((n, j) => (n === null ? "rest" : spellOver(n, chordAt(t.tick), spellKey, true,
+                        lineDirection(trace[ti - 1]?.notes[j] ?? undefined, n, trace[ti + 1]?.notes[j] ?? undefined)))).join(" ")}</span>
                       <span>{t.why}{t.runnerUp ? `; chosen over ${t.runnerUp.technique} because it ${t.runnerUp.decidedBy}` : ""}</span>
                     </li>
                   ))}

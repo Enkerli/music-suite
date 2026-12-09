@@ -203,8 +203,11 @@ const spelled = (pitch: number, letter: number, octave: boolean): string | null 
  * - A note in neither is spelled from the chord too (over Dm7, a major seventh is C♯; over G7 a ♯9 is
  *   A♯, its ♭9 A♭), or, with no chord, from the key's side: sharps in a sharp key, flats in a flat one.
  * Without either, flats.
+ * - With a direction (`dir`: which way the line goes through the note, from lineDirection), a note that
+ *   is neither a chord tone nor in the key follows the line instead: a sharp going up, a flat going down
+ *   (C C♯ D, but D D♭ C), and a white key stays natural.
  */
-export function spellOver(pitch: number, chord: Chord | undefined, key?: SpellKey, octave = true): string {
+export function spellOver(pitch: number, chord: Chord | undefined, key?: SpellKey, octave = true, dir = 0): string {
   const flat = () => `${FLATS[mod12(pitch)]}${octave ? Math.floor(pitch / 12) - 1 : ""}`;
   const m = chord && /^([A-G])/.exec(chord.symbol);
   const fromChord = (): string | null => {
@@ -215,10 +218,18 @@ export function spellOver(pitch: number, chord: Chord | undefined, key?: SpellKe
     return spelled(pitch, (LETTERS.indexOf(m[1]!) + num - 1) % 7, octave);
   };
   if (chord && m && degreeOf(pitch, chord).chordTone) return fromChord() ?? flat();
+  const byLine = (): string | null => {
+    if (!dir) return null;
+    const pc = mod12(pitch);
+    const letter = NATURAL.indexOf(pc) >= 0 ? NATURAL.indexOf(pc) : NATURAL.indexOf(mod12(pc + (dir > 0 ? -1 : 1)));
+    return letter >= 0 ? spelled(pitch, letter, octave) : null;
+  };
   if (key) {
     const scale = keyScale(key);
     const d = scale.find((x) => x.pc === mod12(pitch));
     if (d) return spelled(pitch, d.letter, octave) ?? flat();
+    const viaLine = byLine();
+    if (viaLine) return viaLine;
     const viaChord = fromChord();
     if (viaChord) return viaChord;
     // Sharps in a sharp key, flats in a flat one; with neither (C, A minor, D dorian), the usual
@@ -228,5 +239,15 @@ export function spellOver(pitch: number, chord: Chord | undefined, key?: SpellKe
     const near = scale.find((x) => x.pc === mod12(pitch + (sharp ? -1 : 1)));
     return (near && spelled(pitch, near.letter, octave)) ?? flat();
   }
-  return fromChord() ?? flat();
+  return byLine() ?? fromChord() ?? flat();
+}
+
+/**
+ * Which way a line goes through a note, for spellOver: toward the next note if it moves (+1 up, -1
+ * down), else from the note before, else 0 (no direction: the chord and key decide).
+ */
+export function lineDirection(prev: number | undefined, pitch: number, next: number | undefined): number {
+  if (next !== undefined && next !== pitch) return Math.sign(next - pitch);
+  if (prev !== undefined && prev !== pitch) return Math.sign(pitch - prev);
+  return 0;
 }

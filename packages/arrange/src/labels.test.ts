@@ -119,3 +119,23 @@ describe("spelling in a key", () => {
     expect(spellOver(m("Eb4"), undefined, { tonicPc: 3, mode: "major" })).toBe("E♭4");
   });
 });
+
+describe("spelling by direction", () => {
+  it("a chromatic note takes a sharp going up and a flat going down", async () => {
+    const { spellOver, lineDirection } = await import("./index.js");
+    const C = { tonicPc: 0, mode: "major" }, Eb = { tonicPc: 3, mode: "major" };
+    expect(lineDirection(m("C4"), m("Db4"), m("D4"))).toBe(1);
+    expect(lineDirection(m("D4"), m("Db4"), m("C4"))).toBe(-1);
+    expect(lineDirection(m("C4"), m("Db4"), m("Db4"))).toBe(1);    // held: the way it came in
+    expect(lineDirection(undefined, m("Db4"), undefined)).toBe(0);
+    expect(spellOver(m("Db4"), chord("C"), C, true, 1)).toBe("C♯4");  // C C♯ D
+    expect(spellOver(m("Db4"), chord("C"), C, true, -1)).toBe("D♭4");  // D D♭ C
+    expect(spellOver(m("Gb4"), chord("C"), C, true, -1)).toBe("G♭4");  // G G♭ F, not the ♯11
+    expect(spellOver(m("Gb4"), chord("C"), C, true, 1)).toBe("F♯4");
+    expect(spellOver(m("E4"), chord("Eb"), Eb, true, -1)).toBe("E4");   // a white key stays natural
+    expect(spellOver(m("Gb4"), chord("Gm"), Eb, true, 1)).toBe("F♯4");  // Gm's own notes still win, but F♯ isn't one
+    expect(spellOver(m("Db4"), chord("A7"), C, true, -1)).toBe("C♯4"); // a chord tone keeps the chord's name
+    expect(spellOver(m("Ab3"), chord("Bb7"), Eb, true, 1)).toBe("A♭3"); // in the key: the key's name
+    expect(spellOver(m("Db4"), undefined, undefined, true, 1)).toBe("C♯4");
+  });
+});
