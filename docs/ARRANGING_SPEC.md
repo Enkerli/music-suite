@@ -238,9 +238,12 @@ Edits are kept as a list on the version, not baked into it. So they:
   arranging by seeing what the parts do.
 - **Spelling** (`spellOver` in `packages/arrange/src/labels.ts`). Chord tones are spelled from the chord
   (C♯ in A7, G♯ in E7 in A minor). Other notes in the key take its letters (in C, D between C♯ and E).
-  Notes in neither are spelled from the chord again (over Dm7 in C, a major 7th is C♯). The key's own
-  spelling has the fewest accidentals (C♯ minor, not D♭ minor). Not done yet: spelling by direction
-  (raised going up, lowered going down).
+  Notes in neither follow their line (`lineDirection`, toward the next note that moves, else from the
+  one before): a sharp going up, a flat going down (C C♯ D, D D♭ C; over Cmaj7, G G♭ E rather than the
+  ♯11's F♯; an upper neighbour A B♭ A, a lower one G F♯ G), and a white key stays natural. With no line
+  to go by, they are spelled from the chord again (over Dm7 in C, a major 7th is C♯). The key's own
+  spelling has the fewest accidentals (C♯ minor, not D♭ minor). The grid, the chord editor and the trace
+  (each voice from step to step) all spell by direction.
 
 To find the few notes that don't fit, the validator **flags** the highest-tension notes with low agreement
 (§3.3), so the grid shows where to look.

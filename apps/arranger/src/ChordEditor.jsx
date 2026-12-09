@@ -6,7 +6,7 @@
  * time or all at once. The melody is the tune, so it isn't edited here.
  */
 import React from "react";
-import { applyEdits, editChoices, editWords, degreeOf, spellOver, NCT_SHORT } from "@enkerli/arrange";
+import { applyEdits, editChoices, editWords, degreeOf, lineDirection, spellOver, NCT_SHORT } from "@enkerli/arrange";
 import { PART_COLORS } from "./Grid.jsx";
 
 /** The bar a tick falls in, counted as the grid shows it (a pickup is bar 0). */
@@ -52,13 +52,15 @@ export default function ChordEditor({ result, written, frames, frame, onFrame, e
               <span className="ar-edit-name">{p.part.name}</span>
               {!here.length && <span className="ar-note">rests here (or holds over from before)</span>}
               {here.map(({ n, i }) => {
+                const line = [...p.notes].sort((a, b) => a.startTick - b.startTick), k = line.indexOf(n);
+                const name = spellOver(n.pitch, f.chord, spellKey, true, lineDirection(line[k - 1]?.pitch, n.pitch, line[k + 1]?.pitch));
                 const choices = editChoices(p.notes, i, frames, { low: p.part.range?.[0], high: p.part.range?.[1], key: spellKey });
                 const l = labels?.[pi]?.[i];
-                const now = `${spellOver(n.pitch, f.chord, spellKey)} ${l ? `${l.degree}${l.nct ? ` ${NCT_SHORT[l.nct]}` : ""}` : degreeOf(n.pitch, f.chord).degree}`;
+                const now = `${name} ${l ? `${l.degree}${l.nct ? ` ${NCT_SHORT[l.nct]}` : ""}` : degreeOf(n.pitch, f.chord).degree}`;
                 return (
                   <label key={n.startTick} className="ar-edit-note" title={`${p.part.name}, beat at tick ${n.startTick}: ${now}`}>
                     <span className="ar-mono">{now}</span>
-                    <select className="es-control" value="" aria-label={`${p.part.name}: change ${spellOver(n.pitch, f.chord, spellKey)}`}
+                    <select className="es-control" value="" aria-label={`${p.part.name}: change ${name}`}
                       onChange={(e) => {
                         const c = choices[Number(e.target.value)];
                         if (c && !c.current) onEdits([...edits, { part: p.part.id, tick: n.startTick, op: c.op }]);

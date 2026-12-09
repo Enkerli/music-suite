@@ -10,7 +10,7 @@
  */
 
 import type { ArrangeResult, Frame } from "./arrange.js";
-import { degreeOf, spellOver, type SpellKey } from "./labels.js";
+import { degreeOf, lineDirection, spellOver, type SpellKey } from "./labels.js";
 
 const mod12 = (n: number) => ((n % 12) + 12) % 12;
 
@@ -79,7 +79,9 @@ export function editChoices(notes: readonly Note[], index: number, frames: reado
   const frame = frames.find((f) => n.startTick >= f.start && n.startTick < f.end) ?? frames[frames.length - 1];
   if (!frame) return [];
   const chord = frame.chord;
-  const name = (p: number) => spellOver(p, chord, opts.key);
+  const prev = sorted[k - 1], next = sorted[k + 1];
+  /** A note named where it would sit in the line: a chromatic note going up takes a sharp, going down a flat. */
+  const name = (p: number) => spellOver(p, chord, opts.key, true, lineDirection(prev?.pitch, p, next?.pitch));
   const low = opts.low ?? -Infinity, high = opts.high ?? Infinity;
   const pitches = new Set<number>([n.pitch]);
   const add = (p: number) => { if (p >= low && p <= high) pitches.add(p); };
@@ -88,7 +90,6 @@ export function editChoices(notes: readonly Note[], index: number, frames: reado
     add(n.pitch + (d > 6 ? d - 12 : d));
   }
   for (const s of [-2, -1, 1, 2]) add(n.pitch + s);
-  const prev = sorted[k - 1], next = sorted[k + 1];
   // A third apart, the neighbours leave room for a passing note: the middle of a major third, either
   // step of a minor one (which is the scale's depends on the key, not the chord).
   const passing: number[] = [];
@@ -106,11 +107,11 @@ export function editChoices(notes: readonly Note[], index: number, frames: reado
   });
   for (const p of passing) {
     const deg = degreeOf(p, chord).degree;
-    choices.push({ label: `passing: ${deg} (${name(p)}), between ${name(prev!.pitch)} and ${name(next!.pitch)}`, op: { kind: "pitch", pitch: p }, degree: deg });
+    choices.push({ label: `passing: ${deg} (${name(p)}), between ${spellOver(prev!.pitch, chord, opts.key)} and ${spellOver(next!.pitch, chord, opts.key)}`, op: { kind: "pitch", pitch: p }, degree: deg });
   }
   if (prev && prev.startTick + prev.durationTicks >= n.startTick - 1) {
     const d = degreeOf(prev.pitch, chord);
-    choices.push({ label: `hold ${name(prev.pitch)} over (${d.degree}${d.chordTone ? "" : ", a suspension"})`, op: { kind: "hold" }, degree: d.degree });
+    choices.push({ label: `hold ${spellOver(prev.pitch, chord, opts.key)} over (${d.degree}${d.chordTone ? "" : ", a suspension"})`, op: { kind: "hold" }, degree: d.degree });
   }
   choices.push({ label: "rest", op: { kind: "rest" } });
   const cur = choices.findIndex((c) => c.current);

@@ -25,7 +25,7 @@
  */
 import React, { useSyncExternalStore } from "react";
 import { playhead } from "./playhead.js";
-import { NCT_SHORT, NCT_WORDS, moveShort, moveWords, spellOver } from "@enkerli/arrange";
+import { NCT_SHORT, NCT_WORDS, lineDirection, moveShort, moveWords, spellOver } from "@enkerli/arrange";
 
 export const PART_COLORS = [
   "var(--es-dim-breath)", "var(--es-dim-expr)", "var(--es-dim-pressure)", "var(--es-dim-slide)", "var(--es-dim-bend)",
@@ -55,8 +55,18 @@ export default function Grid({ parts, frames, ticksPerBeat = 480, beatsPerBar = 
   const x = (t) => left + (t / end) * (W - left - 4);
   /** A click on a chord: the grid takes the focus (for Enter and the arrows), the page decides what it means. */
   const chordClick = (e, k) => { e.currentTarget.ownerSVGElement?.parentElement?.focus({ preventScroll: true }); onChord(k); };
-  /** A note's name spelled from the chord it starts in (C♯ over Dm7, not D♭). */
-  const spell = (n) => spellOver(n.pitch, frames.find((f) => n.startTick >= f.start && n.startTick < f.end)?.chord, spellKey);
+  /**
+   * A note's name spelled from the chord it starts in (C♯ over Dm7, not D♭), its key, and the way its
+   * line goes: a chromatic note takes a sharp going up and a flat going down.
+   */
+  const lines = new Map();
+  const spell = (n, notes) => {
+    let line = notes && lines.get(notes);
+    if (notes && !line) { line = [...notes].sort((a, b) => a.startTick - b.startTick); lines.set(notes, line); }
+    const k = line ? line.indexOf(n) : -1;
+    const dir = k >= 0 ? lineDirection(line[k - 1]?.pitch, n.pitch, line[k + 1]?.pitch) : 0;
+    return spellOver(n.pitch, frames.find((f) => n.startTick >= f.start && n.startTick < f.end)?.chord, spellKey, true, dir);
+  };
   const row = (gridH - top - 4) / (hi - lo + 1);
   const y = (p) => top + (hi - p) * row;
   // Bar lines: a lead sheet's own bar length, after its pickup (if any).
@@ -114,7 +124,7 @@ export default function Grid({ parts, frames, ticksPerBeat = 480, beatsPerBar = 
             rx={2} style={{ fill: PART_COLORS[pi % PART_COLORS.length] }} className={d?.nct ? "ar-grid-nct-note" : undefined}
             onClick={onPick ? () => onPick(n.startTick) : onChord ? (e) => { const k = frames.findIndex((f) => n.startTick >= f.start && n.startTick < f.end); if (k >= 0) chordClick(e, k); } : undefined}
           >
-            <title>{`${p.name}: ${spell(n)}${describe(d)}`}</title>
+            <title>{`${p.name}: ${spell(n, p.notes)}${describe(d)}`}</title>
           </rect>
         );
       }))}
@@ -219,7 +229,7 @@ function Lane({ part, labels, y, x, color, spell }) {
     const text = at + full.length * CHAR <= nextAt ? full : short;
     out.push(
       <text key={k} x={at} y={y + 9} className={d.nct ? "ar-grid-deg ar-grid-deg-nct" : d.chordTone ? "ar-grid-deg" : "ar-grid-deg ar-grid-deg-tension"}>
-        {text}<title>{`${part.name}: ${spell(n)}${describe(d)}`}</title>
+        {text}<title>{`${part.name}: ${spell(n, part.notes)}${describe(d)}`}</title>
       </text>,
     );
     free = at + text.length * CHAR + 2;
