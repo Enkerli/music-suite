@@ -84,14 +84,24 @@ export function SpiceControls({ settings, edit }) {
  * The chord colours, in step 1 (packages/arrange/src/colours.ts): spices that choose chords. They apply on top
  * of the bars as typed; the line above shows the chords as heard, and this lists what changed.
  */
-export function ChordColours({ settings, edit, edits }) {
+export function ChordColours({ settings, edit, edits, notes = [] }) {
   const on = new Set(settings.chordColours ?? []);
   const toggle = (id) => edit((s) => {
     const next = new Set(s.chordColours ?? []);
     if (next.has(id)) next.delete(id); else next.add(id);
     s.chordColours = CHORD_COLOURS.map((x) => x.id).filter((x) => next.has(x));
   });
-  const nameOf = Object.fromEntries(CHORD_COLOURS.map((c) => [c.id, c.name.toLowerCase()]));
+  const byId = Object.fromEntries(CHORD_COLOURS.map((c) => [c.id, c]));
+  // Why a colour that is on changed nothing: none of what it looks for, or the melody kept its changes out.
+  const why = (n) => n.leftOut
+    ? `${byId[n.colour].name}: the melody's long notes wouldn't fit ${n.leftOut === 1 ? "its change" : `its ${n.leftOut} changes`}.`
+    : `${byId[n.colour].name}: nothing to change; it looks for ${byId[n.colour].needs}.`;
+  // The same change more than once is said once, with how many times.
+  const grouped = [];
+  for (const e of edits) {
+    const g = grouped.find((x) => x.from === e.from && x.to === e.to && x.colour === e.colour);
+    if (g) g.n++; else grouped.push({ ...e, n: 1 });
+  }
   return (
     <fieldset className="ar-shape ar-colours">
       <legend>Chord colours</legend>
@@ -103,11 +113,9 @@ export function ChordColours({ settings, edit, edits }) {
         ))}
       </div>
       <p className="ar-note">
-        {on.size === 0
-          ? "Colours change the chords on top of the bars as typed; turn one off and the chords come back. Hover one for what it does."
-          : edits.length
-            ? <>Changed: {edits.map((e, i) => <span key={i}>{i ? "; " : ""}<span className="ar-mono">{e.from} → {e.to}</span> ({nameOf[e.colour]})</span>)}.</>
-            : "Nothing to change in these chords (or the melody's long notes wouldn't fit the change)."}
+        {on.size === 0 && "Colours change the chords on top of the bars as typed; turn one off and the chords come back. Hover one for what it does."}
+        {grouped.length > 0 && <>Changed: {grouped.map((e, i) => <span key={i}>{i ? "; " : ""}<span className="ar-mono">{e.from} → {e.to}</span>{e.n > 1 ? ` ×${e.n}` : ""} ({byId[e.colour].name.toLowerCase()})</span>)}.</>}
+        {notes.map((n) => <span key={n.colour}> {why(n)}</span>)}
       </p>
     </fieldset>
   );

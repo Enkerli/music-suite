@@ -14,26 +14,34 @@ import type { Chord } from "./candidates.js";
 import type { Frame } from "./arrange.js";
 import type { MelodyNote } from "./arrange.js";
 
-export type ColourId = "augmented" | "mediant" | "substitute" | "constant" | "modal";
+export type ColourId = "alternate" | "approach" | "octatonic" | "augmented" | "mediant" | "substitute" | "constant" | "modal";
 
 export interface ChordColour {
   id: ColourId;
   /** The technique's standard name. */
   name: string;
   description: string;
+  /** What it looks for, for "nothing to change". */
+  needs: string;
 }
 
 export const CHORD_COLOURS: readonly ChordColour[] = [
+  { id: "alternate", name: "Two-chord alternation",
+    description: "A chord held for bars alternates with a second chord that fits the melody too: G G G G becomes G C G C.", needs: "a chord held for two bars or more" },
+  { id: "approach", name: "Approach dominants",
+    description: "The last bar of a held chord becomes the dominant of the next chord (a secondary dominant), or its tritone substitute.", needs: "a chord held for two bars or more before a change" },
+  { id: "octatonic", name: "Octatonic cycle",
+    description: "A dominant held for three bars or more moves by minor thirds (D7 F7 Ab7 B7): the four dominants of one octatonic scale.", needs: "a dominant held for three bars or more" },
   { id: "augmented", name: "Augmented passing chords",
-    description: "A major chord rising a fourth, or to its relative minor, passes through its augmented triad on the way." },
+    description: "A major chord rising a fourth, or to its relative minor, passes through its augmented triad on the way.", needs: "a major chord of two beats or more rising a fourth, or going to its relative minor" },
   { id: "mediant", name: "Chromatic mediants",
-    description: "A chord a third away from a major chord takes the other quality: Am after C becomes A, a bright sideways step." },
+    description: "A chord a third away from a major chord takes the other quality: Am after C becomes A, a bright sideways step.", needs: "a minor chord a third away from the major chord before it" },
   { id: "substitute", name: "Tritone and minor-third substitutes",
-    description: "A dominant falling a fifth is replaced by the dominant a tritone or a minor third away (they share the octatonic scale)." },
+    description: "A dominant falling a fifth is replaced by the dominant a tritone or a minor third away (they share the octatonic scale).", needs: "a dominant falling a fifth" },
   { id: "constant", name: "Constant structure",
-    description: "Every chord becomes a major triad on its own root: the same shape, moved." },
+    description: "Every chord becomes a major triad on its own root: the same shape, moved.", needs: "a chord that isn't a major triad" },
   { id: "modal", name: "Modal colour",
-    description: "In major, IV becomes II (Lydian); in minor, iv becomes IV (Dorian)." },
+    description: "In major, IV becomes II (Lydian); in minor, iv becomes IV (Dorian).", needs: "a IV chord in major, or a iv in minor" },
 ];
 export const COLOUR_IDS = CHORD_COLOURS.map((c) => c.id);
 
@@ -44,6 +52,9 @@ export interface ColourEdit {
   from: string;
   to: string;
 }
+
+/** Why a colour that is on changed nothing: nothing it applies to, or the melody kept its changes out. */
+export interface ColourNote { colour: ColourId; applies: number; leftOut: number }
 
 export interface ColourOptions {
   tonicPc?: number;
@@ -60,6 +71,8 @@ const QUALITY = {
   min: { iv: [0, 3, 7], suffix: "m" },
   aug: { iv: [0, 4, 8], suffix: "+" },
   dom7: { iv: [0, 4, 7, 10], suffix: "7" },
+  maj7: { iv: [0, 4, 7, 11], suffix: "maj7" },
+  min7: { iv: [0, 3, 7, 10], suffix: "m7" },
 } as const;
 type Quality = keyof typeof QUALITY;
 
@@ -86,16 +99,25 @@ function rng(seed: number): () => number {
   return () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 
-/** The chords with the colours applied, in a fixed order (substitutes, modal, mediants, constant, augmented). */
-export function colourFrames(input: readonly Frame[], ids: readonly string[] | undefined, opts: ColourOptions = {}): { frames: Frame[]; edits: ColourEdit[] } {
+/**
+ * The chords with the colours applied, in a fixed order: approach dominants, octatonic cycle, alternation (on
+ * held chords), then substitutes, modal, mediants, constant structure, augmented. `notes` says, for each colour
+ * on that changed nothing, how often it applied and how often the melody kept its change out.
+ */
+export function colourFrames(input: readonly Frame[], ids: readonly string[] | undefined, opts: ColourOptions = {}): { frames: Frame[]; edits: ColourEdit[]; notes: ColourNote[] } {
   const on = new Set(ids ?? []);
-  if (!on.size || !input.length) return { frames: input.map((f) => ({ ...f })), edits: [] };
+  if (!on.size || !input.length) return { frames: input.map((f) => ({ ...f })), edits: [], notes: [] };
   const tonic = opts.tonicPc ?? 0, mode = opts.mode ?? "major";
   const acc = opts.accidentals ?? (mode === "major" && SHARP_KEYS.has(tonic) ? "sharp" : "flat");
   const tpb = opts.ticksPerBeat ?? 480;
+  // A root in the key's scale takes the key's accidentals; one outside it a flat (Ab7, not G#7, in G).
+  const keyScale = (mode === "major" ? [0, 2, 4, 5, 7, 9, 11] : [0, 2, 3, 5, 7, 8, 10]).map((x) => mod12(tonic + x));
+  const accOf = (root: number) => (keyScale.includes(mod12(root)) ? acc : "flat");
   const rand = rng(opts.seed ?? 1);
   let frames = input.map((f) => ({ ...f }));
   const edits: { frame: Frame; colour: ColourId; from: string }[] = [];
+  const tally: Partial<Record<ColourId, { applies: number; leftOut: number }>> = {};
+  const count = (c: ColourId, k: "applies" | "leftOut") => { const t = (tally[c] ??= { applies: 0, leftOut: 0 }); t[k]++; };
 
   /** The melody's notes of a beat or more inside a span all fit the chord. */
   const melodyFits = (start: number, end: number, c: Chord) =>
@@ -103,27 +125,91 @@ export function colourFrames(input: readonly Frame[], ids: readonly string[] | u
       const o = Math.min(end, n.startTick + n.durationTicks) - Math.max(start, n.startTick);
       return o < tpb || fits(mod12(n.pitch), c);
     });
-  const swap = (i: number, c: Chord, colour: ColourId) => {
+  /** How well the melody sits on a chord over a span: chord tones count, tensions a little, clashes against. */
+  const fitScore = (start: number, end: number, c: Chord) => (opts.melody ?? []).reduce((sum, n) => {
+    const o = Math.min(end, n.startTick + n.durationTicks) - Math.max(start, n.startTick);
+    if (o <= 0) return sum;
+    const pc = mod12(n.pitch);
+    return sum + o * (c.pcs.includes(pc) ? 1 : fits(pc, c) ? 0.3 : -2);
+  }, 0);
+  const swap = (i: number, c: Chord, colour: ColourId, quiet = false) => {
     const f = frames[i]!;
-    if (c.symbol === f.chord.symbol || !melodyFits(f.start, f.end, c)) return false;
+    if (c.symbol === f.chord.symbol) return false;
+    if (!quiet) count(colour, "applies");
+    if (!melodyFits(f.start, f.end, c)) { if (!quiet) count(colour, "leftOut"); return false; }
     edits.push({ frame: f, colour, from: f.chord.symbol });
     f.chord = c;
     return true;
   };
 
+  // Held chords: runs of the same chord, from the chords as given (before any colour).
+  const runs: [number, number][] = [];
+  for (let i = 0; i < frames.length;) {
+    let j = i;
+    while (j + 1 < frames.length && frames[j + 1]!.chord.symbol === frames[i]!.chord.symbol) j++;
+    if (j > i) runs.push([i, j]);
+    i = j + 1;
+  }
+  const inKey = (c: Chord) => {
+    const scale = (mode === "major" ? [0, 2, 4, 5, 7, 9, 11] : [0, 2, 3, 5, 7, 8, 10]).map((x) => mod12(tonic + x));
+    return c.pcs.every((p) => scale.includes(p));
+  };
+  if (on.has("approach")) {
+    for (const [, j] of runs) {
+      const next = frames[j + 1];
+      if (!next) continue;
+      const v = make(next.chord.rootPc + 7, "dom7", accOf(next.chord.rootPc + 7));
+      if (dist(frames[j]!.chord.rootPc, next.chord.rootPc) === 5 && isDominant(frames[j]!.chord)) continue;   // already its dominant
+      swap(j, v, "approach") || swap(j, make(next.chord.rootPc + 1, "dom7", accOf(next.chord.rootPc + 1)), "approach", true);
+    }
+  }
+  if (on.has("octatonic")) {
+    for (const [i, j] of runs) {
+      if (j - i < 2 || !isDominant(frames[i]!.chord)) continue;
+      const r = frames[i]!.chord.rootPc;
+      for (let k = i + 1; k <= j; k++) if (frames[k]!.chord.symbol === frames[i]!.chord.symbol) swap(k, make(r + 3 * (k - i), "dom7", accOf(r + 3 * (k - i))), "octatonic");
+    }
+  }
+  if (on.has("alternate")) {
+    for (const [i, j] of runs) {
+      const base = frames[i]!.chord, r = base.rootPc, seventh = base.pcs.length > 3;
+      const mk = (k: number, q: Quality) => make(r + k, q, accOf(r + k));
+      const m7 = seventh ? "min7" : "min", M7 = seventh ? "maj7" : "maj";
+      const cands: Chord[] = isDominant(base)
+        ? [mk(7, m7), mk(5, M7)]                                // its ii; its I
+        : isMinor(base)
+          ? [mk(5, m7), mk(8, M7), mk(10, "maj"), mk(5, "maj")]  // iv, bVI, bVII, IV (Dorian)
+          : [mk(5, M7), mk(9, m7), mk(2, m7), mk(4, m7)];        // IV, vi, ii, iii
+      // The alternate bars: every other one from the second, still holding the run's chord.
+      const alt = [] as number[];
+      for (let k = i + 1; k <= j; k += 2) if (frames[k]!.chord.symbol === base.symbol) alt.push(k);
+      if (!alt.length) continue;
+      count("alternate", "applies");
+      // The second chord: fits the most of those bars' melody, in the key first, then the list's order.
+      let best: Chord | null = null, bestScore = -Infinity;
+      for (const c of cands) {
+        const ok = alt.filter((k) => melodyFits(frames[k]!.start, frames[k]!.end, c));
+        if (!ok.length) continue;
+        const score = ok.length * 1e6 + alt.reduce((s2, k) => s2 + fitScore(frames[k]!.start, frames[k]!.end, c), 0) + (inKey(c) ? 1e5 : 0) - cands.indexOf(c);
+        if (score > bestScore) { best = c; bestScore = score; }
+      }
+      if (!best) { count("alternate", "leftOut"); continue; }
+      for (const k of alt) swap(k, best, "alternate", true);
+    }
+  }
   if (on.has("substitute")) {
     frames.forEach((f, i) => {
       const next = frames[i + 1];
       if (!next || !isDominant(f.chord) || dist(f.chord.rootPc, next.chord.rootPc) !== 5) return;
       const k = [6, 3, 9][Math.floor(rand() * 3)]!;   // a tritone mostly first; minor thirds otherwise
-      swap(i, make(f.chord.rootPc + k, "dom7", acc), "substitute") || swap(i, make(f.chord.rootPc + 6, "dom7", acc), "substitute");
+      swap(i, make(f.chord.rootPc + k, "dom7", accOf(f.chord.rootPc + k)), "substitute") || swap(i, make(f.chord.rootPc + 6, "dom7", accOf(f.chord.rootPc + 6)), "substitute", true);
     });
   }
   if (on.has("modal")) {
     frames.forEach((f, i) => {
       const deg = dist(tonic, f.chord.rootPc);
-      if (mode === "major" && deg === 5 && isMajor(f.chord)) swap(i, make(tonic + 2, "maj", acc), "modal");
-      if (mode === "minor" && deg === 5 && isMinor(f.chord)) swap(i, make(f.chord.rootPc, "maj", acc), "modal");
+      if (mode === "major" && deg === 5 && isMajor(f.chord)) swap(i, make(tonic + 2, "maj", accOf(tonic + 2)), "modal");
+      if (mode === "minor" && deg === 5 && isMinor(f.chord)) swap(i, make(f.chord.rootPc, "maj", accOf(f.chord.rootPc)), "modal");
     });
   }
   if (on.has("mediant")) {
@@ -132,11 +218,11 @@ export function colourFrames(input: readonly Frame[], ids: readonly string[] | u
       if (!prev) return;
       const d = dist(prev.chord.rootPc, f.chord.rootPc);
       if (![3, 4, 8, 9].includes(d)) return;
-      if (isMajor(prev.chord) && isMinor(f.chord)) swap(i, make(f.chord.rootPc, "maj", acc), "mediant");
+      if (isMajor(prev.chord) && isMinor(f.chord)) swap(i, make(f.chord.rootPc, "maj", accOf(f.chord.rootPc)), "mediant");
     });
   }
   if (on.has("constant")) {
-    frames.forEach((f, i) => swap(i, make(f.chord.rootPc, "maj", acc), "constant"));
+    frames.forEach((f, i) => swap(i, make(f.chord.rootPc, "maj", accOf(f.chord.rootPc)), "constant"));
   }
   if (on.has("augmented")) {
     const out: Frame[] = [];
@@ -147,8 +233,10 @@ export function colourFrames(input: readonly Frame[], ids: readonly string[] | u
       const goes = next && isMajor(f.chord) && !isDominant(f.chord) && (d === 5 || (d === 9 && isMinor(next.chord)));
       if (goes && len >= 2 * tpb) {
         const mid = f.start + Math.round(len / 2 / tpb) * tpb;
-        const aug = make(f.chord.rootPc, "aug", acc);
-        if (melodyFits(mid, f.end, aug)) {
+        const aug = make(f.chord.rootPc, "aug", accOf(f.chord.rootPc));
+        count("augmented", "applies");
+        if (!melodyFits(mid, f.end, aug)) count("augmented", "leftOut");
+        else {
           const passing: Frame = { start: mid, end: f.end, chord: aug }, first: Frame = { ...f, end: mid };
           for (const e of edits) if (e.frame === f) e.frame = first;
           out.push(first, passing);
@@ -164,5 +252,7 @@ export function colourFrames(input: readonly Frame[], ids: readonly string[] | u
     .map((e) => ({ index: frames.indexOf(e.frame), colour: e.colour, from: e.from, to: e.frame.chord.symbol }))
     .filter((e) => e.index >= 0)
     .sort((a, b) => a.index - b.index);
-  return { frames, edits: result };
+  const notes = [...on].filter((c): c is ColourId => COLOUR_IDS.includes(c as ColourId) && !result.some((e) => e.colour === c))
+    .map((c) => ({ colour: c, applies: tally[c]?.applies ?? 0, leftOut: tally[c]?.leftOut ?? 0 }));
+  return { frames, edits: result, notes };
 }
