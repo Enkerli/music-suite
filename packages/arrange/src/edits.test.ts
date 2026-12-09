@@ -77,3 +77,15 @@ describe("spelling in the choices", () => {
     expect(c.map((x) => x.label)).not.toContain("7 (D♭4)");
   });
 });
+
+describe("spelling in the key", () => {
+  it("spells a choice by the key when it is in it", () => {
+    // Over A7 in C: the passing note between C♯4 and E4 is D4, and A7's 3rd is C♯4.
+    const line = [n(61, 0), n(63, 480), n(64, 960)];
+    const c = editChoices(line, 1, framesFromLeadsheet("A7"), { key: { tonicPc: 0, mode: "major" } });
+    const labels = c.map((x) => x.label);
+    expect(labels).toContain("passing: 11 (D4), between C♯4 and E4");
+    expect(labels).toContain("3 (C♯4)");
+    expect(labels[0]).toBe("♯11 (D♯4), as it is");
+  });
+});

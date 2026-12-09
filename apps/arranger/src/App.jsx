@@ -30,7 +30,7 @@ import {
 } from "@enkerli/arrange";
 import { melodyVersions, learnMelodyChoice, learnFromExample, defaultMelodyWeights } from "@enkerli/melody";
 import { chordVersions, learnChordChoice, defaultHarmonyWeights, tonicPc } from "@enkerli/harmonize";
-import ChordEditor from "./ChordEditor.jsx";
+import ChordEditor, { barOf } from "./ChordEditor.jsx";
 import Grid, { Legend, noteName } from "./Grid.jsx";
 import { play, padNotes, tuned, adaptiveOf, noteCents, soundCents, TUNINGS } from "./audio.js";
 import { midiSchedule, midiOutputs, playMidi, hasWebMidi } from "./midiout.js";
@@ -325,7 +325,12 @@ export default function App() {
   /** The version being edited and the chord it is edited at. */
   const [editing, setEditing] = useState(null);
   const [editFrame, setEditFrame] = useState(0);
+  /** A chord picked on a version's grid, not yet open: a second click, Enter or Edit opens it. */
+  const [chordSel, setChordSel] = useState(null);
+  const openEdit = (i, k) => { setEditing(i); setEditFrame(Math.max(0, k)); setChordSel(null); };
   const setEdits = (i, edits) => setAVersions((vs) => vs.map((v, k) => (k === i ? { ...v, edits } : v)));
+  /** The key notes are spelled in (spellOver: the key's letters, chord tones by the chord). */
+  const spellKey = useMemo(() => ({ tonicPc: Math.max(0, TONICS.indexOf(tonic)), mode }), [tonic, mode]);
   const chordAt = (tick) => frames.find((f) => tick >= f.start && tick < f.end)?.chord;
   const frameAt = (tick) => Math.max(0, frames.findIndex((f) => tick >= f.start && tick < f.end));
   const arrangement = aPick !== null ? shown[aPick]?.result : null;
@@ -563,7 +568,7 @@ export default function App() {
       setMessage(`No versions with these settings (${e.message ?? e}). Allow more voicings or wider ranges, or go back to the default settings.`);
       return;
     }
-    setAVersions(vs); setAPick(null); setALearned(false); setNote(null); setEditing(null); restamp("a");
+    setAVersions(vs); setAPick(null); setALearned(false); setNote(null); setEditing(null); setChordSel(null); restamp("a");
   }
 
   function pickMelody(i) {
@@ -1417,7 +1422,7 @@ export default function App() {
                 </button>
                 <button className="es-btn es-small" onClick={() => saveMidi(melodyFile(i))} aria-label={`Save melody ${LETTER(i)} as MIDI`}>MIDI</button>
               </div>
-              <Grid parts={melodyAsPart(v.melody.notes)} frames={frames} barTicks={bars.barTicks} pickup={sheet?.pickup ?? 0} height={110}
+              <Grid parts={melodyAsPart(v.melody.notes)} frames={frames} barTicks={bars.barTicks} pickup={sheet?.pickup ?? 0} height={110} spellKey={spellKey}
                 degrees={degreesOf(melodyAsPart(v.melody.notes), frames)} playId={`m${i}`} onSeek={seek}
                 label={`Melody ${String.fromCharCode(65 + i)}: ${v.melody.notes.map((n) => noteName(n.pitch)).join(" ")}`} />
             </li>
@@ -1496,7 +1501,7 @@ export default function App() {
                       {aPick === i ? "Chosen" : "This one"}
                     </button>
                     {!lines && frames.length > 0 && (
-                      <button className="es-btn es-small" aria-pressed={editing === i} onClick={() => setEditing(editing === i ? null : i)}
+                      <button className="es-btn es-small" aria-pressed={editing === i} onClick={() => (editing === i ? setEditing(null) : openEdit(i, chordSel?.v === i ? chordSel.k : editFrame))}
                         title="Change notes chord by chord: a part's degree, a passing note, hold the note before, or rest. Undo any change.">
                         {editing === i ? "Done editing" : `Edit${v.edits?.length ? ` (${v.edits.length})` : ""}`}
                       </button>
@@ -1507,12 +1512,24 @@ export default function App() {
                   </div>
                   <Grid parts={partsOf(v.result)} frames={frames} barTicks={bars.barTicks} pickup={sheet?.pickup ?? 0} height={200} label={`Voicing ${i + 1}`}
                     degrees={degreesOf(partsOf(v.result), frames)} playId={`a${i}`} onSeek={seek} moves={vl[i]}
-                    span={editing === i ? frames[editFrame] : undefined}
+                    span={editing === i ? frames[editFrame] : undefined} spellKey={spellKey}
+                    onChord={lines ? undefined : (k) => {
+                      if (editing === i) setEditFrame(k);
+                      else if (chordSel?.v === i && chordSel.k === k) openEdit(i, k);
+                      else setChordSel({ v: i, k });
+                    }}
+                    selected={editing !== i && chordSel?.v === i ? chordSel.k : null}
+                    onSelect={(k) => setChordSel(k === null ? null : { v: i, k })} onOpen={(k) => openEdit(i, k)}
                     highlight={aPick === i && editing !== i ? note : null}
                     onPick={editing === i ? (t) => setEditFrame(frameAt(t)) : aPick === i ? setNote : undefined} />
+                  {editing !== i && chordSel?.v === i && frames[chordSel.k] && (
+                    <p className="ar-note ar-sel-hint" aria-live="polite">
+                      {`Bar ${barOf(frames[chordSel.k].start, bars.barTicks, sheet?.pickup ?? 0)} · ${frames[chordSel.k].chord.symbol} selected: click it again, press Enter, or Edit to change its notes. The arrows move along; Escape lets go.`}
+                    </p>
+                  )}
                   {editing === i && (
                     <ChordEditor result={v.result} written={roled[i].result} frames={frames} frame={Math.min(editFrame, frames.length - 1)} onFrame={setEditFrame}
-                      edits={v.edits ?? []} onEdits={(e) => setEdits(i, e)} barTicks={bars.barTicks} pickup={sheet?.pickup ?? 0}
+                      edits={v.edits ?? []} onEdits={(e) => setEdits(i, e)} barTicks={bars.barTicks} pickup={sheet?.pickup ?? 0} spellKey={spellKey}
                       labels={frames.length ? partsOf(v.result).map((p) => labelLine(p.notes, frames, { ticksPerBeat: TPB })) : undefined} />
                   )}
                   {vl[i] && <VoiceLeadingWords changes={vl[i]} names={partsOf(v.result).map((p) => p.name)} />}
@@ -1526,9 +1543,9 @@ export default function App() {
                 <ol className="ar-trace">
                   {trace.map((t) => (
                     <li key={t.index} className={current === t ? "ar-current" : ""} onClick={() => setNote(t.tick)}>
-                      <span className="ar-mono">{t.chord} · {t.lead >= 0 ? spellOver(t.lead, chordAt(t.tick)) : "rest"}</span>
+                      <span className="ar-mono">{t.chord} · {t.lead >= 0 ? spellOver(t.lead, chordAt(t.tick), spellKey) : "rest"}</span>
                       <strong>{t.technique}</strong>
-                      <span className="ar-mono">{t.notes.map((n) => (n === null ? "rest" : spellOver(n, chordAt(t.tick)))).join(" ")}</span>
+                      <span className="ar-mono">{t.notes.map((n) => (n === null ? "rest" : spellOver(n, chordAt(t.tick), spellKey))).join(" ")}</span>
                       <span>{t.why}{t.runnerUp ? `; chosen over ${t.runnerUp.technique} because it ${t.runnerUp.decidedBy}` : ""}</span>
                     </li>
                   ))}

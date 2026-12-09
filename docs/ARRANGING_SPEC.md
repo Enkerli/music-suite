@@ -217,7 +217,8 @@ Edits are kept as a list on the version, not baked into it. So they:
 
 **Built 2026-12-08 (unheard):**
 - **Editing by chord.** Each version has an **Edit** button. Pick a chord from the menu, step with the
-  arrows, or click a note in the grid. Every note of the other parts in that chord then gets a menu: each
+  arrows, or click a chord name, a bar or a note in the grid. On a closed grid the first click
+  selects the chord, and a second click, Enter or Edit opens it (the arrows move the selection). Every note of the other parts in that chord then gets a menu: each
   chord tone at its nearest octave, a half or whole step away, the passing note between its neighbours (a
   third apart), the note before held over (named a suspension when it is not in the chord), or a rest.
   The melody is not edited there.
@@ -235,6 +236,11 @@ Edits are kept as a list on the version, not baked into it. So they:
   
   Under each grid, the same in words, counted and then chord by chord. It is meant to help people learn
   arranging by seeing what the parts do.
+- **Spelling** (`spellOver` in `packages/arrange/src/labels.ts`). Chord tones are spelled from the chord
+  (C♯ in A7, G♯ in E7 in A minor). Other notes in the key take its letters (in C, D between C♯ and E).
+  Notes in neither are spelled from the chord again (over Dm7 in C, a major 7th is C♯). The key's own
+  spelling has the fewest accidentals (C♯ minor, not D♭ minor). Not done yet: spelling by direction
+  (raised going up, lowered going down).
 
 To find the few notes that don't fit, the validator **flags** the highest-tension notes with low agreement
 (§3.3), so the grid shows where to look.

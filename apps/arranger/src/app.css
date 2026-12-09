@@ -129,3 +129,10 @@ details.ar-note ul { margin: var(--es-space-1) 0 0; padding-left: 1.2em; }
 .ar-edit-list ol { margin: var(--es-space-1) 0 0; padding-inline-start: 1.2rem; }
 .ar-edit-list li { display: flex; gap: var(--es-space-1); align-items: center; }
 .ar-link { background: transparent; border-color: transparent; text-align: start; }
+.ar-grid-chord-area { fill: transparent; cursor: pointer; }
+.ar-grid-chord-area:hover { fill: var(--es-accent); opacity: 0.06; }
+.ar-grid-chord-hit { fill: transparent; cursor: pointer; }
+.ar-grid-chord-hit:hover { fill: var(--es-accent); opacity: 0.2; }
+.ar-grid-sel { fill: var(--es-accent); fill-opacity: 0.08; stroke: var(--es-accent); stroke-width: 2; vector-effect: non-scaling-stroke; pointer-events: none; }
+.ar-grid-wrap:focus-visible { outline: 2px solid var(--es-focus-ring); outline-offset: 2px; }
+.ar-sel-hint { margin: var(--es-space-1) 0 0; }

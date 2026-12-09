@@ -10,7 +10,7 @@
  */
 
 import type { ArrangeResult, Frame } from "./arrange.js";
-import { degreeOf, spellOver } from "./labels.js";
+import { degreeOf, spellOver, type SpellKey } from "./labels.js";
 
 const mod12 = (n: number) => ((n % 12) + 12) % 12;
 
@@ -71,7 +71,7 @@ export interface EditChoice {
  * notes a half and a whole step away, the passing note between its neighbours (when they are a third
  * apart), held over from the note before, or a rest. Sorted high to low, with the note as it is first.
  */
-export function editChoices(notes: readonly Note[], index: number, frames: readonly Frame[], opts: { low?: number; high?: number } = {}): EditChoice[] {
+export function editChoices(notes: readonly Note[], index: number, frames: readonly Frame[], opts: { low?: number; high?: number; key?: SpellKey } = {}): EditChoice[] {
   const sorted = [...notes].sort((a, b) => a.startTick - b.startTick);
   const n = notes[index];
   if (!n) return [];
@@ -79,7 +79,7 @@ export function editChoices(notes: readonly Note[], index: number, frames: reado
   const frame = frames.find((f) => n.startTick >= f.start && n.startTick < f.end) ?? frames[frames.length - 1];
   if (!frame) return [];
   const chord = frame.chord;
-  const name = (p: number) => spellOver(p, chord);
+  const name = (p: number) => spellOver(p, chord, opts.key);
   const low = opts.low ?? -Infinity, high = opts.high ?? Infinity;
   const pitches = new Set<number>([n.pitch]);
   const add = (p: number) => { if (p >= low && p <= high) pitches.add(p); };
@@ -119,8 +119,8 @@ export function editChoices(notes: readonly Note[], index: number, frames: reado
 }
 
 /** An edit in words, for the undo list: "Tenor 1, bar 3 (G7): B3 → C4 (R)". */
-export function editWords(e: NoteEdit, partName: string, before: Note | undefined, frame: Frame | undefined, bar?: number): string {
-  const name = (p: number) => spellOver(p, frame?.chord);
+export function editWords(e: NoteEdit, partName: string, before: Note | undefined, frame: Frame | undefined, bar?: number, key?: SpellKey): string {
+  const name = (p: number) => spellOver(p, frame?.chord, key);
   const where = `${partName}${bar !== undefined ? `, bar ${bar}` : ""}${frame ? ` (${frame.chord.symbol})` : ""}`;
   const was = before ? name(before.pitch) : "a note";
   if (e.op.kind === "rest") return `${where}: ${was} → rest`;

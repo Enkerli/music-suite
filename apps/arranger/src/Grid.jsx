@@ -16,7 +16,12 @@
  * dotted for a common tone, solid for a step, bold for a leap, and in the
  * warning colour for parallel fifths or octaves and crossings. Named moves
  * (7→3, LT, 3=7) are written beside them. With `span`, a chord's stretch is
- * shaded (the one being edited).
+ * shaded (the one being edited). With `onChord`, a chord's name and its stretch
+ * of the grid can be clicked: the chord's index goes to onChord (the page selects
+ * it, or opens it when it is already selected). `selected` outlines a chord; with
+ * the grid focused, Enter goes to onOpen, the arrows move the selection
+ * (onSelect), and Escape clears it.
+ * The rest of the chord row still scrubs; notes keep their own clicks.
  */
 import React, { useSyncExternalStore } from "react";
 import { playhead } from "./playhead.js";
@@ -36,7 +41,7 @@ export const noteName = (n) => `${NAMES[((n % 12) + 12) % 12]}${Math.floor(n / 1
  *           playId?: string, onSeek?: (tick:number, final:boolean)=>void,
  *           degrees?: ({degree,chordTone,nct,chord}|null)[][] }} props   (labelLine's, a list per part)
  */
-export default function Grid({ parts, frames, ticksPerBeat = 480, beatsPerBar = 4, barTicks, pickup = 0, height = 180, label, highlight = null, onPick, degrees, playId, onSeek, moves, span }) {
+export default function Grid({ parts, frames, ticksPerBeat = 480, beatsPerBar = 4, barTicks, pickup = 0, height = 180, label, highlight = null, onPick, degrees, playId, onSeek, moves, span, spellKey, onChord, selected = null, onSelect, onOpen }) {
   const all = parts.flatMap((p) => p.notes);
   if (!all.length) return null;
   const end = Math.max(frames[frames.length - 1]?.end ?? 0, ...all.map((n) => n.startTick + n.durationTicks));
@@ -48,8 +53,10 @@ export default function Grid({ parts, frames, ticksPerBeat = 480, beatsPerBar = 
   const gridH = height;
   height = gridH + lanes;
   const x = (t) => left + (t / end) * (W - left - 4);
+  /** A click on a chord: the grid takes the focus (for Enter and the arrows), the page decides what it means. */
+  const chordClick = (e, k) => { e.currentTarget.ownerSVGElement?.parentElement?.focus({ preventScroll: true }); onChord(k); };
   /** A note's name spelled from the chord it starts in (C♯ over Dm7, not D♭). */
-  const spell = (n) => spellOver(n.pitch, frames.find((f) => n.startTick >= f.start && n.startTick < f.end)?.chord);
+  const spell = (n) => spellOver(n.pitch, frames.find((f) => n.startTick >= f.start && n.startTick < f.end)?.chord, spellKey);
   const row = (gridH - top - 4) / (hi - lo + 1);
   const y = (p) => top + (hi - p) * row;
   // Bar lines: a lead sheet's own bar length, after its pickup (if any).
@@ -59,7 +66,12 @@ export default function Grid({ parts, frames, ticksPerBeat = 480, beatsPerBar = 
   const cs = [];
   for (let p = Math.ceil(lo / 12) * 12; p <= hi; p += 12) cs.push(p);
   return (
-    <div className="ar-grid-wrap">
+    <div className="ar-grid-wrap" tabIndex={onChord ? -1 : undefined} onKeyDown={onChord ? (e) => {
+      if (e.target !== e.currentTarget || selected === null) return;
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpen?.(selected); }
+      else if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); onSelect?.(Math.max(0, Math.min(frames.length - 1, selected + (e.key === "ArrowLeft" ? -1 : 1)))); }
+      else if (e.key === "Escape") onSelect?.(null);
+    } : undefined}>
     <svg className="ar-grid" viewBox={`0 0 ${W} ${height}`} role="img" aria-label={label} preserveAspectRatio="none">
       <title>{label}</title>
       {cs.map((p) => (
@@ -72,12 +84,27 @@ export default function Grid({ parts, frames, ticksPerBeat = 480, beatsPerBar = 
       {frames.map((f, i) => (
         <text key={i} x={x(f.start) + 3} y={12} className="ar-grid-chord">{f.chord.symbol}</text>
       ))}
+      {selected !== null && frames[selected] && (
+        <rect x={x(frames[selected].start)} y={top - 4} width={Math.max(2, x(frames[selected].end) - x(frames[selected].start))} height={gridH - top + 4} className="ar-grid-sel" />
+      )}
       {span && <rect x={x(span.start)} y={top - 4} width={Math.max(2, x(span.end) - x(span.start))} height={gridH - top + 4} className="ar-grid-span" />}
+      {onChord && frames.map((f, k) => (
+        <rect key={`hit${k}`} x={x(f.start)} y={top - 4} width={Math.max(2, x(f.end) - x(f.start))} height={gridH - top + 4}
+          className="ar-grid-chord-area" onClick={(e) => chordClick(e, k)}>
+          <title>{`Edit at ${f.chord.symbol}`}</title>
+        </rect>
+      ))}
       {highlight !== null && (
         <rect x={x(highlight)} y={top - 4} width={6} height={gridH - top + 4} className="ar-grid-now" />
       )}
       {playId && <Playhead id={playId} x={x} y1={top - 4} y2={gridH} end={end} />}
       {onSeek && <Scrub W={W} left={left} top={top} end={end} beat={ticksPerBeat} onSeek={onSeek} label={label} />}
+      {onChord && frames.map((f, k) => (
+        <rect key={`name${k}`} x={x(f.start) + 1} y={0} width={f.chord.symbol.length * 7 + 6} height={top} rx={3}
+          className="ar-grid-chord-hit" onClick={(e) => chordClick(e, k)}>
+          <title>{`Edit at ${f.chord.symbol}`}</title>
+        </rect>
+      ))}
       {parts.map((p, pi) => p.notes.map((n, i) => {
         const d = degrees?.[pi]?.[i];
         return (
@@ -85,7 +112,7 @@ export default function Grid({ parts, frames, ticksPerBeat = 480, beatsPerBar = 
             key={`${pi}-${i}`}
             x={x(n.startTick)} y={y(n.pitch)} width={Math.max(3, x(n.startTick + n.durationTicks) - x(n.startTick) - 2)} height={Math.max(3, row - 1)}
             rx={2} style={{ fill: PART_COLORS[pi % PART_COLORS.length] }} className={d?.nct ? "ar-grid-nct-note" : undefined}
-            onClick={onPick ? () => onPick(n.startTick) : undefined}
+            onClick={onPick ? () => onPick(n.startTick) : onChord ? (e) => { const k = frames.findIndex((f) => n.startTick >= f.start && n.startTick < f.end); if (k >= 0) chordClick(e, k); } : undefined}
           >
             <title>{`${p.name}: ${spell(n)}${describe(d)}`}</title>
           </rect>

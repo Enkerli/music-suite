@@ -1,6 +1,6 @@
 /**
  * Editing a version by chord (docs/ARRANGING_SPEC.md §4): pick a chord (from the menu, the arrows, or
- * a note in the grid), then change what each part plays over it. Every note of the other parts in that
+ * by clicking its name, its bar or a note in the grid), then change what each part plays over it. Every note of the other parts in that
  * chord gets a menu: the chord's degrees, a step away, a passing note between its neighbours, the note
  * before held over (a suspension), or a rest. Each change goes on a list that can be undone, one at a
  * time or all at once. The melody is the tune, so it isn't edited here.
@@ -15,10 +15,10 @@ export const barOf = (tick, barTicks, pickup = 0) => (pickup ? (tick < pickup ? 
 /**
  * @param {{ result: any, written: any, frames: any[], frame: number, onFrame: (k:number)=>void,
  *           edits: any[], onEdits: (e:any[])=>void, barTicks: number, pickup?: number,
- *           labels?: ({degree,nct}|null)[][] }} props
+ *           labels?: ({degree,nct}|null)[][], spellKey?: {tonicPc:number, mode:string} }} props
  *   result: the version as heard (edits applied); written: before the edits, for the undo list's words.
  */
-export default function ChordEditor({ result, written, frames, frame, onFrame, edits, onEdits, barTicks, pickup = 0, labels }) {
+export default function ChordEditor({ result, written, frames, frame, onFrame, edits, onEdits, barTicks, pickup = 0, labels, spellKey }) {
   const f = frames[frame];
   if (!f) return null;
   const where = (fr) => `bar ${barOf(fr.start, barTicks, pickup)} · ${fr.chord.symbol}`;
@@ -40,7 +40,7 @@ export default function ChordEditor({ result, written, frames, frame, onFrame, e
           </select>
         </label>
         <button type="button" className="es-btn es-small" disabled={frame >= frames.length - 1} onClick={() => onFrame(frame + 1)} aria-label="The next chord">▶</button>
-        <span className="ar-note">Or click a note in the grid.</span>
+        <span className="ar-note">Or click a chord, a bar or a note in the grid.</span>
       </div>
       <ul className="ar-edit-parts">
         {result.parts.map((p, pi) => {
@@ -52,13 +52,13 @@ export default function ChordEditor({ result, written, frames, frame, onFrame, e
               <span className="ar-edit-name">{p.part.name}</span>
               {!here.length && <span className="ar-note">rests here (or holds over from before)</span>}
               {here.map(({ n, i }) => {
-                const choices = editChoices(p.notes, i, frames, { low: p.part.range?.[0], high: p.part.range?.[1] });
+                const choices = editChoices(p.notes, i, frames, { low: p.part.range?.[0], high: p.part.range?.[1], key: spellKey });
                 const l = labels?.[pi]?.[i];
-                const now = `${spellOver(n.pitch, f.chord)} ${l ? `${l.degree}${l.nct ? ` ${NCT_SHORT[l.nct]}` : ""}` : degreeOf(n.pitch, f.chord).degree}`;
+                const now = `${spellOver(n.pitch, f.chord, spellKey)} ${l ? `${l.degree}${l.nct ? ` ${NCT_SHORT[l.nct]}` : ""}` : degreeOf(n.pitch, f.chord).degree}`;
                 return (
                   <label key={n.startTick} className="ar-edit-note" title={`${p.part.name}, beat at tick ${n.startTick}: ${now}`}>
                     <span className="ar-mono">{now}</span>
-                    <select className="es-control" value="" aria-label={`${p.part.name}: change ${spellOver(n.pitch, f.chord)}`}
+                    <select className="es-control" value="" aria-label={`${p.part.name}: change ${spellOver(n.pitch, f.chord, spellKey)}`}
                       onChange={(e) => {
                         const c = choices[Number(e.target.value)];
                         if (c && !c.current) onEdits([...edits, { part: p.part.id, tick: n.startTick, op: c.op }]);
@@ -87,7 +87,7 @@ export default function ChordEditor({ result, written, frames, frame, onFrame, e
               return (
                 <li key={k}>
                   <button type="button" className="es-btn es-small ar-link" onClick={() => fr && onFrame(frames.indexOf(fr))}>
-                    {editWords(e, p?.part.name ?? e.part, noteBefore(k), fr, fr ? barOf(fr.start, barTicks, pickup) : undefined)}
+                    {editWords(e, p?.part.name ?? e.part, noteBefore(k), fr, fr ? barOf(fr.start, barTicks, pickup) : undefined, spellKey)}
                   </button>
                   <button type="button" className="es-btn es-small" aria-label="Undo this change" onClick={() => onEdits(edits.filter((_, j) => j !== k))}>×</button>
                 </li>
