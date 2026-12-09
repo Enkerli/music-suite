@@ -308,10 +308,10 @@ export default function App() {
   const parsed = useMemo(() => {
     try {
       const base = framesOf(chords);
-      const { frames: coloured, edits } = colourFrames(base, settings.chordColours, {
+      const { frames: coloured, edits, notes } = colourFrames(base, settings.chordColours, {
         tonicPc: tonicPc(ASCII_TONIC(tonic)), mode, ticksPerBeat: TPB, ...(pickedLine && { melody: pickedLine }),
       });
-      return { frames: coloured, edits };
+      return { frames: coloured, edits, notes };
     } catch (e) { return { error: String(e.message ?? e) }; }
   }, [chords, tonic, mode, sheet, settings.chordColours, pickedLine]); // eslint-disable-line react-hooks/exhaustive-deps
   const frames = parsed.frames ?? [];
@@ -1289,7 +1289,7 @@ export default function App() {
         )}
         {parsed.error && !(sheet && !chords.trim()) && <p className="ar-error" role="alert">{parsed.error}</p>}
         {!parsed.error && <p className="ar-note ar-mono">{frames.map((f) => f.chord.symbol).join("  ·  ")}</p>}
-        <ChordColours settings={settings} edit={edit} edits={parsed.edits ?? []} />
+        <ChordColours settings={settings} edit={edit} edits={parsed.edits ?? []} notes={parsed.notes ?? []} />
         {!parsed.error && tuning !== "equal" && !adaptiveOf(tuning) && <Readings frames={frames} tuning={tuning} />}
         <div className="ar-row">
           <FileButton label="Chords for a line (MIDI or SynthV)" accept={LINE_ACCEPT} patterns={LINE_PATTERNS} onFile={chordsForLine} />

@@ -55,3 +55,34 @@ describe("chord colours", () => {
     expect(a.edits.length).toBeGreaterThanOrEqual(2);
   });
 });
+
+describe("chord colours on held chords", () => {
+  // A trad tune's functional chords, as Alex got them: long runs of one chord.
+  const HELD = "Gmaj7 | Gmaj7 | Gmaj7 | Gmaj7 | Gmaj7 | Gmaj7 | Gmaj7 | Gmaj7 | Gmaj7 | Gmaj7 | Am7 | Am7 | D7 | D7 | D7 | D7 | Am7 | Am7 | D7 | D7 | D7 | D7 | D7 | G";
+  const G = { tonicPc: 7 };
+  it("alternation: a held chord alternates with a second one, every other bar", () => {
+    const r = C(HELD, ["alternate"], G);
+    expect(syms(r).split(" ").slice(0, 6)).toEqual(["Gmaj7", "Cmaj7", "Gmaj7", "Cmaj7", "Gmaj7", "Cmaj7"]);
+    expect(syms(r).split(" ").slice(12, 16)).toEqual(["D7", "Am7", "D7", "Am7"]);   // the dominant with its ii
+  });
+  it("alternation: picks the second chord the melody fits", () => {
+    // A C# held in every bar: a half step above C, so Cmaj7 is out and another chord comes in.
+    const mel = Array.from({ length: 4 }, (_, b) => ({ pitch: 73, startTick: b * 1920, durationTicks: 1920 }));
+    const r = C("Gmaj7 | Gmaj7 | Gmaj7 | Gmaj7", ["alternate"], { ...G, melody: mel });
+    expect(syms(r)).not.toContain("Cmaj7");
+  });
+  it("approach dominants: the last bar of a held chord leads into the next", () => {
+    const r = C(HELD, ["approach"], G);
+    expect(r.frames[9]!.chord.symbol).toBe("E7");    // V of Am7
+    expect(r.frames[11]!.chord.symbol).toBe("A7");   // V of D7
+  });
+  it("octatonic cycle: a held dominant moves by minor thirds", () => {
+    const r = C(HELD, ["octatonic"], G);
+    expect(syms(r).split(" ").slice(12, 16)).toEqual(["D7", "F7", "Ab7", "B7"]);
+  });
+  it("together, a static tune moves; and a colour that changes nothing says why", () => {
+    const r = C(HELD, ["approach", "alternate", "mediant"], G);
+    expect(new Set(r.frames.map((f) => f.chord.symbol)).size).toBeGreaterThan(5);
+    expect(r.notes).toEqual([{ colour: "mediant", applies: 0, leftOut: 0 }]);
+  });
+});

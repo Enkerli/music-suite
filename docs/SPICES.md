@@ -13,17 +13,28 @@ the new chord (a chord tone or a tension, never a half step above a chord tone).
 
 | Colour | What changes | Example |
 |---|---|---|
+| Two-chord alternation | a chord held for bars alternates, every other bar, with a second chord the melody fits (in the key first): IV, vi, ii or iii under a major chord; iv, bVI, bVII or IV under a minor one; its ii or its I under a dominant | G G G G → G C G C |
+| Approach dominants | the last bar of a held chord becomes the next chord's dominant (a secondary dominant), or its tritone substitute | G G Am → G E7 Am |
+| Octatonic cycle | a dominant held for three bars or more moves by minor thirds, the four dominants of one octatonic scale | D7 D7 D7 D7 → D7 F7 Ab7 B7 |
 | Augmented passing chords | a major chord rising a fourth, or going to its relative minor, passes through its augmented triad (second half of its span) | C F → C C+ F |
 | Chromatic mediants | a minor chord a third from the major chord before it becomes major | C Am → C A |
 | Tritone and minor-third substitutes | a dominant falling a fifth becomes the dominant a tritone or minor third away (the octatonic family) | G7 C → Db7 C, Bb7 C or E7 C |
 | Constant structure | every chord becomes a major triad on its own root | Dm7 G7 C → D G C |
 | Modal colour | in major, IV becomes II (Lydian); in minor, iv becomes IV (Dorian) | C F G → C D G |
 
-They apply in that table's reverse order (substitutes, modal, mediants, constant, augmented), so an
-augmented passing chord can lead into a substitute. Seeded: the same chords give the same colours.
+The first three work on held chords, found in the chords as given; they apply first (approach, octatonic,
+alternation), then substitutes, modal, mediants, constant structure and augmented, so an augmented passing
+chord can lead into a substitute. Seeded: the same chords give the same colours. A root outside the key's
+scale is spelled with a flat (Ab7 in G, not G#7). A colour that is on and changed nothing says why: none
+of what it looks for, or the melody's long notes kept its changes out.
 
-Not yet: octatonic progressions beyond substitution, minor triads moved by thirds, modal pedals in the
-chords, an amount per colour, and the step 1 Harmony control (which only shapes chords suggested for a line)
+On 60 tunes from a local ABC corpus, with functional chords suggested for their melodies (counts only):
+36% of bars held the chord before them; with alternation and approach dominants, none did. Alternation
+changed all 60 tunes (8 chords each on average), approach dominants 52; the octatonic cycle changed one
+(it needs a dominant held three bars and a melody that fits it).
+
+Not yet: more octatonic progressions, minor triads moved by thirds, modal pedals in the chords, an amount
+per colour (alternation may be too busy on long runs: to judge by ear), and the step 1 Harmony control (which only shapes chords suggested for a line)
 brought together with these (the information-architecture pass).
 
 ## Voicing (step 3)
