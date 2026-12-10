@@ -180,6 +180,21 @@ and at the plug-in's 480 × 600, found these, now changed:
   two still match, the main voicing is added. A version in the middle on every measure keeps its plain
   headline.
 
-Still open from the test: most of P3, and the checks of §5 (a Playwright smoke test). Its questions, with
+The polish (P3):
+
+- **Long grids scroll**: past 8 bars a grid keeps 8 bars in view at the same size per bar and scrolls
+  sideways, following the playhead while it plays (24 bars of Drowsy Maggie: three screens of readable
+  notes and degrees, not dots). The note names at the left edge scroll with it.
+- **The heard line has bar lines**: `|` where the Bars field has them, one per bar line a held chord
+  crosses.
+- **Preferences** (versions each time) moved out of Keep to a Preferences menu beside the global
+  controls; Keep is about files and tastes only.
+- **"Profile ⋯"** in words at wide width; ⋯ alone, a square, narrower.
+- **The "plays" checkboxes**: the whole cell is the target, the box 16 px.
+- **"Close"** for every close (the tune list, the narrow sheet, whose tooltip names Escape).
+
+Earlier with #139: the sliders' and checkboxes' accent colour, Keep's centred label.
+
+Still open from the test: the checks of §5 (a Playwright smoke test), and §4's five moves. Its questions, with
 the defaults taken: keys named "E dorian", church modes in the Mode menu; undo covers settings only;
 Before/After is Alex's call; the grids stay as they are for now.

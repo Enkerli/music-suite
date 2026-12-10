@@ -313,3 +313,10 @@ summary.es-btn::-webkit-details-marker { display: none; }
 @keyframes ar-flash { from { background: color-mix(in srgb, var(--es-accent) 25%, transparent); } to { background: transparent; } }
 .ar-layer-summary.ar-flash { animation: ar-flash 1.2s ease-out; border-radius: 3px; }
 @media (prefers-reduced-motion: reduce) { .ar-layer-summary.ar-flash { animation: none; } }
+
+/* P3: "Profile ⋯" in words at wide width; the plays checkbox's whole cell is its target. */
+.ar-dots-word { display: none; }
+.ar-w-wide .ar-dots { width: auto; padding-inline: var(--es-space-2); }
+.ar-w-wide .ar-dots-word { display: inline; white-space: pre; }
+.ar-part-row .ar-plays { min-height: var(--es-touch-target, 32px); padding-inline: var(--es-space-1); cursor: pointer; }
+.ar-part-row .ar-plays input { width: 16px; height: 16px; }
