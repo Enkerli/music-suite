@@ -1465,11 +1465,15 @@ export default function App() {
 
   // The heard line, with each changed chord marked by the colour that changed it (§3.5).
   const marks = new Map((parsed.edits ?? []).map((e) => [e.index, e]));
+  // The heard line with its bar lines, as the Bars field writes them (UX test P3): a chord held over bars
+  // gets one | per bar line it crosses, so the line reads against the bars above.
+  const heardBar = (t) => Math.floor((t - (sheet?.pickup ?? 0)) / (bars.barTicks ?? 1920));
   const heardLine = frames.map((f, i) => {
     const e = marks.get(i);
+    const crossed = i ? heardBar(f.start) - heardBar(frames[i - 1].start) : 0;
     return (
       <span key={i} className={e ? "ar-heard-changed" : undefined} title={e ? `${e.from} → ${e.to}: ${COLOUR_SHORT[e.colour]}` : undefined}>
-        {i ? "  " : ""}{f.chord.symbol}{e && <sup className="ar-mark">{COLOUR_MARK[e.colour]}</sup>}
+        {i ? (crossed > 0 ? ` ${"| ".repeat(crossed)}` : " ") : ""}{f.chord.symbol}{e && <sup className="ar-mark">{COLOUR_MARK[e.colour]}</sup>}
       </span>
     );
   });
@@ -1553,6 +1557,7 @@ export default function App() {
           },
           onLearn: learnFromTune, onReset: resetTastes, FileButton,
         }} /></span>
+        <span className="ar-head-extra"><PrefsMenu prefs={prefs} setPrefs={setPrefs} /></span>
         <span className="ar-head-extra"><Cluster densityTarget={appRef} /></span>
       </header>
 
@@ -1855,7 +1860,7 @@ export default function App() {
 
         <aside id="ar-layers" className={`ar-layers${width === "narrow" && sheetLayer ? " ar-sheet-open" : ""}`} aria-label="How it's made">
           {width === "narrow" && sheetLayer && (
-            <button type="button" className="es-btn es-small ar-sheet-close" onClick={() => setSheetLayer(null)}>Close (Esc)</button>
+            <button type="button" className="es-btn es-small ar-sheet-close" title="Close (Escape)" onClick={() => setSheetLayer(null)}>Close</button>
           )}
           {layerPanel}
         </aside>
@@ -1957,14 +1962,26 @@ function KeepMenu(p) {
             <button type="button" className={`es-btn es-small${p.armedReset ? " ar-armed" : ""}`} onClick={p.onReset}>{p.armedReset ? "Tap again to reset all four" : "Reset tastes"}</button>
           </div>
         </div>
-        <div className="ar-keep-group">
-          <h3 className="es-eyebrow">Preferences</h3>
-          <label className="ar-field ar-inline"><span>Versions each time</span>
-            <select className="es-control" value={p.prefs.versions} onChange={(e) => { const n = Number(e.target.value); p.setPrefs((x) => ({ ...x, versions: n })); }}>
-              {[2, 3, 4, 5, 6].map((n) => <option key={n} value={n}>{n}{n === DEFAULT_PREFERENCES.versions ? " (default)" : ""}</option>)}
-            </select>
-          </label>
-        </div>
+      </div>
+    </details>
+  );
+}
+
+/**
+ * The person's preferences, beside the global controls (UX test P3, design answers §10): kept on this device,
+ * not with the session. Versions each time, for now.
+ */
+function PrefsMenu({ prefs, setPrefs }) {
+  return (
+    <details className="ar-menu ar-prefs">
+      <summary className="es-btn es-small" title="Preferences, kept on this device">Preferences</summary>
+      <div className="ar-menu-panel">
+        <label className="ar-field ar-inline"><span>Versions each time</span>
+          <select className="es-control" value={prefs.versions} onChange={(e) => { const n = Number(e.target.value); setPrefs((x) => ({ ...x, versions: n })); }}>
+            {[2, 3, 4, 5, 6].map((n) => <option key={n} value={n}>{n}{n === DEFAULT_PREFERENCES.versions ? " (default)" : ""}</option>)}
+          </select>
+        </label>
+        <p className="ar-note">Degrees and voice leading are switched on the stage; all three stay on this device.</p>
       </div>
     </details>
   );

@@ -674,7 +674,7 @@ export function ProfileMenu({ profiles, current, changed, onChoose, onSave, onDe
       </label>
       {changed.length > 0 && <span className="ar-changed" title={`Changed since: ${changed.join(", ")}`}><span aria-hidden="true">●</span> changed</span>}
       <details className="ar-menu">
-        <summary className="es-btn es-small ar-dots" aria-label="Profile actions">⋯</summary>
+        <summary className="es-btn es-small ar-dots" aria-label="Profile actions"><span className="ar-dots-word">Profile </span>⋯</summary>
         <div className="ar-menu-panel">
           {cur && <p className="ar-note"><strong>{cur.name}</strong>{cur.about ? `: ${cur.about}` : ""} Sets {Object.keys(cur.layers).join(", ")}.</p>}
           {changed.length > 0 && <button type="button" className="es-btn es-small" onClick={onRevertAll}>Set {changed.join(", ")} back to {cur.name}</button>}

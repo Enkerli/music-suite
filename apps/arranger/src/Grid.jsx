@@ -23,7 +23,7 @@
  * (onSelect), and Escape clears it.
  * The rest of the chord row still scrubs; notes keep their own clicks.
  */
-import React, { useSyncExternalStore } from "react";
+import React, { useEffect, useRef, useSyncExternalStore } from "react";
 import { playhead } from "./playhead.js";
 import { NCT_SHORT, NCT_WORDS, lineDirection, moveShort, moveWords, spellOver } from "@enkerli/arrange";
 
@@ -47,7 +47,11 @@ export default function Grid({ parts, frames, ticksPerBeat = 480, beatsPerBar = 
   const end = Math.max(frames[frames.length - 1]?.end ?? 0, ...all.map((n) => n.startTick + n.durationTicks));
   const lo = Math.min(...all.map((n) => n.pitch)) - 1;
   const hi = Math.max(...all.map((n) => n.pitch)) + 1;
-  const W = 1000, top = 18, left = 34;
+  // Past 8 bars a grid keeps 8 bars' width in view and scrolls sideways (UX test P3): the same size per bar,
+  // so its notes, chords and degrees stay readable at 24 bars; the scroll follows the playhead.
+  const barLen = barTicks ?? beatsPerBar * ticksPerBeat;
+  const wide = Math.max(1, (end - pickup) / barLen / 8);
+  const W = Math.round(1000 * wide), top = 18, left = 34;
   const LANE = 13;
   const lanes = degrees ? parts.length * LANE + 4 : 0;
   const gridH = height;
@@ -82,7 +86,8 @@ export default function Grid({ parts, frames, ticksPerBeat = 480, beatsPerBar = 
       else if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); onSelect?.(Math.max(0, Math.min(frames.length - 1, selected + (e.key === "ArrowLeft" ? -1 : 1)))); }
       else if (e.key === "Escape") onSelect?.(null);
     } : undefined}>
-    <svg className="ar-grid" viewBox={`0 0 ${W} ${height}`} role="img" aria-label={label} preserveAspectRatio="none">
+    <svg className="ar-grid" viewBox={`0 0 ${W} ${height}`} role="img" aria-label={label} preserveAspectRatio="none"
+      style={wide > 1 ? { width: `${wide * 100}%`, minWidth: `${Math.round(wide * 640)}px` } : undefined}>
       <title>{label}</title>
       {cs.map((p) => (
         <g key={p}>
@@ -140,8 +145,16 @@ function Playhead({ id, x, y1, y2, end }) {
   const s = useSyncExternalStore(playhead.subscribe, playhead.get);
   const here = s.id === id && s.tick !== null;
   const t = here ? s.tick : s.id === null && s.cue > 0 ? s.cue : null;
+  const ref = useRef(null);
+  // While it plays, the scroll keeps the playhead in view, a quarter of the way in.
+  useEffect(() => {
+    const line = ref.current, box = line?.closest(".ar-grid-wrap");
+    if (!here || !box || box.scrollWidth <= box.clientWidth) return;
+    const lx = line.getBoundingClientRect().left - box.getBoundingClientRect().left;
+    if (lx < box.clientWidth * 0.1 || lx > box.clientWidth * 0.85) box.scrollLeft += lx - box.clientWidth * 0.25;
+  });
   if (t === null || t > end) return null;
-  return <line x1={x(t)} x2={x(t)} y1={y1} y2={y2} className={here ? "ar-grid-playhead" : "ar-grid-cue"} />;
+  return <line ref={ref} x1={x(t)} x2={x(t)} y1={y1} y2={y2} className={here ? "ar-grid-playhead" : "ar-grid-cue"} />;
 }
 
 /** The chord row as a strip to scrub along: pointer, or arrow keys (a beat; Shift: a bar's worth of 4). */
