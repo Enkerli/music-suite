@@ -14,7 +14,7 @@ import type { Chord } from "./candidates.js";
 import type { Frame } from "./arrange.js";
 import type { MelodyNote } from "./arrange.js";
 
-export type ColourId = "alternate" | "approach" | "octatonic" | "augmented" | "mediant" | "substitute" | "constant" | "modal";
+export type ColourId = "double" | "alternate" | "approach" | "octatonic" | "augmented" | "mediant" | "substitute" | "constant" | "modal";
 
 export interface ChordColour {
   id: ColourId;
@@ -26,6 +26,9 @@ export interface ChordColour {
 }
 
 export const CHORD_COLOURS: readonly ChordColour[] = [
+  { id: "double", name: "Double tonic",
+    description: "A held chord trades bars with the major chord a whole step below wherever the melody sits better on it (G–F, Em–D, Am–G): many Irish and Scottish tunes move between two centres like this. With no melody, every other bar.",
+    needs: "a major or minor chord held for two bars or more, with bars whose melody sits better on the chord a step below" },
   { id: "alternate", name: "Two-chord alternation",
     description: "A chord held for bars alternates with a second chord that fits the melody too: G G G G becomes G C G C.", needs: "a chord held for two bars or more" },
   { id: "approach", name: "Approach dominants",
@@ -132,7 +135,7 @@ function rng(seed: number): () => number {
 }
 
 /**
- * The chords with the colours applied, in a fixed order: approach dominants, octatonic cycle, alternation (on
+ * The chords with the colours applied, in a fixed order: approach dominants, octatonic cycle, double tonic, alternation (on
  * held chords), then substitutes, modal, mediants, constant structure, augmented. `notes` says, for each colour
  * on that changed nothing, how often it applied and how often the melody kept its change out.
  */
@@ -211,6 +214,35 @@ export function colourFrames(input: readonly Frame[], ids: readonly string[] | C
       if (!takes("octatonic", i)) continue;
       const r = frames[i]!.chord.rootPc;
       for (let k = i + 1; k <= j; k++) if (frames[k]!.chord.symbol === frames[i]!.chord.symbol) swap(k, make(r + 3 * (k - i), "dom7", accOf(r + 3 * (k - i))), "octatonic");
+    }
+  }
+  if (on.has("double")) {
+    // The double tonic (docs/CONSORT_IRISH.md): bar by bar, the chord a whole step below where the melody
+    // sits better on it; with no melody, every other bar.
+    for (const [i, j] of runs) {
+      const base = frames[i]!.chord;
+      if (isDominant(base) || !(isMajor(base) || isMinor(base))) continue;
+      if (!takes("double", i)) continue;
+      count("double", "applies");
+      const low = make(base.rootPc - 2, "maj", accOf(base.rootPc - 2));
+      // Stricter than the other colours: no note on a beat (or a beat long) a half step from the low chord's
+      // notes, so a major tune's leading tone (B under F in G) keeps it out; quick passing notes don't count.
+      const clean = (start: number, end: number) => (opts.melody ?? []).every((n) => {
+        const o = Math.min(end, n.startTick + n.durationTicks) - Math.max(start, n.startTick);
+        if (o <= 0 || (o < tpb && (n.startTick - start) % tpb !== 0)) return true;
+        const pc = mod12(n.pitch);
+        return low.pcs.includes(pc) || !low.pcs.some((q) => mod12(pc - q) === 1 || mod12(q - pc) === 1);
+      });
+      let changed = 0;
+      for (let k = i + 1; k <= j; k++) {
+        const f = frames[k]!;
+        if (f.chord.symbol !== base.symbol) continue;
+        const better = opts.melody
+          ? clean(f.start, f.end) && fitScore(f.start, f.end, low) > fitScore(f.start, f.end, base)
+          : (k - i) % 2 === 1;
+        if (better && swap(k, low, "double", true)) changed++;
+      }
+      if (!changed) count("double", "leftOut");
     }
   }
   if (on.has("alternate")) {

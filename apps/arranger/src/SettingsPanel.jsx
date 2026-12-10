@@ -119,6 +119,7 @@ function Pitch({ label, value, onChange, min = 24, max = 96 }) {
 
 /** Named mixes: shortcuts that set the colours' amounts, which stay editable (**Alex** to name and tune them). */
 export const MIXES = {
+  session: { name: "Session", colours: { double: 1, alternate: 1 / 3 }, about: "The double tonic wherever the melody moves to the chord a step below, and a few alternations" },
   moving: { name: "Moving", colours: { alternate: 2 / 3, approach: 1 / 3 }, about: "Held chords alternate, and dominants lead into the changes" },
   cinematic: { name: "Cinematic", colours: { mediant: 2 / 3, augmented: 1 / 3, octatonic: 2 / 3 }, about: "Chromatic mediants, augmented passing chords, octatonic dominants" },
   turnaround: { name: "Jazz turnaround", colours: { approach: 2 / 3, substitute: 1 / 3 }, about: "Approach dominants, and a few tritone substitutes" },
@@ -130,10 +131,10 @@ const sameColours = (a, b) => {
 const COLOUR = Object.fromEntries(CHORD_COLOURS.map((c) => [c.id, c]));
 /** A short name for a colour, for summaries and the heard line's marks. */
 export const COLOUR_SHORT = {
-  alternate: "alternation", approach: "approach", octatonic: "octatonic", augmented: "augmented",
+  double: "double tonic", alternate: "alternation", approach: "approach", octatonic: "octatonic", augmented: "augmented",
   mediant: "mediants", substitute: "substitutes", constant: "constant structure", modal: "modal",
 };
-export const COLOUR_MARK = { alternate: "alt", approach: "app", octatonic: "oct", augmented: "aug", mediant: "med", substitute: "sub", constant: "con", modal: "mod" };
+export const COLOUR_MARK = { double: "dbl", alternate: "alt", approach: "app", octatonic: "oct", augmented: "aug", mediant: "med", substitute: "sub", constant: "con", modal: "mod" };
 
 export function HarmonyLayer({ settings, edit, edits, notes, reach, offer, layer }) {
   const amounts = settings.chordColours;

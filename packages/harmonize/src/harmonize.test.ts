@@ -5,6 +5,7 @@ import { createPreferenceModel, framesFromLeadsheet, type MelodyNote } from "@en
 import {
   chordVersions, chordVocabulary, coreOf, defaultHarmonyWeights, degreeOf, estimateKey, learnChordChoice,
   learnFromProgression, progressionFeatures, projectLabel, suggestChords, suggestionSmf, compVoicing, tonicPc,
+  estimateMode, isModalLabel, labelInStyle, languageTable,
 } from "./harmonize.js";
 
 const table = JSON.parse(readFileSync(fileURLToPath(new URL("../../proggen/src/data/transitions.json", import.meta.url)), "utf8"));
@@ -223,5 +224,61 @@ describe("the plain language (docs/CONSORT_DESIGN_ANSWERS.md §3.1)", () => {
     const t = languageTable(table, "plain") as unknown as Record<string, Record<string, Record<string, number>>>;
     expect(Object.keys(t.major!).length).toBeGreaterThan(4);
     expect(Object.keys(t.major!).every((l) => isPlainLabel(l, "major"))).toBe(true);
+  });
+});
+
+describe("the modal language (docs/CONSORT_IRISH.md)", () => {
+  // Made-up eight-bar tunes in the shape of session tunes, a bar of 4 beats each.
+  // D Mixolydian, written as D major would be: C natural throughout, two centres (D and C).
+  const MIX = line([
+    ["A4", 1], ["Gb4", 1], ["D4", 1], ["Gb4", 1], ["C5", 1], ["E4", 1], ["G4", 1], ["E4", 1],
+    ["A4", 1], ["Gb4", 1], ["D4", 1], ["Gb4", 1], ["C5", 1], ["E4", 1], ["G4", 1], ["E4", 1],
+    ["A4", 1], ["D5", 1], ["Gb4", 1], ["A4", 1], ["G4", 1], ["C5", 1], ["E4", 1], ["G4", 1],
+    ["A4", 1], ["B4", 1], ["A4", 1], ["Gb4", 1], ["E4", 1], ["Gb4", 1], ["D4", 2]]);
+  // E Dorian with C#: Em and D alternating, a IV (A) once.
+  const DOR = line([
+    ["E4", 1], ["B4", 1], ["B4", 1], ["G4", 1], ["D4", 1], ["A4", 1], ["Gb4", 1], ["A4", 1],
+    ["E4", 1], ["B4", 1], ["G4", 1], ["B4", 1], ["Db5", 1], ["A4", 1], ["E5", 1], ["A4", 1],
+    ["E4", 1], ["B4", 1], ["B4", 1], ["G4", 1], ["D4", 1], ["A4", 1], ["Gb4", 1], ["D5", 1],
+    ["B4", 1], ["A4", 1], ["Gb4", 1], ["D4", 1], ["E4", 4]]);
+
+  it("reads the mode from the notes, not the key it is given", () => {
+    expect(estimateMode(MIX, { tonic: "D", mode: "major" })).toEqual({ key: { tonic: "D", mode: "major" }, mode: "mixolydian" });
+    expect(estimateMode(DOR)).toEqual({ key: { tonic: "E", mode: "minor" }, mode: "dorian" });
+    // a Mixolydian tune given as G major (its key signature): the last note, D, is the tonic
+    expect(estimateMode(MIX, { tonic: "G", mode: "major" }).key.tonic).toBe("D");
+  });
+  it("keeps triads in the mode: ♭VII and no V in Mixolydian, IV major and no V in Dorian", () => {
+    expect(isModalLabel("♭VII", "major", "mixolydian")).toBe(true);
+    expect(isModalLabel("V", "major", "mixolydian")).toBe(false);
+    expect(isModalLabel("V7", "major", "mixolydian")).toBe(false);
+    expect(isModalLabel("IV", "minor", "dorian")).toBe(true);
+    expect(isModalLabel("V", "minor", "dorian")).toBe(false);
+    expect(isModalLabel("VII", "minor", "dorian")).toBe(true);   // ♭VII of a minor key
+    expect(labelInStyle("IIm9", "modal", "major")).toBe("IIm");
+  });
+  it("suggests the double tonic for a Mixolydian tune: D and C, no A or A7", () => {
+    const s = suggestChords(MIX, { table, style: "modal", key: { tonic: "D", mode: "major" }, seed: 1 });
+    const symbols = s.chords.map((c) => c.symbol);
+    expect(s.modeName).toBe("mixolydian");
+    expect(symbols).toContain("C");
+    expect(symbols.some((x) => /^A7?$/.test(x))).toBe(false);
+    expect(symbols[0]).toBe("D");
+    expect(symbols.at(-1)).toBe("D");
+  });
+  it("suggests Dorian chords for a Dorian tune: Em and D, A major, no B or B7", () => {
+    const s = suggestChords(DOR, { table, style: "modal", seed: 1 });
+    const symbols = new Set(s.chords.map((c) => c.symbol));
+    expect(s.modeName).toBe("dorian");
+    expect(symbols.has("Em")).toBe(true);
+    expect(symbols.has("D")).toBe(true);
+    expect([...symbols].some((x) => /^B7?$/.test(x))).toBe(false);
+    expect([...symbols].every((x) => !x.includes("7"))).toBe(true);
+  });
+  it("makes up progressions from modal triads only", () => {
+    const t = languageTable(table, "modal") as unknown as Record<string, Record<string, Record<string, number>>>;
+    const labels = new Set(Object.entries(t.major!).flatMap(([a, row]) => [a, ...Object.keys(row)]));
+    expect(labels.has("♭VII")).toBe(true);
+    expect([...labels].every((l) => !/7|9|maj|dim|\\+/.test(l.replace("♭VII", "").replace("VII", "")))).toBe(true);
   });
 });

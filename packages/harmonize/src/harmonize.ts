@@ -60,10 +60,30 @@ export type HarmonicRhythm = "bar" | "half" | "beat";
 /**
  * The harmonic language (docs/CONSORT_DESIGN_ANSWERS.md §3.1): plain (trad: diatonic triads, the dominant
  * seventh and the dominant of the dominant; no added notes), functional (the corpus's chords and moves), or
- * contemporary (colour chords on every root, roots moving freely).
+ * contemporary (colour chords on every root, roots moving freely). Modal (trad tunes in their own mode):
+ * the mode is read from the melody's notes, not its key signature, and the chords are that mode's triads,
+ * so a Mixolydian tune gets ♭VII and no V7, a Dorian one IV major and no V; roots by a step (the double
+ * tonic: G–F, Em–D) are as cheap as by a fifth.
  */
-export type Style = "plain" | "contemporary" | "functional";
-export const STYLES: readonly Style[] = ["plain", "functional", "contemporary"];
+export type Style = "plain" | "modal" | "contemporary" | "functional";
+export const STYLES: readonly Style[] = ["plain", "modal", "functional", "contemporary"];
+
+/**
+ * A tune's mode, read from its notes. "Major, open 7th" and "minor, open 6th" are gapped tunes that never
+ * sound that degree (or sound both forms): either chord fits them. "Minor, raised 7th" is harmonic minor.
+ */
+export type ModeName = "ionian" | "mixolydian" | "major, open 7th" | "dorian" | "aeolian" | "minor, open 6th" | "minor, raised 7th";
+/** Each mode's notes, in semitones above the tonic. */
+export const MODE_SCALES: Record<ModeName, readonly number[]> = {
+  ionian: [0, 2, 4, 5, 7, 9, 11],
+  mixolydian: [0, 2, 4, 5, 7, 9, 10],
+  "major, open 7th": [0, 2, 4, 5, 7, 9, 10, 11],
+  dorian: [0, 2, 3, 5, 7, 9, 10],
+  aeolian: [0, 2, 3, 5, 7, 8, 10],
+  "minor, open 6th": [0, 2, 3, 5, 7, 8, 9, 10],
+  "minor, raised 7th": [0, 2, 3, 5, 7, 8, 10, 11],
+};
+export interface ModalKey { key: Key; mode: ModeName }
 
 export interface Key {
   /** The tonic's name, as chord symbols will spell it ("Eb", "F#"). */
@@ -80,6 +100,8 @@ export interface HarmonizeOptions {
   beatsPerBar?: number;
   /** Where chords may change: every bar, every half bar (the default in an even meter), or every beat. */
   rhythm?: HarmonicRhythm;
+  /** In the modal style, the mode (read from the melody when absent). */
+  modeName?: ModeName;
   /** Contemporary (the default: colour chords on every root, root motion and constant structure
    *  weigh as much as the corpus's habits) or functional (the corpus's chords and moves). */
   style?: Style;
@@ -124,6 +146,8 @@ export interface ChordTrace {
 
 export interface ChordSuggestion {
   key: Key;
+  /** The mode the chords were chosen in (the modal style only). */
+  modeName?: ModeName;
   chords: SuggestedChord[];
   /** Bar notation ("C | Am7 Dm7 | G7 | C"), ready for `msuite arrange --chords`. */
   leadsheet: string;
@@ -175,6 +199,19 @@ export function defaultHarmonyWeights(style: Style = "contemporary"): Record<str
     planing: 0,           // the same quality on another root (constant structure); negative = sought
   };
   if (style === "functional") return functional;
+  // Modal: triads only, and the corpus's habits (pop and jazz) count little; roots by a step are as cheap as by
+  // a fifth (the double tonic), and two major triads a step apart (I–♭VII) are sought a little.
+  if (style === "modal") {
+    return {
+      ...functional,
+      "color@seventh": 1, "color@more": 3,
+      start: 2, end: 6,
+      motion: 0.12, rare: 0.04, uncharted: 0.6,
+      "root@fifth": 0, "root@step": 0.1, "root@third": 0.5, "root@tritone": 4,
+      "stay@long": 0.35,
+      planing: -0.1,
+    };
+  }
   // Plain: the functional taste, with sevenths and extensions costing more, the tonic pulled harder at the ends,
   // and roots by fifths (I IV V) cheapest. A trad tune's own chords, more or less.
   if (style === "plain") {
@@ -252,6 +289,49 @@ export function estimateKey(melody: readonly MelodyNote[]): Key {
   return { tonic: (best.mode === "major" ? MAJOR_NAMES : MINOR_NAMES)[best.pc]!, mode: best.mode };
 }
 
+/**
+ * The mode of a melody, from its notes (docs/CONSORT_IRISH.md). The tonic is the last note when it is one of
+ * the three that sound longest (the last one counted four times), as in most trad tunes, else the given key's tonic (or the estimated one). The
+ * mode comes from the 3rd, 6th and 7th above it: a form counts when it sounds at least twice as long as the other.
+ */
+export function estimateMode(melody: readonly MelodyNote[], given?: Key): ModalKey {
+  const notes = monophonic(melody);
+  const fallback = given ?? estimateKey(notes);
+  if (!notes.length) return { key: fallback, mode: fallback.mode === "major" ? "ionian" : "aeolian" };
+  const w = new Array<number>(12).fill(0);
+  for (const n of notes) w[mod12(n.pitch)]! += n.durationTicks;
+  const lastNote = notes[notes.length - 1]!, last = mod12(lastNote.pitch);
+  // the last note weighs four times its length here (as in estimateKey), only to decide the tonic
+  const lw = w.map((x, pc) => x + (pc === last ? 3 * lastNote.durationTicks : 0));
+  const top3 = [...lw.keys()].sort((a, b) => lw[b]! - lw[a]!).slice(0, 3);
+  const t = top3.includes(last) ? last : tonicPc(fallback.tonic);
+  const total = w.reduce((a, b) => a + b, 0) || 1;
+  const s = (i: number) => w[mod12(t + i)]! / total;
+  const form = (a: number, b: number): "a" | "b" | "none" | "both" =>
+    s(a) + s(b) < 0.01 ? "none" : s(a) > 2 * s(b) ? "a" : s(b) > 2 * s(a) ? "b" : "both";
+  const third = form(4, 3), sixth = form(9, 8), seventh = form(11, 10);
+  const major = third === "a" || (third !== "b" && (third === "none" ? fallback.mode === "major" : s(4) >= s(3)));
+  let mode: ModeName;
+  if (major) mode = seventh === "a" ? "ionian" : seventh === "b" ? "mixolydian" : "major, open 7th";
+  else if (seventh === "a") mode = "minor, raised 7th";
+  else mode = sixth === "a" ? "dorian" : sixth === "b" ? "aeolian" : "minor, open 6th";
+  const keyMode: Mode = major ? "major" : "minor";
+  return { key: { tonic: (keyMode === "major" ? MAJOR_NAMES : MINOR_NAMES)[t]!, mode: keyMode }, mode };
+}
+
+/** The mode a key stands for when there is no melody to read one from: both forms of the uncertain degree. */
+const OPEN_MODE: Record<Mode, ModeName> = { major: "major, open 7th", minor: "minor, open 6th" };
+
+/** Whether a label is in the modal language: a major or minor triad (or a sus4) whose notes are all in the mode. */
+export function isModalLabel(label: string, mode: Mode, modeName: ModeName = OPEN_MODE[mode]): boolean {
+  const r = realizeLabel(label, { tonic: "C", mode });
+  if (!r) return false;
+  const iv = new Set(r.pcs.map((x) => mod12(x - r.rootPc)));
+  const triad = iv.size === 3 && iv.has(7) && (iv.has(4) || iv.has(3) || iv.has(5));
+  const scale = new Set(MODE_SCALES[modeName]);
+  return triad && r.pcs.every((x) => scale.has(mod12(x)));
+}
+
 // ── the vocabulary ──
 
 const ascii = (s: string) => s.replace(/♭/g, "b").replace(/♯/g, "#");
@@ -282,8 +362,11 @@ export function isPlainLabel(label: string, mode: Mode): boolean {
 /** A corpus label in a language: projected to its palette, and (plain) left out when it isn't plain. */
 export function labelInStyle(label: string, style: Style, mode: Mode): string | null {
   if (style === "contemporary") return projectLabel(label, "all", mode);
-  const l = projectLabel(label, style === "plain" ? "triads" : "sevenths", mode);
-  return l && (style !== "plain" || isPlainLabel(l, mode)) ? l : null;
+  const l = projectLabel(label, style === "plain" || style === "modal" ? "triads" : "sevenths", mode);
+  if (!l) return null;
+  if (style === "plain") return isPlainLabel(l, mode) ? l : null;
+  if (style === "modal") return isModalLabel(l, mode) ? l : null;
+  return l;
 }
 
 /**
@@ -389,7 +472,7 @@ export function chordVocabulary(table: TransitionTable, key: Key, palette: Palet
   for (const suffix of extras)
     for (const numeral of NUMERALS) {
       const l = numeral + suffix;
-      if (!labels.includes(l) && realizeLabel(l, key)?.qualityKey) labels.push(l);
+      if (!labels.includes(l) && realizeLabel(l, key)?.qualityKey && allow(l)) labels.push(l);
     }
   const total = labels.slice(0, known).reduce((s, l) => s + mass.get(l)!, 0);
   const chords: VocabChord[] = labels.map((label, i) => {
@@ -509,17 +592,23 @@ interface Model {
   nSlots: number;
   roles: (s: number, c: number) => { pitch: number; role: Role; degree: string }[];
   melody: MelodyNote[];
+  modeName?: ModeName;
 }
 
 function buildModel(melody: readonly MelodyNote[], opts: HarmonizeOptions): Model {
   const tpb = opts.ticksPerBeat ?? 480, bpb = opts.beatsPerBar ?? 4;
   const mono = monophonic(melody);
-  const key = opts.key ?? estimateKey(mono);
   const style = opts.style ?? "contemporary";
-  const vocab = chordVocabulary(opts.table, key, opts.palette ?? (style === "contemporary" ? "all" : style === "plain" ? "triads" : "sevenths"), opts.maxChords ?? 36,
-    style === "contemporary" ? CONTEMPORARY_EXTRAS : [], style === "plain" ? (l) => isPlainLabel(l, key.mode) : undefined);
+  // In the modal style the notes say the tonic and the mode; a key signature often doesn't (a Mixolydian tune
+  // written in the major key a fifth below, or ending on its 5th).
+  const modal = style === "modal" ? (opts.modeName ? { key: opts.key ?? estimateKey(mono), mode: opts.modeName } : estimateMode(mono, opts.key)) : null;
+  const key = modal?.key ?? opts.key ?? estimateKey(mono);
+  const allow = style === "plain" ? (l: string) => isPlainLabel(l, key.mode)
+    : modal ? (l: string) => isModalLabel(l, key.mode, modal.mode) : undefined;
+  const vocab = chordVocabulary(opts.table, key, opts.palette ?? (style === "contemporary" ? "all" : style === "plain" || style === "modal" ? "triads" : "sevenths"), opts.maxChords ?? 36,
+    style === "contemporary" ? CONTEMPORARY_EXTRAS : modal ? ["", "m"] : [], allow);
   const t = tonicPc(key.tonic);
-  const keyScale = new Set((key.mode === "major" ? MAJOR_SCALE : MINOR_SCALE).map((i) => mod12(t + i)));
+  const keyScale = new Set((modal ? MODE_SCALES[modal.mode] : key.mode === "major" ? MAJOR_SCALE : MINOR_SCALE).map((i) => mod12(t + i)));
   // Tensions come from each chord's own scale (Lydian for a major chord). In the functional style they must
   // also be in the key: there, F♯ over C in C major points to D7 or G, not to Cmaj7♯11.
   const tensions = vocab.chords.map((c) => new Set((chordScaleFor(c.rootPc, c.pcs)?.tensions ?? [])
@@ -539,7 +628,7 @@ function buildModel(melody: readonly MelodyNote[], opts: HarmonizeOptions): Mode
     pitch: sg.pitch, role: roleOf(mod12(sg.pitch), vocab.chords[ci]!, keyScale, tensions[ci]!),
     degree: degreeOf(sg.pitch, vocab.chords[ci]!),
   }));
-  return { vocab, fit, slotsPerBar: g.slotsPerBar, slotTicks: g.slotTicks, barTicks: g.barTicks, nSlots: g.slots.length, roles, melody: mono };
+  return { vocab, fit, slotsPerBar: g.slotsPerBar, slotTicks: g.slotTicks, barTicks: g.barTicks, nSlots: g.slots.length, roles, melody: mono, ...(modal && { modeName: modal.mode }) };
 }
 
 /** The features of chord b arriving at slot s after chord a (a = -1 at the start). */
@@ -738,7 +827,7 @@ function suggestionOf(m: Model, path: number[], w: Record<string, number>): Chor
   });
   const features = pathFeatures(m, path);
   return {
-    key: m.vocab.key, chords, leadsheet: leadsheetOf(m, path),
+    key: m.vocab.key, ...(m.modeName && { modeName: m.modeName }), chords, leadsheet: leadsheetOf(m, path),
     frames: chords.map((c) => ({ start: c.start, end: c.end, chord: { symbol: c.symbol, rootPc: c.rootPc, pcs: [...c.pcs] } })),
     features, cost: dot(w, features), trace: explain(m, path, w),
   };

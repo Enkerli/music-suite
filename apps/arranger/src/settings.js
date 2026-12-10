@@ -16,6 +16,7 @@ export const SECTION_IDS = ["sax-soli", "barbershop", "satb", "counter-below", "
 /** The harmonic languages (packages/harmonize, docs/CONSORT_DESIGN_ANSWERS.md §3.1). */
 export const LANGUAGES = {
   plain: "plain: trad chords, I IV V, ii, vi, no added notes",
+  modal: "modal trad: the tune's own mode (Mixolydian, Dorian…), its triads, the double tonic",
   functional: "functional: the corpus's chords and moves",
   contemporary: "contemporary: colour chords, Lydian, roots moving freely",
 };

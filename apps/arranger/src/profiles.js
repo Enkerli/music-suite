@@ -22,9 +22,9 @@ const T = 1 / 3, O = 2 / 3;
 export const BUILT_IN = [
   {
     id: "trad-reel-saxes", name: "Trad reel for saxes",
-    about: "Plain chords that move every bar or two; the saxes calm and close, the lower parts moving a little against the tune.",
+    about: "The tune's own mode, moving to the chord a step below where it does (the double tonic); the saxes calm and close, the lower parts moving a little against the tune.",
     layers: {
-      harmony: { language: "plain", colours: { alternate: O, approach: T } },
+      harmony: { language: "modal", colours: { double: 1, alternate: T } },
       section: { section: "sax-soli" },
       texture: { tension: 0.2, independence: 0.4, holds: 0.2, smooth: 1.5 },
       feel: { on: true, swing: 1.5 },
