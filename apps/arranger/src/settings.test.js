@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { snapTick, sanitizeSettings, sanitizeMutes, partHeard, heardNotes, plainHarmony, candidateOptions, DEFAULT_SETTINGS } from "./settings.js";
+import { snapTick, sanitizeSettings, sanitizeMutes, partHeard, heardNotes, plainHarmony, candidateOptions, sanitizePreferences, DEFAULT_SETTINGS } from "./settings.js";
 
 describe("recording's grid", () => {
   it("sixteenths: everything to the nearest sixteenth", () => {
@@ -62,41 +62,41 @@ describe("mutes and solos", () => {
   });
 });
 
-describe("harmony in the parts", () => {
-  it("defaults to auto: plain for ABC tunes, jazz otherwise", () => {
+describe("chord spelling (was harmony in the parts)", () => {
+  it("follows tension by default: triads in the consonant zone, rich above it", () => {
     const v = sanitizeSettings({}).voicing;
-    expect(v.plain).toBe("auto");
-    expect(plainHarmony(v, true)).toBe(true);
-    expect(plainHarmony(v, false)).toBe(false);
-    expect(candidateOptions(v, "soli", true).plain).toBe(true);
-    expect(candidateOptions(v, "soli", false).plain).toBeUndefined();
+    expect(v.spelling).toBe("follow");
+    expect(plainHarmony(v, 0.2)).toBe(true);
+    expect(plainHarmony(v, 0.5)).toBe(false);
+    expect(candidateOptions(v, "soli", 0.1).plain).toBe(true);
+    expect(candidateOptions(v, "soli", 0.5).plain).toBeUndefined();
   });
-  it("can be set either way, whatever the source", () => {
-    expect(plainHarmony(sanitizeSettings({ voicing: { plain: "plain" } }).voicing, false)).toBe(true);
-    expect(plainHarmony(sanitizeSettings({ voicing: { plain: "jazz" } }).voicing, true)).toBe(false);
-    expect(sanitizeSettings({ voicing: { plain: "loud" } }).voicing.plain).toBe("auto");
-  });
-});
-
-describe("shape controls", () => {
-  it("default to the taste as it is, and stay within 0-1", () => {
-    expect(sanitizeSettings({}).shape).toEqual({ tension: 0.5, space: 0, independence: 0, holds: 0 });
-    expect(sanitizeSettings({ shape: { tension: 3, space: -1, independence: 0.4, holds: "x" } }).shape)
-      .toEqual({ tension: 1, space: 0, independence: 0.4, holds: 0 });
+  it("can be set one way whatever the tension, and reads the old menu's values", () => {
+    expect(plainHarmony(sanitizeSettings({ voicing: { spelling: "triads" } }).voicing, 0.9)).toBe(true);
+    expect(plainHarmony(sanitizeSettings({ voicing: { spelling: "rich" } }).voicing, 0)).toBe(false);
+    expect(sanitizeSettings({ voicing: { plain: "plain" } }).voicing.spelling).toBe("triads");
+    expect(sanitizeSettings({ voicing: { plain: "jazz" } }).voicing.spelling).toBe("rich");
+    expect(sanitizeSettings({ voicing: { plain: "auto" } }).voicing.spelling).toBe("follow");
+    expect(sanitizeSettings({ voicing: { spelling: "loud" } }).voicing.spelling).toBe("follow");
   });
 });
 
-describe("spices", () => {
-  it("default to none, and keep only known spices, in their own order", () => {
-    expect(sanitizeSettings({}).spices).toEqual([]);
-    expect(sanitizeSettings({ spices: ["pedal", "nope", "augmented", "pedal"] }).spices).toEqual(["augmented", "pedal"]);
-    expect(sanitizeSettings({ spices: "augmented" }).spices).toEqual([]);
+describe("settings for the layers", () => {
+  it("read colour and spice lists (before amounts) as everywhere", () => {
+    const s = sanitizeSettings({ chordColours: ["approach", "x"], spices: ["pedal"] });
+    expect(s.chordColours).toEqual({ approach: 1 });
+    expect(s.spices).toEqual({ pedal: 1 });
+    expect(sanitizeSettings({ chordColours: { mediant: 2 / 3, modal: 0 } }).chordColours).toEqual({ mediant: 2 / 3 });
   });
-});
-
-describe("chord colours", () => {
-  it("default to none, and keep only known colours, in their own order", () => {
-    expect(sanitizeSettings({}).chordColours).toEqual([]);
-    expect(sanitizeSettings({ chordColours: ["modal", "x", "augmented"] }).chordColours).toEqual(["augmented", "modal"]);
+  it("bring in the page's choices that a setup or an older session kept beside the settings", () => {
+    const s = sanitizeSettings({}, { sectionId: "satb", busy: "triplets", withPad: false, tuning: "adaptive", hStyle: "functional" });
+    expect(s).toMatchObject({ section: "satb", busy: "triplets", pad: false, tuning: "adaptive", language: "functional" });
+    expect(sanitizeSettings({ section: "nope", language: "loud", tuning: "x" })).toMatchObject({ section: "sax-soli", language: "contemporary", tuning: "equal" });
+  });
+  it("leave the person's preferences out; an older settings object still gives them", () => {
+    expect(sanitizeSettings({ versions: 5 }).versions).toBeUndefined();
+    expect(sanitizePreferences({ versions: 5, degrees: false, voiceLeading: true })).toEqual({ versions: 5, degrees: false, voiceLeading: true });
+    expect(sanitizePreferences(null)).toEqual({ versions: 3, degrees: true, voiceLeading: false });
+    expect(sanitizePreferences({ versions: 40 }).versions).toBe(6);
   });
 });

@@ -1,12 +1,26 @@
 /**
- * Settings the engines already take (docs/ARRANGE.md, docs/HARMONIZE.md),
- * named setups to reuse them, and the names files are saved under.
+ * Settings the engines already take (docs/ARRANGE.md, docs/HARMONIZE.md), the
+ * person's preferences, and the names files are saved under.
  *
- * A setup is the settings plus the page's choices that shape a result (the
- * section, busier lines, chords under it, tuning, harmony style). Setups are
- * kept on the device (like tastes) and in the plugin's session.
+ * Settings are the session's (docs/CONSORT_DESIGN_ANSWERS.md §10): how this
+ * piece is made, layer by layer (layers.js), kept with the plugin's session.
+ * Preferences are the person's (versions per batch, degrees, voice leading),
+ * kept on the device only. The setups of earlier versions become profiles
+ * (profiles.js); loadSetups stays to read them once.
  */
-import { SECTIONS, DEFAULT_PERFORM, DEFAULT_VIBRATO, ROLE_MODES, sanitizeRoles, SPICE_IDS, COLOUR_IDS } from "@enkerli/arrange";
+import { SECTIONS, DEFAULT_PERFORM, DEFAULT_VIBRATO, ROLE_MODES, sanitizeRoles, SPICE_IDS, COLOUR_IDS, colourAmounts, spiceAmounts, tensionPlain } from "@enkerli/arrange";
+import { TUNINGS } from "./audio.js";
+
+/** What the Section layer can be: a section to voice the melody for, or lines written against it. */
+export const SECTION_IDS = ["sax-soli", "barbershop", "satb", "counter-below", "counter-above", "counter-two", "counter-custom"];
+/** The harmonic languages (packages/harmonize, docs/CONSORT_DESIGN_ANSWERS.md §3.1). */
+export const LANGUAGES = {
+  plain: "plain: trad chords, I IV V, ii, vi, no added notes",
+  functional: "functional: the corpus's chords and moves",
+  contemporary: "contemporary: colour chords, Lydian, roots moving freely",
+};
+/** How the parts spell chords: as tension says (triads in the consonant zone), or always one way. */
+export const SPELLINGS = { follow: "follow tension", triads: "always triads", rich: "always rich (6ths, 9ths, approaches)" };
 
 /** Techniques each kind of section can use, with what they are on the page. */
 export const TECHNIQUE_CHOICES = {
@@ -28,7 +42,12 @@ export const SWING_PRESETS = [[1, "straight"], [1.5, "1.5"], [2, "2:1"], [2.5, "
 export const FORM_CHOICES = { auto: "the taste chooses", aaba: "AABA", abab: "ABAB'", sentence: "sentence (a a' fragment cadence)", abac: "ABAC" };
 
 export const DEFAULT_SETTINGS = Object.freeze({
-  versions: 3,
+  profile: "",            // the profile the layers were set from (profiles.js), "" for none
+  language: "contemporary", // the Harmony layer's language: every chord the page makes (suggested or made up)
+  section: "sax-soli",    // the Section layer: a section, or lines against the melody
+  busy: false,            // lines: quarters (false), eighths (true) or "triplets"
+  pad: true,              // the chords heard under it (and sent on MIDI channel 16)
+  tuning: "equal",        // the Feel layer's tuning (audio.js TUNINGS)
   melody: { form: "auto", density: 3.5, chromatic: 0.25, low: 62, high: 79, rhythm: "figures", recordGrid: "sixteenths" },
   // How it is played (docs/CONSORT_EXPRESSION.md): on = "Played", off = "As written".
   perform: {
@@ -46,8 +65,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
     exclude: [],          // techniques left out
     minHz: 30,            // two notes closer than this many Hz crowd each other (theory's crowding)
     quartalDiatonic: false,
-    plain: "auto",        // harmony in the voices: "plain" (triads stay triads, parts hold under passing notes),
-                          // "jazz" (added 6ths and 9ths, tensions, approaches), "auto" (plain for ABC tunes)
+    spelling: "follow",   // how the parts spell chords: "follow" tension (triads, parts holding under passing notes,
+                          // in the consonant zone), always "triads", or always "rich" (6ths, 9ths, approaches)
     ring: "auto",         // "auto" (barbershop only), "on", "off"
     fitLead: true,        // move the melody by octaves into the lead's range
     anticipation: true,   // a note just before a chord change takes the new chord
@@ -58,15 +77,14 @@ export const DEFAULT_SETTINGS = Object.freeze({
   ranges: {},             // { [sectionId]: { [partId]: [low, high] } }: comfortable ranges
   leaveOut: {},           // { [sectionId]: [partId, …] }: parts left out (saxes only)
   counter: { lines: [{ position: "above" }, { position: "below" }], beam: 96 },
-  degrees: true,          // under each grid: every note's degree over its chord, and its non-chord-tone kind
-  voiceLeading: false,    // on each grid: each part's move at every chord change (packages/arrange/src/voiceleading.ts)
   roles: {},              // { [sectionId]: { [partId]: role } }: what a part does with its notes (voiced when absent)
   roleScale: "key",       // the scale diatonic roles move in: "key" (the chords' major or minor) or a mode on the tonic
   // The shape controls (docs/ARRANGING_SPEC.md §2.5): tension (0.5 = as the taste has it), and space,
   // independence from the melody's motion and holds (0 = off). Sections and quartets; not counterlines.
-  shape: { tension: 0.5, space: 0, independence: 0, holds: 0 },
-  chordColours: [],       // the chord colours on, step 1 (packages/arrange/src/colours.ts): they choose chords
-  spices: [],             // the spices on (packages/arrange/src/spices.ts, docs/SPICES.md): soli sections only
+  // planing: parts moved as blocks (spices.ts planingWeights), with the pedal, the Texture layer's Motion row.
+  shape: { tension: 0.5, space: 0, independence: 0, holds: 0, planing: 0 },
+  chordColours: {},       // { [colour]: amount 0-1 } (packages/arrange/src/colours.ts): they choose chords
+  spices: {},             // { [spice]: amount 0-1 } (packages/arrange/src/spices.ts, docs/SPICES.md): soli sections only
   mutes: {},              // { [sectionId]: { [part name]: "mute" | "solo" } }: what is heard (no note changes)
   // Synthesizer V projects (.svp): the voice database every part sings with, and any part's own (by part name).
   synthv: { voice: "Choir Voices #1", parts: {} },
@@ -104,25 +122,38 @@ export function heardNotes(notes, states = {}) {
 }
 
 /** Settings from anything (a session, a file, an older version): defaults where missing or wrong. */
-export function sanitizeSettings(s) {
+export function sanitizeSettings(s, legacy = null) {
   const d = clone(DEFAULT_SETTINGS);
   if (!s || typeof s !== "object") return d;
   const m = s.melody ?? {}, v = s.voicing ?? {}, c = s.counter ?? {}, p = s.perform ?? {}, vib = p.vibrato ?? {};
   const sv = s.synthv ?? {};
   const dp = d.perform, dv = dp.vibrato;
   const low = num(m.low, 36, 96, d.melody.low), high = num(m.high, 36, 96, d.melody.high);
+  // Before the layers, the section, busier lines, chords under it, tuning and harmony style were the page's,
+  // beside the settings (a setup or a session kept them there): `legacy` brings them in.
+  const lg = legacy ?? {};
+  const pick = (x, y) => (x !== undefined ? x : y);
+  const section = pick(s.section, lg.sectionId), busy = pick(s.busy, lg.busy), pad = pick(s.pad, lg.withPad);
+  const tuning = pick(s.tuning, lg.tuning), language = pick(s.language, lg.hStyle);
+  // "Harmony in the parts" (auto, plain, jazz) is now a spelling override; auto follows tension.
+  const spelling = v.spelling ?? { auto: "follow", plain: "triads", jazz: "rich" }[v.plain];
   return {
-    versions: Math.round(num(s.versions, 2, 6, d.versions)),
-    degrees: s.degrees !== false,
-    voiceLeading: s.voiceLeading === true,
+    profile: typeof s.profile === "string" ? s.profile.slice(0, 80) : "",
+    language: LANGUAGES[language] ? language : d.language,
+    section: SECTION_IDS.includes(section) ? section : d.section,
+    busy: busy === "triplets" ? "triplets" : !!busy,
+    pad: pad !== false,
+    tuning: TUNINGS[tuning] ? tuning : d.tuning,
     roles: sanitizeRoles(s.roles),
     mutes: sanitizeMutes(s.mutes),
     shape: {
       tension: num(s.shape?.tension, 0, 1, 0.5), space: num(s.shape?.space, 0, 1, 0),
       independence: num(s.shape?.independence, 0, 1, 0), holds: num(s.shape?.holds, 0, 1, 0),
+      planing: num(s.shape?.planing, 0, 1, 0),
     },
-    chordColours: Array.isArray(s.chordColours) ? COLOUR_IDS.filter((id) => s.chordColours.includes(id)) : [],
-    spices: Array.isArray(s.spices) ? SPICE_IDS.filter((id) => s.spices.includes(id)) : [],
+    // A list (before amounts) reads as everywhere.
+    chordColours: colourAmounts(s.chordColours, COLOUR_IDS),
+    spices: spiceAmounts(s.spices),
     roleScale: ROLE_MODES.includes(s.roleScale) && s.roleScale !== "major" && s.roleScale !== "minor" ? s.roleScale : "key",
     melody: {
       form: FORM_CHOICES[m.form] ? m.form : "auto",
@@ -152,7 +183,7 @@ export function sanitizeSettings(s) {
       exclude: Array.isArray(v.exclude) ? v.exclude.filter((t) => typeof t === "string") : [],
       minHz: num(v.minHz, 5, 120, d.voicing.minHz),
       quartalDiatonic: !!v.quartalDiatonic,
-      plain: ["auto", "plain", "jazz"].includes(v.plain) ? v.plain : "auto",
+      spelling: SPELLINGS[spelling] ? spelling : "follow",
       ring: ["auto", "on", "off"].includes(v.ring) ? v.ring : "auto",
       fitLead: v.fitLead !== false,
       anticipation: v.anticipation !== false,
@@ -198,15 +229,18 @@ export function withEmphasis(w, v) {
   return out;
 }
 
-/** The engines' candidate options from the settings, for a section of a style. */
-/** Whether the voices keep to plain harmony: chosen, or "auto" and the tune came from ABC (docs/ARRANGING_SPEC.md §3.4). */
-export function plainHarmony(v, fromAbc = false) {
-  return v.plain === "plain" || (v.plain !== "jazz" && fromAbc);
+/**
+ * Whether the parts spell chords plainly (triads stay triads, parts hold under passing notes): in tension's
+ * consonant zone, unless the spelling is set to one way (docs/CONSORT_DESIGN_ANSWERS.md §3.3).
+ */
+export function plainHarmony(v, tension = 0.5) {
+  return v.spelling === "triads" || (v.spelling !== "rich" && tensionPlain(tension));
 }
 
-export function candidateOptions(v, style, fromAbc = false) {
+/** The engines' candidate options from the settings, for a section of a style, at a tension. */
+export function candidateOptions(v, style, tension = 0.5) {
   return {
-    ...(plainHarmony(v, fromAbc) && { plain: true }),
+    ...(plainHarmony(v, tension) && { plain: true }),
     ...(v.exclude.length && { exclude: v.exclude }),
     ...(v.minHz !== 30 && { minHz: v.minHz }),
     ...(v.quartalDiatonic && { quartalDiatonic: true }),
@@ -214,7 +248,25 @@ export function candidateOptions(v, style, fromAbc = false) {
   };
 }
 
-// ── Named setups, kept on this device ──
+// ── Preferences: the person's, on this device, never in a session (docs/CONSORT_DESIGN_ANSWERS.md §10) ──
+export const DEFAULT_PREFERENCES = Object.freeze({
+  versions: 3,            // versions in a batch
+  degrees: true,          // under each grid: every note's degree over its chord, and its non-chord-tone kind
+  voiceLeading: false,    // on each grid: each part's move at every chord change (packages/arrange/src/voiceleading.ts)
+});
+
+/** Preferences from anything: an older settings object carried them, so it is read too. */
+export function sanitizePreferences(p) {
+  const d = DEFAULT_PREFERENCES;
+  if (!p || typeof p !== "object") return { ...d };
+  return {
+    versions: Math.round(num(p.versions, 2, 6, d.versions)),
+    degrees: p.degrees !== false,
+    voiceLeading: p.voiceLeading === true,
+  };
+}
+
+// ── Named setups (before profiles), kept on this device: read once, to become profiles ──
 const SETUPS = "consort.setups";
 
 export function loadSetups() {
