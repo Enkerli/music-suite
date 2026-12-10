@@ -13,6 +13,7 @@ the new chord (a chord tone or a tension, never a half step above a chord tone).
 
 | Colour | What changes | Example |
 |---|---|---|
+| Double tonic | a held major or minor chord trades bars with the major chord a whole step below wherever the melody sits better on it, as many Irish and Scottish tunes move between two centres ([CONSORT_IRISH.md](CONSORT_IRISH.md)); with no melody, every other bar | D D D D → D C D C; Em Em → Em D |
 | Two-chord alternation | a chord held for bars alternates, every other bar, with a second chord the melody fits (in the key first): IV, vi, ii or iii under a major chord; iv, bVI, bVII or IV under a minor one; its ii or its I under a dominant | G G G G → G C G C |
 | Approach dominants | the last bar of a held chord becomes the next chord's dominant (a secondary dominant), or its tritone substitute | G G Am → G E7 Am |
 | Octatonic cycle | a dominant held for three bars or more moves by minor thirds, the four dominants of one octatonic scale | D7 D7 D7 D7 → D7 F7 Ab7 B7 |

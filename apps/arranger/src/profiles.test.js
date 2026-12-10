@@ -43,8 +43,9 @@ describe("profiles", () => {
     const p = byId("trad-reel-saxes");
     const s = applyProfile(fresh(), p);
     expect(s.profile).toBe("trad-reel-saxes");
-    expect(s.language).toBe("plain");
-    expect(s.chordColours.alternate).toBeCloseTo(2 / 3);
+    expect(s.language).toBe("modal");
+    expect(s.chordColours.double).toBe(1);
+    expect(s.chordColours.alternate).toBeCloseTo(1 / 3);
     expect(s.shape.tension).toBe(0.2);
     expect(changedLayers(s, p)).toEqual([]);
     const t = { ...s, shape: { ...s.shape, tension: 0.6 } };

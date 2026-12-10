@@ -685,7 +685,9 @@ export default function App() {
     });
     setCLine({ notes, source, key, style, ...(abc && { abc: true }) }); setCVersions(vs); setCPick(null); setCLearned(false); restamp("c");
     setStage("chords");
-    say(`${vs.length} sets of chords for ${source}, in the ${style} language: play each with the line, and pick one.`);
+    const md = vs[0]?.suggestion.modeName;
+    const modeSaid = md ? ` (read from its notes: ${vs[0].suggestion.key.tonic} ${md})` : "";
+    say(`${vs.length} sets of chords for ${source}, in the ${style} language${modeSaid}: play each with the line, and pick one.`);
   }
 
   /** The picked chords become the bars, and the line the melody, arranged at once. */
@@ -792,13 +794,14 @@ export default function App() {
     setMVersions([]); setMPick(null); setAVersions([]); setAPick(null); setCVersions([]); setCPick(null);
     const what = `${sh.measures.length} bar${sh.measures.length === 1 ? "" : "s"} of ${sh.time.beats}/${sh.time.beatType}${sh.pickup ? " after a pickup" : ""}, ${ASCII_TONIC(t)} ${sh.key.mode}${sh.tempo ? `, ${Math.round(sh.tempo)} bpm` : ""}`;
     const warn = sh.warnings.length ? ` The reader says: ${sh.warnings.join("; ")}.` : "";
-    // Where a trad tune starts (§3.3): plain chords, consonant parts, unless a profile says otherwise.
+    // Where a trad tune starts (§3.3, docs/CONSORT_IRISH.md): modal trad chords (the tune's own mode, read from
+    // its notes), consonant parts, unless a profile says otherwise.
     const abc = sh.source === "abc";
     let st = settings, lang = language, trad = "";
-    if (abc && !settings.profile && (language !== "plain" || settings.shape.tension >= 0.25)) {
-      st = sanitizeSettings({ ...settings, language: "plain", shape: { ...settings.shape, tension: Math.min(settings.shape.tension, 0.2) } });
-      setSettings(st); lang = "plain";
-      trad = " As a trad tune with no profile chosen, Harmony starts plain and Tension consonant.";
+    if (abc && !settings.profile && (language !== "modal" || settings.shape.tension >= 0.25)) {
+      st = sanitizeSettings({ ...settings, language: "modal", shape: { ...settings.shape, tension: Math.min(settings.shape.tension, 0.2) } });
+      setSettings(st); lang = "modal";
+      trad = " As a trad tune with no profile chosen, Harmony starts modal and Tension consonant.";
     }
     setFromAbc(abc);
     const fr = exactFrames(sh);
@@ -1554,7 +1557,7 @@ export default function App() {
             {onStage === "chords" && cVersions.length > 0 && (
               <>
                 <p className="ar-note">
-                  Chords for {cLine.source}, in {cVersions[0].suggestion.key.tonic} {cVersions[0].suggestion.key.mode}{cLine.key ? "" : " (the key the line suggests)"}, in the {cLine.style ?? language} language.
+                  Chords for {cLine.source}, in {cVersions[0].suggestion.key.tonic} {cVersions[0].suggestion.modeName ?? cVersions[0].suggestion.key.mode}{cVersions[0].suggestion.modeName ? " (read from its notes)" : cLine.key ? "" : " (the key the line suggests)"}, in the {cLine.style ?? language} language.
                   Play each with the line; the one you pick becomes the bars. Your chord taste: {chordModel.choices} pick{chordModel.choices === 1 ? "" : "s"}.
                   {frames.length > 0 && !sheet && <> <button type="button" className="es-btn es-small" onClick={() => { takeLine(cLine.notes, cLine.source); say(`${cLine.source}, arranged over the bars as they are.`); }}>Keep the bars, arrange the line over them</button></>}
                 </p>

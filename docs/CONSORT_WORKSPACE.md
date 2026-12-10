@@ -44,7 +44,7 @@ Engine: `arrangeVersions` and `counterVersions` take `recipes` (`{ k, lean }` pe
 
 ## Harmony (§3)
 
-- **Language**: plain · functional · contemporary. It applies to Make up chords (`languageTable`) and to
+- **Language**: plain · modal trad · functional · contemporary (modal: [CONSORT_IRISH.md](CONSORT_IRISH.md)). It applies to Make up chords (`languageTable`) and to
   Suggest chords (`chordVersions`' style). *Plain* is new in `packages/harmonize`: triads and diatonic
   sevenths, V/V, strong cadences. When chords were suggested in another language, the layer offers to
   suggest them again in this one.
@@ -54,7 +54,7 @@ Engine: `arrangeVersions` and `counterVersions` take `recipes` (`{ k, lean }` pe
   needs. The effect line names each change (`A7 → C7 (substitutes)`) and why a colour changed nothing
   (no place for it, the melody's long notes, or chances that didn't come up at this amount).
 - **Mixes**: Moving, Cinematic, Jazz turnaround, and No colours.
-- An **ABC tune opened with no profile chosen** starts plain, with Tension consonant, and says so.
+- An **ABC tune opened with no profile chosen** starts in the modal trad language, with Tension consonant, and says so.
 
 ## Texture (§4)
 

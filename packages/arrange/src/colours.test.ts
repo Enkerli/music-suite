@@ -86,3 +86,31 @@ describe("chord colours on held chords", () => {
     expect(r.notes).toEqual([{ colour: "mediant", applies: 0, leftOut: 0, skipped: 0 }]);
   });
 });
+
+describe("the double tonic (docs/CONSORT_IRISH.md)", () => {
+  // One bar of four quarter notes per entry, MIDI pitches.
+  const bars = (...bs: number[][]): MelodyNote[] =>
+    bs.flatMap((b, i) => b.map((p, k) => ({ pitch: p, startTick: i * 1920 + k * 480, durationTicks: 480 })));
+  it("moves to the chord a step below where the melody does: D D D D, with C bars, becomes D C D C", () => {
+    // D Mixolydian: bars on D and F#, then bars on C, E and G
+    const mel = bars([62, 66, 69, 66], [60, 64, 67, 64], [62, 66, 69, 66], [72, 67, 64, 67]);
+    const r = C("D | D | D | D", ["double"], { tonicPc: 2, melody: mel });
+    expect(syms(r)).toBe("D C D C");
+    expect(r.edits.every((e) => e.colour === "double")).toBe(true);
+  });
+  it("in minor: Em held over bars that outline D becomes Em D", () => {
+    const mel = bars([64, 67, 71, 67], [62, 66, 69, 66], [64, 71, 67, 64], [62, 69, 66, 62]);
+    expect(syms(C("Em | Em | Em | Em", ["double"], { tonicPc: 4, mode: "minor", melody: mel }))).toBe("Em D Em D");
+  });
+  it("keeps out of a bar with the leading tone, and says why when nothing moved", () => {
+    // G major with F# and B in its bars: each a half step from a note of F (F, C), so F stays out
+    const mel = bars([67, 71, 74, 71], [69, 72, 66, 71], [67, 71, 74, 71], [72, 69, 66, 67]);
+    const r = C("G | G | G | G", ["double"], { tonicPc: 7, melody: mel });
+    expect(syms(r)).toBe("G G G G");
+    expect(r.notes).toEqual([{ colour: "double", applies: 1, leftOut: 1, skipped: 0 }]);
+  });
+  it("leaves dominants alone, and with no melody alternates every other bar", () => {
+    expect(syms(C("D7 | D7 | D7", ["double"]))).toBe("D7 D7 D7");
+    expect(syms(C("G | G | G | G", ["double"], { tonicPc: 7 }))).toBe("G F G F");
+  });
+});
