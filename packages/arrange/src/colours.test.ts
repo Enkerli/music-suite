@@ -83,6 +83,6 @@ describe("chord colours on held chords", () => {
   it("together, a static tune moves; and a colour that changes nothing says why", () => {
     const r = C(HELD, ["approach", "alternate", "mediant"], G);
     expect(new Set(r.frames.map((f) => f.chord.symbol)).size).toBeGreaterThan(5);
-    expect(r.notes).toEqual([{ colour: "mediant", applies: 0, leftOut: 0 }]);
+    expect(r.notes).toEqual([{ colour: "mediant", applies: 0, leftOut: 0, skipped: 0 }]);
   });
 });

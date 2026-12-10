@@ -87,23 +87,49 @@ export const SPICES: readonly Spice[] = [
 export const SPICE_IDS = SPICES.map((s) => s.id);
 const BUCKETS = ["short", "mid", "long"] as const;
 
-const spicesOf = (ids: readonly string[] | undefined) => SPICES.filter((s) => ids?.includes(s.id));
+/** Spice amounts (0-1) from a list of ids (each at full strength, as before amounts) or a map. */
+export function spiceAmounts(x: readonly string[] | Partial<Record<string, number>> | undefined): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (Array.isArray(x)) { for (const id of x) if (SPICE_IDS.includes(id as SpiceId)) out[id] = 1; return out; }
+  if (!x || typeof x !== "object") return out;
+  for (const id of SPICE_IDS) {
+    const v = Number((x as Record<string, number>)[id]);
+    if (Number.isFinite(v) && v > 0) out[id] = Math.min(1, v);
+  }
+  return out;
+}
 
-/** The weights with the spices' own laid over them (later spices win a shared weight). */
-export function spiceWeights(base: Record<string, number>, ids: readonly string[] | undefined): Record<string, number> {
+const spicesOf = (x: Parameters<typeof spiceAmounts>[0]) => {
+  const a = spiceAmounts(x);
+  return SPICES.filter((s) => a[s.id]).map((s) => ({ spice: s, amount: a[s.id]! }));
+};
+
+/**
+ * The weights with the spices' own laid over them, each by its amount: at full strength a spice's weight
+ * replaces the base's, at a third it moves a third of the way there (later spices win a shared weight).
+ * So several spices blend instead of the strongest taking over (docs/CONSORT_DESIGN_ANSWERS.md §3.4).
+ */
+export function spiceWeights(base: Record<string, number>, ids: Parameters<typeof spiceAmounts>[0]): Record<string, number> {
   const w = { ...base };
-  for (const s of spicesOf(ids)) {
-    for (const [k, v] of Object.entries(s.weights)) {
-      if (k.startsWith("tech:") && !k.includes("@")) for (const b of BUCKETS) w[`${k}@${b}`] = v;
-      else w[k] = v;
+  const set = (k: string, v: number, a: number) => { const b = w[k] ?? 0; w[k] = b + (v - b) * a; };
+  for (const { spice, amount } of spicesOf(ids)) {
+    for (const [k, v] of Object.entries(spice.weights)) {
+      if (k.startsWith("tech:") && !k.includes("@")) for (const b of BUCKETS) set(`${k}@${b}`, v, amount);
+      else set(k, v, amount);
     }
   }
   return w;
 }
 
-/** The candidate options the spices need: the techniques they offer. */
-export function spiceCandidateOptions(ids: readonly string[] | undefined): { spices?: Technique[] } {
-  const t = [...new Set(spicesOf(ids).flatMap((s) => s.techniques))];
+/** Planing, as a motion of its own (0-1): parts moved as a block are sought, from not at all to strongly. */
+export function planingWeights(base: Record<string, number>, amount = 0): Record<string, number> {
+  if (!(amount > 0)) return base;
+  return { ...base, planed: (base.planed ?? 0) - 1.2 * Math.min(1, amount) };
+}
+
+/** The candidate options the spices need: the techniques they offer (any amount above off). */
+export function spiceCandidateOptions(ids: Parameters<typeof spiceAmounts>[0]): { spices?: Technique[] } {
+  const t = [...new Set(spicesOf(ids).flatMap((s) => s.spice.techniques))];
   return t.length ? { spices: t } : {};
 }
 

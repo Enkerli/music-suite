@@ -204,3 +204,24 @@ describe("versions and taste", () => {
     expect(dot(w1, given) - dot(w1, ours)).toBeLessThan(dot(w0, given) - dot(w0, ours));
   });
 });
+
+describe("the plain language (docs/CONSORT_DESIGN_ANSWERS.md §3.1)", () => {
+  it("keeps diatonic triads, the dominant seventh and V/V; leaves out colour", async () => {
+    const { isPlainLabel, labelInStyle } = await import("./harmonize.js");
+    expect(["I", "IIm", "IV", "V", "V7", "VIm", "II", "II7"].every((l) => isPlainLabel(l, "major"))).toBe(true);
+    expect(["Imaj7", "♭VII", "IVmaj7", "V9"].some((l) => isPlainLabel(l, "major"))).toBe(false);
+    expect(labelInStyle("IIm9", "plain", "major")).toBe("IIm");
+    expect(labelInStyle("IIm9", "functional", "major")).toBe("IIm7");
+  });
+  it("suggests chords that are all plain", () => {
+    const vs = chordVersions(ARPEGGIOS, { table, style: "plain", count: 3, seed: 1, key: { tonic: "C", mode: "major" } });
+    for (const v of vs) for (const f of v.suggestion.frames) expect(f.chord.pcs.length).toBeLessThanOrEqual(4);
+    expect(vs[0]!.suggestion.leadsheet).not.toMatch(/maj7|9|11|13/);
+  });
+  it("a table in a language makes up progressions in it", async () => {
+    const { languageTable, isPlainLabel } = await import("./harmonize.js");
+    const t = languageTable(table, "plain") as unknown as Record<string, Record<string, Record<string, number>>>;
+    expect(Object.keys(t.major!).length).toBeGreaterThan(4);
+    expect(Object.keys(t.major!).every((l) => isPlainLabel(l, "major"))).toBe(true);
+  });
+});

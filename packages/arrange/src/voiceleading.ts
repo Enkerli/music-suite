@@ -166,5 +166,20 @@ export function voiceLeadingSummary(changes: readonly ChordChange[]) {
     }
     for (const w of c.warnings) if (w.kind === "crossing") crossings++; else parallels++;
   }
-  return { changes: changes.length, common, step, leap, named, parallels, crossings };
+  let semis = 0, moves = 0;
+  for (const c of changes) for (const m of c.moves) { semis += Math.abs(m.semis); moves++; }
+  return { changes: changes.length, common, step, leap, named, parallels, crossings, meanSemis: moves ? semis / moves : 0 };
+}
+
+/**
+ * How smooth a version's lines are, from its chord changes: the mean semitones a part moves across a change
+ * (0 when every part holds; the "taxicab" distance per part, docs/CONSORT_DESIGN_BRIEF.md §2). With the
+ * leaps and crossings counted, for a line under a version: "smooth: 1.4 semitones a move, 3 leaps, 1 crossing".
+ */
+export function smoothnessWords(changes: readonly ChordChange[], { crossingsAreStyle = false } = {}): string {
+  const s = voiceLeadingSummary(changes);
+  const bits = [`${s.meanSemis.toFixed(1)} semitones a move`, `${s.leap} leap${s.leap === 1 ? "" : "s"}`];
+  if (s.crossings) bits.push(`${s.crossings} crossing${s.crossings === 1 ? "" : "s"}${crossingsAreStyle ? " (the style's)" : ""}`);
+  if (s.parallels) bits.push(`${s.parallels} parallel fifth${s.parallels === 1 ? "" : "s"} or octave${s.parallels === 1 ? "" : "s"}`);
+  return `${s.meanSemis <= 1.5 ? "smooth" : s.meanSemis <= 3 ? "moving" : "leaping"}: ${bits.join(", ")}`;
 }
