@@ -57,7 +57,13 @@ export const ENGINE_VERSION = "0.1.0";
 export type Mode = "major" | "minor";
 export type Palette = "triads" | "sevenths" | "all";
 export type HarmonicRhythm = "bar" | "half" | "beat";
-export type Style = "contemporary" | "functional";
+/**
+ * The harmonic language (docs/CONSORT_DESIGN_ANSWERS.md §3.1): plain (trad: diatonic triads, the dominant
+ * seventh and the dominant of the dominant; no added notes), functional (the corpus's chords and moves), or
+ * contemporary (colour chords on every root, roots moving freely).
+ */
+export type Style = "plain" | "contemporary" | "functional";
+export const STYLES: readonly Style[] = ["plain", "functional", "contemporary"];
 
 export interface Key {
   /** The tonic's name, as chord symbols will spell it ("Eb", "F#"). */
@@ -169,6 +175,16 @@ export function defaultHarmonyWeights(style: Style = "contemporary"): Record<str
     planing: 0,           // the same quality on another root (constant structure); negative = sought
   };
   if (style === "functional") return functional;
+  // Plain: the functional taste, with sevenths and extensions costing more, the tonic pulled harder at the ends,
+  // and roots by fifths (I IV V) cheapest. A trad tune's own chords, more or less.
+  if (style === "plain") {
+    return {
+      ...functional,
+      "color@seventh": 0.6, "color@more": 2,
+      start: 2, end: 6,
+      "root@fifth": 0, "root@step": 0.6, "root@third": 0.6, "root@tritone": 4,
+    };
+  }
   // The contemporary style: the same, with these moved by hand toward colour (on the same 60 tunes: colour
   // chords on 20% of bars, moves the corpus has no numbers for 15%, the sheet's root on 36% of beats).
   // stay@long came last. Without it, a chord that fits a diatonic stretch (Imaj7#11 above all) was held for
@@ -248,6 +264,52 @@ export function colorOf(rootPc: number, pcs: readonly number[]): "triad" | "seve
   return "more";
 }
 
+/**
+ * Whether a label belongs to the plain language: a triad (or the dominant seventh) whose notes are in the key
+ * (major, or minor with its raised seventh), or the dominant of the dominant (II, II7 in major; II in minor).
+ */
+export function isPlainLabel(label: string, mode: Mode): boolean {
+  const r = realizeLabel(label, { tonic: "C", mode });
+  const parts = splitLabel(label);
+  if (!r || !parts) return false;
+  const iv = new Set(r.pcs.map((x) => mod12(x - r.rootPc)));
+  if (iv.size > 4 || (iv.size === 4 && !(iv.has(4) && iv.has(10)))) return false; // triads, or a dominant seventh
+  const scale = new Set(mode === "major" ? MAJOR_SCALE : MINOR_SCALE);
+  if (r.pcs.every((x) => scale.has(mod12(x)))) return true;
+  return parts.numeral === "II" && iv.has(4) && iv.has(7);   // V/V
+}
+
+/** A corpus label in a language: projected to its palette, and (plain) left out when it isn't plain. */
+export function labelInStyle(label: string, style: Style, mode: Mode): string | null {
+  if (style === "contemporary") return projectLabel(label, "all", mode);
+  const l = projectLabel(label, style === "plain" ? "triads" : "sevenths", mode);
+  return l && (style !== "plain" || isPlainLabel(l, mode)) ? l : null;
+}
+
+/**
+ * The corpus's transition table seen through a language, for making up progressions in it: each label
+ * projected (or left out, in plain), and the counts of labels that become the same merged.
+ */
+export function languageTable(table: TransitionTable, style: Style): TransitionTable {
+  const out: Record<string, Record<string, Record<string, number>>> = {};
+  for (const [mode, rows] of Object.entries(table as Record<string, Record<string, Record<string, number>>>)) {
+    if (!rows || typeof rows !== "object") continue;
+    const m: Mode = mode === "minor" ? "minor" : "major";
+    const into: Record<string, Record<string, number>> = {};
+    for (const [a0, row] of Object.entries(rows)) {
+      const a = labelInStyle(a0, style, m);
+      if (!a) continue;
+      for (const [b0, n] of Object.entries(row)) {
+        const b = labelInStyle(b0, style, m);
+        if (!b) continue;
+        (into[a] ??= {})[b] = (into[a][b] ?? 0) + n;
+      }
+    }
+    out[mode] = into;
+  }
+  return out as unknown as TransitionTable;
+}
+
 /** A corpus label seen through a palette ("IIm9" → "IIm7" for sevenths, "IIm" for triads); null to leave it out. */
 export function projectLabel(label: string, palette: Palette, mode: Mode): string | null {
   const parts = splitLabel(label);
@@ -294,11 +356,15 @@ export interface Vocabulary {
 }
 
 /** The chords to choose from in a key, with the corpus's statistics between them; `extras` (suffixes) on every root. */
-export function chordVocabulary(table: TransitionTable, key: Key, palette: Palette = "sevenths", maxChords = 36, extras: readonly string[] = []): Vocabulary {
+export function chordVocabulary(table: TransitionTable, key: Key, palette: Palette = "sevenths", maxChords = 36, extras: readonly string[] = [],
+  allow: (label: string) => boolean = () => true): Vocabulary {
   const rows = (table as Record<string, Record<string, Record<string, number>>>)[key.mode];
   if (!rows) throw new Error(`harmonize: the table has no ${key.mode} statistics`);
   const proj = new Map<string, string | null>();
-  const p = (l: string) => { if (!proj.has(l)) proj.set(l, projectLabel(l, palette, key.mode)); return proj.get(l)!; };
+  const p = (l: string) => {
+    if (!proj.has(l)) { const x = projectLabel(l, palette, key.mode); proj.set(l, x && allow(x) ? x : null); }
+    return proj.get(l)!;
+  };
   const big = new Map<string, Map<string, number>>();
   const mass = new Map<string, number>();
   for (const [a0, row] of Object.entries(rows)) {
@@ -450,8 +516,8 @@ function buildModel(melody: readonly MelodyNote[], opts: HarmonizeOptions): Mode
   const mono = monophonic(melody);
   const key = opts.key ?? estimateKey(mono);
   const style = opts.style ?? "contemporary";
-  const vocab = chordVocabulary(opts.table, key, opts.palette ?? (style === "contemporary" ? "all" : "sevenths"), opts.maxChords ?? 36,
-    style === "contemporary" ? CONTEMPORARY_EXTRAS : []);
+  const vocab = chordVocabulary(opts.table, key, opts.palette ?? (style === "contemporary" ? "all" : style === "plain" ? "triads" : "sevenths"), opts.maxChords ?? 36,
+    style === "contemporary" ? CONTEMPORARY_EXTRAS : [], style === "plain" ? (l) => isPlainLabel(l, key.mode) : undefined);
   const t = tonicPc(key.tonic);
   const keyScale = new Set((key.mode === "major" ? MAJOR_SCALE : MINOR_SCALE).map((i) => mod12(t + i)));
   // Tensions come from each chord's own scale (Lydian for a major chord). In the functional style they must

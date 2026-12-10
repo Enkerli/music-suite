@@ -63,7 +63,8 @@ describe("voice leading", () => {
     const frames = framesFromLeadsheet("Dm7 | G7 | Cmaj7");
     const s = voiceLeadingSummary(voiceLeading([part("Alto", ["C4", "B3", "B3"]), part("Bass", ["D2", "G2", "C2"])], frames));
     // The alto: ♭7 → 3, then the 3rd held into the 7th.
-    expect(s).toEqual({ changes: 2, common: 1, step: 1, leap: 2, named: 2, parallels: 0, crossings: 0 });
+    expect(s).toMatchObject({ changes: 2, common: 1, step: 1, leap: 2, named: 2, parallels: 0, crossings: 0 });
+    expect(s.meanSemis).toBeGreaterThan(0);
     expect(voiceLeadingSummaryWords(s)).toBe("2 chord changes: 1 common tone, 1 by step, 2 leaps; 2 named moves");
   });
 });

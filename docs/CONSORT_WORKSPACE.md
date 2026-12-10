@@ -1,0 +1,132 @@
+# Consort: the workspace (what was built from the design answers)
+
+This is the record of what [CONSORT_DESIGN_ANSWERS.md](CONSORT_DESIGN_ANSWERS.md) became in the page
+(`apps/arranger`, also built into the plugin as `plugins/consort-dpf/WebUI/index.html`). It follows the
+answers' order of work (§12), says where each piece lives, and lists what waits.
+
+## The shape of the page
+
+| Region | What it holds | Where |
+|---|---|---|
+| Header | Consort, the **profile** menu (with its ⋯ actions), the transport (Play/Stop, tempo, Played/As written, Sound), **Keep**, the theme cluster; in the plugin, the **host chip** | `App.jsx` (`KeepMenu`, `HostChip`), `SettingsPanel.jsx` (`ProfileMenu`) |
+| Tune strip | Title, key and mode, **Open…** (one picker for MusicXML, ABC, MIDI and SynthV), Make up chords, Write a melody, Suggest chords, Record (plugin), the bars, the **heard line** with each coloured chord marked (`alt`, `app`, `sub`…), the ABC list, Melody writing under a fold | `App.jsx` |
+| Stage | The **lineage line** (Chords → Melody → Arrangement, each bringing its versions back), the views (Degrees, Voice leading, Compare), the version cards: headline, meters, grid, Play, This one, Edit, Why | `App.jsx`, `Stage.jsx`, `words.js` |
+| Layers | **Harmony**, **Section**, **Texture**, **Feel**: each a title row with a one-line summary, a changed dot and ↺ when it differs from the profile, its controls, a "More" fold, and an effect line | `SettingsPanel.jsx`, `layers.js` |
+| Status | One line saying what the last action did | `App.jsx` |
+
+Widths (by the window, not the device):
+
+- **wide, ≥ 1100 px**: Tune and stage on the left, the layers in a sticky column on the right, any of them open;
+- **medium, 700–1099 px**: one column, the layers as an accordion (one open at a time) under the stage;
+- **narrow, < 700 px** (the plugin's 480 × 600 included): a tab bar at the bottom opens one layer in a
+  sheet; the stage shows one version at a time with ◀ ▶; menus open across the window.
+
+The page's `index.html` root is now a plain `div`: the app renders its own `header` (with the `h1`),
+`main` and `aside`, so landmarks don't nest.
+
+## The rule of time (§2)
+
+- Every control that changes what versions are made from (section, busier lines, counterpoint, the
+  Texture sliders, spices, spelling and techniques, ranges, who plays, the chords as heard) **remakes the
+  versions on screen** with the same seed and the same recipe per version, so version 2 stays version 2.
+  Sliders settle for 150 ms first; counterpoint, slower, for 400 ms with "Remaking…".
+- What is only heard (roles, mute/solo, the Feel layer, tuning, chords under it) changes the sound at
+  once without remaking; a playing version is heard with the change at the same spot.
+- A version with **edits is held**, dashed, with a badge: "Made before your last change, kept for its 3
+  edits. Remake (keeps the edits that still fit)". The remake keeps each edit whose note is still there
+  and whose chord didn't change, and names the ones it drops.
+- A change of section makes new versions (the old recipes belong to other parts); edits made for the old
+  section go with it, and the status line says so.
+- Only **More versions**, **Write a melody** and **Suggest chords** make new ones.
+
+Engine: `arrangeVersions` and `counterVersions` take `recipes` (`{ k, lean }` per version, from
+`trySeed(seed, k)`), and return them on each version.
+
+## Harmony (§3)
+
+- **Language**: plain · functional · contemporary. It applies to Make up chords (`languageTable`) and to
+  Suggest chords (`chordVersions`' style). *Plain* is new in `packages/harmonize`: triads and diatonic
+  sevenths, V/V, strong cadences. When chords were suggested in another language, the layer offers to
+  suggest them again in this one.
+- **Colours as amounts**: off · a touch · often · everywhere. Each chance a colour has is seeded, so the
+  same amount changes the same chords every time (`colourChance`). The colours that find something in
+  these chords are listed first with "could change N"; the rest are under More colours with what each
+  needs. The effect line names each change (`A7 → C7 (substitutes)`) and why a colour changed nothing
+  (no place for it, the melody's long notes, or chances that didn't come up at this amount).
+- **Mixes**: Moving, Cinematic, Jazz turnaround, and No colours.
+- An **ABC tune opened with no profile chosen** starts plain, with Tension consonant, and says so.
+
+## Texture (§4)
+
+- **Tension** has three zones, consonant (< 0.25), jazz, out (> 0.75), and takes over "Harmony in the
+  parts": the depth keeps **Chord spelling: follow tension · always triads · always rich** for anyone who
+  wants to pin it. Older sessions' plain/auto/jazz map onto it.
+- **Spices** (sax soli) are amounts too, and **planing** (with pedal) sits under Motion.
+- **Smooth lines** (×0 to ×3) is on the surface.
+- The effect line measures what the controls did to the version in view: "Tension at jazz: 18% of notes
+  outside the chord (was 13%) · 87% moving with the melody (was 98%)".
+
+## Profiles (§4 of the answers' profile section)
+
+- A profile is `{ schemaVersion, id, name, about, source, layers }`, any subset of the four layers.
+- Seven built in: Trad reel for saxes, Barbershop tag, Cinematic choir, Plain hymn, Soli, jazz, A line
+  against it, Turlutte feel (Feel only). Their values are first guesses, to be tuned by ear.
+- Choosing one sets its layers; a layer that then moves away gets a dot and ↺ (back to the profile, that
+  layer alone); the ⋯ menu sets them all back, saves the current layers as a profile (choose which),
+  exports and imports `.consort-profile.json`, deletes your own (with an undo toast), or starts from
+  defaults.
+- Setups saved before this migrate once into profiles; a session carries its profiles with it.
+
+## The stage (§6)
+
+- **Headlines** in words from what the version does ("Coloured and drop 2: the parts moving with the
+  tune."), **meters** in the same order on every card (tension, moving with the melody, rests,
+  smoothness) with their values in words and the Texture slider's target as a tick.
+- **A/B at the same spot**: playing another version of the same kind while one plays switches at the
+  playhead; in the plugin the clip is swapped without a seek.
+- **Compare**: pick two, see them alone with their differences in a sentence.
+- **Keys**: 1–6 play a version, Space plays or stops, Enter picks the focused card, C toggles Compare
+  (never while typing in a field).
+- **This one** says the taste it teaches as you pick: "This one · teaches your voicing taste (14 → 15)".
+- **Why** groups the trace by four bars, a sentence first ("Mostly close, with drop 2 once"), the rows
+  on demand.
+
+## Keep
+
+The chosen version (MIDI, MusicXML, SynthV), the tune (lead sheet, melody, chords), Download all, and in
+a browser **Save session… / Open session…** (`.consort.json`, the same state the plugin keeps in the
+host's project). Tastes (export, import, learn from a tune, reset with a second tap) and the one
+preference, **versions each time**, are here too. Preferences (versions, Degrees, Voice leading) are the
+person's, kept apart from the session's settings.
+
+## Checks run
+
+- `npx vitest run apps/arranger packages`: 94 files, 2021 tests pass.
+- `node plugins/consort-dpf/WebUI/build.mjs`: built, smoke render OK.
+- Chromium at 1400, 900, 400 and 480 × 600: no horizontal scroll at any width, no page errors; remake on
+  Tension keeps three versions and reports it; key 2 plays version 2; choosing Plain hymn changes the
+  section and remakes; the Keep and profile menus fit the plugin window.
+- Controls, counted with a melody and three versions on screen and the layers closed: header 7 of its
+  own (plus the theme cluster), Tune 6 buttons and the bars, each card 4 buttons. Opened, Harmony adds
+  13, Section about 40 (five part rows), Texture about 33, Feel about 29: the depth is in the layers, not
+  on the surface.
+
+## Waiting
+
+- **Note edits as in §9** (the chord editor is unchanged), and **host parameters** (§10) carried to Vane.
+- **Taste lean in words** (§6.3, question 7).
+- The built-in profiles' values, by ear (question 5).
+- Medium width keeps one layer open at a time; a person who wants two open side by side has the wide
+  view only.
+
+## The questions, with the defaults taken
+
+| Question (answers §13) | Taken for now |
+|---|---|
+| 1. Five layers, roles in Section | Yes: roles are a select in each part row |
+| 2. Language: plain · functional · contemporary | Those three, those names |
+| 3. Tension absorbs "Harmony in the parts" | Yes; the pin lives on as Chord spelling in Texture's depth |
+| 4. Colour amounts: four stops or a slider | Four stops (a menu each) |
+| 5. Built-in profiles | Seven first guesses, marked for tuning |
+| 6. Parameters for hosts | Not yet |
+| 7. Taste lean in words | Later |

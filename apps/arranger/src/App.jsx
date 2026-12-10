@@ -1,69 +1,76 @@
 /**
- * Consort (formerly the Arranger): chords, then a melody, then a sax soli, a barbershop quartet or
- * counterlines (docs/ARRANGE.md §15-17). Or a melody first: chords are suggested
- * for it (docs/HARMONIZE.md), and the one picked becomes step 1. One voicing taste serves both
- * sections: their techniques have separate weights, and the shared ones
- * (motion, crowding) mean the same thing in either. Counterpoint has a
- * taste of its own: its features are about lines, not chords.
+ * Consort: one line in, an ensemble out, and a musician in charge of how (docs/CONSORT_DESIGN_BRIEF.md).
  *
- * Each step offers versions. Picking one teaches a taste (melody, voicing),
- * kept on this device and exportable as the same JSON files `msuite melody`
- * and `msuite arrange` read with --model. Nothing leaves the page.
+ * A workspace, not steps (docs/CONSORT_DESIGN_ANSWERS.md §5): the Tune strip on top (what you brought,
+ * and the chords as heard), the version stage in the middle (where you listen and choose), and the layers
+ * at the side (how it's made: Harmony, Section, Texture, Feel). A profile sets the layers at once; each
+ * layer says when it has moved away from the profile, and goes back alone.
  *
- * Personas served (docs/personas.md): the theory explorer (each voicing
- * says why), the producer (MIDI out, a track per horn), the systematic maker
- * (taste files, the same engine as the CLI), the curious newcomer (a whole
- * chain from one button).
+ * One rule for time (§2): every control changes the versions on screen at once, with the same seeds, so
+ * version 2 stays version 2 and an A/B before and after is fair. "More versions", "Write a melody" and
+ * "Suggest chords" are the only things that make new ones. A version with edits is held, not remade.
+ *
+ * Each pick on the stage teaches a taste (chords, melody, voicing, counterpoint), kept on this device and
+ * exportable as the files `msuite chords`, `msuite melody`, `msuite arrange` and `msuite counter` read.
+ * Nothing leaves the page.
  */
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createGlobalCluster } from "@enkerli/ui/global-cluster";
+import { toast } from "@enkerli/ui/toast";
 import table from "@enkerli/proggen/data/transitions.json";
 import { generateLabels, realizeLabel } from "@enkerli/proggen";
 import { createMultiTrackSMF, readSmfNotes, writeSvp } from "@enkerli/midi";
 import {
   framesFromLeadsheet, arrangeVersions, learnFromChoice, defaultWeights, monophonic, lineAndChords,
-  createPreferenceModel, parsePreferenceModel, serializePreferenceModel, effectiveWeights, SECTIONS, sectionStyle,
+  createPreferenceModel, parsePreferenceModel, serializePreferenceModel, effectiveWeights, sectionStyle,
   counterVersions, learnCounterChoice, defaultCounterWeights,
   perform, controlEvents, setupMessages, assignMpeChannels, leadIndex, labelLine, applyRoles, adaptiveTuning,
-  shapeOf, shapeWords, shapeWeights, shapeCandidateOptions, shapeTies, spiceWeights, spiceCandidateOptions, colourFrames,
-  voiceLeading, voiceLeadingSummary, voiceLeadingSummaryWords, changeWords, applyEdits, sanitizeEdits, spellOver, lineDirection,
+  shapeWeights, shapeCandidateOptions, shapeTies, spiceWeights, spiceCandidateOptions, planingWeights, colourFrames, colourReach,
+  voiceLeading, voiceLeadingSummary, changeWords, applyEdits, sanitizeEdits, spellOver, lineDirection, smoothnessWords, tensionZone,
 } from "@enkerli/arrange";
 import { melodyVersions, learnMelodyChoice, learnFromExample, defaultMelodyWeights } from "@enkerli/melody";
-import { chordVersions, learnChordChoice, defaultHarmonyWeights, tonicPc } from "@enkerli/harmonize";
+import { chordVersions, learnChordChoice, defaultHarmonyWeights, tonicPc, languageTable } from "@enkerli/harmonize";
 import ChordEditor, { barOf } from "./ChordEditor.jsx";
 import Grid, { Legend, noteName } from "./Grid.jsx";
-import { play, padNotes, tuned, adaptiveOf, noteCents, soundCents, TUNINGS } from "./audio.js";
+import { play, padNotes, tuned, adaptiveOf, noteCents, soundCents } from "./audio.js";
 import { midiSchedule, midiOutputs, playMidi, hasWebMidi } from "./midiout.js";
 import { createBridge } from "./bridge.js";
 import { playhead, follow, fromTick, pluginTick } from "./playhead.js";
 import { makeZip } from "./zip.js";
 import { svpTracks, SYNTHV_VOICES } from "./synthv.js";
 import { svpLines, svpLine, singerMap, isSvpName } from "./svp-import.js";
-import { ABC_ACCEPT, ABC_PATTERNS, isAbcName, addAbcFile, searchAbc, abcTuneLine, readAbcSheet, randomTune } from "./abc.js";
+import { ABC_ACCEPT, isAbcName, addAbcFile, searchAbc, abcTuneLine, readAbcSheet, randomTune } from "./abc.js";
 import {
-  readSheet, framesFor, exactFrames, clipBars, tonicPcOf, arrangementScore, leadsheetScore,
-  MUSICXML_ACCEPT, MUSICXML_PATTERNS, isMusicXmlName,
+  readSheet, framesFor, exactFrames, clipBars, tonicPcOf, arrangementScore, leadsheetScore, MUSICXML_ACCEPT, isMusicXmlName,
 } from "./musicxml.js";
 import {
-  DEFAULT_SETTINGS, sanitizeSettings, sectionFor, withEmphasis, candidateOptions,
-  loadSetups, saveSetups, mergeSetups, stampOf, fileName, snapTick, heardNotes, plainHarmony,
+  DEFAULT_SETTINGS, sanitizeSettings, sectionFor, withEmphasis, candidateOptions, stampOf, fileName, snapTick, heardNotes,
+  DEFAULT_PREFERENCES, sanitizePreferences, LANGUAGES,
 } from "./settings.js";
-import { MelodySettings, ArrangeSettings, ShapeControls, SpiceControls, ChordColours, RoleSettings, Setups, PlayedSwitch, ExpressionSettings } from "./SettingsPanel.jsx";
+import { LAYER_IDS, layerOf, withLayer, stable } from "./layers.js";
+import {
+  BUILT_IN, mergeProfiles, applyProfile, changedLayers, profileOf, profileFile, readProfile, loadProfiles, saveProfiles,
+  setupToProfile, PROFILE_EXT,
+} from "./profiles.js";
+import {
+  TEXTURES, HarmonyLayer, SectionLayer, TextureLayer, FeelLayer, MelodySettings, ProfileMenu, PlayedSwitch, SynthVVoices, COLOUR_MARK, COLOUR_SHORT,
+} from "./SettingsPanel.jsx";
+import { Lineage, Meters, HeldBadge, Trace } from "./Stage.jsx";
+import { headlineOf, metersOf, measuresOf, compareWords, roleLines } from "./words.js";
 
-// One page, two homes. In a browser it plays through Web Audio and downloads
-// files. Inside the Consort plugin (plugins/consort-dpf) the same page plays
-// through the host instead: the chosen version loops with the DAW's
-// transport, a MIDI channel per part, and auditions play with the host (on
-// the plugin's own clock while it's stopped, unless they wait for its Play);
-// files go through native dialogs; a line
-// (and chords) can be recorded from the plugin's MIDI input; and the whole
-// state is kept in the DAW session.
+// One page, two homes. In a browser it plays through Web Audio and downloads files. Inside the Consort
+// plugin (plugins/consort-dpf) the same page plays through the host instead: the chosen version loops with
+// the DAW's transport, a MIDI channel per part, and auditions play with the host (on the plugin's own clock
+// while it's stopped, unless they wait for its Play); files go through native dialogs; a line (and chords)
+// can be recorded from the plugin's MIDI input; and the whole session is kept in the DAW's project.
 const bridge = createBridge();
 const inPlugin = bridge.inPlugin; // JUCE or DPF shell: the page needn't know which
 const PAD_CHANNEL = 15; // 0-based: the chords under it go out on MIDI channel 16
 let pendingOpen = null; // the handler waiting for a native file dialog's answer
-// A line from a file: MIDI, or a SynthV project (a take converted from a recording, docs/CONSORT_SVP.md).
-const LINE_ACCEPT = ".mid,.midi,.svp,audio/midi", LINE_PATTERNS = "*.mid;*.midi;*.svp";
+/** Everything Open… takes: a lead sheet (MusicXML), ABC tunes, a line (MIDI, or a SynthV take). */
+const OPEN_ACCEPT = [MUSICXML_ACCEPT, ABC_ACCEPT, ".mid,.midi,.svp,audio/midi"].join(",");
+const OPEN_PATTERNS = "*.musicxml;*.xml;*.mxl;*.abc;*.mid;*.midi;*.svp";
+const isLineName = (n) => /\.(mid|midi|svp)$/i.test(n);
 
 const TPB = 480;
 const TONICS = ["C", "D♭", "D", "E♭", "E", "F", "G♭", "G", "A♭", "A", "B♭", "B"];
@@ -73,32 +80,10 @@ const ABC_SHOWN = 60;
 // The storage keys keep the Arranger's names, so tastes taught before the rename stay.
 const STORE = { melody: "arranger.melody-taste", arrange: "arranger.arrange-taste", counter: "arranger.counter-taste", harmonize: "arranger.chord-taste" };
 const KINDS = Object.keys(STORE);
-// Chords for a melody, in two styles (docs/HARMONIZE.md).
-const HARMONY = {
-  contemporary: "contemporary: colour chords, Lydian, roots moving freely",
-  functional: "functional: the corpus's chords and moves",
-};
-// What step 3 can do with the melody: voice it for a section, or write lines against it.
-// `file`: what a saved file calls it.
-const TEXTURES = {
-  "sax-soli": { label: "Five saxes", file: "Five saxes", names: SECTIONS["sax-soli"].map((p) => p.name),
-    note: "The melody on top, in the first alto." },
-  barbershop: { label: "Barbershop quartet", file: "Barbershop quartet", names: SECTIONS.barbershop.map((p) => p.name),
-    note: "The melody in the lead, under the tenor; the baritone fills in above or below it, the bass on roots and fifths." },
-  satb: { label: "Choir (SATB)", file: "Choir SATB", names: SECTIONS.satb.map((p) => p.name),
-    note: "The melody in the soprano; chorale voice leading: complete chords, leading tones up, sevenths down, no parallel fifths or octaves, voices held under passing notes." },
-  "counter-below": { label: "A countermelody below", file: "Countermelody below", lines: [{ position: "below" }], names: ["Melody", "Counterline"],
-    note: "A second line under the melody with its own rhythm: it tends to move while the melody holds." },
-  "counter-above": { label: "A descant above", file: "Descant", lines: [{ position: "above" }], names: ["Melody", "Counterline"],
-    note: "A second line over the melody, with its own rhythm." },
-  "counter-two": { label: "Two countermelodies", file: "Two countermelodies", lines: [{ position: "above" }, { position: "below" }],
-    names: ["Melody", "Counterline 1", "Counterline 2"],
-    note: "A descant and a lower line, each written against the melody and the other." },
-  "counter-custom": { label: "Lines you set up", file: "Counterlines", custom: true,
-    note: "One to three lines, each above or below the melody, as set in Line settings." },
-};
 const SAX_COUNT = ["", "One sax", "Two saxes", "Three saxes", "Four saxes", "Five saxes"];
 const LETTER = (i) => String.fromCharCode(65 + i);
+/** The stage's three kinds of pick, and the taste each teaches. */
+const STAGES = { chords: "Chords", melody: "Melody", arrangement: "Arrangement" };
 
 /** A stamp for a new batch: the minute it was made, with a letter if an earlier batch had that minute. */
 function nextStamp(prev) {
@@ -108,11 +93,14 @@ function nextStamp(prev) {
   return s + String.fromCharCode(tail ? tail.charCodeAt(0) + 1 : 98);
 }
 
-// Settings and the wait-for-the-host preference, kept on this device too.
-const SETTINGS = "consort.settings", WAIT = "consort.wait-for-host";
-function loadSettings() {
-  try { return sanitizeSettings(JSON.parse(localStorage.getItem(SETTINGS) ?? "null")); } catch { return sanitizeSettings(null); }
+// Settings (the session's), preferences (the person's) and the wait-for-the-host choice, kept on this device too.
+const SETTINGS = "consort.settings", PREFS = "consort.preferences", WAIT = "consort.wait-for-host";
+function loadJson(key) {
+  try { return JSON.parse(localStorage.getItem(key) ?? "null"); } catch { return null; }
 }
+const loadSettings = () => sanitizeSettings(loadJson(SETTINGS));
+// Before preferences had a place of their own, the settings carried them.
+const loadPrefs = () => sanitizePreferences(loadJson(PREFS) ?? loadJson(SETTINGS) ?? DEFAULT_PREFERENCES);
 function loadWait() {
   try { return localStorage.getItem(WAIT) === "1"; } catch { return false; }
 }
@@ -134,18 +122,18 @@ function download(name, data, type) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-// Saving: a native dialog in the plugin (a blob download would kill the
-// plugin's WebView), a download in a browser.
+// Saving: a native dialog in the plugin (a blob download would kill the plugin's WebView), a download in a browser.
 function save(name, data, type) {
   const bytes = typeof data === "string" ? new TextEncoder().encode(data) : data;
   if (!bridge.saveFile(name, bytes)) download(name, bytes, type);
 }
 
 /** A file picker: an <input type=file> in a browser, the host's native dialog in the plugin. */
-function FileButton({ label, accept, patterns, onFile, multiple = false }) {
+function FileButton({ label, accept, patterns, onFile, multiple = false, small = false, primary = false }) {
+  const cls = `es-btn${small ? " es-small" : ""}${primary ? " es-primary" : ""}`;
   if (!inPlugin) {
     return (
-      <label className="es-btn ar-file">{label}
+      <label className={`${cls} ar-file`}>{label}
         <input type="file" accept={accept} multiple={multiple} onChange={(e) => {
           const files = [...(e.target.files ?? [])];
           e.target.value = "";
@@ -154,12 +142,11 @@ function FileButton({ label, accept, patterns, onFile, multiple = false }) {
       </label>
     );
   }
-  return <button className="es-btn" onClick={() => { pendingOpen = onFile; bridge.openFile(patterns); }}>{label}</button>;
+  return <button type="button" className={cls} onClick={() => { pendingOpen = onFile; bridge.openFile(patterns); }}>{label}</button>;
 }
 
-/** Notes in ticks (channels 0-15) as a host clip: beats, channels 1-16. Whole bars,
- *  so a clip locked to the host's beats starts on its bar lines; a pickup
- *  (`lead`: ticks of rest before it) ends where the host's bar does. */
+/** Notes in ticks (channels 0-15) as a host clip: beats, channels 1-16. Whole bars, so a clip locked to the
+ *  host's beats starts on its bar lines; a pickup (`lead`: ticks of rest before it) ends where the host's bar does. */
 function toClip(notes, frames, { barTicks = 4 * TPB, lead = 0 } = {}) {
   const end = lead + Math.max(frames[frames.length - 1]?.end ?? 0, ...notes.map((n) => n.startTick + n.durationTicks));
   const bars = Math.max(1, Math.ceil(end / barTicks - 1e-9));
@@ -184,11 +171,7 @@ function scheduleFrom(schedule, from) {
   return out;
 }
 
-/**
- * Note events from the plugin's MIDI input ({ beat, note, velocity, on }) as
- * notes in beats. A note-on for a note already sounding closes it first; a
- * note still held at the end closes on the last event.
- */
+/** Note events from the plugin's MIDI input ({ beat, note, velocity, on }) as notes in beats. */
 function pairNotes(events) {
   const open = new Map(), out = [];
   const last = events.reduce((m, e) => Math.max(m, e.beat), 0);
@@ -220,31 +203,49 @@ function Cluster({ densityTarget }) {
     const c = createGlobalCluster(host.current, { midi: null, densityTarget: densityTarget.current, library: null });
     return () => c.destroy();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps -- mounts once
-  return <div ref={host} />;
+  return <div ref={host} className="ar-cluster" />;
 }
+
+/** The window's width class (§5.2, §8): by the window, not the device. */
+function useWidth() {
+  const of = () => (typeof window === "undefined" ? "wide" : window.innerWidth >= 1100 ? "wide" : window.innerWidth >= 700 ? "medium" : "narrow");
+  const [w, setW] = useState(of);
+  useEffect(() => {
+    const on = () => setW(of());
+    window.addEventListener("resize", on);
+    return () => window.removeEventListener("resize", on);
+  }, []);
+  return w;
+}
+
+/** The chord at a tick in a version's saved chords ([start, symbol] pairs). */
+const savedChordAt = (chords, tick) => {
+  let s = null;
+  for (const [start, sym] of chords ?? []) if (start <= tick) s = sym;
+  return s;
+};
 
 export default function App() {
   const appRef = useRef(null);
+  const width = useWidth();
   const [tonic, setTonic] = useState("C");
   const [mode, setMode] = useState("major");
   const [chords, setChords] = useState("Dm7 | G7 | Cmaj7 | A7 | Dm7 | G7 | Cmaj7 | Cmaj7");
   const [bpm, setBpm] = useState(132);
-  const [sectionId, setSectionId] = useState("sax-soli");
-  const [busy, setBusy] = useState(false);
   const [counterModel, setCounterModel] = useState(() => loadModel("counter"));
-  const [withPad, setWithPad] = useState(true);
   // In a browser: a Web MIDI output the previews go to instead of the page's sound ("" = the page).
   const [midiOut, setMidiOut] = useState("");
   const [outs, setOuts] = useState([]);
-  const [tuning, setTuning] = useState("equal");
   const [progSeed, setProgSeed] = useState(1);
   const [seed, setSeed] = useState(1);
   const [melodyModel, setMelodyModel] = useState(() => loadModel("melody"));
   const [chordModel, setChordModel] = useState(() => loadModel("harmonize"));
-  const [hStyle, setHStyle] = useState("contemporary");
-  const [cLine, setCLine] = useState(null);     // { notes, source, key? }: the melody chords are suggested for
+  const [cLine, setCLine] = useState(null);     // { notes, source, key?, style, abc? }: the melody chords are suggested for
   const [cVersions, setCVersions] = useState([]);
+  const [cPick, setCPick] = useState(null);
   const [cLearned, setCLearned] = useState(false);
+  /** Where the chords came from, for the lineage line: { kind: typed | made-up | suggested | sheet | recorded, letter?, language? }. */
+  const [chordsFrom, setChordsFrom] = useState({ kind: "typed" });
   const [arrangeModel, setArrangeModel] = useState(() => loadModel("arrange"));
   const [mVersions, setMVersions] = useState([]);
   const [mPick, setMPick] = useState(null);
@@ -252,92 +253,107 @@ export default function App() {
   const [aVersions, setAVersions] = useState([]);
   const [aPick, setAPick] = useState(null);
   const [aLearned, setALearned] = useState(false);
+  /** The arrangement batch's seed: every remake uses it (§2). */
+  const [aSeed, setASeed] = useState(1);
+  /** What the stage shows: the versions waiting for a choice (§6.1). */
+  const [stage, setStage] = useState("arrangement");
   const [playing, setPlaying] = useState(null);
   const [note, setNote] = useState(null);
   const [message, setMessage] = useState("");
+  const [remaking, setRemaking] = useState(false);
   const [armedReset, setArmedReset] = useState(false);
   const player = useRef(null);
-  // Plugin only: the host's transport, whether the session state has arrived,
-  // and a recording from MIDI in.
+  // Plugin only: the host's transport, whether the session state has arrived, and a recording from MIDI in.
   const [host, setHost] = useState(null);
   const [hydrated, setHydrated] = useState(!inPlugin);
   const [recording, setRecording] = useState(false);
   const [heard, setHeard] = useState(0);
   const rec = useRef(null);
-  // The version the session says was auditioning, shown as playing once the
-  // plugin confirms its audition is still on (the window was closed and opened).
+  // The version the session says was auditioning, shown as playing once the plugin confirms its audition is still on.
   const [resumeId, setResumeId] = useState(null);
-  // Settings, setups, and when each batch of versions was made (for file names).
   const [settings, setSettings] = useState(loadSettings);
-  const [setups, setSetups] = useState(loadSetups);
+  const [prefs, setPrefs] = useState(loadPrefs);
+  const [mine, setMine] = useState(loadProfiles);
+  const profiles = useMemo(() => mergeProfiles(BUILT_IN, mine), [mine]);
   const [waitForHost, setWaitForHost] = useState(loadWait);
   const [stamps, setStamps] = useState({ c: null, m: null, a: null });
-  // A lead sheet opened from MusicXML: its chords where the file puts them, its metre and pickup (musicxml.js).
+  // A lead sheet opened from MusicXML or ABC: its chords where the file puts them, its metre and pickup (musicxml.js).
   const [sheet, setSheet] = useState(null);
-  /** Whether the melody being voiced came from an ABC tune ("auto" harmony is then plain, docs/ARRANGING_SPEC.md §3.4).
-   *  The ref is for a voicing that runs before the state catches up. */
+  /** Whether the melody came from an ABC tune (kept with the session). */
   const [fromAbc, setFromAbc] = useState(false);
-  const fromAbcNow = useRef(false);
-  fromAbcNow.current = fromAbc;
-  const markAbc = (v) => { fromAbcNow.current = v; setFromAbc(v); };
   const [dragging, setDragging] = useState(false);
   // A SynthV project with more than one track of notes, waiting for one to be picked: { name, project, tracks, then }.
   const [svpChoice, setSvpChoice] = useState(null);
-  // ABC tune books opened in step 1: the tunes, the search, the one picked.
+  // ABC tune books: the tunes, the search, the one picked.
   const [abcBook, setAbcBook] = useState([]);
   const [abcQuery, setAbcQuery] = useState("");
   const [abcPick, setAbcPick] = useState(null);
+  // The layers open (wide: any; medium: one at a time; narrow: the one in the sheet), the stage's compare and why.
+  const [openLayers, setOpenLayers] = useState({ harmony: false, section: true, texture: true, feel: false });
+  const [sheetLayer, setSheetLayer] = useState(null);
+  const [compare, setCompare] = useState({ on: false, sel: [] });
+  const [whyOpen, setWhyOpen] = useState(null);
+  const [step, setStep] = useState(0); // narrow: the version shown
   const abcMatches = useMemo(() => searchAbc(abcBook, abcQuery), [abcBook, abcQuery]);
-  // The tunes shown: the first ones that match, with the one picked kept in sight at the top.
   const abcShown = useMemo(() => {
     const first = abcMatches.slice(0, ABC_SHOWN);
     const picked = abcPick && !first.some((t) => t.id === abcPick) && abcMatches.find((t) => t.id === abcPick);
     return picked ? [picked, ...first.slice(0, ABC_SHOWN - 1)] : first;
   }, [abcMatches, abcPick]);
-  // The tune picked (at random, say) scrolled into view in the list, when it is shown.
   useEffect(() => {
     if (abcPick) document.querySelector('.ar-abc-tune[aria-pressed="true"]')?.scrollIntoView({ block: "nearest" });
   }, [abcPick]);
   const edit = (fn) => setSettings((s) => { const n = structuredClone(s); fn(n); return sanitizeSettings(n); });
   const restamp = (k) => setStamps((st) => ({ ...st, [k]: nextStamp(st[k]) }));
+  const say = (m) => setMessage(m);
+
+  // The layers' settings, read where the page used to keep them apart.
+  const sectionId = settings.section, busy = settings.busy, withPad = settings.pad, tuning = settings.tuning, language = settings.language;
 
   const framesOf = (text, sh = sheet, t = tonic, m = mode) => framesFor(text, { sheet: sh, ticksPerBeat: TPB, tonic: ASCII_TONIC(t), mode: m });
-  // The chord colours (packages/arrange/src/colours.ts) apply on top of the bars as typed, fitting the chosen
-  // melody where there is one; `edits` says what they changed.
+  // The chord colours (colours.ts) apply on top of the bars as typed, fitting the chosen melody where there is one.
   const pickedLine = mPick !== null ? mVersions[mPick]?.melody.notes ?? null : null;
+  const colourOpts = { tonicPc: tonicPc(ASCII_TONIC(tonic)), mode, ticksPerBeat: TPB, ...(pickedLine && { melody: pickedLine }) };
   const parsed = useMemo(() => {
     try {
       const base = framesOf(chords);
-      const { frames: coloured, edits, notes } = colourFrames(base, settings.chordColours, {
-        tonicPc: tonicPc(ASCII_TONIC(tonic)), mode, ticksPerBeat: TPB, ...(pickedLine && { melody: pickedLine }),
-      });
-      return { frames: coloured, edits, notes };
+      const { frames: coloured, edits, notes } = colourFrames(base, settings.chordColours, colourOpts);
+      return { base, frames: coloured, edits, notes };
     } catch (e) { return { error: String(e.message ?? e) }; }
   }, [chords, tonic, mode, sheet, settings.chordColours, pickedLine]); // eslint-disable-line react-hooks/exhaustive-deps
   const frames = parsed.frames ?? [];
-  /** The chords are the sheet's own, where its file puts them (step 1's text not edited). */
+  /** What each colour would find in these chords (the Harmony layer lists those first). */
+  const reach = useMemo(() => (parsed.base?.length ? colourReach(parsed.base, colourOpts) : {}),
+    [parsed.base, pickedLine]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** The chords are the sheet's own, where its file puts them (the bars not edited). */
   const exact = !!sheet && chords === sheet.bars;
   const bars = clipBars(sheet, TPB);
+  const barAt = (tick) => barOf(tick, bars.barTicks, sheet?.pickup ?? 0);
 
   const melody = mPick !== null ? mVersions[mPick]?.melody.notes : null;
-  /** The versions as heard: each part in its role (packages/arrange/src/roles/, docs/ROLES.md). aVersions stays as voiced, for learning and the session. */
-  const roleMap = TEXTURES[sectionId]?.lines || TEXTURES[sectionId]?.custom ? null : settings.roles[sectionId] ?? null;
+  const texture = TEXTURES[sectionId];
+  /** The lines a counterpoint texture writes (null for a section). */
+  const linesOf = (id, st = settings) => (TEXTURES[id].custom ? st.counter.lines : TEXTURES[id].lines ?? null);
+  const lines = linesOf(sectionId);
+  const section = lines ? null : sectionFor(sectionId, settings);
+  const partNames = lines
+    ? ["Melody", ...lines.map((_, i) => (lines.length > 1 ? `Counterline ${i + 1}` : "Counterline"))]
+    : section.map((p) => p.name);
+  /** The versions as heard: each part in its role (packages/arrange/src/roles/). aVersions stays as voiced. */
+  const roleMap = lines ? null : settings.roles[sectionId] ?? null;
   const roled = useMemo(() => (roleMap
-    ? aVersions.map((v) => ({ ...v, result: applyRoles(v.result, roleMap, {
+    ? aVersions.map((v) => (v.stale ? v : { ...v, result: applyRoles(v.result, roleMap, {
       frames, ticksPerBeat: TPB, beatsPerBar: bars.barTicks / TPB,
       key: { tonicPc: Math.max(0, TONICS.indexOf(tonic)), mode: settings.roleScale === "key" ? mode : settings.roleScale },
     }) }))
     : aVersions), [aVersions, roleMap, frames, bars.barTicks, tonic, mode, settings.roleScale]);
-  /** Then each version's own edits by chord (ChordEditor, packages/arrange/src/edits.ts): heard, shown, saved and exported. */
+  /** Then each version's own edits by chord (ChordEditor, edits.ts): heard, shown, saved and exported. */
   const shown = useMemo(() => roled.map((v) => (v.edits?.length ? { ...v, result: applyEdits(v.result, v.edits) } : v)), [roled]);
-  /** The version being edited and the chord it is edited at. */
   const [editing, setEditing] = useState(null);
   const [editFrame, setEditFrame] = useState(0);
-  /** A chord picked on a version's grid, not yet open: a second click, Enter or Edit opens it. */
   const [chordSel, setChordSel] = useState(null);
   const openEdit = (i, k) => { setEditing(i); setEditFrame(Math.max(0, k)); setChordSel(null); };
   const setEdits = (i, edits) => setAVersions((vs) => vs.map((v, k) => (k === i ? { ...v, edits } : v)));
-  /** The key notes are spelled in (spellOver: the key's letters, chord tones by the chord). */
   const spellKey = useMemo(() => ({ tonicPc: Math.max(0, TONICS.indexOf(tonic)), mode }), [tonic, mode]);
   const chordAt = (tick) => frames.find((f) => tick >= f.start && tick < f.end)?.chord;
   const frameAt = (tick) => Math.max(0, frames.findIndex((f) => tick >= f.start && tick < f.end));
@@ -345,12 +361,7 @@ export default function App() {
 
   const pad = (fr = frames) => (withPad ? padNotes(fr).map((n) => ({ ...n, channel: PAD_CHANNEL })) : []);
 
-  /**
-   * Notes as they are heard (docs/CONSORT_EXPRESSION.md): a part per channel (the one marked
-   * lead, else the first, carries the melody), played by the engine's perform with the
-   * expression settings; "As written", the notes themselves. MPE (to the host, or out of the page
-   * by Web MIDI) gives each note a channel of its own either way.
-   */
+  /** Notes as they are heard (docs/CONSORT_EXPRESSION.md): a part per channel, played by the engine's perform. */
   function playedOf(notes, toMidi = inPlugin) {
     const p = settings.perform;
     const mpe = toMidi && p.output === "mpe";
@@ -363,7 +374,6 @@ export default function App() {
     }
     const chans = [...groups.keys()].sort((a, b) => a - b);
     const leadCh = chans.find((c) => groups.get(c).some((n) => n.lead)) ?? chans[0];
-    // A converted take's melody (svp-import.js): the singer's tuning and sung places, on the lead's notes.
     const sm = singerMap(notes.some((n) => n.detune !== undefined || n.sung) ? notes : melody);
     const singer = (n) => {
       const x = sm.get(n.startTick);
@@ -372,15 +382,13 @@ export default function App() {
     };
     const parts = chans.map((c) => ({ notes: c === leadCh && sm.size ? groups.get(c).map(singer) : groups.get(c), lead: c === leadCh, channel: c }));
     if (!p.on) {
-      // As written, the page's own sound keeps the singer's tuning and adaptive tuning (as each
-      // note's cents); MIDI out has no bends without Played. A singer's note keeps its own cents.
       if (toMidi) return mpe ? assignMpeChannels(notes.map((n) => ({ ...n, channel: n.channel ?? 0 }))) : notes;
-      const lines = parts.map((x) => [...x.notes].sort((a, b) => a.startTick - b.startTick));
-      const t = adaptive && lines.length
-        ? adaptiveTuning(lines, Math.max(0, chans.indexOf(leadCh)), { ...adaptive, ticksPerBeat: TPB, beatsPerBar: bars.barTicks / TPB, bpm })
+      const ls = parts.map((x) => [...x.notes].sort((a, b) => a.startTick - b.startTick));
+      const t = adaptive && ls.length
+        ? adaptiveTuning(ls, Math.max(0, chans.indexOf(leadCh)), { ...adaptive, ticksPerBeat: TPB, beatsPerBar: bars.barTicks / TPB, bpm })
         : null;
       if (!t && !(sm.size && p.singerTuning)) return notes;
-      return lines.flatMap((l, pi) => l.map((n, i) => {
+      return ls.flatMap((l, pi) => l.map((n, i) => {
         const { sung: _, ...m } = n;
         if (m.cents) return { ...m, singer: true };
         return t ? { ...m, cents: t.cents[pi][i] } : m;
@@ -395,8 +403,7 @@ export default function App() {
     return played.map((n) => ({ ...n, pan: groups.get(chans[n.part])[0].pan ?? 0 }));
   }
 
-  /** Notes as MIDI sends them: played (with the pad on 16), their controllers, and what the synth
-   *  must be told first (MPE or not, the bend range). The plugin's clip and the page's Web MIDI out both. */
+  /** Notes as MIDI sends them: played (with the pad on 16), their controllers, and the synth's setup. */
   function midiOf(notes, fr = frames) {
     const p = settings.perform;
     const output = p.output === "mpe" ? "mpe" : "section";
@@ -414,21 +421,14 @@ export default function App() {
     if (!all.length) { bridge.send("enkerliClearClip", {}); return; }
     const clip = toClip(all, fr, bars);
     clipLength.current = clip.lengthBeats;
-    bridge.send("enkerliSetClip", {
-      ...clip, loop: true, keep,
-      events: events.map((e) => [e.tick / TPB, ...e.bytes]),
-      setup,
-    });
+    bridge.send("enkerliSetClip", { ...clip, loop: true, keep, events: events.map((e) => [e.tick / TPB, ...e.bytes]), setup });
   }
 
   const stop = () => {
-    if (inPlugin) { bridge.send("consortAudition", { on: false }); setPlaying(null); return; } // the chosen version comes back (effect below)
+    if (inPlugin) { bridge.send("consortAudition", { on: false }); setPlaying(null); return; }
     player.current?.stop(); player.current = null; setPlaying(null);
   };
-  /** What is playing, so a change to how it's played can be heard at once. */
   const nowPlaying = useRef(null);
-  /** The playhead's clock: the plugin's last transport ({ beat, at, bpm }), the clip's length in
-   *  beats, and the page's own preview ({ startedAt, from }, ms and ticks). */
   const transportAt = useRef({ beat: -1, at: 0, bpm: 120 });
   const clipLength = useRef(0);
   const previewClock = useRef({ startedAt: 0, from: 0 });
@@ -438,10 +438,6 @@ export default function App() {
     stop();
     nowPlaying.current = { id, notes, fr };
     if (inPlugin) {
-      // Audition through the host: locked to its beats while it plays (and
-      // from whenever it starts); while it's stopped, on the plugin's own
-      // clock at the page's tempo, or silent until its Play (waitForHost).
-      // The seek starts its own clock at the cue (the host's position rules while it plays).
       sendClip(notes, false, fr);
       bridge.send("consortAudition", { on: true, bpm });
       bridge.send("consortSeek", { beat: (from + (bars.lead ?? 0)) / TPB });
@@ -449,26 +445,36 @@ export default function App() {
       setPlaying(id);
       return;
     }
-    // A MIDI output chosen: the notes go there (as the plugin would send them), not to the page's sound.
     let h;
     const notesHeard = heardNotes(notes, partStates);
     if (midiOut) {
       const m = midiOf(notesHeard, fr);
       h = playMidi(midiOut, scheduleFrom(midiSchedule(m.all, m), from), { bpm, ticksPerBeat: TPB });
     } else {
-      const heard = [...playedOf(notesHeard), ...(withPad ? padNotes(fr) : [])];
-      // A singer's notes keep their own tuning (in their bend when played, else their cents), not the chords' tuning.
-      h = play(fromTick(soundCents(heard, tuned(heard, fr, tuning).notes), from), { bpm, ticksPerBeat: TPB });
+      const sounding = [...playedOf(notesHeard), ...(withPad ? padNotes(fr) : [])];
+      h = play(fromTick(soundCents(sounding, tuned(sounding, fr, tuning).notes), from), { bpm, ticksPerBeat: TPB });
     }
-    if (!h) { setMessage("That MIDI output is gone: choose another, or this page's sound."); setMidiOut(""); return; }
+    if (!h) { say("That MIDI output is gone: choose another, or this page's sound."); setMidiOut(""); return; }
     player.current = h;
-    previewClock.current = { startedAt: performance.now() + 80, from }; // play() and playMidi() start 80 ms ahead
+    previewClock.current = { startedAt: performance.now() + 80, from };
     setPlaying(id);
     h.done.then(() => { if (player.current === h) { player.current = null; setPlaying(null); } });
   };
-  const toggle = (id, notes, fr = frames) => (playing === id ? stop() : start(id, notes, fr));
+  /**
+   * Play or stop a version. Another version of the same kind while one plays: switch at the same spot, the
+   * transport running on (A/B at the same tick, §6.2).
+   */
+  const toggle = (id, notes, fr = frames) => {
+    if (playing === id) { stop(); return; }
+    if (playing && playing[0] === id[0]) {
+      const at = playhead.get().tick;
+      if (inPlugin) { nowPlaying.current = { id, notes, fr }; sendClip(notes, false, fr); setPlaying(id); return; }
+      start(id, notes, fr, at ?? undefined);
+      return;
+    }
+    start(id, notes, fr);
+  };
 
-  /** The playhead follows what plays: the plugin's transport, or the page's own preview. */
   useEffect(() => {
     if (!playing) { follow(null); return undefined; }
     follow({
@@ -486,7 +492,7 @@ export default function App() {
     return () => follow(null);
   }, [playing, bpm]); // eslint-disable-line react-hooks/exhaustive-deps -- the clock reads refs
 
-  /** Scrubbing (a grid's chord row): the cue moves; what plays jumps there, a few times a second while dragging. */
+  /** Scrubbing (a grid's chord row): the cue moves; what plays jumps there. */
   function seek(tick, final) {
     playhead.set({ cue: tick });
     const c = nowPlaying.current;
@@ -496,7 +502,7 @@ export default function App() {
     lastSeek.current = now;
     if (inPlugin) {
       if (host?.audition === "host") {
-        if (final) setMessage("While the host plays, its playhead decides where Consort is: move the host's.");
+        if (final) say("While the host plays, its playhead decides where Consort is: move the host's.");
         return;
       }
       const beat = (tick + (bars.lead ?? 0)) / TPB;
@@ -505,165 +511,220 @@ export default function App() {
     } else start(c.id, c.notes, c.fr, tick);
   }
 
+  // ── Chords: made up in the Harmony layer's language (§3.1) ──
+  const langTable = useMemo(() => languageTable(table, language), [language]);
   function newProgression() {
     const s = progSeed + 1;
     setProgSeed(s);
-    const labels = generateLabels(table[mode], mode, { length: 8, seed: s, method: "markov-cadence", variety: "faithful" });
+    const labels = generateLabels(langTable[mode] ?? table[mode], mode, { length: 8, seed: s, method: "markov-cadence", variety: "faithful" });
     const key = { tonic: ASCII_TONIC(tonic), mode };
     const symbols = labels.map((l) => realizeLabel(l, key)?.symbol ?? l);
-    // Prefer chord symbols; fall back to the Roman labels if the symbols don't parse.
     let text = symbols.join(" | ");
     try { framesFromLeadsheet(text, { tonic: key.tonic, mode }); } catch { text = labels.join(" | "); }
-    setChords(text); setSheet(null);
+    setChords(text); setSheet(null); setChordsFrom({ kind: "made-up", language });
     setMVersions([]); setMPick(null); setAVersions([]); setAPick(null);
+    say(`Made up chords in the ${language} language. Write a melody over them, or type over them.`);
   }
 
   function writeMelodies() {
     if (!frames.length) return;
-    markAbc(false);
+    setFromAbc(false);
     const s = seed + 1;
     setSeed(s);
     const m = settings.melody;
     const vs = melodyVersions(frames, {
-      count: settings.versions, seed: s, ticksPerBeat: TPB, weights: effectiveWeights(melodyModel, defaultMelodyWeights()),
+      count: prefs.versions, seed: s, ticksPerBeat: TPB, weights: effectiveWeights(melodyModel, defaultMelodyWeights()),
       density: m.density, chromatic: m.chromatic, range: [m.low, m.high], rhythm: m.rhythm, ...(m.form !== "auto" && { form: m.form }),
     });
     setMVersions(vs); setMPick(null); setMLearned(false); setAVersions([]); setAPick(null); restamp("m");
-    setMessage("");
+    setStage("melody");
+    say(`${vs.length} melodies over these chords: play each, and pick one to hear it arranged.`);
   }
 
-  /** The lines a counterpoint texture writes (null for a section). */
-  const linesOf = (id, st = settings) => (TEXTURES[id].custom ? st.counter.lines : TEXTURES[id].lines ?? null);
-  const texture = TEXTURES[sectionId];
-  const lines = linesOf(sectionId);
-  const section = lines ? null : sectionFor(sectionId, settings);
-  const partNames = lines
-    ? ["Melody", ...lines.map((_, i) => (lines.length > 1 ? `Counterline ${i + 1}` : "Counterline"))]
-    : section.map((p) => p.name);
-  /** What a file calls this texture: "Four saxes" when one sits out. */
-  /** Each part's mute or solo in this texture (by part name): what is heard, never what is written. */
-  const partStates = settings.mutes[sectionId] ?? {};
-  const mutesKey = JSON.stringify(partStates);
-  const setPartState = (name, st) => edit((s) => {
-    const m = { ...(s.mutes[sectionId] ?? {}) };
-    if (m[name] === st) delete m[name]; else m[name] = st;
-    s.mutes[sectionId] = m;
-  });
-  const textureFile = sectionId === "sax-soli" ? SAX_COUNT[section.length] : texture.file;
+  // ── Arranging: a new batch, or the same batch made again (§2) ──
+  /** What the versions are made from: a change to any of it remakes them (roles, mutes and the feel are heard, not remade). */
+  const voiceKeyOf = (st, fr) => stable([st.section, st.busy, st.counter, st.shape, st.spices, st.voicing, st.ranges[st.section] ?? {},
+    st.leaveOut[st.section] ?? [], fr.map((f) => `${f.start}:${f.chord.symbol}`)]);
+  const lastVoiceKey = useRef(null);
 
-  function voice(notes, s = seed, id = sectionId, eighths = busy, fr = frames, st = settings) {
-    const ln = linesOf(id, st);
+  /** Versions from a seed, with these settings over these chords; with recipes, the same versions made again. */
+  function makeVersions(notes, s, fr, st, recipes) {
+    const ln = linesOf(st.section, st);
+    const count = recipes?.length ?? prefs.versions;
+    if (ln) {
+      return counterVersions(notes, fr, {
+        count, seed: s, ticksPerBeat: TPB, lines: ln, grid: st.busy === "triplets" ? 1 / 3 : st.busy ? 0.5 : 1, beam: st.counter.beam,
+        weights: effectiveWeights(counterModel, defaultCounterWeights()), ...(recipes && { recipes }),
+      });
+    }
+    const parts = sectionFor(st.section, st);
+    const style = sectionStyle(parts);
+    const soli = style === "soli";
+    const w = withEmphasis(effectiveWeights(arrangeModel, defaultWeights()), st.voicing);
+    return arrangeVersions(notes, fr, {
+      count, seed: s, ticksPerBeat: TPB, section: parts,
+      weights: soli ? planingWeights(spiceWeights(shapeWeights(w, st.shape), st.spices), st.shape.planing) : shapeWeights(w, st.shape),
+      candidates: {
+        style, ...candidateOptions(st.voicing, style, st.shape.tension), ...shapeCandidateOptions(st.shape),
+        ...(soli ? spiceCandidateOptions(st.spices) : {}),
+      },
+      tie: shapeTies(st.shape), fitLead: st.voicing.fitLead, anticipation: st.voicing.anticipation, ...(recipes && { recipes }),
+    });
+  }
+  /** Each version keeps the chords it was made over, so a remake knows which edits still fit. */
+  const withChords = (vs, fr) => vs.map((v) => ({ ...v, chords: fr.map((f) => [f.start, f.chord.symbol]) }));
+
+  /** A new batch of arrangement versions: a new seed, or the one given. */
+  function voice(notes, s = seed, fr = frames, st = settings) {
     let vs;
-    try {
-      if (ln) {
-        vs = counterVersions(notes, fr, {
-          count: st.versions, seed: s, ticksPerBeat: TPB, lines: ln, grid: eighths === "triplets" ? 1 / 3 : eighths ? 0.5 : 1, beam: st.counter.beam,
-          weights: effectiveWeights(counterModel, defaultCounterWeights()),
-        });
-      } else {
-        const parts = sectionFor(id, st);
-        const style = sectionStyle(parts);
-        vs = arrangeVersions(notes, fr, {
-          count: st.versions, seed: s, ticksPerBeat: TPB, section: parts,
-          weights: spiceWeights(shapeWeights(withEmphasis(effectiveWeights(arrangeModel, defaultWeights()), st.voicing), st.shape), style === "soli" ? st.spices : []),
-          candidates: {
-            style, ...candidateOptions(st.voicing, style, fromAbcNow.current), ...shapeCandidateOptions(st.shape),
-            ...(style === "soli" ? spiceCandidateOptions(st.spices) : {}),
-          },
-          tie: shapeTies(st.shape),
-          fitLead: st.voicing.fitLead, anticipation: st.voicing.anticipation,
-        });
-      }
-    } catch (e) {
+    try { vs = makeVersions(notes, s, fr, st); }
+    catch (e) {
       setAVersions([]); setAPick(null);
-      setMessage(`No versions with these settings (${e.message ?? e}). Allow more voicings or wider ranges, or go back to the default settings.`);
+      say(`No versions with these settings (${e.message ?? e}). Allow more techniques or wider ranges, or start from defaults (the profile menu).`);
       return;
     }
-    setAVersions(vs); setAPick(null); setALearned(false); setNote(null); setEditing(null); setChordSel(null); restamp("a");
+    lastVoiceKey.current = voiceKeyOf(st, fr);
+    setAVersions(withChords(vs, fr)); setASeed(s); setAPick(null); setALearned(false); setNote(null); setEditing(null); setChordSel(null);
+    setCompare({ on: false, sel: [] }); setStep(0); restamp("a"); setStage("arrangement");
   }
 
+  /** The versions on screen made again with the settings as they are now, the same seed and recipes: version 2 stays version 2. */
+  function remake(st = settings, fr = frames) {
+    if (!melody || !aVersions.length) return;
+    const names = (v) => v.result.parts.map((p) => p.part.name).join("|");
+    const ln = linesOf(st.section, st);
+    const nowNames = (ln ? ["Melody", ...ln.map((_, i) => (ln.length > 1 ? `Counterline ${i + 1}` : "Counterline"))] : sectionFor(st.section, st).map((p) => p.name)).join("|");
+    const sameSection = aVersions.every((v) => names(v) === nowNames);
+    const recipes = sameSection && aVersions.every((v) => v.recipe) ? aVersions.map((v) => v.recipe) : null;
+    let vs;
+    try { vs = withChords(makeVersions(melody, aSeed, fr, st, recipes), fr); }
+    catch (e) { say(`These settings leave no version (${e.message ?? e}): the versions on screen stay as they were.`); return; }
+    const held = [], dropped = [];
+    const next = vs.map((v, i) => {
+      const old = aVersions[i];
+      if (old?.edits?.length) {
+        if (sameSection) { held.push(i + 1); return { ...old, stale: true }; }
+        dropped.push(i + 1);
+      }
+      return v;
+    });
+    lastVoiceKey.current = voiceKeyOf(st, fr);
+    setAVersions(next);
+    setAPick((p) => (p !== null && p < next.length ? p : null));
+    setNote(null);
+    if (editing !== null && held.includes(editing + 1) === false) setEditing(null);
+    say([`Remade ${next.length - held.length} version${next.length - held.length === 1 ? "" : "s"} with the same seed${recipes ? "" : " (a new section: new versions)"}.`,
+      held.length ? `Version${held.length > 1 ? "s" : ""} ${held.join(", ")} ${held.length > 1 ? "are" : "is"} held for your edits.` : "",
+      dropped.length ? `The edits of version${dropped.length > 1 ? "s" : ""} ${dropped.join(", ")} were for the other section; they're gone with it.` : ""].filter(Boolean).join(" "));
+  }
+
+  /** A held version made again, keeping each edit whose note is still there and whose chord didn't change. */
+  function remakeHeld(i) {
+    const old = aVersions[i];
+    if (!old?.recipe) return;
+    let v;
+    try { [v] = withChords(makeVersions(melody, aSeed, frames, settings, [old.recipe]), frames); }
+    catch (e) { say(`Couldn't remake version ${i + 1}: ${e.message ?? e}`); return; }
+    const kept = [], lost = [];
+    for (const e of old.edits ?? []) {
+      const part = v.result.parts.find((p) => p.part.id === e.part);
+      const there = part?.notes.some((n) => n.startTick === e.tick);
+      const sameChord = savedChordAt(old.chords, e.tick) === chordAt(e.tick)?.symbol;
+      (there && sameChord ? kept : lost).push(e);
+    }
+    setAVersions((vs) => vs.map((x, k) => (k === i ? { ...v, index: i, edits: kept } : x)));
+    say(`Version ${i + 1} remade: ${kept.length} edit${kept.length === 1 ? "" : "s"} kept${lost.length ? `, ${lost.length} dropped (${lost.map((e) => `${e.part} at bar ${barAt(e.tick)}`).join(", ")}: the chord or the note changed)` : ""}.`);
+  }
+
+  // Any change to what the versions are made from remakes them, after the slider settles (§2).
+  const voiceKey = voiceKeyOf(settings, frames);
+  useEffect(() => {
+    if (lastVoiceKey.current === null) { lastVoiceKey.current = voiceKey; return undefined; }
+    if (lastVoiceKey.current === voiceKey || !melody || !aVersions.length) return undefined;
+    const slow = !!lines;
+    if (slow) setRemaking(true);
+    const t = setTimeout(() => { remake(); setRemaking(false); }, slow ? 400 : 150);
+    return () => { clearTimeout(t); };
+  }, [voiceKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const tasteOf = { chords: chordModel, melody: melodyModel, arrangement: lines ? counterModel : arrangeModel };
+  const tasteName = { chords: "chord", melody: "melody", arrangement: lines ? "counterpoint" : "voicing" };
+
   function pickMelody(i) {
+    let taught = "";
     if (!mLearned && mVersions.length > 1) {
       const m = learnMelodyChoice(melodyModel, mVersions, i);
       setMelodyModel(m); saveModel("melody", m); setMLearned(true);
+      taught = ` Your melody taste learned from it (${m.choices} pick${m.choices === 1 ? "" : "s"}).`;
     }
     setMPick(i);
     voice(mVersions[i].melody.notes);
+    say(`Melody ${LETTER(i)}, arranged.${taught}`);
   }
 
   function pickArrangement(i) {
+    let taught = "";
     if (!aLearned && aVersions.length > 1) {
-      if (lines) {
-        const m = learnCounterChoice(counterModel, aVersions, i);
-        setCounterModel(m); saveModel("counter", m);
-      } else {
-        const m = learnFromChoice(arrangeModel, aVersions, i);
-        setArrangeModel(m); saveModel("arrange", m);
-      }
+      const m = lines ? learnCounterChoice(counterModel, aVersions, i) : learnFromChoice(arrangeModel, aVersions, i);
+      if (lines) { setCounterModel(m); saveModel("counter", m); } else { setArrangeModel(m); saveModel("arrange", m); }
       setALearned(true);
+      taught = ` Your ${tasteName.arrangement} taste learned from it (${m.choices} pick${m.choices === 1 ? "" : "s"}).`;
     }
     setAPick(i);
+    say(`Version ${i + 1} chosen${inPlugin ? ": it loops with the host's transport" : ""}.${taught} Keep it from the Keep menu.`);
   }
 
-  // ── Chords for a melody (docs/HARMONIZE.md) ──
-  /** Three chord versions for a line. key: the page's key (a melody written here), else estimated from the line. */
-  function suggestChordsFor(notes, source, key, style = hStyle, abc = false) {
+  // ── Chords for a melody (docs/HARMONIZE.md), in the Harmony layer's language ──
+  function suggestChordsFor(notes, source, key, style = language, abc = false) {
     if (!notes?.length) return;
     const s = seed + 1;
     setSeed(s);
     const vs = chordVersions(notes, {
-      table, style, count: settings.versions, seed: s, ticksPerBeat: TPB, beatsPerBar: 4, ...(key && { key }),
+      table, style, count: prefs.versions, seed: s, ticksPerBeat: TPB, beatsPerBar: 4, ...(key && { key }),
       weights: effectiveWeights(chordModel, defaultHarmonyWeights(style)),
     });
-    setCLine({ notes, source, key, ...(abc && { abc: true }) }); setCVersions(vs); setCLearned(false); restamp("c");
-    setMessage("");
+    setCLine({ notes, source, key, style, ...(abc && { abc: true }) }); setCVersions(vs); setCPick(null); setCLearned(false); restamp("c");
+    setStage("chords");
+    say(`${vs.length} sets of chords for ${source}, in the ${style} language: play each with the line, and pick one.`);
   }
 
-  async function chordsForLine(file) {
-    if (isSvpName(file.name)) { openSvp(file, "chords"); return; }
-    const smf = readSmfNotes(new Uint8Array(await file.arrayBuffer()));
-    const k = TPB / smf.ticksPerBeat;
-    const notes = monophonic(smf.notes.map((n) => ({ pitch: n.pitch, startTick: Math.round(n.startTick * k), durationTicks: Math.round(n.durationTicks * k) })));
-    if (!notes.length) { setMessage(`${file.name} has no notes.`); return; }
-    suggestChordsFor(notes, `your line (${file.name})`);
-  }
-
-  /** The picked chords become step 1, and the line the chosen melody of step 2. */
+  /** The picked chords become the bars, and the line the melody, arranged at once. */
   function pickChords(i) {
     const v = cVersions[i];
+    let taught = "";
     if (!cLearned && cVersions.length > 1) {
-      const m = learnChordChoice(chordModel, cVersions, i, hStyle);
+      const m = learnChordChoice(chordModel, cVersions, i, cLine.style ?? language);
       setChordModel(m); saveModel("harmonize", m); setCLearned(true);
+      taught = ` Your chord taste learned from it (${m.choices} pick${m.choices === 1 ? "" : "s"}).`;
     }
     const key = v.suggestion.key;
     setChords(v.suggestion.leadsheet); setSheet(null);
     setTonic(TONICS[tonicPc(key.tonic)]); setMode(key.mode);
-    setAVersions([]); setAPick(null);
+    setCPick(i); setChordsFrom({ kind: "suggested", letter: LETTER(i), language: cLine.style ?? language });
     takeLine(cLine.notes, cLine.source, v.suggestion.frames, !!cLine.abc);
-    setCVersions([]);
-    setMessage(`The chords of version ${String.fromCharCode(65 + i)} are now step 1, with ${cLine.source} as the melody.`);
+    say(`Chords ${LETTER(i)} are now the bars, with ${cLine.source} as the melody.${taught}`);
   }
 
-  async function bringLine(file) {
-    if (isSvpName(file.name)) { openSvp(file, "line"); return; }
+  /** A line from a file (MIDI, or a SynthV take): chords are suggested for it; "Keep the bars" arranges it over the bars instead. */
+  async function openLine(file) {
+    if (isSvpName(file.name)) { openSvp(file); return; }
     const smf = readSmfNotes(new Uint8Array(await file.arrayBuffer()));
     const k = TPB / smf.ticksPerBeat;
     const notes = monophonic(smf.notes.map((n) => ({ pitch: n.pitch, startTick: Math.round(n.startTick * k), durationTicks: Math.round(n.durationTicks * k) })));
-    if (!notes.length) { setMessage(`${file.name} has no notes.`); return; }
-    takeLine(notes, `your line (${file.name})`);
-    setMessage(`Using the top line of ${file.name}.`);
+    if (!notes.length) { say(`${file.name} has no notes.`); return; }
+    suggestChordsFor(notes, `your line (${file.name})`);
   }
 
   // ── A SynthV project: a track's notes, put on a beat (docs/CONSORT_SVP.md) ──
-  async function openSvp(file, then) {
+  async function openSvp(file) {
     let read;
     try { read = svpLines(new Uint8Array(await file.arrayBuffer())); }
-    catch (e) { setMessage(`${file.name}: couldn't read it as a SynthV project (${e.message ?? e}).`); return; }
+    catch (e) { say(`${file.name}: couldn't read it as a SynthV project (${e.message ?? e}).`); return; }
     const name = file.name.replace(/\.svp$/i, "");
-    if (!read.tracks.length) { setMessage(`${file.name} has no notes in any track.`); return; }
-    const choice = { name, project: read.project, tracks: read.tracks, then };
+    if (!read.tracks.length) { say(`${file.name} has no notes in any track.`); return; }
+    const choice = { name, project: read.project, tracks: read.tracks };
     if (read.tracks.length === 1) svpTrack(choice, read.tracks[0].index);
-    else { setSvpChoice(choice); setMessage(`${file.name} has ${read.tracks.length} tracks with notes: pick one under step 2's buttons.`); }
+    else { setSvpChoice(choice); say(`${file.name} has ${read.tracks.length} tracks with notes: pick one in the Tune strip.`); }
   }
 
   function svpTrack(choice, index) {
@@ -674,83 +735,89 @@ export default function App() {
     setBpm(tempo);
     const source = `${line.name} (${choice.name}.svp)`;
     const warn = choice.project.warnings.length ? ` The reader says: ${choice.project.warnings.join("; ")}.` : "";
-    if (choice.then === "chords") {
-      suggestChordsFor(line.notes, source);
-      setMessage(`Chords for ${source}: ${line.notes.length} notes, ${line.report}. The tempo is now ${tempo}.${warn}`);
-      return;
-    }
-    takeLine(line.notes, `your line: ${source}`);
-    setMessage(`Using ${source}: ${line.notes.length} notes, ${line.report}. The tempo is now ${tempo}.${warn}`);
+    suggestChordsFor(line.notes, source);
+    say(`Chords for ${source}: ${line.notes.length} notes, ${line.report}. The tempo is now ${tempo}.${warn}`);
   }
 
-  /** New bars typed in step 1: the versions made over the old ones go, except a sheet's own melody, which stays to be voiced again. */
+  /** New bars typed: the versions made over the old ones go, except a sheet's own melody, which stays to be voiced again. */
   function editChords(text) {
-    setChords(text);
+    setChords(text); setChordsFrom({ kind: "typed" });
     setAVersions([]); setAPick(null);
-    const sheetLine = sheet && mVersions.length === 1 && mVersions[0].melody.form === "yours";
+    const sheetLine = mVersions.length === 1 && mVersions[0].melody.form === "yours";
     if (!sheetLine) { setMVersions([]); setMPick(null); }
   }
 
-  // ── A lead sheet from MusicXML: its melody and chords, key, time, tempo and pickup ──
+  // ── Open…: one picker, the page decides by the file's type (§1.2) ──
+  function openAny(file) {
+    if (isMusicXmlName(file.name)) openSheet(file);
+    else if (isAbcName(file.name)) openAbc(file);
+    else if (isLineName(file.name)) openLine(file);
+    else say(`${file.name}: Consort opens lead sheets (MusicXML: .musicxml, .xml, .mxl), tunes in ABC (.abc), and lines (MIDI, or a SynthV .svp).`);
+  }
+
   async function openSheet(file) {
     let sh;
     try { sh = readSheet(new Uint8Array(await file.arrayBuffer()), { ticksPerBeat: TPB }); }
-    catch (e) { setMessage(`${file.name}: couldn't read it as MusicXML (${e.message ?? e}).`); return; }
+    catch (e) { say(`${file.name}: couldn't read it as MusicXML (${e.message ?? e}).`); return; }
     takeSheet(sh, file.name);
   }
 
-  // ── ABC tune books: every tune listed, searched, picked (or picked at random) ──
   async function openAbc(file) {
     const { book: tunes, added } = addAbcFile([], file.name, new Uint8Array(await file.arrayBuffer()));
-    if (!added) { setMessage(`${file.name} has no tunes in ABC (an X: line, a K: line, then notes).`); return; }
+    if (!added) { say(`${file.name} has no tunes in ABC (an X: line, a K: line, then notes).`); return; }
     setAbcBook((b) => [...b.filter((t) => t.file !== file.name), ...tunes]);
     if (added === 1 && !abcBook.length) { pickAbc(tunes[0]); return; }
-    setMessage(`${file.name}: ${added} tune${added === 1 ? "" : "s"} added to the list in step 1. Search them, pick one, or take one at random.`);
+    say(`${file.name}: ${added} tune${added === 1 ? "" : "s"} in the list under the bars. Search them, pick one, or take one at random.`);
   }
 
   function pickAbc(tune) {
     if (!tune) return;
     let sh;
     try { sh = readAbcSheet(tune, { ticksPerBeat: TPB }); }
-    catch (e) { setMessage(`${tune.title} (${tune.file}): couldn't read it (${e.message ?? e}).`); return; }
+    catch (e) { say(`${tune.title} (${tune.file}): couldn't read it (${e.message ?? e}).`); return; }
     if (!sh.title) sh.title = tune.title;
     setAbcPick(tune.id);
     takeSheet(sh, tune.file);
   }
 
   /** A lead sheet read from a file (MusicXML, or an ABC tune): its melody, chords, key, metre, tempo and pickup. */
-  function takeSheet(sh, fileName) {
-    const name = sh.title || fileName.replace(/\.[^.]+$/, "");
+  function takeSheet(sh, file) {
+    const name = sh.title || file.replace(/\.[^.]+$/, "");
     sh.title = name;
-    if (!sh.notes.length) { setMessage(`${fileName} has no melody notes in its first part.`); return; }
+    if (!sh.notes.length) { say(`${file} has no melody notes in its first part.`); return; }
     stop();
     const t = TONICS[tonicPcOf(sh.key)];
     setSheet(sh); setTonic(t); setMode(sh.key.mode);
     if (sh.tempo) setBpm(Math.round(sh.tempo));
-    setMVersions([]); setMPick(null); setAVersions([]); setAPick(null); setCVersions([]);
+    setMVersions([]); setMPick(null); setAVersions([]); setAPick(null); setCVersions([]); setCPick(null);
     const what = `${sh.measures.length} bar${sh.measures.length === 1 ? "" : "s"} of ${sh.time.beats}/${sh.time.beatType}${sh.pickup ? " after a pickup" : ""}, ${ASCII_TONIC(t)} ${sh.key.mode}${sh.tempo ? `, ${Math.round(sh.tempo)} bpm` : ""}`;
     const warn = sh.warnings.length ? ` The reader says: ${sh.warnings.join("; ")}.` : "";
+    // Where a trad tune starts (§3.3): plain chords, consonant parts, unless a profile says otherwise.
+    const abc = sh.source === "abc";
+    let st = settings, lang = language, trad = "";
+    if (abc && !settings.profile && (language !== "plain" || settings.shape.tension >= 0.25)) {
+      st = sanitizeSettings({ ...settings, language: "plain", shape: { ...settings.shape, tension: Math.min(settings.shape.tension, 0.2) } });
+      setSettings(st); lang = "plain";
+      trad = " As a trad tune with no profile chosen, Harmony starts plain and Tension consonant.";
+    }
+    setFromAbc(abc);
     const fr = exactFrames(sh);
     if (!fr) {
-      // No chord symbols: the melody alone, with chords suggested for it.
-      setChords("");
-      // A trad tune (ABC) with plain harmony on "auto": functional chords, not the contemporary colour chords.
-      const trad = sh.source === "abc" && plainHarmony(settings.voicing, true) && hStyle === "contemporary";
-      if (trad) setHStyle("functional");
-      suggestChordsFor(sh.notes, `the melody of ${name}`, { tonic: ASCII_TONIC(t), mode: sh.key.mode }, trad ? "functional" : hStyle, sh.source === "abc");
-      setMessage(`Opened ${name}: ${what}, ${sh.notes.length} notes and no chord symbols, so chords are suggested for its melody in step 1${trad ? " (functional chords, as for a trad tune: Harmony in step 1 changes it)" : ""}.${warn}`);
+      setChords(""); setChordsFrom({ kind: "suggested" });
+      suggestChordsFor(sh.notes, `the melody of ${name}`, { tonic: ASCII_TONIC(t), mode: sh.key.mode }, lang, abc);
+      say(`Opened ${name}: ${what}, ${sh.notes.length} notes and no chord symbols, so chords are suggested for its melody.${trad}${warn}`);
       return;
     }
-    setChords(sh.bars);
-    takeLine(sh.notes, `the melody of ${name}`, fr, sh.source === "abc");
-    setMessage(`Opened ${name}: ${what}, ${sh.notes.length} notes, ${fr.length} chords. Its melody is step 2's, voiced in step 3.${warn}`);
+    setChords(sh.bars); setChordsFrom({ kind: "sheet" });
+    takeLine(sh.notes, `the melody of ${name}`, fr, abc, st);
+    say(`Opened ${name}: ${what}, ${sh.notes.length} notes, ${fr.length} chords, arranged at once.${trad}${warn}`);
   }
 
-  function takeLine(notes, lean, fr = frames, abc = false) {
-    markAbc(abc);
+  function takeLine(notes, lean, fr = frames, abc = false, st = settings) {
+    setFromAbc(abc);
     setMVersions([{ index: 0, lean, melody: { notes, form: "yours", roles: [], features: {}, cost: 0 } }]);
     setMPick(0); setMLearned(true); restamp("m");
-    voice(notes, seed, sectionId, busy, fr);
+    voice(notes, seed, fr, st);
   }
 
   // ── Plugin: record a line (and, if you play them, its chords) from MIDI in ──
@@ -761,11 +828,11 @@ export default function App() {
     setHeard(0);
     bridge.send("consortRecord", { on: true, bpm });
     if (under) {
-      // The chords loop under you while you play; one pass is kept.
       bridge.send("enkerliSetClip", { ...toClip(pad(), frames, bars), loop: true, keep: false });
       if (!host?.playing) bridge.send("consortFreeRun", { on: true, bpm });
     }
     setRecording(true);
+    say(`Play a line into the plugin's MIDI input${under ? ": the chords loop under you, and the pass you start in is kept" : ", with chords under it if you like: they become the bars"}. Stop when you're done.`);
   }
 
   function stopRecording() {
@@ -775,13 +842,10 @@ export default function App() {
     const r = rec.current;
     rec.current = null;
     const played = pairNotes(r?.events ?? []);
-    if (!played.length) { setMessage("Nothing came in on the plugin's MIDI input. Check that the track sends MIDI to it."); return; }
-    // Where the take starts: the pass of the chords it began in, else the
-    // host's bar, else the beat of its first note (a little early counts).
+    if (!played.length) { say("Nothing came in on the plugin's MIDI input. Check that the track sends MIDI to it."); return; }
     const first = played[0].startBeat + 1 / 8;
     const span = r.passBeats || (r.hostPlaying ? 4 : 1);
     const origin = Math.floor(first / span) * span;
-    // Sixteenths, or (Melody settings) the nearer of a sixteenth and a triplet eighth.
     const snap = (beats) => snapTick(beats * TPB, settings.melody.recordGrid, TPB);
     let notes = played.map((n) => {
       const startTick = snap(n.startBeat - origin);
@@ -792,17 +856,16 @@ export default function App() {
     const { line, frames: found } = lineAndChords(notes, { ticksPerBeat: TPB });
     let fr = frames, chordsNote = "";
     if (found && !r.passBeats) {
-      // You played chords with the line: offer them as the progression.
       const text = framesToBars(found);
       try {
         fr = framesFromLeadsheet(text, { ticksPerBeat: TPB, tonic: ASCII_TONIC(tonic), mode });
-        setChords(text);
-        chordsNote = ` and ${found.length} chord${found.length === 1 ? "" : "s"} under it (now in step 1)`;
-      } catch { chordsNote = "; the chords under it didn't read as a progression, so step 1 is unchanged"; }
+        setChords(text); setChordsFrom({ kind: "recorded" });
+        chordsNote = ` and ${found.length} chord${found.length === 1 ? "" : "s"} under it (now the bars)`;
+      } catch { chordsNote = "; the chords under it didn't read as a progression, so the bars are unchanged"; }
     }
-    if (!fr.length) { setMessage("Recorded a line, but there are no chords to arrange it over. Type some in step 1 or play them with the line."); return; }
+    if (!fr.length) { suggestChordsFor(line, "your line (MIDI in)"); return; }
     takeLine(line, "your line (MIDI in)", fr);
-    setMessage(`Recorded ${line.length} notes${chordsNote}.`);
+    say(`Recorded ${line.length} notes${chordsNote}. Suggest chords for it if the bars don't fit.`);
   }
 
   async function learnFromTune(file) {
@@ -810,40 +873,85 @@ export default function App() {
     const k = TPB / smf.ticksPerBeat;
     const notes = smf.notes.map((n) => ({ pitch: n.pitch, startTick: Math.round(n.startTick * k), durationTicks: Math.round(n.durationTicks * k) }));
     const { line, frames: found } = lineAndChords(notes, { ticksPerBeat: TPB });
-    if (!found) { setMessage(`${file.name}: no chords under the tune to detect, so nothing learned. A file with its accompaniment works best.`); return; }
+    if (!found) { say(`${file.name}: no chords under the tune to detect, so nothing learned. A file with its accompaniment works best.`); return; }
     const m = learnFromExample(melodyModel, line, found, { ticksPerBeat: TPB });
     setMelodyModel(m); saveModel("melody", m);
-    setMessage(`Learned from ${file.name}: ${line.length} notes over ${found.length} chords. Only its features are kept.`);
+    say(`Learned from ${file.name}: ${line.length} notes over ${found.length} chords. Only its features are kept.`);
   }
 
   const setTaste = { melody: setMelodyModel, arrange: setArrangeModel, counter: setCounterModel, harmonize: setChordModel };
   async function importTaste(kind, file) {
     try {
       const m = parsePreferenceModel(await file.text(), kind);
-      setTaste[kind](m);
-      saveModel(kind, m);
-      setMessage(`Loaded the ${kind} taste from ${file.name} (${m.choices} choices).`);
-    } catch (e) { setMessage(`${file.name}: ${e.message}`); }
+      setTaste[kind](m); saveModel(kind, m);
+      say(`Loaded the ${kind} taste from ${file.name} (${m.choices} choices).`);
+    } catch (e) { say(`${file.name}: ${e.message}`); }
   }
 
+  /** Resetting the tastes can't be undone (they are learned, pick by pick): the two-tap confirm (DESIGN.md D1). */
   function resetTastes() {
     if (!armedReset) { setArmedReset(true); setTimeout(() => setArmedReset(false), 4000); return; }
     for (const kind of KINDS) { const m = createPreferenceModel(kind); setTaste[kind](m); saveModel(kind, m); }
     setArmedReset(false);
-    setMessage("All four tastes are back to their defaults.");
+    say("All four tastes are back to their defaults.");
+  }
+
+  // ── Profiles (§4) ──
+  const profile = profiles.find((p) => p.id === settings.profile) ?? null;
+  const changed = profile ? changedLayers(settings, profile) : [];
+  function chooseProfile(id) {
+    if (!id) { edit((s) => { s.profile = ""; }); say("No profile: the layers stay as they are, yours to set."); return; }
+    const p = profiles.find((x) => x.id === id);
+    if (!p) return;
+    setSettings((s) => applyProfile(s, p));
+    say(`${p.name}: sets ${Object.keys(p.layers).join(", ")}.${aVersions.length ? " The versions on screen are remade with it." : ""}`);
+  }
+  const revertLayer = (id) => { if (profile?.layers[id]) setSettings((s) => withLayer(s, id, profile.layers[id])); };
+  function saveProfile(name, layers, id) {
+    const p = profileOf(settings, name, { layers, ...(id && { id }), about: id ? profile?.about ?? "" : "" });
+    if (!p) return;
+    if (BUILT_IN.some((b) => b.id === p.id)) p.id = `${p.id}-mine`;
+    const list = [...mine.filter((x) => x.id !== p.id), p];
+    setMine(list); saveProfiles(list);
+    edit((s) => { s.profile = p.id; });
+    say(`Saved the profile “${p.name}” (${layers.join(", ")}) on this device${inPlugin ? " and with this session" : ""}.`);
+  }
+  function deleteProfile(p) {
+    const before = mine;
+    const list = mine.filter((x) => x.id !== p.id);
+    setMine(list); saveProfiles(list);
+    edit((s) => { s.profile = ""; });
+    toast(`Deleted the profile “${p.name}”`, { undo: () => { setMine(before); saveProfiles(before); edit((s) => { s.profile = p.id; }); } });
+  }
+  async function importProfile(file) {
+    const r = readProfile(await file.text());
+    if (r.error) { say(`${file.name}: ${r.error}.`); return; }
+    const p = BUILT_IN.some((b) => b.id === r.profile.id) ? { ...r.profile, id: `${r.profile.id}-imported` } : r.profile;
+    const list = [...mine.filter((x) => x.id !== p.id), { ...p, source: p.source === "built in" ? "yours" : p.source }];
+    setMine(list); saveProfiles(list);
+    say(`Imported the profile “${p.name}”: choose it in the profile menu.`);
+  }
+  const exportProfile = (p) => save(`${p.name.replace(/[/\\:*?"<>|]/g, "-")}${PROFILE_EXT}`, profileFile(p), "application/json");
+  function startFromDefaults() {
+    setSettings((s) => {
+      let n = { ...s, profile: "" };
+      for (const id of LAYER_IDS) n = withLayer(n, id, {});
+      return n;
+    });
+    say("Every layer is back to its defaults (your tastes are unchanged).");
   }
 
   // ── Files: every generated thing can be saved as it comes, and all of it at once ──
   const keyLabel = (t = tonic, m = mode) => `${ASCII_TONIC(t)} ${m}`;
+  const textureFile = sectionId === "sax-soli" ? SAX_COUNT[section.length] : texture.file;
   const markersOf = (fr) => fr.map((f) => ({ tick: f.start, text: f.chord.symbol }));
   const chordTrack = (fr, channel = PAD_CHANNEL) => ({
     name: "Chords", notes: padNotes(fr).map((n) => ({ pitch: n.pitch, startTick: n.startTick, durationTicks: n.durationTicks, velocity: 64, channel })),
   });
   const smf = (tracks, fr) => createMultiTrackSMF(tracks, { bpm, ticksPerBeat: TPB, markers: markersOf(fr), timeSignature: sheet?.time ?? { beats: 4, beatType: 4 } });
-  const withChords = (tracks, fr) => (withPad ? [...tracks, chordTrack(fr)] : tracks);
+  const withChordTrack = (tracks, fr) => (withPad ? [...tracks, chordTrack(fr)] : tracks);
   const partTracks = (r) => r.parts.map((p) => ({ name: p.part.name, notes: p.notes.map((n) => ({ ...n, channel: n.channel ?? p.part.channel })) }));
 
-  /** Each file the page can make now: { name, data, label } (data made on demand). */
   function chordsFile(stamp = stampOf()) {
     return { name: fileName({ stamp, what: "Chords", key: keyLabel(), bpm }), data: () => smf([chordTrack(frames, 0)], frames) };
   }
@@ -859,19 +967,18 @@ export default function App() {
     const what = v.melody.form === "yours" ? "Your line" : `Melody ${LETTER(i)}`;
     return {
       name: fileName({ stamp: stamps.m ?? stampOf(), what, key: keyLabel(), bpm }),
-      data: () => smf(withChords([{ name: "Melody", notes: v.melody.notes.map((n) => ({ ...n, channel: 0 })) }], frames), frames),
+      data: () => smf(withChordTrack([{ name: "Melody", notes: v.melody.notes.map((n) => ({ ...n, channel: 0 })) }], frames), frames),
     };
   }
   function arrangementFile(i) {
     const v = shown[i];
     return {
       name: fileName({ stamp: stamps.a ?? stampOf(), what: `${textureFile} v${i + 1}`, key: keyLabel(), bpm }),
-      data: () => smf(withChords(partTracks(v.result), frames), frames),
+      data: () => smf(withChordTrack(partTracks(v.result), frames), frames),
     };
   }
-  const saveMidi = (f) => save(f.name, f.data(), "audio/midi");
+  const saveMidi = (f) => { save(f.name, f.data(), "audio/midi"); say(`Saved ${f.name}.`); };
 
-  /** Scores (MusicXML): what every one shares; a sheet's own title, bars and chord symbols when there is one. */
   const scoreBase = () => ({ sheet, frames, exact, tonicPc: TONICS.indexOf(tonic), mode, bpm, ticksPerBeat: TPB });
   function arrangementScoreFile(i, stamp = stamps.a ?? stampOf()) {
     const v = shown[i];
@@ -883,23 +990,15 @@ export default function App() {
   function leadsheetScoreFile(i, stamp = stamps.m ?? stampOf()) {
     const v = mVersions[i];
     const what = v.melody.form === "yours" ? "Lead sheet" : `Lead sheet, melody ${LETTER(i)}`;
-    return {
-      name: fileName({ stamp, what, key: keyLabel(), bpm, ext: "musicxml" }),
-      score: () => leadsheetScore({ ...scoreBase(), notes: v.melody.notes }),
-    };
+    return { name: fileName({ stamp, what, key: keyLabel(), bpm, ext: "musicxml" }), score: () => leadsheetScore({ ...scoreBase(), notes: v.melody.notes }) };
   }
   function saveScore(f) {
     let w;
-    try { w = f.score(); } catch (e) { setMessage(`Couldn't write the score: ${e.message ?? e}`); return; }
+    try { w = f.score(); } catch (e) { say(`Couldn't write the score: ${e.message ?? e}`); return; }
     save(f.name, w.xml, "application/vnd.recordare.musicxml+xml");
-    setMessage(`Saved ${f.name}.${w.warnings.length ? ` Notes from the writer: ${w.warnings.join("; ")}.` : ""}`);
+    say(`Saved ${f.name}.${w.warnings.length ? ` Notes from the writer: ${w.warnings.join("; ")}.` : ""}`);
   }
-
-  /**
-   * Synthesizer V projects (.svp): a track per part, the notes as they are heard. Played, their
-   * performed onsets and lengths (swing, lilt, drift); as written, the score's. A tuning gives
-   * each note its cents (SynthV's detune). Each part sings with its voice from the settings.
-   */
+  /** Synthesizer V projects (.svp): a track per part, the notes as heard, each part with its voice. */
   function arrangementSvpFile(i, stamp = stamps.a ?? stampOf()) {
     const v = shown[i];
     return {
@@ -908,8 +1007,8 @@ export default function App() {
         const parts = v.result.parts.map((p) => ({ name: p.part.name, channel: p.part.channel }));
         const written = partTracks(v.result).flatMap((t) => t.notes);
         const played = settings.perform.on ? playedOf(written, false) : written;
-        const heard = noteCents(played, tuned(played, frames, tuning).notes);
-        return writeSvp(svpTracks(parts, heard, settings.synthv), {
+        const sung = noteCents(played, tuned(played, frames, tuning).notes);
+        return writeSvp(svpTracks(parts, sung, settings.synthv), {
           ticksPerBeat: TPB, bpm, timeSignature: sheet?.time ?? { beats: 4, beatType: 4 }, barStart: sheet?.pickup ?? 0,
         });
       },
@@ -917,12 +1016,12 @@ export default function App() {
   }
   function saveSvp(f) {
     let w;
-    try { w = f.svp(); } catch (e) { setMessage(`Couldn't write the SynthV project: ${e.message ?? e}`); return; }
+    try { w = f.svp(); } catch (e) { say(`Couldn't write the SynthV project: ${e.message ?? e}`); return; }
     save(f.name, w.text, "application/json");
-    setMessage(`Saved ${f.name} (${settings.perform.on ? "as played" : "as written"}${tuning !== "equal" ? ", tuned" : ""}).${w.warnings.length ? ` Notes from the writer: ${w.warnings.join("; ")}.` : ""}`);
+    say(`Saved ${f.name} (${settings.perform.on ? "as played" : "as written"}${tuning !== "equal" ? ", tuned" : ""}).${w.warnings.length ? ` Notes from the writer: ${w.warnings.join("; ")}.` : ""}`);
   }
 
-  /** Everything on the page as one zip: chords, each version of each step, the tastes and the settings. */
+  /** Everything as one zip: chords, each version of each kind, the tastes, the session. */
   function downloadAll() {
     const stamp = stampOf();
     const root = `Consort ${stamp} - all`;
@@ -932,58 +1031,100 @@ export default function App() {
     mVersions.forEach((_, i) => files.push(melodyFile(i)));
     aVersions.forEach((_, i) => files.push(arrangementFile(i)));
     const entries = files.map((f) => ({ name: `${root}/${f.name}`, data: f.data() }));
-    // Each arrangement as a score, and the chosen melody as a lead sheet.
     const scores = aVersions.map((_, i) => arrangementScoreFile(i));
     if (mPick !== null && frames.length) scores.push(leadsheetScoreFile(mPick));
     for (const f of scores) {
       try { entries.push({ name: `${root}/${f.name}`, data: f.score().xml }); } catch { /* a score that can't be written: the MIDI is there */ }
     }
-    // Each arrangement as a SynthV project.
     const projects = aVersions.map((_, i) => arrangementSvpFile(i));
     for (const f of projects) {
       try { entries.push({ name: `${root}/${f.name}`, data: f.svp().text }); } catch { /* the MIDI is there */ }
     }
     const tastes = { chord: chordModel, melody: melodyModel, voicing: arrangeModel, counterpoint: counterModel };
     for (const [k, m] of Object.entries(tastes)) entries.push({ name: `${root}/tastes/${k}-taste.json`, data: serializePreferenceModel(m) });
-    entries.push({ name: `${root}/setup.json`, data: JSON.stringify(currentSetup("(the page when saved)"), null, 2) });
+    entries.push({ name: `${root}/session.consort.json`, data: JSON.stringify(sessionState(), null, 2) });
     save(`${root} - ${keyLabel()}, ${bpm} bpm.zip`.replace(/[/\\:*?"<>|]/g, "-"), makeZip(entries), "application/zip");
-    setMessage(`Saved ${files.length} MIDI file${files.length === 1 ? "" : "s"}${scores.length ? `, ${scores.length} score${scores.length === 1 ? "" : "s"} (MusicXML)` : ""}${projects.length ? `, ${projects.length} SynthV project${projects.length === 1 ? "" : "s"}` : ""}, the four tastes and the settings, in one zip.`);
+    say(`Saved ${files.length} MIDI file${files.length === 1 ? "" : "s"}${scores.length ? `, ${scores.length} score${scores.length === 1 ? "" : "s"} (MusicXML)` : ""}${projects.length ? `, ${projects.length} SynthV project${projects.length === 1 ? "" : "s"}` : ""}, the four tastes and the session, in one zip.`);
   }
 
-  // ── Setups ──
-  function currentSetup(name) {
-    return { name, settings, sectionId, busy, withPad, tuning, hStyle };
+  // ── The session: this piece, kept by the host, or as a .consort.json file in a browser (§10) ──
+  function sessionState() {
+    return {
+      v: 1, chords, sheet, fromAbc, tonic, mode, bpm, settings, profiles: mine, waitForHost, stamps, chordsFrom, stage,
+      tastes: {
+        melody: serializePreferenceModel(melodyModel), arrange: serializePreferenceModel(arrangeModel),
+        counter: serializePreferenceModel(counterModel), harmonize: serializePreferenceModel(chordModel),
+      },
+      melodies: { versions: mVersions, pick: mPick, learned: mLearned },
+      // Each arrangement's candidate voicings are what it was chosen from: most of its size, and nothing needs them again.
+      arrangements: { versions: aVersions.map(({ result: { candidates, ...result }, ...v }) => ({ ...v, result })), pick: aPick, learned: aLearned, seed: aSeed },
+      chordVersions: cLine && cVersions.length ? { line: cLine, versions: cVersions, learned: cLearned, pick: cPick } : null,
+      playing: playing ?? resumeId,
+    };
   }
-  function applySetup(su) {
-    const st = sanitizeSettings(su.settings);
+
+  function restore(s) {
+    if (typeof s.chords === "string") setChords(s.chords);
+    if (s.sheet && Array.isArray(s.sheet.harmonies) && Array.isArray(s.sheet.measures) && s.sheet.time) setSheet(s.sheet);
+    if (s.fromAbc === true) setFromAbc(true);
+    if (TONICS.includes(s.tonic)) setTonic(s.tonic);
+    if (s.mode === "major" || s.mode === "minor") setMode(s.mode);
+    if (Number(s.bpm) > 0) setBpm(Number(s.bpm));
+    // An older session kept the section, busier lines, chords under it, tuning and harmony style beside the settings.
+    const st = sanitizeSettings(s.settings, s);
+    lastVoiceKey.current = null; // what comes back isn't a change to remake for
     setSettings(st);
-    if (TEXTURES[su.sectionId]) setSectionId(su.sectionId);
-    if (typeof su.busy === "boolean" || su.busy === "triplets") setBusy(su.busy);
-    if (typeof su.withPad === "boolean") setWithPad(su.withPad);
-    if (TUNINGS[su.tuning]) setTuning(su.tuning);
-    if (HARMONY[su.hStyle]) setHStyle(su.hStyle);
-    setMessage(`Using the setup “${su.name}”.${melody ? " New versions use it; “More versions” in step 3 voices the melody with it." : ""}`);
+    if (typeof s.waitForHost === "boolean") setWaitForHost(s.waitForHost);
+    // The session's profiles (and an older session's setups) join the device's.
+    const theirs = [...(Array.isArray(s.profiles) ? s.profiles : []), ...(Array.isArray(s.setups) ? s.setups.map(setupToProfile).filter(Boolean) : [])];
+    if (theirs.length) setMine((cur) => { const list = mergeProfiles(cur, theirs); saveProfiles(list); return list; });
+    const set = { melody: setMelodyModel, arrange: setArrangeModel, counter: setCounterModel, harmonize: setChordModel };
+    for (const kind of Object.keys(set)) {
+      try {
+        if (s.tastes?.[kind]) { const m = parsePreferenceModel(s.tastes[kind], kind); set[kind](m); saveModel(kind, m); }
+      } catch { /* a damaged taste: keep this device's */ }
+    }
+    if (s.stamps && typeof s.stamps === "object") setStamps({ c: s.stamps.c ?? null, m: s.stamps.m ?? null, a: s.stamps.a ?? null });
+    if (s.chordsFrom && typeof s.chordsFrom.kind === "string") setChordsFrom(s.chordsFrom);
+    const pickIn = (p, list) => (Number.isInteger(p) && p >= 0 && p < list.length ? p : null);
+    const ms = Array.isArray(s.melodies?.versions) ? s.melodies.versions.filter((v) => Array.isArray(v?.melody?.notes)) : [];
+    const as = (Array.isArray(s.arrangements?.versions) ? s.arrangements.versions.filter((v) => Array.isArray(v?.result?.parts)) : [])
+      .map((v) => (v.edits === undefined ? v : { ...v, edits: sanitizeEdits(v.edits) }));
+    const cs = Array.isArray(s.chordVersions?.versions) && Array.isArray(s.chordVersions.line?.notes)
+      ? s.chordVersions.versions.filter((v) => Array.isArray(v?.suggestion?.frames)) : [];
+    if (ms.length) { setMVersions(ms); setMPick(pickIn(s.melodies.pick, ms)); setMLearned(s.melodies.learned !== false); }
+    else if (Array.isArray(s.melody) && s.melody.length) {
+      setMVersions([{ index: 0, lean: "the line kept with this session", melody: { notes: s.melody, form: "yours", roles: [], features: {}, cost: 0 } }]);
+      setMPick(0); setMLearned(true);
+    }
+    if (as.length) { setAVersions(as); setAPick(pickIn(s.arrangements.pick, as)); setALearned(s.arrangements.learned !== false); }
+    else if (s.arrangement?.result) { setAVersions([s.arrangement]); setAPick(0); setALearned(true); }
+    if (Number.isFinite(Number(s.arrangements?.seed))) setASeed(Number(s.arrangements.seed));
+    if (cs.length) {
+      setCLine({ style: st.language, ...s.chordVersions.line }); setCVersions(cs); setCLearned(s.chordVersions.learned !== false);
+      setCPick(pickIn(s.chordVersions.pick, cs));
+    }
+    setStage(STAGES[s.stage] ? s.stage : as.length ? "arrangement" : ms.length > 1 ? "melody" : cs.length ? "chords" : "arrangement");
+    const m = /^([cma])(\d+)$/.exec(s.playing ?? "");
+    const ls = { c: cs, m: ms, a: as };
+    setResumeId(m && Number(m[2]) < ls[m[1]].length ? s.playing : null);
   }
-  function saveSetup(name) {
-    const list = mergeSetups(setups, [currentSetup(name)]);
-    setSetups(list); saveSetups(list);
-    setMessage(`Saved the setup “${name}” on this device${inPlugin ? " and with this session" : ""}.`);
-  }
-  function deleteSetup(name) {
-    const list = setups.filter((x) => x.name !== name);
-    setSetups(list); saveSetups(list);
-    setMessage(`Deleted the setup “${name}”.`);
+  async function openSession(file) {
+    let s;
+    try { s = JSON.parse(await file.text()); } catch { say(`${file.name} isn't a Consort session (not JSON).`); return; }
+    if (!s || s.v !== 1) { say(`${file.name} isn't a Consort session.`); return; }
+    stop(); restore(s);
+    say(`Opened the session ${file.name}.`);
   }
 
   const trace = arrangement?.trace.notes ?? [];
   const current = note !== null ? trace.find((t) => t.tick === note) : null;
   const melodyAsPart = (notes) => [{ name: "Melody", notes }];
   const partsOf = (r) => r.parts.map((p) => ({ name: p.part.name, notes: p.notes }));
-  /** Each part's notes labelled over the chords (degree, non-chord tone), for the grid's lanes; off: none. */
-  /** Each version's voice leading at its chord changes, when asked for (packages/arrange/src/voiceleading.ts). */
-  const vl = useMemo(() => shown.map((v) => (settings.voiceLeading && !lines && frames.length > 1 ? voiceLeading(partsOf(v.result), frames) : null)),
-    [shown, settings.voiceLeading, lines, frames]); // eslint-disable-line react-hooks/exhaustive-deps
-  const degreesOf = (parts, fr) => (settings.degrees && fr?.length ? parts.map((p) => labelLine(p.notes, fr, { ticksPerBeat: TPB })) : undefined);
+  /** Each version's voice leading at its chord changes (meters and, when asked for, on the grid). */
+  const vl = useMemo(() => shown.map((v) => (!lines && frames.length > 1 ? voiceLeading(partsOf(v.result), frames) : null)),
+    [shown, lines, frames]); // eslint-disable-line react-hooks/exhaustive-deps
+  const degreesOf = (parts, fr) => (prefs.degrees && fr?.length ? parts.map((p) => labelLine(p.notes, fr, { ticksPerBeat: TPB })) : undefined);
   const allNotes = (r) => {
     const li = leadIndex(r.parts.map((p) => p.part));
     return r.parts.flatMap((p, i) => p.notes.map((n) => ({
@@ -992,16 +1133,49 @@ export default function App() {
   };
   const chosen = arrangement ? allNotes(arrangement) : melody;
 
+  /** Each part's mute or solo in this texture (by part name): what is heard, never what is written. */
+  const partStates = settings.mutes[sectionId] ?? {};
+  const mutesKey = JSON.stringify(partStates);
+  const setPartState = (name, st) => edit((s) => {
+    const m = { ...(s.mutes[sectionId] ?? {}) };
+    if (m[name] === st) delete m[name]; else m[name] = st;
+    s.mutes[sectionId] = m;
+  });
+
+  // Each version in words and meters (§6.2, §7.1): from the arrangement as voiced, with the roles its parts play.
+  const roleWords = roleLines(section, settings.roles[sectionId]);
+  const cards = useMemo(() => aVersions.map((v, i) => {
+    if (lines || !frames.length) return { headline: v.lean, shape: null };
+    const { shape } = measuresOf(v.result, frames);
+    return { headline: headlineOf(v.result, frames, roleWords), shape, meanSemis: vl[i] ? voiceLeadingSummary(vl[i]).meanSemis : undefined };
+  }), [aVersions, frames, lines, vl, stable(roleWords)]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** The Texture slider's targets, as ticks on the meters: what the person asked for. */
+  const targets = {
+    ...(settings.shape.independence > 0 && { with: Math.max(0, 0.75 - settings.shape.independence * 0.5) }),
+    ...(settings.shape.space > 0 && sectionStyle(section ?? []) === "soli" && { rests: settings.shape.space * 0.5 }),
+  };
+
+  // The Texture layer's effect line: what the controls did to the version shown, against before the last remake (§7.2).
+  const shownShape = cards[aPick ?? 0]?.shape;
+  const prevShape = useRef({ key: null, shape: null, last: null });
+  if (shownShape && prevShape.current.key !== voiceKey) prevShape.current = { key: voiceKey, shape: prevShape.current.last, last: shownShape };
+  else if (shownShape) prevShape.current.last = shownShape;
+  const was = prevShape.current.shape;
+  const textureEffect = shownShape ? [
+    `Tension at ${tensionZone(settings.shape.tension)}: ${Math.round(shownShape.outsideChord * 100)}% of notes outside the chord${was ? ` (was ${Math.round(was.outsideChord * 100)}%)` : ""}`,
+    `${Math.round(shownShape.withLead * 100)}% moving with the melody${was ? ` (was ${Math.round(was.withLead * 100)}%)` : ""}`,
+    sectionStyle(section ?? []) === "soli" ? `parts rest ${Math.round(shownShape.resting * 100)}%` : "",
+  ].filter(Boolean).join(" · ") + ` (version ${(aPick ?? 0) + 1}).` : "";
+
   // ── Plugin wiring ──
   useEffect(() => {
     if (!inPlugin) return undefined;
     const offs = [
-      // The session's state (null in a new instance): restore, then start sending.
       bridge.on("state", (s) => { if (s && s.v === 1) restore(s); setHydrated(true); }),
       bridge.on("transport", (t) => {
         transportAt.current = { beat: t.beat, at: performance.now(), bpm: t.bpm };
         setHost((h) => (h && h.bpm === t.bpm && h.playing === t.playing && h.audition === t.audition
-        ? h : { bpm: t.bpm, playing: !!t.playing, audition: t.audition ?? "off" }));
+          ? h : { bpm: t.bpm, playing: !!t.playing, audition: t.audition ?? "off" }));
       }),
       bridge.on("consortCapture", (d) => {
         if (!rec.current) return;
@@ -1020,103 +1194,40 @@ export default function App() {
     return () => offs.forEach((off) => off());
   }, []); // eslint-disable-line react-hooks/exhaustive-deps -- wires once; restore uses setters only
 
-  function restore(s) {
-    if (typeof s.chords === "string") setChords(s.chords);
-    if (s.sheet && Array.isArray(s.sheet.harmonies) && Array.isArray(s.sheet.measures) && s.sheet.time) setSheet(s.sheet);
-    if (s.fromAbc === true) markAbc(true);
-    if (TONICS.includes(s.tonic)) setTonic(s.tonic);
-    if (s.mode === "major" || s.mode === "minor") setMode(s.mode);
-    if (Number(s.bpm) > 0) setBpm(Number(s.bpm));
-    if (TEXTURES[s.sectionId]) setSectionId(s.sectionId);
-    setBusy(s.busy === "triplets" ? "triplets" : !!s.busy);
-    setWithPad(s.withPad !== false);
-    if (TUNINGS[s.tuning]) setTuning(s.tuning);
-    if (HARMONY[s.hStyle]) setHStyle(s.hStyle);
-    if (s.settings) setSettings(sanitizeSettings(s.settings));
-    if (typeof s.waitForHost === "boolean") setWaitForHost(s.waitForHost);
-    // The session's setups join the device's (the session's win on a name clash).
-    if (Array.isArray(s.setups)) setSetups((cur) => { const list = mergeSetups(cur, s.setups); saveSetups(list); return list; });
-    // The session's tastes win: they are what this song was arranged with.
-    const set = { melody: setMelodyModel, arrange: setArrangeModel, counter: setCounterModel, harmonize: setChordModel };
-    for (const kind of Object.keys(set)) {
-      try {
-        if (s.tastes?.[kind]) { const m = parsePreferenceModel(s.tastes[kind], kind); set[kind](m); saveModel(kind, m); }
-      } catch { /* a damaged taste: keep this device's */ }
-    }
-    if (s.stamps && typeof s.stamps === "object") setStamps({ c: s.stamps.c ?? null, m: s.stamps.m ?? null, a: s.stamps.a ?? null });
-    const pickIn = (p, list) => (Number.isInteger(p) && p >= 0 && p < list.length ? p : null);
-    // Every version, as it was: melodies, arrangements, chord suggestions, and the picks.
-    const ms = Array.isArray(s.melodies?.versions) ? s.melodies.versions.filter((v) => Array.isArray(v?.melody?.notes)) : [];
-    const as = (Array.isArray(s.arrangements?.versions) ? s.arrangements.versions.filter((v) => Array.isArray(v?.result?.parts)) : [])
-      .map((v) => (v.edits === undefined ? v : { ...v, edits: sanitizeEdits(v.edits) }));
-    const cs = Array.isArray(s.chordVersions?.versions) && Array.isArray(s.chordVersions.line?.notes)
-      ? s.chordVersions.versions.filter((v) => Array.isArray(v?.suggestion?.frames)) : [];
-    if (ms.length) {
-      setMVersions(ms); setMPick(pickIn(s.melodies.pick, ms)); setMLearned(s.melodies.learned !== false);
-    } else if (Array.isArray(s.melody) && s.melody.length) { // a session saved before every version was kept
-      setMVersions([{ index: 0, lean: "the line kept with this session", melody: { notes: s.melody, form: "yours", roles: [], features: {}, cost: 0 } }]);
-      setMPick(0); setMLearned(true);
-    }
-    if (as.length) {
-      setAVersions(as); setAPick(pickIn(s.arrangements.pick, as)); setALearned(s.arrangements.learned !== false);
-    } else if (s.arrangement?.result) { setAVersions([s.arrangement]); setAPick(0); setALearned(true); }
-    if (cs.length) {
-      setCLine(s.chordVersions.line); setCVersions(cs); setCLearned(s.chordVersions.learned !== false);
-    }
-    // What was auditioning: shown as playing if the plugin says it still is.
-    const m = /^([cma])(\d+)$/.exec(s.playing ?? "");
-    const lists = { c: cs, m: ms, a: as };
-    setResumeId(m && Number(m[2]) < lists[m[1]].length ? s.playing : null);
-  }
-
-  // The chosen version is what the host plays (and what the session keeps),
-  // except while auditioning or recording. An audition outlives the page (its
-  // window closed and opened again): wait for the plugin to say whether one
-  // is still playing, and leave it be until it stops.
   const auditionOn = !host || (host.audition ?? "off") !== "off";
   const performKey = JSON.stringify(settings.perform);
-
-  // A move of a shape control makes the versions again (after the slider settles), when there are some.
-  const shapeKey = JSON.stringify([settings.shape, settings.spices, settings.chordColours]);
-  const lastShape = useRef(shapeKey);
-  useEffect(() => {
-    if (lastShape.current === shapeKey) return undefined;
-    lastShape.current = shapeKey;
-    if (!melody || !aVersions.length || linesOf(sectionId)) return undefined;
-    const t = setTimeout(() => voice(melody), 350);
-    return () => clearTimeout(t);
-  }, [shapeKey]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!inPlugin || !hydrated || playing || recording || auditionOn) return;
     if (chosen?.length) sendClip(chosen, true);
     else bridge.send("enkerliClearClip", {});
-  }, [hydrated, playing, recording, auditionOn, melody, arrangement, withPad, frames, sheet, performKey, mutesKey, bpm]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [hydrated, playing, recording, auditionOn, melody, arrangement, withPad, frames, sheet, performKey, mutesKey, bpm, tuning]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // A change to how it's played is heard at once: the plugin swaps the audition's clip in time;
-  // the page starts the preview again (after the slider settles).
+  // A change to how it's played, or to the versions themselves (a remake), is heard at once.
   useEffect(() => {
     const c = nowPlaying.current;
     if (!playing || !c || c.id !== playing) return undefined;
-    const t = setTimeout(() => { if (inPlugin) sendClip(c.notes, false, c.fr); else start(c.id, c.notes, c.fr, playhead.get().tick ?? undefined); }, inPlugin ? 100 : 300);
+    const t = setTimeout(() => {
+      // The notes of a remade version are its new ones.
+      const k = /^a(\d+)$/.exec(playing);
+      const notes = k && shown[Number(k[1])] ? allNotes(shown[Number(k[1])].result) : c.notes;
+      if (inPlugin) { nowPlaying.current = { ...c, notes }; sendClip(notes, false, c.fr); } else start(c.id, notes, c.fr, playhead.get().tick ?? undefined);
+    }, inPlugin ? 100 : 300);
     return () => clearTimeout(t);
-  }, [performKey, mutesKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [performKey, mutesKey, shown, tuning, withPad]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Settings and the waiting preference stay on this device; the plugin hears the preference.
+  // Settings and preferences stay on this device; the plugin hears the waiting choice.
   useEffect(() => { try { localStorage.setItem(SETTINGS, JSON.stringify(settings)); } catch { /* blocked */ } }, [settings]);
+  useEffect(() => { try { localStorage.setItem(PREFS, JSON.stringify(prefs)); } catch { /* blocked */ } }, [prefs]);
   useEffect(() => {
     try { localStorage.setItem(WAIT, waitForHost ? "1" : "0"); } catch { /* blocked */ }
     if (inPlugin && hydrated) bridge.send("consortWaitForHost", { on: waitForHost });
   }, [waitForHost, hydrated]);
 
-  // While the host plays, its tempo is the tempo.
   useEffect(() => {
     if (host?.playing && host.bpm > 0 && Math.round(host.bpm) !== bpm) setBpm(Math.round(host.bpm));
   }, [host]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Everything the session should bring back: every version and pick, and
-  // which version is auditioning (it plays on with the window closed). A new
-  // batch, a pick or an audition goes at once; typing settles for 400 ms.
-  // Whatever is still pending when the page goes away is sent then.
+  // The session goes to the host: a new batch, a pick or an audition at once; typing settles for 400 ms.
   const pendingState = useRef(null);
   const sentShape = useRef(null);
   const flushState = () => {
@@ -1126,27 +1237,15 @@ export default function App() {
   };
   useEffect(() => {
     if (!inPlugin || !hydrated) return undefined;
-    pendingState.current = {
-      v: 1, chords, sheet, fromAbc, tonic, mode, bpm, sectionId, busy, withPad, tuning, hStyle, settings, setups, waitForHost, stamps,
-      tastes: {
-        melody: serializePreferenceModel(melodyModel), arrange: serializePreferenceModel(arrangeModel),
-        counter: serializePreferenceModel(counterModel), harmonize: serializePreferenceModel(chordModel),
-      },
-      melodies: { versions: mVersions, pick: mPick, learned: mLearned },
-      // Each arrangement's candidate voicings are what it was chosen from:
-      // most of its size, and nothing on the page needs them again.
-      arrangements: { versions: aVersions.map(({ result: { candidates, ...result }, ...v }) => ({ ...v, result })), pick: aPick, learned: aLearned },
-      chordVersions: cLine && cVersions.length ? { line: cLine, versions: cVersions, learned: cLearned } : null,
-      playing: playing ?? resumeId, // still waiting to hear from the plugin: keep what was saved
-    };
+    pendingState.current = sessionState();
     const shape = [mVersions, mPick, aVersions, aPick, cVersions, playing, resumeId];
     const now = !sentShape.current || shape.some((x, i) => x !== sentShape.current[i]);
     sentShape.current = shape;
     const t = setTimeout(flushState, now ? 0 : 400);
     return () => clearTimeout(t);
-  }, [hydrated, chords, sheet, fromAbc, tonic, mode, bpm, sectionId, busy, withPad, tuning, hStyle, settings, setups, waitForHost, stamps,
+  }, [hydrated, chords, sheet, fromAbc, tonic, mode, bpm, settings, mine, waitForHost, stamps, chordsFrom, stage, aSeed, cPick,
     melodyModel, arrangeModel, counterModel, chordModel, mVersions, mPick, mLearned, aVersions, aPick, aLearned,
-    cLine, cVersions, cLearned, playing, resumeId]);
+    cLine, cVersions, cLearned, playing, resumeId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!inPlugin) return undefined;
     const hidden = () => { if (document.visibilityState === "hidden") flushState(); };
@@ -1159,469 +1258,554 @@ export default function App() {
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps -- flushState reads refs only
 
-  // After a reopen, the version still auditioning shows as playing (its Stop
-  // ends it). If the plugin says no audition is on, there is nothing to show.
   useEffect(() => {
     if (!resumeId || !host) return;
     if ((host.audition ?? "off") !== "off" && !playing) setPlaying(resumeId);
     setResumeId(null);
   }, [resumeId, host]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // ── The stage: what is waiting for a choice (§6.1) ──
+  const stageCount = { chords: cVersions.length, melody: mVersions.length > 1 ? mVersions.length : 0, arrangement: shown.length };
+  const onStage = stageCount[stage] ? stage : (["arrangement", "melody", "chords"].find((k) => stageCount[k]) ?? "arrangement");
+  /** Play one of the stage's versions by its index (keys 1-6, the transport's Play). */
+  function playIndex(i) {
+    if (onStage === "arrangement" && shown[i]) toggle(`a${i}`, allNotes(shown[i].result));
+    else if (onStage === "melody" && mVersions[i]) toggle(`m${i}`, mVersions[i].melody.notes);
+    else if (onStage === "chords" && cVersions[i]) toggle(`c${i}`, cLine.notes, cVersions[i].suggestion.frames);
+  }
+  const pickIndex = (i) => (onStage === "arrangement" ? pickArrangement(i) : onStage === "melody" ? pickMelody(i) : pickChords(i));
+  const stagePick = onStage === "arrangement" ? aPick : onStage === "melody" ? mPick : cPick;
+  const transportIndex = stagePick ?? (width === "narrow" ? step : 0);
+  // Keys: 1-6 play a version (A/B at the same spot), Space plays or stops, Enter picks the focused card, C compares (§6.2).
+  const keys = useRef(null);
+  keys.current = { playIndex, pickIndex, onStage, transportIndex, playing, stop, count: stageCount[onStage] };
+  useEffect(() => {
+    const on = (e) => {
+      const t = e.target;
+      if (e.ctrlKey || e.metaKey || e.altKey || t.closest?.("input, select, textarea, [contenteditable]")) return;
+      const k = keys.current;
+      if (/^[1-6]$/.test(e.key) && Number(e.key) <= k.count) { e.preventDefault(); k.playIndex(Number(e.key) - 1); return; }
+      if (e.key === " " && !t.closest?.("button, a, summary, [role=radio]")) { e.preventDefault(); if (k.playing) k.stop(); else k.playIndex(k.transportIndex); return; }
+      if (e.key === "Enter" && t.dataset?.card !== undefined) { e.preventDefault(); k.pickIndex(Number(t.dataset.card)); return; }
+      if ((e.key === "c" || e.key === "C") && k.onStage === "arrangement" && !t.closest?.("button")) setCompare((c) => ({ on: !c.on, sel: [] }));
+    };
+    document.addEventListener("keydown", on);
+    return () => document.removeEventListener("keydown", on);
+  }, []);
+
+  // The header's menus (profile, Keep, host) close on a click elsewhere or Escape, as menus do.
+  useEffect(() => {
+    const close = (keep) => document.querySelectorAll("details.ar-menu[open]").forEach((d) => { if (d !== keep) d.open = false; });
+    const click = (e) => close(e.target.closest?.("details.ar-menu"));
+    const key = (e) => {
+      if (e.key !== "Escape") return;
+      const open = e.target.closest?.("details.ar-menu[open]");
+      close(null);
+      open?.querySelector("summary")?.focus();
+    };
+    document.addEventListener("click", click);
+    document.addEventListener("keydown", key);
+    return () => { document.removeEventListener("click", click); document.removeEventListener("keydown", key); };
+  }, []);
+
+  // The lineage line (§6.1): what each kind's pick is, each bringing its versions back.
+  const chordsValue = chordsFrom.kind === "suggested" && cPick !== null ? `${LETTER(cPick)} (${cLine?.style ?? chordsFrom.language})`
+    : chordsFrom.kind === "suggested" ? (cVersions.length ? "choosing" : "suggested")
+    : { typed: "as typed", "made-up": `made up (${chordsFrom.language})`, sheet: "the sheet's", recorded: "played in" }[chordsFrom.kind] ?? "as typed";
+  const melodyValue = mPick === null ? (mVersions.length ? "choosing" : "none yet")
+    : mVersions[mPick].melody.form === "yours" ? (sheet ? "the tune" : "your line") : `${LETTER(mPick)} (${mVersions[mPick].melody.form})`;
+  const lineage = [
+    { kind: "chords", label: "Chords", value: chordsValue, available: cVersions.length > 0 },
+    { kind: "melody", label: "Melody", value: melodyValue, available: mVersions.length > 1 },
+    { kind: "arrangement", label: TEXTURES[sectionId].label, value: aPick !== null ? `version ${aPick + 1}` : shown.length ? `${shown.length} to choose from` : "none yet", available: shown.length > 0 },
+  ];
+
+  /** The next useful action is the one primary button (§5.1). */
+  const primary = !frames.length && !melody ? (cLine ? null : "open") : !melody ? "melody" : !aVersions.length ? "voice" : null;
+
+  // ── Layers: wide, any open; medium, one at a time; narrow, the one in the sheet ──
+  const toggleLayer = (id) => {
+    if (width === "narrow") { setSheetLayer((x) => (x === id ? null : id)); return; }
+    setOpenLayers((o) => (width === "medium" ? { harmony: false, section: false, texture: false, feel: false, [id]: !o[id] } : { ...o, [id]: !o[id] }));
+  };
+  const layerProps = (id) => ({
+    id, open: width === "narrow" ? sheetLayer === id : !!openLayers[id], onToggle: () => toggleLayer(id),
+    changed: changed.includes(id), onRevert: () => revertLayer(id),
+  });
+  // The Harmony layer's offer: chords suggested in another language, suggested again in this one (§3.1).
+  const offer = cLine && chordsFrom.kind === "suggested" && (cLine.style ?? language) !== language
+    ? { label: `The chords came from ${cLine.style}: suggest them again in ${language}`, onClick: () => suggestChordsFor(cLine.notes, cLine.source, cLine.key, language, !!cLine.abc) }
+    : null;
+  const readings = !parsed.error && tuning !== "equal" && !adaptiveOf(tuning) ? <Readings frames={frames} tuning={tuning} /> : null;
+
+  // The heard line, with each changed chord marked by the colour that changed it (§3.5).
+  const marks = new Map((parsed.edits ?? []).map((e) => [e.index, e]));
+  const heardLine = frames.map((f, i) => {
+    const e = marks.get(i);
+    return (
+      <span key={i} className={e ? "ar-heard-changed" : undefined} title={e ? `${e.from} → ${e.to}: ${COLOUR_SHORT[e.colour]}` : undefined}>
+        {i ? "  " : ""}{f.chord.symbol}{e && <sup className="ar-mark">{COLOUR_MARK[e.colour]}</sup>}
+      </span>
+    );
+  });
+
+  const compareSel = compare.sel.filter((i) => shown[i]);
+  const versionsHere = onStage === "arrangement" ? shown : onStage === "melody" ? mVersions : cVersions;
+  const stepShown = Math.min(step, Math.max(0, versionsHere.length - 1));
+  /** Narrow: one version at a time, with ◀ ▶ (§8). */
+  const visible = (i) => width !== "narrow" || i === stepShown;
+
+  const layerPanel = (
+    <>
+      <HarmonyLayer settings={settings} edit={edit} edits={parsed.edits ?? []} notes={parsed.notes ?? []} reach={reach} offer={offer} layer={layerProps("harmony")} />
+      <SectionLayer settings={settings} edit={edit} sectionId={sectionId} lines={lines} section={section} partNames={partNames}
+        partStates={partStates} onPartState={setPartState} tonic={tonic} mode={mode} layer={layerProps("section")}
+        synthv={<SynthVVoices parts={partNames} synthv={settings.synthv} edit={edit} voices={SYNTHV_VOICES} />} />
+      <TextureLayer settings={settings} edit={edit} sectionId={sectionId} lines={lines} effect={textureEffect} layer={layerProps("texture")} />
+      <FeelLayer settings={settings} edit={edit} midi={inPlugin || !!midiOut} inPlugin={inPlugin} bpm={bpm} onBpm={setBpm}
+        singer={melody?.some((n) => n.detune !== undefined || n.sung)} readings={readings} layer={layerProps("feel")} />
+    </>
+  );
+
   return (
-    <div className={`es-app ar-app${dragging ? " ar-dropping" : ""}`} ref={appRef}
+    <div className={`es-app ar-app ar-w-${width}${inPlugin ? " ar-plugin" : ""}${dragging ? " ar-dropping" : ""}`} ref={appRef}
       onDragOver={(e) => { if ([...(e.dataTransfer?.types ?? [])].includes("Files")) { e.preventDefault(); setDragging(true); } }}
       onDragLeave={(e) => { if (e.currentTarget === e.target) setDragging(false); }}
       onDrop={(e) => {
         const files = [...(e.dataTransfer?.files ?? [])];
         if (!files.length) return;
         e.preventDefault(); setDragging(false);
-        const abc = files.filter((f) => isAbcName(f.name));
-        const xml = files.find((f) => isMusicXmlName(f.name));
-        abc.forEach((f) => openAbc(f));
-        if (xml) openSheet(xml);
-        if (!abc.length && !xml) setMessage(`${files[0].name}: drop a lead sheet in MusicXML (.musicxml, .xml or .mxl) or tunes in ABC (.abc) here.`);
+        files.forEach(openAny);
       }}>
       <header className="ar-head">
-        <div>
-          <p className="es-eyebrow">Music suite</p>
-          <h2 className="ar-title">Consort</h2>
-          <p className="ar-sub">Chords, then a melody, then saxes, a barbershop quartet, a choir, or lines against it. Or a melody first, and chords suggested for it. Pick the version you like at each step: the picks teach it your taste. Every version can be saved as MIDI as soon as it's made, and arrangements as scores (MusicXML). A lead sheet in MusicXML, or a tune from an ABC tune book, brings its melody and chords: open one in step 1{inPlugin ? "" : " or drop it on the page"}.</p>
-          {inPlugin && (
-            <p className="ar-note" role="status">
-              {host && host.bpm > 0 ? `Host: ${Math.round(host.bpm)} BPM, ${host.playing ? "playing" : "stopped"}. ` : host ? "No host transport here: Play uses the tempo below. " : ""}
-              {playing && host?.audition === "host" && "Playing with the host. "}
-              {playing && host?.audition === "free" && `Playing on its own clock at ${bpm} BPM; it locks to the host when the host plays. `}
-              {playing && host?.audition === "waiting" && "Waiting for the host's Play. "}
-              {!playing && host && (host.audition ?? "off") !== "off" && (
-                <>An audition is still playing. <button type="button" className="es-btn" onClick={stop}>Stop it</button>{" "}</>
-              )}
-              {chosen?.length
-                ? settings.perform.output === "mpe"
-                  ? `The chosen ${arrangement ? "arrangement" : "melody"} loops with the host's transport in MPE: a channel per note (2-15)${withPad ? ", the chords on 16" : ""}.`
-                  : `The chosen ${arrangement ? "arrangement" : "melody"} loops with the host's transport: ${arrangement ? arrangement.parts.map((p) => `${p.part.name} on channel ${p.part.channel + 1}`).join(", ") : "channel 1"}${withPad ? ", the chords on 16" : ""}.`
-                : "Choose a melody or an arrangement and it loops with the host's transport, a MIDI channel per part."}
-            </p>
-          )}
-          {inPlugin && (
-            <label className="ar-check">
-              <input type="checkbox" checked={waitForHost} onChange={(e) => setWaitForHost(e.target.checked)} />
-              Play waits for the host's Play (otherwise, with the host stopped, it plays on its own clock)
-            </label>
-          )}
-        </div>
-        <Cluster densityTarget={appRef} />
-      </header>
-
-      <section className="es-panel ar-step" aria-labelledby="s0">
-        <h3 id="s0" className="es-eyebrow">Setup</h3>
-        <Setups setups={setups} onSave={saveSetup} onUse={applySetup} onDelete={deleteSetup}
-          versions={settings.versions} onVersions={(n) => edit((st) => { st.versions = n; })}
-          onReset={() => { setSettings(sanitizeSettings(DEFAULT_SETTINGS)); setMessage("Settings are back to their defaults (your tastes are unchanged)."); }} />
-        <p className="ar-note">A setup keeps the melody and voicing settings, the section, busier lines, chords under it, the tuning and the harmony style{inPlugin ? ", on this device and with this session" : ", on this device"}.</p>
-      </section>
-
-      <section className="es-panel ar-step" aria-labelledby="s1">
-        <h3 id="s1" className="es-eyebrow">1 · Chords</h3>
-        <div className="ar-row">
-          <label className="ar-field ar-grow">
-            <span>Bars</span>
-            <input className="es-control ar-mono" value={chords} onChange={(e) => editChords(e.target.value)} />
+        <h1 className="ar-brand">Consort</h1>
+        <ProfileMenu profiles={profiles} current={settings.profile} changed={changed} onChoose={chooseProfile} onSave={saveProfile}
+          onDelete={deleteProfile} onExport={exportProfile} onImport={importProfile} FileButton={FileButton}
+          onRevertAll={() => { if (profile) setSettings((s) => applyProfile(s, profile)); }} onDefaults={startFromDefaults} />
+        <div className="ar-transport" role="group" aria-label="Transport">
+          <button type="button" className="es-btn" aria-pressed={!!playing} disabled={!stageCount[onStage] && !playing}
+            onClick={() => (playing ? stop() : playIndex(transportIndex))}>{playing ? "■ Stop" : "▶ Play"}</button>
+          <label className="ar-field ar-narrow ar-tempo"><span className="es-sr-only">Tempo</span>
+            <input className="es-control es-num" type="number" min="40" max="260" value={bpm} aria-label="Tempo (bpm)" onChange={(e) => setBpm(Number(e.target.value) || 120)} />
           </label>
-          <label className="ar-field">
-            <span>Key</span>
-            <select className="es-control" value={tonic} onChange={(e) => setTonic(e.target.value)}>
-              {TONICS.map((t) => <option key={t}>{t}</option>)}
-            </select>
-          </label>
-          <label className="ar-field">
-            <span>Mode</span>
-            <select className="es-control" value={mode} onChange={(e) => setMode(e.target.value)}>
-              <option value="major">major</option><option value="minor">minor</option>
-            </select>
-          </label>
-          <button className="es-btn" onClick={newProgression}>New progression</button>
-          <FileButton label="Open a lead sheet (MusicXML)" accept={MUSICXML_ACCEPT} patterns={MUSICXML_PATTERNS} onFile={openSheet} />
-          <FileButton label={abcBook.length ? "Add ABC tunes" : "Open ABC tunes"} accept={ABC_ACCEPT} patterns={ABC_PATTERNS} onFile={openAbc} multiple />
-          <button className="es-btn" disabled={!frames.length} onClick={() => saveMidi(chordsFile())}>Save chords (MIDI)</button>
-        </div>
-        {abcBook.length > 0 && (
-          <div className="ar-abc" role="group" aria-labelledby="abc-head">
-            <div className="ar-row">
-              <label className="ar-field ar-grow">
-                <span id="abc-head">ABC tunes: {abcQuery ? `${abcMatches.length} of ${abcBook.length}` : abcBook.length} from {[...new Set(abcBook.map((t) => t.file))].join(", ")}</span>
-                <input type="search" className="es-control" value={abcQuery} placeholder="Search: title, key, metre, rhythm, book…"
-                  aria-label="Search the ABC tunes" onChange={(e) => setAbcQuery(e.target.value)} />
-              </label>
-              <button className="es-btn" disabled={!abcMatches.length} onClick={() => pickAbc(randomTune(abcMatches, abcPick))}>
-                {abcQuery ? "A random one of these" : "A random tune"}
-              </button>
-              <button className="es-btn es-small" onClick={() => { setAbcBook([]); setAbcQuery(""); setAbcPick(null); }}>Close the list</button>
-            </div>
-            {abcMatches.length ? (
-              <ul className="ar-abc-list">
-                {abcShown.map((t) => (
-                  <li key={t.id}>
-                    <button className="ar-abc-tune" aria-pressed={abcPick === t.id} onClick={() => pickAbc(t)}>
-                      <span className="ar-abc-title">{t.title}</span> <span className="ar-abc-line">{abcTuneLine(t)}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ) : <p className="ar-note">No tune matches every word of the search.</p>}
-            {abcMatches.length > ABC_SHOWN && <p className="ar-note">The first {ABC_SHOWN} are shown: add a word to the search to narrow them, or take one at random.</p>}
-          </div>
-        )}
-        {sheet && (
-          <p className="ar-note">
-            From <strong>{sheet.title}</strong>{sheet.composer ? ` (${sheet.composer})` : ""}: {sheet.time.beats}/{sheet.time.beatType}{sheet.modeName ? `, in ${sheet.modeName} (played as ${sheet.key.mode})` : ""}
-            {sheet.pickup ? `, a pickup of ${pickupWords(sheet)}` : ""}.{" "}
-            {!sheet.bars && !chords.trim()
-              ? "It has no chord symbols: pick one of the chord versions suggested below, or type bars."
-              : exact
-              ? "The chords sit where the file puts them; edit the bars and they're spread evenly in each bar instead."
-              : <>The bars are edited, so each one's chords are spread evenly. <button type="button" className="es-btn es-small" onClick={() => editChords(sheet.bars)}>The file's chords again</button></>}
-          </p>
-        )}
-        {sheet?.warnings.length > 0 && (
-          <details className="ar-note"><summary>What the reader set aside ({sheet.warnings.length})</summary>
-            <ul>{sheet.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>
-          </details>
-        )}
-        {parsed.error && !(sheet && !chords.trim()) && <p className="ar-error" role="alert">{parsed.error}</p>}
-        {!parsed.error && <p className="ar-note ar-mono">{frames.map((f) => f.chord.symbol).join("  ·  ")}</p>}
-        <ChordColours settings={settings} edit={edit} edits={parsed.edits ?? []} notes={parsed.notes ?? []} />
-        {!parsed.error && tuning !== "equal" && !adaptiveOf(tuning) && <Readings frames={frames} tuning={tuning} />}
-        <div className="ar-row">
-          <FileButton label="Chords for a line (MIDI or SynthV)" accept={LINE_ACCEPT} patterns={LINE_PATTERNS} onFile={chordsForLine} />
-          <label className="ar-field"><span>Harmony</span>
-            <select className="es-control" value={hStyle}
-              onChange={(e) => { const st = e.target.value; setHStyle(st); if (cLine) suggestChordsFor(cLine.notes, cLine.source, cLine.key, st); }}>
-              {Object.entries(HARMONY).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
-            </select>
-          </label>
-        </div>
-        {cVersions.length > 0 && (
-          <>
-            <p className="ar-note">
-              Chords for {cLine.source}, in {cVersions[0].suggestion.key.tonic} {cVersions[0].suggestion.key.mode}
-              {cLine.key ? "" : " (the key the line suggests)"}. Play each with the line; the one you pick becomes the bars above.
-            </p>
-            <ol className="ar-versions">
-              {cVersions.map((v, i) => (
-                <li key={i} className="ar-version">
-                  <div className="ar-version-head">
-                    <span className="es-num">{String.fromCharCode(65 + i)}</span>
-                    <span className="ar-note">{v.lean}</span>
-                    <button className="es-btn es-small" onClick={() => toggle(`c${i}`, cLine.notes, v.suggestion.frames)} aria-pressed={playing === `c${i}`}>
-                      {playing === `c${i}` ? "Stop" : "Play"}
-                    </button>
-                    <button className="es-btn es-small" onClick={() => pickChords(i)}>These chords</button>
-                    <button className="es-btn es-small" onClick={() => saveMidi(chordVersionFile(i))} aria-label={`Save chords ${LETTER(i)} as MIDI`}>MIDI</button>
-                  </div>
-                  <p className="ar-note ar-mono">{v.suggestion.leadsheet}</p>
-                  <Grid parts={melodyAsPart(cLine.notes)} frames={v.suggestion.frames} height={110} degrees={degreesOf(melodyAsPart(cLine.notes), v.suggestion.frames)}
-                    playId={`c${i}`} onSeek={seek}
-                    label={`Chords ${String.fromCharCode(65 + i)}: ${v.suggestion.leadsheet}`} />
-                  <details>
-                    <summary>Why these chords</summary>
-                    <ol className="ar-why">
-                      {v.suggestion.trace.map((t, j) => (
-                        <li key={j}>
-                          <strong className="ar-mono">{t.symbol}</strong> <span className="ar-mono">{t.label}</span>
-                          <span className="ar-mono ar-notes">{t.notes.length ? [...new Set(t.notes.map((n) => `${noteName(n.pitch)} ${n.role}${n.degree ? ` (${n.degree})` : ""}`))].join(" · ") : "no melody"}</span>
-                          <span className="ar-note">{t.why}{t.runnerUp ? `. ${t.runnerUp.symbol} came second (by ${t.runnerUp.margin}); the difference that weighed most: ${t.runnerUp.decidedBy}.` : "."}</span>
-                        </li>
-                      ))}
-                    </ol>
-                  </details>
-                </li>
-              ))}
-            </ol>
-          </>
-        )}
-      </section>
-
-      <section className="es-panel ar-step" aria-labelledby="s2">
-        <h3 id="s2" className="es-eyebrow">2 · Melody</h3>
-        <div className="ar-row">
-          <button className="es-btn es-primary" onClick={writeMelodies} disabled={!frames.length}>
-            {mVersions.length ? `${settings.versions} more` : `Write ${settings.versions} melodies`}
-          </button>
-          <FileButton label="Bring your own line (MIDI or SynthV)" accept={LINE_ACCEPT} patterns={LINE_PATTERNS} onFile={bringLine} />
-          {melody && (
-            <button className="es-btn" onClick={() => {
-              suggestChordsFor(melody, "the chosen melody", { tonic: ASCII_TONIC(tonic), mode });
-              document.getElementById("s1")?.scrollIntoView({ behavior: "smooth", block: "start" });
-            }}>Suggest other chords for it</button>
-          )}
-          {inPlugin && (
-            <button className={`es-btn${recording ? " ar-armed" : ""}`} aria-pressed={recording}
-              onClick={recording ? stopRecording : startRecording}>
-              {recording ? `Stop recording (${heard} note${heard === 1 ? "" : "s"})` : "Record from MIDI in"}
-            </button>
-          )}
-          <label className="ar-check"><input type="checkbox" checked={withPad} onChange={(e) => setWithPad(e.target.checked)} /> chords under it</label>
-          <label className="ar-field"><span>Tuning</span>
-            <select className="es-control" value={tuning} onChange={(e) => setTuning(e.target.value)}
-              title={adaptiveOf(tuning) ? "The voices tune to one another as they sound; with Played, MIDI out carries it on the pitch bends" : inPlugin ? "Heard in the page's preview; the host still gets equal-tempered MIDI" : "Each chord a slice of one harmonic series"}>
-              {Object.entries(TUNINGS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
-            </select>
-          </label>
-          <label className="ar-field ar-narrow"><span>Tempo</span>
-            <input className="es-control es-num" type="number" min="40" max="260" value={bpm} onChange={(e) => setBpm(Number(e.target.value) || 120)} />
-          </label>
+          <PlayedSwitch settings={settings} edit={edit} small />
           {!inPlugin && hasWebMidi() && (
-            <label className="ar-field"><span>Sound</span>
-              <select className="es-control" value={midiOut} onChange={async (e) => {
+            <label className="ar-field"><span className="es-sr-only">Sound</span>
+              <select className="es-control" aria-label="Sound" value={midiOut} onChange={async (e) => {
                 const v = e.target.value;
                 if (v === "?") {
                   try {
                     const o = await midiOutputs();
                     setOuts(o);
-                    setMessage(o.length ? `MIDI outputs: ${o.map((x) => x.name).join(", ")}. Choose one under Sound.` : "No MIDI outputs found.");
-                  } catch { setMessage("This browser didn't allow MIDI."); }
+                    say(o.length ? `MIDI outputs: ${o.map((x) => x.name).join(", ")}. Choose one under Sound.` : "No MIDI outputs found.");
+                  } catch { say("This browser didn't allow MIDI."); }
                   return;
                 }
-                stop();
-                setMidiOut(v);
+                stop(); setMidiOut(v);
               }}>
-                <option value="">this page</option>
+                <option value="">Sound: this page</option>
                 {outs.map((o) => <option key={o.id} value={o.id}>MIDI out: {o.name}</option>)}
                 <option value="?">{outs.length ? "Look for MIDI outputs again…" : "Find MIDI outputs…"}</option>
               </select>
             </label>
           )}
+          {inPlugin && <HostChip host={host} playing={playing} bpm={bpm} waitForHost={waitForHost} setWaitForHost={setWaitForHost} onStop={stop} />}
         </div>
-        {svpChoice && (
-          <div className="ar-row" role="group" aria-label={`Tracks of ${svpChoice.name}`}>
-            <span className="ar-note">{svpChoice.name}: which track{svpChoice.then === "chords" ? " should chords be suggested for" : " is the line"}?</span>
-            {svpChoice.tracks.map((t) => (
-              <button key={t.index} className="es-btn es-small" onClick={() => svpTrack(svpChoice, t.index)}>{t.name} ({t.count} notes)</button>
-            ))}
-            <button className="es-btn es-small" onClick={() => { setSvpChoice(null); setMessage(""); }}>Cancel</button>
-          </div>
-        )}
-        {melody?.some((n) => n.detune !== undefined || n.sung) && (
-          <div className="ar-row" role="group" aria-label="The singer's take">
-            <label className="ar-check" title={inPlugin || midiOut ? "With Played, MIDI out carries it on the melody's pitch bends (per note in MPE)" : "Each note's own cents, as SynthV heard them"}>
-              <input type="checkbox" checked={settings.perform.singerTuning} onChange={(e) => edit((s) => { s.perform.singerTuning = e.target.checked; })} /> Keep the singer's tuning
-            </label>
-            <label className="ar-check" title="Played: the melody where it was sung on the beat found, every part with it (instead of swing, lilt, drift and timing)">
-              <input type="checkbox" checked={settings.perform.asSung} onChange={(e) => edit((s) => { s.perform.asSung = e.target.checked; })} /> Play it as sung
-            </label>
-          </div>
-        )}
-        <PlayedSwitch settings={settings} edit={edit} />
-        <MelodySettings settings={settings} edit={edit} inPlugin={inPlugin} />
-        <ExpressionSettings settings={settings} edit={edit} midi={inPlugin || !!midiOut} inPlugin={inPlugin} />
-        {recording && (
-          <p className="ar-note" role="status">
-            Play a line into the plugin's MIDI input{withPad && frames.length ? ": the chords loop under you, and the pass you start in is kept" : ", with chords under it if you like: they become step 1"}.
-            Stop when you're done; notes snap to {settings.melody.recordGrid === "triplets" ? "sixteenths or triplet eighths, whichever is nearer" : settings.melody.recordGrid}.
-          </p>
-        )}
-        <ol className="ar-versions">
-          {mVersions.map((v, i) => (
-            <li key={i} className={`ar-version${mPick === i ? " ar-picked" : ""}`}>
-              <div className="ar-version-head">
-                <span className="es-num">{String.fromCharCode(65 + i)}</span>
-                <span className="ar-note">{v.melody.form !== "yours" ? `${v.melody.form} · ${v.melody.notes.length} notes` : v.lean}</span>
-                <button className="es-btn es-small" onClick={() => toggle(`m${i}`, v.melody.notes)} aria-pressed={playing === `m${i}`}>
-                  {playing === `m${i}` ? "Stop" : "Play"}
-                </button>
-                <button className="es-btn es-small" onClick={() => pickMelody(i)} disabled={mPick === i}>
-                  {mPick === i ? "Chosen" : "This one"}
-                </button>
-                <button className="es-btn es-small" onClick={() => saveMidi(melodyFile(i))} aria-label={`Save melody ${LETTER(i)} as MIDI`}>MIDI</button>
-              </div>
-              <Grid parts={melodyAsPart(v.melody.notes)} frames={frames} barTicks={bars.barTicks} pickup={sheet?.pickup ?? 0} height={110} spellKey={spellKey}
-                degrees={degreesOf(melodyAsPart(v.melody.notes), frames)} playId={`m${i}`} onSeek={seek}
-                label={`Melody ${String.fromCharCode(65 + i)}: ${v.melody.notes.map((n) => noteName(n.pitch)).join(" ")}`} />
-            </li>
-          ))}
-        </ol>
-      </section>
+        <KeepMenu {...{
+          frames, mPick, aPick, cVersions, lines, chordModel, melodyModel, arrangeModel, counterModel, armedReset, prefs, setPrefs,
+          onAll: downloadAll, onChords: () => saveMidi(chordsFile()), onMelody: () => saveMidi(melodyFile(mPick)),
+          onMidi: () => saveMidi(arrangementFile(aPick)), onScore: () => saveScore(arrangementScoreFile(aPick)), onSvp: () => saveSvp(arrangementSvpFile(aPick)),
+          onLeadsheet: () => saveScore(leadsheetScoreFile(mPick)), onSession: () => save(`Consort ${stampOf()} - ${sheet?.title ?? keyLabel()}.consort.json`.replace(/[/\\:*?"<>|]/g, "-"), JSON.stringify(sessionState(), null, 2), "application/json"),
+          onOpenSession: openSession, onTaste: (name, m) => save(`${name}-taste.json`, serializePreferenceModel(m), "application/json"),
+          onImportTaste: async (f) => {
+            let k;
+            try { k = JSON.parse(await f.text()).kind; } catch { say(`${f.name} isn't a taste file (not JSON).`); return; }
+            importTaste(KINDS.includes(k) ? k : "melody", f);
+          },
+          onLearn: learnFromTune, onReset: resetTastes, FileButton,
+        }} />
+        <Cluster densityTarget={appRef} />
+      </header>
 
-      <section className="es-panel ar-step" aria-labelledby="s3">
-        <h3 id="s3" className="es-eyebrow">3 · Arrange</h3>
-        <div className="ar-row">
-          <label className="ar-field">
-            <span>With the melody</span>
-            <select className="es-control" value={sectionId}
-              onChange={(e) => { const id = e.target.value; setSectionId(id); if (melody) voice(melody, seed, id); }}>
-              <optgroup label="Voice it for a section">
-                {["sax-soli", "barbershop", "satb"].map((id) => <option key={id} value={id}>{TEXTURES[id].label}</option>)}
-              </optgroup>
-              <optgroup label="Write lines against it">
-                {["counter-below", "counter-above", "counter-two", "counter-custom"].map((id) => <option key={id} value={id}>{TEXTURES[id].label}</option>)}
-              </optgroup>
-            </select>
-          </label>
-          {lines && (
-            <label className="ar-field"><span>Lines move in</span>
-              <select className="es-control" value={busy === "triplets" ? "triplets" : busy ? "eighths" : "quarters"}
-                onChange={(e) => { const b = e.target.value === "triplets" ? "triplets" : e.target.value === "eighths"; setBusy(b); if (melody) voice(melody, seed, sectionId, b); }}>
-                <option value="quarters">quarters</option>
-                <option value="eighths">eighths (busier)</option>
-                <option value="triplets">triplet eighths</option>
-              </select>
+      <div className="ar-work">
+        <main className="ar-main">
+          <section className="es-panel ar-tune" aria-labelledby="tune-h">
+            <div className="ar-tune-head">
+              <h2 id="tune-h" className="es-eyebrow">Tune</h2>
+              <span className="ar-tune-title">{sheet ? <><strong>{sheet.title}</strong>{sheet.composer ? ` (${sheet.composer})` : ""} · {sheet.time.beats}/{sheet.time.beatType}</> : cLine && !frames.length ? cLine.source : "Your chords"}</span>
+              <label className="ar-field ar-inline"><span>Key</span>
+                <select className="es-control" value={tonic} onChange={(e) => setTonic(e.target.value)}>{TONICS.map((t) => <option key={t}>{t}</option>)}</select>
+              </label>
+              <label className="ar-field ar-inline"><span className="es-sr-only">Mode</span>
+                <select className="es-control" aria-label="Mode" value={mode} onChange={(e) => setMode(e.target.value)}>
+                  <option value="major">major</option><option value="minor">minor</option>
+                </select>
+              </label>
+            </div>
+            <div className="ar-row ar-tune-actions">
+              <FileButton label="Open…" accept={OPEN_ACCEPT} patterns={OPEN_PATTERNS} onFile={openAny} multiple primary={primary === "open"} />
+              <button type="button" className="es-btn" onClick={newProgression} title={`New chords in the ${language} language (Harmony)`}>Make up chords</button>
+              <button type="button" className={`es-btn${primary === "melody" ? " es-primary" : ""}`} onClick={writeMelodies} disabled={!frames.length}>
+                {mVersions.length > 1 ? "More melodies" : "Write a melody"}
+              </button>
+              {melody && (
+                <button type="button" className="es-btn" onClick={() => suggestChordsFor(melody, sheet ? `the melody of ${sheet.title}` : "the chosen melody", { tonic: ASCII_TONIC(tonic), mode })}>
+                  Suggest chords
+                </button>
+              )}
+              {inPlugin && (
+                <button type="button" className={`es-btn${recording ? " ar-armed" : ""}`} aria-pressed={recording} onClick={recording ? stopRecording : startRecording}>
+                  {recording ? `Stop recording (${heard} note${heard === 1 ? "" : "s"})` : "Record"}
+                </button>
+              )}
+            </div>
+            <label className="ar-field ar-bars">
+              <span>Bars</span>
+              <input className="es-control ar-mono" value={chords} onChange={(e) => editChords(e.target.value)} placeholder="Dm7 | G7 | Cmaj7" />
             </label>
-          )}
-          {melody && <button className="es-btn" onClick={() => { const s = seed + 1; setSeed(s); voice(melody, s); }}>{aVersions.length ? `${settings.versions} more versions` : `${settings.versions} versions`}</button>}
-          <label className="ar-check" title="Under each grid: every note's degree over its chord (R, 3, ♭7, 9…) and its kind of non-chord tone (PT passing, NT neighbour, SUS suspension, RET retardation, APP appoggiatura, ESC escape, ANT anticipation), outlined in the grid">
-            <input type="checkbox" checked={settings.degrees} onChange={(e) => edit((s) => { s.degrees = e.target.checked; })} /> degrees
-          </label>
-          {!lines && (
-            <label className="ar-check" title="On each grid: what every part does at each chord change. Dotted: a common tone (the same note, held or struck again). Solid: a step. Bold: a leap. Red: parallel fifths or octaves, or parts crossing. Named moves are written in: 7→3 (the 7th resolves to the next chord's 3rd), 3=7 (the 3rd stays and becomes the 7th), LT (the leading tone rises to the root). Under each grid, the same in words.">
-              <input type="checkbox" checked={settings.voiceLeading} onChange={(e) => edit((s) => { s.voiceLeading = e.target.checked; })} /> voice leading
-            </label>
-          )}
-          {!lines && (
-            <label className="ar-field" title="Plain: a triad stays a triad (no 6th or 9th added), and the other parts hold the chord while the melody passes, instead of doubling its passing notes. Jazz: added 6ths and 9ths, tensions, approach chords, the sax soli sound. Auto: plain for tunes from ABC files, jazz otherwise.">
-              <span>Harmony in the parts</span>
-              <select className="es-control" value={settings.voicing.plain}
-                onChange={(e) => { const v = e.target.value; edit((s) => { s.voicing.plain = v; }); if (melody) voice(melody, seed, sectionId, busy, frames, { ...settings, voicing: { ...settings.voicing, plain: v } }); }}>
-                <option value="auto">{`auto (${plainHarmony(settings.voicing, fromAbc) ? "plain" : "jazz"} here)`}</option>
-                <option value="plain">plain: triads, parts hold under passing notes</option>
-                <option value="jazz">jazz: added 6ths and 9ths, approaches</option>
-              </select>
-            </label>
-          )}
-          <Legend names={partNames} states={partStates} onState={setPartState} />
-        </div>
-        <p className="ar-note">{texture.note}</p>
-        {!lines && <ShapeControls settings={settings} edit={edit} />}
-        {!lines && sectionStyle(sectionFor(sectionId, settings)) === "soli" && <SpiceControls settings={settings} edit={edit} />}
-        <ArrangeSettings sectionId={sectionId} lines={lines} settings={settings} edit={edit} />
-        {!lines && <RoleSettings sectionId={sectionId} parts={section} settings={settings} edit={edit} tonic={tonic} mode={mode} />}
-        {!melody && <p className="ar-note">Choose a melody first.</p>}
-        {melody && aVersions[0]?.result.trace.header.options.leadShift
-          ? <p className="ar-note">The melody moved {Math.abs(aVersions[0].result.trace.header.options.leadShift) / 12} octave{Math.abs(aVersions[0].result.trace.header.options.leadShift) === 12 ? "" : "s"} {aVersions[0].result.trace.header.options.leadShift < 0 ? "down" : "up"} to sit in the lead's range.</p>
-          : null}
-        {melody && (
-          <>
-            <ol className="ar-versions">
-              {shown.map((v, i) => (
-                <li key={i} className={`ar-version${aPick === i ? " ar-picked" : ""}`}>
-                  <div className="ar-version-head">
-                    <span className="es-num">{i + 1}</span>
-                    <span className="ar-note">{Object.entries(v.result.trace.summary.techniques).map(([k, n]) => `${k} ${n}`).join(", ")}
-                      {!lines && aVersions[i] && frames.length > 0 && <><br /><span className="ar-shape-words">{shapeWords(shapeOf(aVersions[i].result, frames))}</span></>}</span>
-                    <button className="es-btn es-small" onClick={() => toggle(`a${i}`, allNotes(v.result))} aria-pressed={playing === `a${i}`}>
-                      {playing === `a${i}` ? "Stop" : "Play"}
-                    </button>
-                    <button className="es-btn es-small" onClick={() => pickArrangement(i)} disabled={aPick === i}>
-                      {aPick === i ? "Chosen" : "This one"}
-                    </button>
-                    {!lines && frames.length > 0 && (
-                      <button className="es-btn es-small" aria-pressed={editing === i} onClick={() => (editing === i ? setEditing(null) : openEdit(i, chordSel?.v === i ? chordSel.k : editFrame))}
-                        title="Change notes chord by chord: a part's degree, a passing note, hold the note before, or rest. Undo any change.">
-                        {editing === i ? "Done editing" : `Edit${v.edits?.length ? ` (${v.edits.length})` : ""}`}
-                      </button>
-                    )}
-                    <button className="es-btn es-small" onClick={() => saveMidi(arrangementFile(i))} aria-label={`Save version ${i + 1} as MIDI`}>MIDI</button>
-                    <button className="es-btn es-small" onClick={() => saveScore(arrangementScoreFile(i))} aria-label={`Save version ${i + 1} as a score (MusicXML)`}>MusicXML</button>
-                    <button className="es-btn es-small" onClick={() => saveSvp(arrangementSvpFile(i))} aria-label={`Save version ${i + 1} for Synthesizer V (.svp)`}>SynthV</button>
-                  </div>
-                  <Grid parts={partsOf(v.result)} frames={frames} barTicks={bars.barTicks} pickup={sheet?.pickup ?? 0} height={200} label={`Voicing ${i + 1}`}
-                    degrees={degreesOf(partsOf(v.result), frames)} playId={`a${i}`} onSeek={seek} moves={vl[i]}
-                    span={editing === i ? frames[editFrame] : undefined} spellKey={spellKey}
-                    onChord={lines ? undefined : (k) => {
-                      if (editing === i) setEditFrame(k);
-                      else if (chordSel?.v === i && chordSel.k === k) openEdit(i, k);
-                      else setChordSel({ v: i, k });
-                    }}
-                    selected={editing !== i && chordSel?.v === i ? chordSel.k : null}
-                    onSelect={(k) => setChordSel(k === null ? null : { v: i, k })} onOpen={(k) => openEdit(i, k)}
-                    highlight={aPick === i && editing !== i ? note : null}
-                    onPick={editing === i ? (t) => setEditFrame(frameAt(t)) : aPick === i ? setNote : undefined} />
-                  {editing !== i && chordSel?.v === i && frames[chordSel.k] && (
-                    <p className="ar-note ar-sel-hint" aria-live="polite">
-                      {`Bar ${barOf(frames[chordSel.k].start, bars.barTicks, sheet?.pickup ?? 0)} · ${frames[chordSel.k].chord.symbol} selected: click it again, press Enter, or Edit to change its notes. The arrows move along; Escape lets go.`}
-                    </p>
-                  )}
-                  {editing === i && (
-                    <ChordEditor result={v.result} written={roled[i].result} frames={frames} frame={Math.min(editFrame, frames.length - 1)} onFrame={setEditFrame}
-                      edits={v.edits ?? []} onEdits={(e) => setEdits(i, e)} barTicks={bars.barTicks} pickup={sheet?.pickup ?? 0} spellKey={spellKey}
-                      labels={frames.length ? partsOf(v.result).map((p) => labelLine(p.notes, frames, { ticksPerBeat: TPB })) : undefined} />
-                  )}
-                  {vl[i] && <VoiceLeadingWords changes={vl[i]} names={partsOf(v.result).map((p) => p.name)} />}
-                </li>
-              ))}
-            </ol>
-            {arrangement && (
-              <details className="ar-why" open>
-                <summary>{lines ? "Why each note of the lines is where it is" : "Why each chord sounds the way it does"}</summary>
-                <p className="ar-note">Click a note in the chosen version to jump to it.</p>
-                <ol className="ar-trace">
-                  {trace.map((t, ti) => (
-                    <li key={t.index} className={current === t ? "ar-current" : ""} onClick={() => setNote(t.tick)}>
-                      <span className="ar-mono">{t.chord} · {t.lead >= 0 ? spellOver(t.lead, chordAt(t.tick), spellKey, true,
-                        lineDirection(trace[ti - 1]?.lead >= 0 ? trace[ti - 1].lead : undefined, t.lead, trace[ti + 1]?.lead >= 0 ? trace[ti + 1].lead : undefined)) : "rest"}</span>
-                      <strong>{t.technique}</strong>
-                      {/* Each voice spelled the way it moves from the step before to the step after. */}
-                      <span className="ar-mono">{t.notes.map((n, j) => (n === null ? "rest" : spellOver(n, chordAt(t.tick), spellKey, true,
-                        lineDirection(trace[ti - 1]?.notes[j] ?? undefined, n, trace[ti + 1]?.notes[j] ?? undefined)))).join(" ")}</span>
-                      <span>{t.why}{t.runnerUp ? `; chosen over ${t.runnerUp.technique} because it ${t.runnerUp.decidedBy}` : ""}</span>
+            {parsed.error && !(sheet && !chords.trim()) && chords.trim() && <p className="ar-error" role="alert">{parsed.error}</p>}
+            {!parsed.error && frames.length > 0 && (
+              <p className="ar-heard ar-mono"><span className="ar-heard-label">Heard</span> {heardLine}</p>
+            )}
+            {abcBook.length > 0 && (
+              <div className="ar-abc" role="group" aria-labelledby="abc-head">
+                <div className="ar-row">
+                  <label className="ar-field ar-grow">
+                    <span id="abc-head">ABC tunes: {abcQuery ? `${abcMatches.length} of ${abcBook.length}` : abcBook.length} from {[...new Set(abcBook.map((t) => t.file))].join(", ")}</span>
+                    <input type="search" className="es-control" value={abcQuery} placeholder="Search: title, key, metre, rhythm, book…"
+                      aria-label="Search the ABC tunes" onChange={(e) => setAbcQuery(e.target.value)} />
+                  </label>
+                  <button type="button" className="es-btn" disabled={!abcMatches.length} onClick={() => pickAbc(randomTune(abcMatches, abcPick))}>
+                    {abcQuery ? "A random one of these" : "A random tune"}
+                  </button>
+                  <button type="button" className="es-btn es-small" onClick={() => { setAbcBook([]); setAbcQuery(""); setAbcPick(null); }}>Close the list</button>
+                </div>
+                {abcMatches.length ? (
+                  <ul className="ar-abc-list">
+                    {abcShown.map((t) => (
+                      <li key={t.id}>
+                        <button type="button" className="ar-abc-tune" aria-pressed={abcPick === t.id} onClick={() => pickAbc(t)}>
+                          <span className="ar-abc-title">{t.title}</span> <span className="ar-abc-line">{abcTuneLine(t)}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : <p className="ar-note">No tune matches every word of the search.</p>}
+                {abcMatches.length > ABC_SHOWN && <p className="ar-note">The first {ABC_SHOWN} are shown: add a word to the search to narrow them, or take one at random.</p>}
+              </div>
+            )}
+            {svpChoice && (
+              <div className="ar-row" role="group" aria-label={`Tracks of ${svpChoice.name}`}>
+                <span className="ar-note">{svpChoice.name}: which track is the line?</span>
+                {svpChoice.tracks.map((t) => <button type="button" key={t.index} className="es-btn es-small" onClick={() => svpTrack(svpChoice, t.index)}>{t.name} ({t.count} notes)</button>)}
+                <button type="button" className="es-btn es-small" onClick={() => { setSvpChoice(null); say(""); }}>Cancel</button>
+              </div>
+            )}
+            {sheet && chords.trim() && (
+              <p className="ar-note">
+                {exact ? "The chords sit where the file puts them; edit the bars and they're spread evenly in each bar instead."
+                  : sheet.bars ? <>The bars are edited, so each one's chords are spread evenly. <button type="button" className="es-btn es-small" onClick={() => editChords(sheet.bars)}>The file's chords again</button></> : null}
+                {sheet.pickup ? ` A pickup of ${pickupWords(sheet)}.` : ""}{sheet.modeName ? ` In ${sheet.modeName} (played as ${sheet.key.mode}).` : ""}
+              </p>
+            )}
+            {sheet?.warnings.length > 0 && (
+              <details className="ar-note"><summary>What the reader set aside ({sheet.warnings.length})</summary>
+                <ul>{sheet.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>
+              </details>
+            )}
+            <details className="ar-depth">
+              <summary>Melody writing (for the next melodies)</summary>
+              <div className="ar-depth-body"><MelodySettings settings={settings} edit={edit} inPlugin={inPlugin} /></div>
+            </details>
+          </section>
+
+          <section className="es-panel ar-stage" aria-labelledby="stage-h">
+            <div className="ar-stage-head">
+              <h2 id="stage-h" className="es-eyebrow">Versions</h2>
+              <span className="ar-note">choosing: {STAGES[onStage] === "Arrangement" ? texture.label : STAGES[onStage]}</span>
+              {remaking && <span className="ar-note" role="status">Remaking…</span>}
+            </div>
+            <Lineage items={lineage} stage={onStage} onStage={setStage} />
+            {onStage === "arrangement" && (
+              <div className="ar-row ar-stage-tools" role="group" aria-label="Views">
+                <button type="button" className="es-btn es-small" aria-pressed={prefs.degrees} onClick={() => setPrefs((p) => ({ ...p, degrees: !p.degrees }))}
+                  title="Under each grid: every note's degree over its chord (R, 3, ♭7, 9…) and its kind of non-chord tone (PT, NT, SUS, APP…)">Degrees</button>
+                {!lines && <button type="button" className="es-btn es-small" aria-pressed={prefs.voiceLeading} onClick={() => setPrefs((p) => ({ ...p, voiceLeading: !p.voiceLeading }))}
+                  title="On each grid, each part's move at every chord change: dotted a common tone, solid a step, bold a leap; red for parallel fifths or octaves">Voice leading</button>}
+                {shown.length > 1 && <button type="button" className="es-btn es-small" aria-pressed={compare.on} onClick={() => setCompare((c) => ({ on: !c.on, sel: [] }))}
+                  title="Pick two versions to see them together, with their differences in words (C)">Compare</button>}
+                {melody && <button type="button" className={`es-btn es-small${primary === "voice" ? " es-primary" : ""}`} onClick={() => { const s = seed + 1; setSeed(s); voice(melody, s); }}>
+                  {aVersions.length ? `${prefs.versions} more versions` : `${prefs.versions} versions`}
+                </button>}
+                <Legend names={partNames} />
+              </div>
+            )}
+            {onStage === "arrangement" && shown.length > 0 && (
+              <p className="ar-note ar-taste">Your {tasteName.arrangement} taste: {tasteOf.arrangement.choices} pick{tasteOf.arrangement.choices === 1 ? "" : "s"}. Keys: 1–{Math.min(6, shown.length)} play a version, Space plays or stops, Enter picks the focused one.</p>
+            )}
+            {width === "narrow" && versionsHere.length > 1 && (
+              <div className="ar-row ar-stepper" role="group" aria-label="Versions, one at a time">
+                <button type="button" className="es-btn" aria-label="The version before" disabled={stepShown === 0} onClick={() => setStep(stepShown - 1)}>◀</button>
+                <span className="ar-note">{onStage === "arrangement" ? stepShown + 1 : LETTER(stepShown)} of {versionsHere.length}</span>
+                <button type="button" className="es-btn" aria-label="The next version" disabled={stepShown >= versionsHere.length - 1} onClick={() => setStep(stepShown + 1)}>▶</button>
+              </div>
+            )}
+
+            {onStage === "chords" && cVersions.length > 0 && (
+              <>
+                <p className="ar-note">
+                  Chords for {cLine.source}, in {cVersions[0].suggestion.key.tonic} {cVersions[0].suggestion.key.mode}{cLine.key ? "" : " (the key the line suggests)"}, in the {cLine.style ?? language} language.
+                  Play each with the line; the one you pick becomes the bars. Your chord taste: {chordModel.choices} pick{chordModel.choices === 1 ? "" : "s"}.
+                  {frames.length > 0 && !sheet && <> <button type="button" className="es-btn es-small" onClick={() => { takeLine(cLine.notes, cLine.source); say(`${cLine.source}, arranged over the bars as they are.`); }}>Keep the bars, arrange the line over them</button></>}
+                </p>
+                <ol className="ar-versions">
+                  {cVersions.map((v, i) => visible(i) && (
+                    <li key={i} className={`ar-version${cPick === i ? " ar-picked" : ""}`} tabIndex={0} data-card={i} aria-label={`Chords ${LETTER(i)}`}>
+                      <div className="ar-version-head">
+                        <span className="es-num">{LETTER(i)}</span>
+                        <span className="ar-headline">{v.lean}</span>
+                        <button type="button" className="es-btn es-small" onClick={() => toggle(`c${i}`, cLine.notes, v.suggestion.frames)} aria-pressed={playing === `c${i}`}>{playing === `c${i}` ? "Stop" : "Play"}</button>
+                        <PickButton picked={cPick === i} teaches={!cLearned && cVersions.length > 1} taste="chord" count={chordModel.choices} onPick={() => pickChords(i)} label="These chords" />
+                      </div>
+                      <p className="ar-note ar-mono">{v.suggestion.leadsheet}</p>
+                      <Grid parts={melodyAsPart(cLine.notes)} frames={v.suggestion.frames} height={110} degrees={degreesOf(melodyAsPart(cLine.notes), v.suggestion.frames)}
+                        playId={`c${i}`} onSeek={seek} label={`Chords ${LETTER(i)}: ${v.suggestion.leadsheet}`} />
+                      <details className="ar-why-chords">
+                        <summary>Why these chords</summary>
+                        <ol className="ar-why">
+                          {v.suggestion.trace.map((t, j) => (
+                            <li key={j}>
+                              <strong className="ar-mono">{t.symbol}</strong> <span className="ar-mono">{t.label}</span>
+                              <span className="ar-mono ar-notes">{t.notes.length ? [...new Set(t.notes.map((n) => `${noteName(n.pitch)} ${n.role}${n.degree ? ` (${n.degree})` : ""}`))].join(" · ") : "no melody"}</span>
+                              <span className="ar-note">{t.why}{t.runnerUp ? `. ${t.runnerUp.symbol} came second (by ${t.runnerUp.margin}); the difference that weighed most: ${t.runnerUp.decidedBy}.` : "."}</span>
+                            </li>
+                          ))}
+                        </ol>
+                      </details>
                     </li>
                   ))}
                 </ol>
-              </details>
+              </>
             )}
-          </>
-        )}
-      </section>
 
-      <section className="es-panel ar-step" aria-labelledby="s4">
-        <h3 id="s4" className="es-eyebrow">4 · Take it with you</h3>
-        <p className="ar-note">
-          Each version above has its own MIDI button, and each arrangement a MusicXML one: a score with a part per voice,
-          transposing instruments in their own keys, the chord symbols over the lead. Each arrangement also has a SynthV one:
-          a Synthesizer V Studio project with a track per part, sung as heard, its timing as played and its tuning in cents. Files are named for when they were made, what they are, the key and the tempo
-          (“Consort 2026-12-05 1432 - Five saxes v2 - Bb major, 132 bpm.mid”), a track per part{withPad ? ", the chords on their own track" : ""}.
-        </p>
-        <div className="ar-row">
-          <button className="es-btn es-primary" disabled={!frames.length && !mVersions.length}
-            onClick={downloadAll}>Download all (one zip)</button>
-          <button className="es-btn" disabled={mPick === null} onClick={() => saveMidi(melodyFile(mPick))}>The chosen melody (MIDI)</button>
-          <button className="es-btn" disabled={aPick === null} onClick={() => saveMidi(arrangementFile(aPick))}>
-            The chosen {lines ? "lines" : "section"} (MIDI, a track per part)
-          </button>
-          <button className="es-btn" disabled={aPick === null} onClick={() => saveScore(arrangementScoreFile(aPick))}>
-            The chosen {lines ? "lines" : "section"} (MusicXML, a part per voice)
-          </button>
-          <button className="es-btn" disabled={mPick === null || !frames.length} onClick={() => saveScore(leadsheetScoreFile(mPick))}>
-            Lead sheet: the chosen melody and the chords (MusicXML)
-          </button>
-          <button className="es-btn" disabled={aPick === null} onClick={() => saveSvp(arrangementSvpFile(aPick))}>
-            Save for SynthV (.svp)
-          </button>
-        </div>
-        <SynthVVoices parts={partNames} synthv={settings.synthv} edit={edit} played={settings.perform.on} tuned={tuning !== "equal"} />
-        <h4 className="es-eyebrow">Your taste</h4>
-        <p className="ar-note">
-          Chords: {chordModel.choices} lesson{chordModel.choices === 1 ? "" : "s"} · Melody: {melodyModel.choices} lesson{melodyModel.choices === 1 ? "" : "s"} · Voicing: {arrangeModel.choices} lesson{arrangeModel.choices === 1 ? "" : "s"}
-          {" "}· Counterpoint: {counterModel.choices} lesson{counterModel.choices === 1 ? "" : "s"}.
-          Kept on this device. The files work with <code>msuite chords</code>, <code>msuite melody</code>, <code>msuite arrange</code> and <code>msuite counter</code> (<code>--model</code>).
-        </p>
-        <div className="ar-row">
-          <button className="es-btn" onClick={() => save("chord-taste.json", serializePreferenceModel(chordModel), "application/json")}>Export chord taste</button>
-          <button className="es-btn" onClick={() => save("melody-taste.json", serializePreferenceModel(melodyModel), "application/json")}>Export melody taste</button>
-          <button className="es-btn" onClick={() => save("arrange-taste.json", serializePreferenceModel(arrangeModel), "application/json")}>Export voicing taste</button>
-          <button className="es-btn" onClick={() => save("counter-taste.json", serializePreferenceModel(counterModel), "application/json")}>Export counterpoint taste</button>
-          <FileButton label="Import a taste" accept=".json,application/json" patterns="*.json" onFile={async (f) => {
-            let k;
-            try { k = JSON.parse(await f.text()).kind; } catch { setMessage(`${f.name} isn't a taste file (not JSON).`); return; }
-            importTaste(KINDS.includes(k) ? k : "melody", f);
-          }} />
-          <FileButton label="Learn from a tune (MIDI with its chords)" accept=".mid,.midi,audio/midi" patterns="*.mid;*.midi" onFile={learnFromTune} />
-          <button className={`es-btn${armedReset ? " ar-armed" : ""}`} onClick={resetTastes}>
-            {armedReset ? "Tap again to reset all four tastes" : "Reset tastes"}
-          </button>
-        </div>
-        {message && <p className="ar-note" role="status">{message}</p>}
-      </section>
+            {onStage === "melody" && mVersions.length > 0 && (
+              <>
+                <p className="ar-note">Melodies over the bars: play each, and pick one to hear it arranged. Your melody taste: {melodyModel.choices} pick{melodyModel.choices === 1 ? "" : "s"}.</p>
+                <ol className="ar-versions">
+                  {mVersions.map((v, i) => visible(i) && (
+                    <li key={i} className={`ar-version${mPick === i ? " ar-picked" : ""}`} tabIndex={0} data-card={i} aria-label={`Melody ${LETTER(i)}`}>
+                      <div className="ar-version-head">
+                        <span className="es-num">{LETTER(i)}</span>
+                        <span className="ar-headline">{v.melody.form !== "yours" ? `${v.melody.form} · ${v.melody.notes.length} notes` : v.lean}</span>
+                        <button type="button" className="es-btn es-small" onClick={() => toggle(`m${i}`, v.melody.notes)} aria-pressed={playing === `m${i}`}>{playing === `m${i}` ? "Stop" : "Play"}</button>
+                        <PickButton picked={mPick === i} teaches={!mLearned && mVersions.length > 1} taste="melody" count={melodyModel.choices} onPick={() => pickMelody(i)} />
+                      </div>
+                      <Grid parts={melodyAsPart(v.melody.notes)} frames={frames} barTicks={bars.barTicks} pickup={sheet?.pickup ?? 0} height={110} spellKey={spellKey}
+                        degrees={degreesOf(melodyAsPart(v.melody.notes), frames)} playId={`m${i}`} onSeek={seek}
+                        label={`Melody ${LETTER(i)}: ${v.melody.notes.map((n) => noteName(n.pitch)).join(" ")}`} />
+                    </li>
+                  ))}
+                </ol>
+              </>
+            )}
+
+            {onStage === "arrangement" && (
+              <>
+                {!melody && <p className="ar-note ar-empty">{frames.length ? "Write a melody over the bars, or open a tune: its versions come here." : "Open a tune or a lead sheet, type bars, or make up chords: the versions come here."}</p>}
+                {melody && aVersions[0]?.result.trace.header.options.leadShift
+                  ? <p className="ar-note">The melody moved {Math.abs(aVersions[0].result.trace.header.options.leadShift) / 12} octave{Math.abs(aVersions[0].result.trace.header.options.leadShift) === 12 ? "" : "s"} {aVersions[0].result.trace.header.options.leadShift < 0 ? "down" : "up"} to sit in the lead's range.</p>
+                  : null}
+                {compare.on && (
+                  <p className="ar-note ar-compare" aria-live="polite">
+                    {compareSel.length < 2 ? `Compare: pick two versions (${compareSel.length} of 2).`
+                      : compareWords({ n: compareSel[0] + 1, shape: cards[compareSel[0]]?.shape, techniques: shown[compareSel[0]].result.trace.summary.techniques, meanSemis: cards[compareSel[0]]?.meanSemis },
+                        { n: compareSel[1] + 1, shape: cards[compareSel[1]]?.shape, techniques: shown[compareSel[1]].result.trace.summary.techniques, meanSemis: cards[compareSel[1]]?.meanSemis })}
+                  </p>
+                )}
+                <ol className={`ar-versions${melody && remaking ? " ar-dim" : ""}`}>
+                  {shown.map((v, i) => {
+                    if (!visible(i)) return null;
+                    if (compare.on && compareSel.length === 2 && !compareSel.includes(i)) return null;
+                    const card = cards[i] ?? {};
+                    const meters = card.shape ? metersOf(card.shape, vl[i], targets) : null;
+                    return (
+                      <li key={i} className={`ar-version${aPick === i ? " ar-picked" : ""}${v.stale ? " ar-stale" : ""}`} tabIndex={0} data-card={i} aria-label={`Version ${i + 1}: ${card.headline ?? ""}`}>
+                        <div className="ar-version-head">
+                          <span className="es-num">{i + 1}</span>
+                          <span className="ar-headline">{card.headline}</span>
+                          {compare.on && (
+                            <label className="ar-check"><input type="checkbox" checked={compareSel.includes(i)}
+                              onChange={(e) => { const on = e.target.checked; setCompare((c) => ({ ...c, sel: on ? [...c.sel.filter((x) => x !== i), i].slice(-2) : c.sel.filter((x) => x !== i) })); }} /> compare</label>
+                          )}
+                          <button type="button" className="es-btn es-small" onClick={() => toggle(`a${i}`, allNotes(v.result))} aria-pressed={playing === `a${i}`}>{playing === `a${i}` ? "Stop" : "Play"}</button>
+                          <PickButton picked={aPick === i} teaches={!aLearned && aVersions.length > 1} taste={tasteName.arrangement} count={tasteOf.arrangement.choices} onPick={() => pickArrangement(i)} />
+                          {!lines && frames.length > 0 && (
+                            <button type="button" className="es-btn es-small" aria-pressed={editing === i} onClick={() => (editing === i ? setEditing(null) : openEdit(i, chordSel?.v === i ? chordSel.k : editFrame))}
+                              title="Change notes chord by chord: a part's degree, a passing note, hold the note before, or rest. Undo any change.">
+                              {editing === i ? "Done editing" : `Edit${v.edits?.length ? ` (${v.edits.length})` : ""}`}
+                            </button>
+                          )}
+                          <button type="button" className="es-btn es-small" aria-pressed={whyOpen === i} onClick={() => { setWhyOpen(whyOpen === i ? null : i); if (aPick !== i) setNote(null); }}>Why</button>
+                        </div>
+                        {v.stale && <HeldBadge count={v.edits?.length ?? 0} onRemake={() => remakeHeld(i)} />}
+                        {meters && <Meters meters={meters} />}
+                        <Grid parts={partsOf(v.result)} frames={frames} barTicks={bars.barTicks} pickup={sheet?.pickup ?? 0} height={200} label={`Version ${i + 1}`}
+                          degrees={degreesOf(partsOf(v.result), frames)} playId={`a${i}`} onSeek={seek} moves={prefs.voiceLeading ? vl[i] : null}
+                          span={editing === i ? frames[editFrame] : undefined} spellKey={spellKey}
+                          onChord={lines ? undefined : (k) => {
+                            if (editing === i) setEditFrame(k);
+                            else if (chordSel?.v === i && chordSel.k === k) openEdit(i, k);
+                            else setChordSel({ v: i, k });
+                          }}
+                          selected={editing !== i && chordSel?.v === i ? chordSel.k : null}
+                          onSelect={(k) => setChordSel(k === null ? null : { v: i, k })} onOpen={(k) => openEdit(i, k)}
+                          highlight={whyOpen === i && editing !== i ? note : null}
+                          onPick={editing === i ? (t) => setEditFrame(frameAt(t)) : whyOpen === i ? setNote : undefined} />
+                        {editing !== i && chordSel?.v === i && frames[chordSel.k] && (
+                          <p className="ar-note ar-sel-hint" aria-live="polite">
+                            {`Bar ${barAt(frames[chordSel.k].start)} · ${frames[chordSel.k].chord.symbol} selected: click it again, press Enter, or Edit to change its notes. The arrows move along; Escape lets go.`}
+                          </p>
+                        )}
+                        {editing === i && (
+                          <ChordEditor result={v.result} written={roled[i].result} frames={frames} frame={Math.min(editFrame, frames.length - 1)} onFrame={setEditFrame}
+                            edits={v.edits ?? []} onEdits={(e) => setEdits(i, e)} barTicks={bars.barTicks} pickup={sheet?.pickup ?? 0} spellKey={spellKey}
+                            labels={frames.length ? partsOf(v.result).map((p) => labelLine(p.notes, frames, { ticksPerBeat: TPB })) : undefined} />
+                        )}
+                        {vl[i] && prefs.voiceLeading && <VoiceLeadingWords changes={vl[i]} names={partsOf(v.result).map((p) => p.name)} barbershop={sectionId === "barbershop"} />}
+                        {whyOpen === i && (
+                          <Trace trace={v.result.trace.notes} bar={barAt}
+                            title={lines ? "Why each note of the lines is where it is, four bars at a time." : "Why each chord sounds the way it does, four bars at a time."}
+                            row={(t, ti) => {
+                              const tr = v.result.trace.notes;
+                              return (
+                                <li key={t.index} className={note === t.tick ? "ar-current" : ""} onClick={() => setNote(t.tick)}>
+                                  <span className="ar-mono">{t.chord} · {t.lead >= 0 ? spellOver(t.lead, chordAt(t.tick), spellKey, true,
+                                    lineDirection(tr[ti - 1]?.lead >= 0 ? tr[ti - 1].lead : undefined, t.lead, tr[ti + 1]?.lead >= 0 ? tr[ti + 1].lead : undefined)) : "rest"}</span>
+                                  <strong>{t.technique}</strong>
+                                  <span className="ar-mono">{t.notes.map((n, j) => (n === null ? "rest" : spellOver(n, chordAt(t.tick), spellKey, true,
+                                    lineDirection(tr[ti - 1]?.notes[j] ?? undefined, n, tr[ti + 1]?.notes[j] ?? undefined)))).join(" ")}</span>
+                                  <span>{t.why}{t.runnerUp ? `; chosen over ${t.runnerUp.technique} because it ${t.runnerUp.decidedBy}` : ""}</span>
+                                </li>
+                              );
+                            }} />
+                        )}
+                      </li>
+                    );
+                  })}
+                </ol>
+              </>
+            )}
+          </section>
+        </main>
+
+        <aside className={`ar-layers${width === "narrow" && sheetLayer ? " ar-sheet-open" : ""}`} aria-label="How it's made">
+          {width === "narrow" && sheetLayer && (
+            <button type="button" className="es-btn es-small ar-sheet-close" onClick={() => setSheetLayer(null)}>Close</button>
+          )}
+          {layerPanel}
+        </aside>
+      </div>
+
+      <footer className="ar-status">
+        <p className="ar-note" role="status">{message}</p>
+      </footer>
+      {width === "narrow" && (
+        <nav className="ar-tabbar" aria-label="Layers">
+          {[["harmony", "Harmony"], ["section", "Section"], ["texture", "Texture"], ["feel", "Feel"]].map(([id, label]) => (
+            <button key={id} type="button" className="ar-tab" aria-pressed={sheetLayer === id} onClick={() => toggleLayer(id)}>
+              {label}{changed.includes(id) && <span className="ar-tab-dot" aria-label=" (changed)">●</span>}
+            </button>
+          ))}
+        </nav>
+      )}
     </div>
+  );
+}
+
+/** "This one", with the taste it teaches at the moment of choosing (§6.3). */
+function PickButton({ picked, teaches, taste, count, onPick, label = "This one" }) {
+  return (
+    <button type="button" className="es-btn es-small ar-pick" onClick={onPick} disabled={picked}
+      title={teaches ? `Picking it teaches your ${taste} taste (${count} → ${count + 1} picks)` : undefined}>
+      {picked ? "Chosen" : label}{teaches && !picked && <span className="ar-teaches"> · teaches your {taste} taste ({count} → {count + 1})</span>}
+    </button>
+  );
+}
+
+/** The plugin's host, in the header (§8): its tempo and transport, and how an audition plays while it is stopped. */
+function HostChip({ host, playing, bpm, waitForHost, setWaitForHost, onStop }) {
+  const words = host && host.bpm > 0 ? `Host ${Math.round(host.bpm)} bpm · ${host.playing ? "playing" : "stopped"}` : host ? "No host transport" : "Host…";
+  return (
+    <details className="ar-menu ar-host">
+      <summary className="es-btn es-small">{words}{playing && host?.audition === "waiting" ? " · waiting" : ""}</summary>
+      <div className="ar-menu-panel">
+        <p className="ar-note">
+          {playing && host?.audition === "host" && "Playing with the host. "}
+          {playing && host?.audition === "free" && `Playing on its own clock at ${bpm} bpm; it locks to the host when the host plays. `}
+          {playing && host?.audition === "waiting" && "Waiting for the host's Play. "}
+          The chosen version loops with the host's transport, a MIDI channel per part (or MPE, under Feel).
+        </p>
+        <div className="ar-seg" role="radiogroup" aria-label="While the host is stopped, Play">
+          <button type="button" className="es-btn es-small" role="radio" aria-checked={!waitForHost} onClick={() => setWaitForHost(false)}>plays on its own clock</button>
+          <button type="button" className="es-btn es-small" role="radio" aria-checked={waitForHost} onClick={() => setWaitForHost(true)}>waits for the host's Play</button>
+        </div>
+        {!playing && host && (host.audition ?? "off") !== "off" && <button type="button" className="es-btn es-small" onClick={onStop}>An audition is still playing: stop it</button>}
+      </div>
+    </details>
+  );
+}
+
+/** Keep (§1.2, §10): files of the chosen versions, everything at once, the session, the tastes, and the preferences. */
+function KeepMenu(p) {
+  const { FileButton } = p;
+  const taste = (n, k) => `${n}: ${k.choices} pick${k.choices === 1 ? "" : "s"}`;
+  return (
+    <details className="ar-menu ar-keep">
+      <summary className="es-btn">Keep</summary>
+      <div className="ar-menu-panel">
+        <div className="ar-keep-group">
+          <h3 className="es-eyebrow">The chosen version</h3>
+          <button type="button" className="es-btn es-small" disabled={p.aPick === null} onClick={p.onMidi}>MIDI, a track per part</button>
+          <button type="button" className="es-btn es-small" disabled={p.aPick === null} onClick={p.onScore}>MusicXML, a part per voice</button>
+          <button type="button" className="es-btn es-small" disabled={p.aPick === null} onClick={p.onSvp}>For SynthV (.svp)</button>
+          {p.aPick === null && <p className="ar-note">Pick a version (This one) to keep it.</p>}
+        </div>
+        <div className="ar-keep-group">
+          <h3 className="es-eyebrow">The tune</h3>
+          <button type="button" className="es-btn es-small" disabled={p.mPick === null || !p.frames.length} onClick={p.onLeadsheet}>Lead sheet (MusicXML)</button>
+          <button type="button" className="es-btn es-small" disabled={p.mPick === null} onClick={p.onMelody}>The melody (MIDI)</button>
+          <button type="button" className="es-btn es-small" disabled={!p.frames.length} onClick={p.onChords}>The chords (MIDI)</button>
+        </div>
+        <div className="ar-keep-group">
+          <h3 className="es-eyebrow">Everything</h3>
+          <button type="button" className="es-btn es-small es-primary" disabled={!p.frames.length} onClick={p.onAll}>Download all (one zip)</button>
+          {!inPlugin && <button type="button" className="es-btn es-small" onClick={p.onSession}>Save session…</button>}
+          {!inPlugin && <FileButton label="Open session…" accept=".json,application/json" patterns="*.json" onFile={p.onOpenSession} small />}
+          {inPlugin && <p className="ar-note">The session is kept with the host's project.</p>}
+        </div>
+        <div className="ar-keep-group">
+          <h3 className="es-eyebrow">Tastes</h3>
+          <p className="ar-note">{[taste("Chords", p.chordModel), taste("Melody", p.melodyModel), taste("Voicing", p.arrangeModel), taste("Counterpoint", p.counterModel)].join(" · ")}. Kept on this device; the files work with <code>msuite</code> (<code>--model</code>).</p>
+          <div className="ar-row">
+            <button type="button" className="es-btn es-small" onClick={() => p.onTaste("chord", p.chordModel)}>Export chords</button>
+            <button type="button" className="es-btn es-small" onClick={() => p.onTaste("melody", p.melodyModel)}>Export melody</button>
+            <button type="button" className="es-btn es-small" onClick={() => p.onTaste("arrange", p.arrangeModel)}>Export voicing</button>
+            <button type="button" className="es-btn es-small" onClick={() => p.onTaste("counter", p.counterModel)}>Export counterpoint</button>
+            <FileButton label="Import a taste" accept=".json,application/json" patterns="*.json" onFile={p.onImportTaste} small />
+            <FileButton label="Learn from a tune (MIDI with its chords)" accept=".mid,.midi,audio/midi" patterns="*.mid;*.midi" onFile={p.onLearn} small />
+            <button type="button" className={`es-btn es-small${p.armedReset ? " ar-armed" : ""}`} onClick={p.onReset}>{p.armedReset ? "Tap again to reset all four" : "Reset tastes"}</button>
+          </div>
+        </div>
+        <div className="ar-keep-group">
+          <h3 className="es-eyebrow">Preferences</h3>
+          <label className="ar-field ar-inline"><span>Versions each time</span>
+            <select className="es-control" value={p.prefs.versions} onChange={(e) => { const n = Number(e.target.value); p.setPrefs((x) => ({ ...x, versions: n })); }}>
+              {[2, 3, 4, 5, 6].map((n) => <option key={n} value={n}>{n}{n === DEFAULT_PREFERENCES.versions ? " (default)" : ""}</option>)}
+            </select>
+          </label>
+        </div>
+      </div>
+    </details>
   );
 }
 
@@ -1633,43 +1817,8 @@ function pickupWords({ pickup, time }) {
 }
 
 const PC_NAMES = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
-const signed = (c) => `${c >= 0 ? "+" : "\u2212"}${Math.abs(c).toFixed(0)}`;
-/**
- * Each chord as the preview tunes it: its root's offset from equal temperament (the pitch level, which drifts
- * freely), and, on hover, every note's offset and harmonic of the chord's fundamental.
- */
-/** The voice each part sings with in a SynthV project: one for all, and any part's own. */
-function SynthVVoices({ parts, synthv, edit, played, tuned }) {
-  const set = (name, value) => edit((s) => {
-    if (name === null) s.synthv.voice = value;
-    else if (value) s.synthv.parts[name] = value;
-    else delete s.synthv.parts[name];
-  });
-  return (
-    <details className="ar-settings">
-      <summary>SynthV voices</summary>
-      <p className="ar-note">
-        A Synthesizer V Studio project has a track per part, each note sung on “la”, {played ? "as played (Played is on: swing, accents in time, the drift)" : "as written (Played is off)"}
-        {tuned ? ", each note's tuning in its detune" : ", in equal temperament (choose a tuning in step 2 to put just intonation in each note's detune)"}.
-        Name the voice database each part sings with. If it isn't installed, SynthV sings with another voice when the project opens; choose the one you want there.
-      </p>
-      <datalist id="synthv-voices">{SYNTHV_VOICES.map((v) => <option key={v} value={v} />)}</datalist>
-      <div className="ar-row">
-        <label className="ar-field"><span>Every part</span>
-          <input className="es-control" list="synthv-voices" value={synthv.voice} placeholder="Choir Voices #1"
-            onChange={(e) => set(null, e.target.value)} />
-        </label>
-        {parts.map((name) => (
-          <label key={name} className="ar-field"><span>{name}</span>
-            <input className="es-control" list="synthv-voices" value={synthv.parts[name] ?? ""} placeholder={synthv.voice}
-              onChange={(e) => set(name, e.target.value)} />
-          </label>
-        ))}
-      </div>
-    </details>
-  );
-}
-
+const signed = (c) => `${c >= 0 ? "+" : "−"}${Math.abs(c).toFixed(0)}`;
+/** Each chord as the preview tunes it: its root's offset from equal temperament, and, on hover, every note's. */
 function Readings({ frames, tuning }) {
   const { readings } = tuned([], frames, tuning);
   if (!readings.length) return null;
@@ -1677,21 +1826,24 @@ function Readings({ frames, tuning }) {
     <p className="ar-note ar-mono" title="Cents from equal temperament: each chord read as harmonics of one fundamental, its common tones kept from the chord before">
       {readings.map((r, i) => (
         <span key={i} title={`over ${PC_NAMES[r.fundamentalPc]}: ${r.pcs.map((pc) => `${PC_NAMES[pc]} ${signed(r.offsets[pc])} (${r.harmonics[pc]})`).join(", ")}`}>
-          {i ? "  \u00b7  " : ""}{frames[i].chord.symbol} {signed(r.offsets[r.rootPc])}
+          {i ? "  ·  " : ""}{frames[i].chord.symbol} {signed(r.offsets[r.rootPc])}
         </span>
       ))}
     </p>
   );
 }
 
-/** A version's voice leading in words: counted in the summary, a line per chord change when opened. */
-function VoiceLeadingWords({ changes, names }) {
+/** A version's voice leading in words: the smoothness in the summary, a line per chord change when opened. */
+function VoiceLeadingWords({ changes, names, barbershop }) {
   return (
     <details className="ar-vl-words">
-      <summary className="ar-note">Voice leading: {voiceLeadingSummaryWords(voiceLeadingSummary(changes))}</summary>
+      <summary className="ar-note">Voice leading, {smoothnessWords(changes, { crossingsAreStyle: barbershop })}</summary>
       <ol className="ar-vl-list">
-        {changes.map((c, k) => <li key={k} className={c.warnings.length ? "ar-vl-warned" : undefined}>{changeWords(c, names)}</li>)}
+        {changes.map((c, k) => <li key={k} className={c.warnings.some((w) => w.kind !== "crossing" || !barbershop) ? "ar-vl-warned" : undefined}>{changeWords(c, names)}</li>)}
       </ol>
     </details>
   );
 }
+
+// Unused here but kept exported for the CLI's docs and tests that read them.
+export { LANGUAGES, DEFAULT_SETTINGS, layerOf };

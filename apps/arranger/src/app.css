@@ -1,7 +1,7 @@
 /* Consort (formerly the Arranger): tokens only (packages/ui/DESIGN.md). */
 body { margin: 0; background: var(--es-bg); }
-.ar-app { max-width: 1100px; margin: 0 auto; padding: var(--es-space-4); display: grid; gap: var(--es-space-4); }
-.ar-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--es-space-4); flex-wrap: wrap; }
+.ar-app { max-width: 1440px; margin: 0 auto; padding: var(--es-space-3) var(--es-space-4); display: grid; gap: var(--es-space-3); box-sizing: border-box; }
+.ar-head { display: flex; align-items: center; gap: var(--es-space-3); flex-wrap: wrap; }
 .ar-title { margin: 0; font-size: var(--es-text-xl); color: var(--es-fg); }
 .ar-sub { margin: var(--es-space-1) 0 0; color: var(--es-fg-2); max-width: 60ch; }
 .ar-step { display: grid; gap: var(--es-space-3); }
@@ -52,8 +52,8 @@ body { margin: 0; background: var(--es-bg); }
 .ar-trace li:hover { background: var(--es-bg-sunken); }
 .ar-trace li.ar-current { background: var(--es-bg-sunken); outline: 1px solid var(--es-accent); }
 .ar-trace strong { color: var(--es-fg); font-weight: 600; }
-@media (max-width: 700px) {
-  .ar-app { padding: var(--es-space-3) 16px; }
+@media (max-width: 699px) {
+  .ar-app { padding: var(--es-space-2) 12px calc(var(--es-touch-target) + var(--es-space-4)); }
   .ar-trace li { grid-template-columns: 1fr; }
 }
 /* Why each suggested chord: the chord, the melody's notes on it, then the reasons, one chord per item */
@@ -136,3 +136,143 @@ details.ar-note ul { margin: var(--es-space-1) 0 0; padding-left: 1.2em; }
 .ar-grid-sel { fill: var(--es-accent); fill-opacity: 0.08; stroke: var(--es-accent); stroke-width: 2; vector-effect: non-scaling-stroke; pointer-events: none; }
 .ar-grid-wrap:focus-visible { outline: 2px solid var(--es-focus-ring); outline-offset: 2px; }
 .ar-sel-hint { margin: var(--es-space-1) 0 0; }
+
+/* ── The workspace (docs/CONSORT_DESIGN_ANSWERS.md §5, §8) ──
+   Wide (≥1100): the Tune strip and the stage on the left, the layers in a column on the right.
+   Medium (700–1099): one column, the layers as an accordion under the stage.
+   Narrow (<700): one column, the layers in a sheet opened from the tab bar at the bottom. */
+.ar-brand { margin: 0; font-size: var(--es-text-lg); color: var(--es-fg); margin-right: auto; }
+.ar-transport { display: flex; align-items: center; gap: var(--es-space-2); flex-wrap: wrap; }
+.ar-tempo input { width: 4.5rem; }
+.ar-inline { display: inline-flex; align-items: center; gap: var(--es-space-1); }
+.ar-work { display: grid; gap: var(--es-space-3); align-items: start; min-width: 0; }
+.ar-main { display: grid; gap: var(--es-space-3); min-width: 0; }
+.ar-w-wide .ar-work { grid-template-columns: minmax(0, 1fr) minmax(320px, 380px); }
+.ar-w-wide .ar-layers { position: sticky; top: var(--es-space-2); max-height: calc(100vh - var(--es-space-4)); overflow-y: auto; }
+.ar-layers { display: grid; gap: var(--es-space-2); min-width: 0; }
+.ar-status { position: sticky; bottom: 0; background: var(--es-bg); border-top: 1px solid var(--es-border-soft); padding: var(--es-space-1) 0; min-height: 1.5em; }
+.ar-status:empty { display: none; }
+
+/* The Tune strip: what you brought, and the chords as heard */
+.ar-tune { display: grid; gap: var(--es-space-2); }
+.ar-tune-head { display: flex; align-items: center; gap: var(--es-space-2); flex-wrap: wrap; }
+.ar-tune-head h2 { margin: 0; }
+.ar-tune-title { color: var(--es-fg); margin-right: auto; }
+.ar-tune-actions { align-items: center; }
+.ar-bars input { width: 100%; box-sizing: border-box; }
+.ar-heard { margin: 0; color: var(--es-fg-2); font-size: var(--es-text-sm); overflow-wrap: anywhere; }
+.ar-heard-label { color: var(--es-fg-muted); font-family: var(--es-font-sans); margin-right: var(--es-space-1); }
+.ar-heard-changed { color: var(--es-fg); }
+.ar-mark { font-size: 0.7em; color: var(--es-accent); margin-left: 1px; }
+
+/* The stage */
+.ar-stage { display: grid; gap: var(--es-space-2); min-width: 0; }
+.ar-stage-head { display: flex; align-items: baseline; gap: var(--es-space-2); flex-wrap: wrap; }
+.ar-stage-head h2 { margin: 0; }
+.ar-stage-tools { align-items: center; }
+.ar-stage-tools .ar-legend { margin-left: auto; }
+.ar-lineage { display: flex; flex-wrap: wrap; align-items: center; gap: var(--es-space-1); font-size: var(--es-text-sm); }
+.ar-lineage-step { font: inherit; color: var(--es-fg-2); background: transparent; border: 1px solid transparent; border-radius: var(--es-radius-sm);
+  min-height: 28px; padding: 0 var(--es-space-2); cursor: pointer; }
+.ar-lineage-step:hover:not(:disabled) { border-color: var(--es-border); color: var(--es-fg); }
+.ar-lineage-step[aria-current="step"] { border-color: var(--es-accent); color: var(--es-fg); }
+.ar-lineage-step:disabled { cursor: default; }
+.ar-lineage-step:focus-visible { outline: 2px solid var(--es-focus-ring); outline-offset: var(--es-focus-offset); }
+.ar-lineage-kind { color: var(--es-fg-muted); }
+.ar-lineage-arrow, .ar-stale-mark { color: var(--es-fg-muted); }
+.ar-headline { flex: 1 1 14rem; color: var(--es-fg); font-size: var(--es-text-sm); }
+.ar-version:focus-visible { outline: 2px solid var(--es-focus-ring); outline-offset: var(--es-focus-offset); }
+.ar-stale { border-style: dashed; }
+.ar-dim { opacity: 0.6; transition: opacity var(--es-motion-fast, 120ms); }
+.ar-teaches { color: var(--es-fg-muted); font-weight: normal; }
+.ar-pick:not(:disabled) .ar-teaches { color: inherit; opacity: 0.75; }
+.ar-held { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--es-space-1); font-size: var(--es-text-sm); color: var(--es-fg-2); }
+.ar-compare { padding: var(--es-space-2); border-left: 2px solid var(--es-accent); background: var(--es-bg-sunken); border-radius: var(--es-radius-sm); }
+.ar-empty { padding: var(--es-space-4) 0; }
+.ar-stepper { align-items: center; justify-content: center; }
+.ar-stepper .es-btn { min-width: var(--es-touch-target); min-height: var(--es-touch-target); }
+.ar-meters { margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: var(--es-space-1) var(--es-space-3); }
+.ar-meter { display: grid; grid-template-columns: 5.5rem 1fr; align-items: center; gap: var(--es-space-1); font-size: var(--es-text-xs); }
+.ar-meter dt { color: var(--es-fg-muted); }
+.ar-meter dd { margin: 0; display: grid; gap: 2px; }
+.ar-meter-bar { position: relative; height: 6px; background: var(--es-bg-sunken); border-radius: 3px; overflow: visible; }
+.ar-meter-fill { position: absolute; inset: 0 auto 0 0; background: var(--es-fg-2); border-radius: 3px; }
+.ar-meter-target { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--es-accent); }
+.ar-meter-text { color: var(--es-fg-2); }
+.ar-trace-groups { display: grid; gap: var(--es-space-1); }
+.ar-trace-group > summary { cursor: pointer; font-size: var(--es-text-sm); color: var(--es-fg-2); padding: var(--es-space-1) 0; }
+.ar-trace-group > summary strong { color: var(--es-fg); }
+.ar-vl-words summary { cursor: pointer; }
+
+/* Menus in the header: the profile, Keep, the host */
+.ar-profile { display: flex; align-items: flex-end; gap: var(--es-space-2); }
+.ar-profile .ar-field { grid-auto-flow: column; align-items: center; }
+.ar-menu { position: relative; }
+.ar-menu > summary { list-style: none; cursor: pointer; }
+.ar-menu > summary::-webkit-details-marker { display: none; }
+.ar-menu-panel { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; width: min(28rem, calc(100vw - 24px)); max-height: 75vh; overflow-y: auto;
+  background: var(--es-bg-raised); border: 1px solid var(--es-border); border-radius: var(--es-radius-md); box-shadow: var(--es-shadow);
+  padding: var(--es-space-3); display: grid; gap: var(--es-space-3); box-sizing: border-box; }
+.ar-profile .ar-menu-panel { left: 0; right: auto; }
+.ar-keep-group { display: flex; flex-wrap: wrap; gap: var(--es-space-1); align-items: center; }
+.ar-keep-group h3 { margin: 0; flex-basis: 100%; }
+.ar-keep-group .ar-note { flex-basis: 100%; }
+.ar-changed { color: var(--es-accent); font-size: var(--es-text-xs); white-space: nowrap; }
+
+/* The layers */
+.ar-layer { border: 1px solid var(--es-border); border-radius: var(--es-radius-md); background: var(--es-bg-raised); min-width: 0; }
+.ar-layer-head { display: flex; align-items: center; gap: var(--es-space-1); padding-right: var(--es-space-2); }
+.ar-layer-title { flex: 1; min-width: 0; display: grid; gap: 2px; text-align: start; font: inherit; color: inherit; background: transparent; border: 0;
+  padding: var(--es-space-2) var(--es-space-3); min-height: var(--es-touch-target); cursor: pointer; border-radius: var(--es-radius-md); }
+.ar-layer-title:focus-visible { outline: 2px solid var(--es-focus-ring); outline-offset: -2px; }
+.ar-layer-title .es-eyebrow::before { content: "▸ "; }
+.ar-layer-open .ar-layer-title .es-eyebrow::before { content: "▾ "; }
+.ar-layer-summary { color: var(--es-fg-2); font-size: var(--es-text-sm); overflow: hidden; text-overflow: ellipsis; }
+.ar-layer:not(.ar-layer-open) .ar-layer-summary { white-space: nowrap; }
+.ar-revert { min-width: 28px; }
+.ar-layer-body { padding: 0 var(--es-space-3) var(--es-space-3); display: grid; gap: var(--es-space-2); }
+.ar-depth { border-top: 1px solid var(--es-border-soft); padding-top: var(--es-space-2); }
+.ar-depth > summary { cursor: pointer; color: var(--es-fg-2); font-size: var(--es-text-sm); min-height: 24px; }
+.ar-depth-body { display: grid; gap: var(--es-space-2); margin-top: var(--es-space-2); }
+.ar-effect { margin: 0; font-size: var(--es-text-sm); color: var(--es-fg); background: var(--es-bg-sunken); border-radius: var(--es-radius-sm); padding: var(--es-space-1) var(--es-space-2); }
+.ar-amounts { display: grid; gap: var(--es-space-1); }
+.ar-amount { display: grid; grid-template-columns: minmax(7rem, 1fr) auto; align-items: center; gap: var(--es-space-1) var(--es-space-2); font-size: var(--es-text-sm); color: var(--es-fg); }
+.ar-amount-note { grid-column: 1 / -1; color: var(--es-fg-muted); font-size: var(--es-text-xs); }
+.ar-mixes { align-items: center; }
+.ar-zones { display: flex; justify-content: space-between; font-size: var(--es-text-xs); color: var(--es-fg-muted); width: 11rem; max-width: 100%; }
+.ar-part-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--es-space-1); }
+.ar-part-row { display: grid; grid-template-columns: auto minmax(3.5rem, 1fr) minmax(0, 9rem) auto auto; align-items: center; gap: var(--es-space-1) var(--es-space-2); }
+.ar-part-row.ar-silent { opacity: 0.6; }
+.ar-part-row .ar-part-name { min-width: 0; }
+.ar-part-row .ar-plays { min-height: 0; }
+.ar-part-row .ar-ms { margin-left: 0; grid-column: 5; }
+.ar-part-role { width: 100%; min-width: 0; }
+span.ar-part-role { grid-column: 3 / 5; text-align: end; }
+.ar-pitch select { width: 5.5rem; }
+
+/* Narrow: the tab bar and the sheet it opens */
+.ar-w-narrow .ar-layers { display: none; }
+.ar-w-narrow .ar-layers.ar-sheet-open { display: grid; position: fixed; left: 0; right: 0; bottom: var(--es-touch-target); z-index: 30; max-height: 70vh; overflow-y: auto;
+  background: var(--es-bg); border-top: 1px solid var(--es-border); box-shadow: var(--es-shadow); padding: var(--es-space-2) 12px; }
+.ar-w-narrow .ar-layers.ar-sheet-open .ar-layer:not(.ar-layer-open) { display: none; }
+.ar-sheet-close { justify-self: end; }
+.ar-tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 31; display: grid; grid-template-columns: repeat(4, 1fr); background: var(--es-bg-raised); border-top: 1px solid var(--es-border); }
+.ar-tab { min-height: var(--es-touch-target); font: inherit; font-size: var(--es-text-sm); color: var(--es-fg-2); background: transparent; border: 0; cursor: pointer; }
+.ar-tab[aria-pressed="true"] { color: var(--es-fg); box-shadow: inset 0 2px 0 var(--es-accent); }
+.ar-tab:focus-visible { outline: 2px solid var(--es-focus-ring); outline-offset: -2px; }
+.ar-tab-dot { color: var(--es-accent); font-size: 0.7em; margin-left: 2px; vertical-align: super; }
+.ar-w-narrow .ar-status { bottom: var(--es-touch-target); }
+.ar-w-narrow .ar-grid { min-width: 520px; }
+.ar-w-narrow .ar-teaches { display: none; }
+/* Narrow and the plugin's compact window: the header on two rows, the Played switch left to the Feel layer. */
+.ar-w-narrow .ar-head { gap: var(--es-space-2); }
+.ar-w-narrow .ar-brand { font-size: var(--es-text-md); }
+.ar-w-narrow .ar-profile .ar-field > span:first-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.ar-w-narrow .ar-profile select { max-width: 11rem; }
+.ar-w-narrow .ar-transport .ar-played { display: none; }
+.ar-w-narrow .ar-transport select { max-width: 9rem; }
+.ar-layer-body > * { min-width: 0; }
+.ar-layer .es-control { max-width: 100%; box-sizing: border-box; }
+.ar-layer .ar-field > select.es-control { width: 100%; text-overflow: ellipsis; }
+/* Narrow: a menu opens as a panel across the window, whatever button opened it. */
+.ar-w-narrow .ar-menu-panel { position: fixed; left: 12px; right: 12px; top: var(--es-space-6); width: auto; max-height: calc(100vh - 2 * var(--es-space-6) - var(--es-touch-target)); }

@@ -53,8 +53,40 @@ export interface ColourEdit {
   to: string;
 }
 
-/** Why a colour that is on changed nothing: nothing it applies to, or the melody kept its changes out. */
-export interface ColourNote { colour: ColourId; applies: number; leftOut: number }
+/**
+ * Why a colour that is on changed nothing: nothing it applies to, the melody kept its changes out, or (below
+ * "everywhere") its amount let none of its chances through.
+ */
+export interface ColourNote { colour: ColourId; applies: number; leftOut: number; skipped: number }
+
+/** How much of each colour: 0 (off) to 1 (everywhere). The page's four stops are 0, ⅓, ⅔ and 1. */
+export type ColourAmounts = Partial<Record<string, number>>;
+
+/** The four stops of an amount, in words (docs/CONSORT_DESIGN_ANSWERS.md §3.2). */
+export const AMOUNT_STOPS: readonly { value: number; label: string }[] = [
+  { value: 0, label: "off" }, { value: 1 / 3, label: "a touch" }, { value: 2 / 3, label: "often" }, { value: 1, label: "everywhere" },
+];
+
+/** Amounts from a list of ids (each everywhere, as the colours were before amounts) or a map; unknown ids and zeros dropped. */
+export function colourAmounts(x: readonly string[] | ColourAmounts | undefined, ids: readonly string[] = COLOUR_IDS): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (Array.isArray(x)) { for (const id of x) if (ids.includes(id)) out[id] = 1; return out; }
+  if (!x || typeof x !== "object") return out;
+  for (const id of ids) {
+    const v = Number((x as ColourAmounts)[id]);
+    if (Number.isFinite(v) && v > 0) out[id] = Math.min(1, v);
+  }
+  return out;
+}
+
+/** A chance in [0, 1) for one opportunity of one colour: the same seed, colour and place give the same chance. */
+export function colourChance(seed: number, colour: string, place: number): number {
+  let h = (seed >>> 0) ^ Math.imul(place + 1, 0x9e3779b1);
+  for (let i = 0; i < colour.length; i++) h = Math.imul(h ^ colour.charCodeAt(i), 0x01000193);
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
 
 export interface ColourOptions {
   tonicPc?: number;
@@ -104,8 +136,9 @@ function rng(seed: number): () => number {
  * held chords), then substitutes, modal, mediants, constant structure, augmented. `notes` says, for each colour
  * on that changed nothing, how often it applied and how often the melody kept its change out.
  */
-export function colourFrames(input: readonly Frame[], ids: readonly string[] | undefined, opts: ColourOptions = {}): { frames: Frame[]; edits: ColourEdit[]; notes: ColourNote[] } {
-  const on = new Set(ids ?? []);
+export function colourFrames(input: readonly Frame[], ids: readonly string[] | ColourAmounts | undefined, opts: ColourOptions = {}): { frames: Frame[]; edits: ColourEdit[]; notes: ColourNote[] } {
+  const amounts = colourAmounts(ids);
+  const on = new Set(Object.keys(amounts));
   if (!on.size || !input.length) return { frames: input.map((f) => ({ ...f })), edits: [], notes: [] };
   const tonic = opts.tonicPc ?? 0, mode = opts.mode ?? "major";
   const acc = opts.accidentals ?? (mode === "major" && SHARP_KEYS.has(tonic) ? "sharp" : "flat");
@@ -116,8 +149,16 @@ export function colourFrames(input: readonly Frame[], ids: readonly string[] | u
   const rand = rng(opts.seed ?? 1);
   let frames = input.map((f) => ({ ...f }));
   const edits: { frame: Frame; colour: ColourId; from: string }[] = [];
-  const tally: Partial<Record<ColourId, { applies: number; leftOut: number }>> = {};
-  const count = (c: ColourId, k: "applies" | "leftOut") => { const t = (tally[c] ??= { applies: 0, leftOut: 0 }); t[k]++; };
+  const tally: Partial<Record<ColourId, { applies: number; leftOut: number; skipped: number }>> = {};
+  const count = (c: ColourId, k: "applies" | "leftOut" | "skipped") => { const t = (tally[c] ??= { applies: 0, leftOut: 0, skipped: 0 }); t[k]++; };
+  /** Whether this colour takes this chance (a place: the frame, or the held run, it would change), at its amount. */
+  const seed = opts.seed ?? 1;
+  const takes = (c: ColourId, place: number) => {
+    const a = amounts[c] ?? 0;
+    if (a >= 1 || colourChance(seed, c, place) < a) return true;
+    count(c, "skipped");
+    return false;
+  };
 
   /** The melody's notes of a beat or more inside a span all fit the chord. */
   const melodyFits = (start: number, end: number, c: Chord) =>
@@ -160,12 +201,14 @@ export function colourFrames(input: readonly Frame[], ids: readonly string[] | u
       if (!next) continue;
       const v = make(next.chord.rootPc + 7, "dom7", accOf(next.chord.rootPc + 7));
       if (dist(frames[j]!.chord.rootPc, next.chord.rootPc) === 5 && isDominant(frames[j]!.chord)) continue;   // already its dominant
+      if (!takes("approach", j)) continue;
       swap(j, v, "approach") || swap(j, make(next.chord.rootPc + 1, "dom7", accOf(next.chord.rootPc + 1)), "approach", true);
     }
   }
   if (on.has("octatonic")) {
     for (const [i, j] of runs) {
       if (j - i < 2 || !isDominant(frames[i]!.chord)) continue;
+      if (!takes("octatonic", i)) continue;
       const r = frames[i]!.chord.rootPc;
       for (let k = i + 1; k <= j; k++) if (frames[k]!.chord.symbol === frames[i]!.chord.symbol) swap(k, make(r + 3 * (k - i), "dom7", accOf(r + 3 * (k - i))), "octatonic");
     }
@@ -183,7 +226,7 @@ export function colourFrames(input: readonly Frame[], ids: readonly string[] | u
       // The alternate bars: every other one from the second, still holding the run's chord.
       const alt = [] as number[];
       for (let k = i + 1; k <= j; k += 2) if (frames[k]!.chord.symbol === base.symbol) alt.push(k);
-      if (!alt.length) continue;
+      if (!alt.length || !takes("alternate", i)) continue;
       count("alternate", "applies");
       // The second chord: fits the most of those bars' melody, in the key first, then the list's order.
       let best: Chord | null = null, bestScore = -Infinity;
@@ -201,6 +244,7 @@ export function colourFrames(input: readonly Frame[], ids: readonly string[] | u
     frames.forEach((f, i) => {
       const next = frames[i + 1];
       if (!next || !isDominant(f.chord) || dist(f.chord.rootPc, next.chord.rootPc) !== 5) return;
+      if (!takes("substitute", i)) return;
       const k = [6, 3, 9][Math.floor(rand() * 3)]!;   // a tritone mostly first; minor thirds otherwise
       swap(i, make(f.chord.rootPc + k, "dom7", accOf(f.chord.rootPc + k)), "substitute") || swap(i, make(f.chord.rootPc + 6, "dom7", accOf(f.chord.rootPc + 6)), "substitute", true);
     });
@@ -208,6 +252,8 @@ export function colourFrames(input: readonly Frame[], ids: readonly string[] | u
   if (on.has("modal")) {
     frames.forEach((f, i) => {
       const deg = dist(tonic, f.chord.rootPc);
+      const fitsModal = (mode === "major" && deg === 5 && isMajor(f.chord)) || (mode === "minor" && deg === 5 && isMinor(f.chord));
+      if (!fitsModal || !takes("modal", i)) return;
       if (mode === "major" && deg === 5 && isMajor(f.chord)) swap(i, make(tonic + 2, "maj", accOf(tonic + 2)), "modal");
       if (mode === "minor" && deg === 5 && isMinor(f.chord)) swap(i, make(f.chord.rootPc, "maj", accOf(f.chord.rootPc)), "modal");
     });
@@ -218,11 +264,14 @@ export function colourFrames(input: readonly Frame[], ids: readonly string[] | u
       if (!prev) return;
       const d = dist(prev.chord.rootPc, f.chord.rootPc);
       if (![3, 4, 8, 9].includes(d)) return;
-      if (isMajor(prev.chord) && isMinor(f.chord)) swap(i, make(f.chord.rootPc, "maj", accOf(f.chord.rootPc)), "mediant");
+      if (isMajor(prev.chord) && isMinor(f.chord) && takes("mediant", i)) swap(i, make(f.chord.rootPc, "maj", accOf(f.chord.rootPc)), "mediant");
     });
   }
   if (on.has("constant")) {
-    frames.forEach((f, i) => swap(i, make(f.chord.rootPc, "maj", accOf(f.chord.rootPc)), "constant"));
+    frames.forEach((f, i) => {
+      const c = make(f.chord.rootPc, "maj", accOf(f.chord.rootPc));
+      if (c.symbol !== f.chord.symbol && takes("constant", i)) swap(i, c, "constant");
+    });
   }
   if (on.has("augmented")) {
     const out: Frame[] = [];
@@ -231,7 +280,7 @@ export function colourFrames(input: readonly Frame[], ids: readonly string[] | u
       const d = next ? dist(f.chord.rootPc, next.chord.rootPc) : -1;
       const len = f.end - f.start;
       const goes = next && isMajor(f.chord) && !isDominant(f.chord) && (d === 5 || (d === 9 && isMinor(next.chord)));
-      if (goes && len >= 2 * tpb) {
+      if (goes && len >= 2 * tpb && takes("augmented", i)) {
         const mid = f.start + Math.round(len / 2 / tpb) * tpb;
         const aug = make(f.chord.rootPc, "aug", accOf(f.chord.rootPc));
         count("augmented", "applies");
@@ -253,6 +302,16 @@ export function colourFrames(input: readonly Frame[], ids: readonly string[] | u
     .filter((e) => e.index >= 0)
     .sort((a, b) => a.index - b.index);
   const notes = [...on].filter((c): c is ColourId => COLOUR_IDS.includes(c as ColourId) && !result.some((e) => e.colour === c))
-    .map((c) => ({ colour: c, applies: tally[c]?.applies ?? 0, leftOut: tally[c]?.leftOut ?? 0 }));
+    .map((c) => ({ colour: c, applies: tally[c]?.applies ?? 0, leftOut: tally[c]?.leftOut ?? 0, skipped: tally[c]?.skipped ?? 0 }));
   return { frames, edits: result, notes };
+}
+
+/**
+ * What each colour would change in these chords on its own, everywhere: how many chords. The page lists the
+ * colours that find something first (docs/CONSORT_DESIGN_ANSWERS.md §3.2).
+ */
+export function colourReach(input: readonly Frame[], opts: ColourOptions = {}): Record<ColourId, number> {
+  const out = {} as Record<ColourId, number>;
+  for (const id of COLOUR_IDS) out[id] = colourFrames(input, { [id]: 1 }, opts).edits.length;
+  return out;
 }

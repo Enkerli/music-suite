@@ -7,7 +7,7 @@
 import { parseLeadsheet, realizeLeadsheet, intervalsAbove, mod12, parseChordSymbol } from "@enkerli/theory";
 import { createMultiTrackSMF, type MidiNote } from "@enkerli/midi";
 import { candidatesFor, categorize, TECHNIQUES, type Candidate, type CandidateOptions, type Chord, type NoteContext } from "./candidates.js";
-import { jitter, recordChoice, rng, type PreferenceModel } from "./preference.js";
+import { jitter, recordChoice, rng, trySeed, type PreferenceModel } from "./preference.js";
 import { SAX_SOLI, leadIndex, sectionStyle, type Part } from "./section.js";
 import { spiceTransition } from "./spices.js";
 import { defaultWeights, search, pathFeatures, transitionFeatures, satbTransition, shapeTransition, dot, addInto, type Weights, type Transition } from "./search.js";
@@ -344,7 +344,12 @@ export interface ArrangeVersion {
   /** What this version leaned toward, in words. */
   lean: string;
   result: ArrangeResult;
+  /** How to make this version again with other settings: its try (0: the taste itself) and the technique it leaned toward. */
+  recipe: VersionRecipe;
 }
+
+/** A version's recipe: the try it came from (its jitter, seeded by the batch's seed and this number) and its lean. */
+export interface VersionRecipe { k: number; lean: string | null }
 
 /**
  * Several distinct arrangements of one line: the first with the given
@@ -354,12 +359,25 @@ export interface ArrangeVersion {
  */
 export function arrangeVersions(
   melody: readonly MelodyNote[], frames: readonly Frame[],
-  opts: ArrangeOptions & { count?: number; seed?: number } = {},
+  opts: ArrangeOptions & { count?: number; seed?: number; recipes?: readonly VersionRecipe[] } = {},
 ): ArrangeVersion[] {
   const count = Math.max(1, opts.count ?? 3);
   const base = { ...defaultWeights(), ...(opts.weights ?? {}) };
-  const rand = rng(opts.seed ?? 1);
-  const versions: ArrangeVersion[] = [{ index: 0, lean: "the current taste", result: arrange(melody, frames, { ...opts, weights: base }) }];
+  const seed = opts.seed ?? 1;
+  /** One try: the taste itself (k 0, no lean), or its weights jittered by the try's own seed and leaning toward a technique. */
+  const make = (k: number, lean: string | null) => {
+    if (!lean) return arrange(melody, frames, { ...opts, weights: base });
+    const w = jitter(base, rng(trySeed(seed, k)));
+    for (const b of ["short", "mid", "long"]) w[`tech:${lean}@${b}`] = (w[`tech:${lean}@${b}`] ?? 0) - 1.5;
+    return arrange(melody, frames, { ...opts, weights: w });
+  };
+  // Made again: each version from its recipe, so "Version 2" stays version 2 (docs/CONSORT_DESIGN_ANSWERS.md §2).
+  if (opts.recipes?.length) {
+    return opts.recipes.map((r, index) => ({
+      index, lean: r.lean ? `leaning toward ${r.lean}` : "the current taste", result: make(r.k, r.lean), recipe: { k: r.k, lean: r.lean },
+    }));
+  }
+  const versions: ArrangeVersion[] = [{ index: 0, lean: "the current taste", result: make(0, null), recipe: { k: 0, lean: null } }];
   const differs = (r: ArrangeResult) => versions.every((v) => {
     const a = v.result.trace.notes, b = r.trace.notes;
     const diff = a.filter((t, i) => t.notes.join() !== b[i]!.notes.join()).length;
@@ -368,12 +386,10 @@ export function arrangeVersions(
   // Lean only toward techniques this line can actually use.
   const used = new Set(versions[0]!.result.candidates.flat().map((c) => c.technique));
   const leanable = TECHNIQUES.filter((t) => used.has(t) && !t.startsWith("approach-") && t !== "unison" && t !== "bb-passing" && t !== "soli-passing");
-  for (let tries = 0; versions.length < count && tries < 24; tries++) {
-    const w = jitter(base, rand);
-    const t = leanable[Math.floor(rand() * leanable.length)]!;
-    for (const b of ["short", "mid", "long"]) w[`tech:${t}@${b}`] = (w[`tech:${t}@${b}`] ?? 0) - 1.5;
-    const r = arrange(melody, frames, { ...opts, weights: w });
-    if (differs(r)) versions.push({ index: versions.length, lean: `leaning toward ${t}`, result: r });
+  for (let k = 1; versions.length < count && k <= 24 && leanable.length; k++) {
+    const t = leanable[Math.floor(rng(trySeed(seed, -k))() * leanable.length)]!;
+    const r = make(k, t);
+    if (differs(r)) versions.push({ index: versions.length, lean: `leaning toward ${t}`, result: r, recipe: { k, lean: t } });
   }
   return versions;
 }

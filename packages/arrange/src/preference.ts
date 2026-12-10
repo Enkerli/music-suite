@@ -112,6 +112,17 @@ export function rng(seed: number): () => number {
   };
 }
 
+/**
+ * A seed for one try of a batch: the batch's seed and the try's number mixed, so each version can be made
+ * again on its own (the same jitter, whatever the other versions did, docs/CONSORT_DESIGN_ANSWERS.md §2).
+ */
+export function trySeed(seed: number, k: number): number {
+  let h = (seed >>> 0) ^ Math.imul(k + 1, 0x9e3779b1);
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  return (h ^ (h >>> 16)) >>> 0;
+}
+
 /** Weights jittered multiplicatively (log-normal, spread `amount`): a different but related taste. */
 export function jitter(w: Record<string, number>, rand: () => number, amount = 0.6): Record<string, number> {
   const out: Record<string, number> = {};

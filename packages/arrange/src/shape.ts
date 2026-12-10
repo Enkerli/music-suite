@@ -94,5 +94,45 @@ export function shapeCandidateOptions(c: ShapeControls): { triads?: boolean } {
   return (c.tension ?? 0.5) < 0.5 ? { triads: true } : {};
 }
 
+/**
+ * Tension's three zones (docs/CONSORT_DESIGN_ANSWERS.md §3.3): consonant below 0.25 (triads stay triads,
+ * parts hold under passing notes), jazz to 0.75 (0.5: as the taste has it), out above.
+ */
+export type TensionZone = "consonant" | "jazz" | "out";
+export const tensionZone = (t: number): TensionZone => (t < 0.25 ? "consonant" : t > 0.75 ? "out" : "jazz");
+
+/** Whether the parts spell chords plainly at this tension: in the consonant zone. */
+export const tensionPlain = (t: number) => t < 0.25;
+
+/**
+ * A version in one sentence, from its measures (docs/CONSORT_DESIGN_ANSWERS.md §7.1): texture first, then
+ * motion, then a notable fact. No numbers: they stay in the meters.
+ *   extras.techniques: the trace's count per voicing technique; extras.planed: the share of moves planed;
+ *   extras.roles: what parts do besides being voiced ("the bari walks").
+ */
+export function shapeHeadline(s: Shape, extras: { techniques?: Record<string, number>; planed?: number; roles?: readonly string[] } = {}): string {
+  const tech = Object.entries(extras.techniques ?? {}).sort((a, b) => b[1] - a[1]);
+  const total = tech.reduce((n, [, k]) => n + k, 0) || 1;
+  const top = tech[0];
+  const TECH: Record<string, string> = {
+    close: "close", drop2: "drop 2", drop3: "drop 3", drop24: "drop 2 and 4", spread: "spread", quartal: "fourths",
+    five: "five-note", augmented: "augmented triads", fifths: "open fifths", "upper-triad": "upper-structure triads",
+    "satb-root": "root position", "bb-root": "barbershop chords", "bb-dominant": "barbershop sevenths",
+  };
+  // Texture: calm or tense, and the voicing that rules.
+  const texture = s.outsideChord < 0.04 ? "Calm" : s.outsideChord > 0.18 ? "Tense" : "Coloured";
+  const voicing = top && top[1] / total >= 0.5 && TECH[top[0]] ? ` and ${TECH[top[0]]}` : "";
+  // Motion: with the tune, against it, or held.
+  const motion = s.held > 0.45 ? "the parts holding while the tune moves"
+    : s.withLead > 0.7 ? "the parts moving with the tune"
+    : s.withLead < 0.4 ? "lines of their own, the lower parts moving against the tune"
+    : "the parts moving with the tune and against it";
+  const notable: string[] = [];
+  if (s.resting > 0.25) notable.push("parts rest often");
+  if ((extras.planed ?? 0) > 0.3) notable.push("blocks planed");
+  for (const r of extras.roles ?? []) notable.push(r);
+  return `${texture}${voicing}: ${motion}${notable.length ? `; ${notable.join("; ")}` : ""}.`;
+}
+
 /** Whether the shape controls ask for held notes to be tied. */
 export const shapeTies = (c: ShapeControls) => (c.holds ?? 0) > 0;

@@ -31,7 +31,7 @@ import { createMultiTrackSMF, type MidiNote } from "@enkerli/midi";
 import type { Chord } from "./candidates.js";
 import type { Part } from "./section.js";
 import { dot, addInto, type Weights } from "./search.js";
-import { jitter, recordChoice, rng, type PreferenceModel } from "./preference.js";
+import { jitter, recordChoice, rng, trySeed, type PreferenceModel } from "./preference.js";
 
 export const COUNTER_ENGINE = "counterpoint";
 export const COUNTER_ENGINE_VERSION = "0.1.0";
@@ -530,7 +530,11 @@ export function counterpointSmf(r: CounterResult, spans: readonly Span[], opts: 
 
 // ─── Versions and learning ───────────────────────────────────────────────────
 
-export interface CounterVersion { index: number; lean: string; result: CounterResult }
+export interface CounterVersion {
+  index: number; lean: string; result: CounterResult;
+  /** How to make it again with other settings: its try and its lean (an index into the leans; -1 for the taste itself). */
+  recipe: { k: number; lean: number };
+}
 
 const LEANS: { lean: string; w: Weights }[] = [
   { lean: "more motion", w: { idle: 0.6, together: -0.15 } },
@@ -544,12 +548,24 @@ const LEANS: { lean: string; w: Weights }[] = [
 
 /** Several distinct versions: the current taste first, then leaning ones. */
 export function counterVersions(
-  melody: readonly Note[], spans: readonly Span[], opts: CounterOptions & { count?: number; seed?: number } = {},
+  melody: readonly Note[], spans: readonly Span[],
+  opts: CounterOptions & { count?: number; seed?: number; recipes?: readonly { k: number; lean: number }[] } = {},
 ): CounterVersion[] {
   const count = Math.max(1, opts.count ?? 3);
   const base = { ...defaultCounterWeights(), ...(opts.weights ?? {}) };
-  const rand = rng(opts.seed ?? 1);
-  const versions: CounterVersion[] = [{ index: 0, lean: "the current taste", result: counterpoint(melody, spans, { ...opts, weights: base }) }];
+  const seed = opts.seed ?? 1;
+  const make = (k: number, li: number) => {
+    if (li < 0) return counterpoint(melody, spans, { ...opts, weights: base });
+    const w = jitter(base, rng(trySeed(seed, k)));
+    const l = LEANS[li]!;
+    for (const key in l.w) w[key] = (w[key] ?? 0) + l.w[key]!;
+    return counterpoint(melody, spans, { ...opts, weights: w });
+  };
+  const leanWords = (li: number) => (li < 0 ? "the current taste" : `leaning toward ${LEANS[li]!.lean}`);
+  if (opts.recipes?.length) {
+    return opts.recipes.map((r, index) => ({ index, lean: leanWords(r.lean), result: make(r.k, r.lean), recipe: { k: r.k, lean: r.lean } }));
+  }
+  const versions: CounterVersion[] = [{ index: 0, lean: leanWords(-1), result: make(0, -1), recipe: { k: 0, lean: -1 } }];
   const key = (r: CounterResult) => r.parts.slice(1).map((p) => p.notes.map((n) => `${n.startTick}:${n.pitch}`).join(" "));
   const differs = (r: CounterResult) => versions.every((v) => {
     const a = key(v.result), b = key(r);
@@ -557,12 +573,10 @@ export function counterVersions(
     const diff = sb.filter((x) => !sa.has(x)).length;
     return diff >= Math.max(1, Math.ceil(sb.length / 5));
   });
-  for (let tries = 0; versions.length < count && tries < 24; tries++) {
-    const w = jitter(base, rand);
-    const l = LEANS[Math.floor(rand() * LEANS.length)]!;
-    for (const k in l.w) w[k] = (w[k] ?? 0) + l.w[k]!;
-    const r = counterpoint(melody, spans, { ...opts, weights: w });
-    if (differs(r)) versions.push({ index: versions.length, lean: `leaning toward ${l.lean}`, result: r });
+  for (let k = 1; versions.length < count && k <= 24; k++) {
+    const li = Math.floor(rng(trySeed(seed, -k))() * LEANS.length);
+    const r = make(k, li);
+    if (differs(r)) versions.push({ index: versions.length, lean: leanWords(li), result: r, recipe: { k, lean: li } });
   }
   return versions;
 }
