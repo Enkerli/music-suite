@@ -148,7 +148,7 @@ and at the plug-in's 480 × 600, found these, now changed:
   moves (a slider dragged) is one step. Note edits keep their own undo; a session opened clears the history.
 - **The key a tune is in stays its key** (P1.5): a key given in the file (K:Edor) keeps its tonic; only
   the mode is read from the notes. When the melody also fits another centre (Drowsy Maggie ends on D), the
-  chord stage offers it: "The notes also fit D mixolydian. [Use it]". Dorian, Mixolydian, Lydian and
+  chord stage offers it: "The notes also fit D mixolydian, centred on D. [Use D mixolydian]". Dorian, Mixolydian, Lydian and
   Phrygian are in the Mode menu, and the key reads "E dorian" everywhere.
 - **The tune keeps its name** (P1.6): picking chords no longer turns Drowsy Maggie into "Your chords";
   the title, the lineage and a saved session keep it.
