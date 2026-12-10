@@ -57,7 +57,7 @@ import {
   TEXTURES, HarmonyLayer, SectionLayer, TextureLayer, FeelLayer, MelodySettings, ProfileMenu, PlayedSwitch, SynthVVoices, COLOUR_MARK, COLOUR_SHORT,
 } from "./SettingsPanel.jsx";
 import { Lineage, Meters, HeldBadge, Trace } from "./Stage.jsx";
-import { headlineOf, metersOf, measuresOf, compareWords, roleLines } from "./words.js";
+import { headlineOf, metersOf, measuresOf, compareWords, roleLines, batchHeadlines } from "./words.js";
 
 // One page, two homes. In a browser it plays through Web Audio and downloads files. Inside the Consort
 // plugin (plugins/consort-dpf) the same page plays through the host instead: the chosen version loops with
@@ -300,7 +300,12 @@ export default function App() {
   const [abcQuery, setAbcQuery] = useState("");
   const [abcPick, setAbcPick] = useState(null);
   // The layers open (wide: any; medium: one at a time; narrow: the one in the sheet), the stage's compare and why.
-  const [openLayers, setOpenLayers] = useState({ harmony: false, section: true, texture: true, feel: false });
+  const [openLayers, setOpenLayers] = useState({ harmony: false, section: false, texture: true, feel: false });
+  /** The layers the person opened or closed: theirs for the session; the others follow the stage (UX test P2.4). */
+  const userLayers = useRef(new Set());
+  /** The card last focused, by stage: with the one playing, it carries the one primary This one (P2.4). */
+  const [focusCard, setFocusCard] = useState({});
+  const melodyFold = useRef(null);
   const [sheetLayer, setSheetLayer] = useState(null);
   // Escape closes the narrow layer sheet (UX test P2.6), unless a menu is open (its own Escape comes first).
   useEffect(() => {
@@ -1229,11 +1234,17 @@ export default function App() {
 
   // Each version in words and meters (§6.2, §7.1): from the arrangement as voiced, with the roles its parts play.
   const roleWords = roleLines(section, settings.roles[sectionId]);
-  const cards = useMemo(() => aVersions.map((v, i) => {
-    if (lines || !frames.length) return { headline: v.lean, shape: null };
-    const { shape } = measuresOf(v.result, frames);
-    return { headline: headlineOf(v.result, frames, roleWords), shape, meanSemis: vl[i] ? voiceLeadingSummary(vl[i]).meanSemis : undefined };
-  }), [aVersions, frames, lines, vl, stable(roleWords)]); // eslint-disable-line react-hooks/exhaustive-deps
+  const cards = useMemo(() => {
+    const cs = aVersions.map((v, i) => {
+      if (lines || !frames.length) return { headline: v.lean, shape: null };
+      const { shape } = measuresOf(v.result, frames);
+      return { headline: headlineOf(v.result, frames, roleWords), shape, meanSemis: vl[i] ? voiceLeadingSummary(vl[i]).meanSemis : undefined,
+        techniques: v.result.trace?.summary?.techniques };
+    });
+    if (lines || !frames.length) return cs;
+    const heads = batchHeadlines(cs);
+    return cs.map((c, i) => ({ ...c, headline: heads[i] }));
+  }, [aVersions, frames, lines, vl, stable(roleWords)]); // eslint-disable-line react-hooks/exhaustive-deps
   /** The Texture slider's targets, as ticks on the meters: what the person asked for. */
   const targets = {
     ...(settings.shape.independence > 0 && { with: Math.max(0, 0.75 - settings.shape.independence * 0.5) }),
@@ -1417,8 +1428,30 @@ export default function App() {
 
   // ── Layers: wide, any open; medium, one at a time; narrow, the one in the sheet ──
   const toggleLayer = (id) => {
+    userLayers.current.add(id);
     if (width === "narrow") { setSheetLayer((x) => (x === id ? null : id)); return; }
     setOpenLayers((o) => (width === "medium" ? { harmony: false, section: false, texture: false, feel: false, [id]: !o[id] } : { ...o, [id]: !o[id] }));
+  };
+  // The layer that acts on what is being chosen opens: chords → Harmony, an arrangement → Texture; choosing
+  // melodies opens the melody writing fold. A layer the person opened or closed stays as they left it.
+  useEffect(() => {
+    if (width === "narrow") return;
+    if (onStage === "melody" && melodyFold.current) melodyFold.current.open = true;
+    const want = { harmony: onStage === "chords", section: false, texture: onStage === "arrangement", feel: false };
+    setOpenLayers((o) => {
+      if (width === "medium" && userLayers.current.size) return o;
+      const n = { ...want };
+      for (const id of userLayers.current) n[id] = o[id];
+      return Object.keys(n).every((k) => !!n[k] === !!o[k]) ? o : n;
+    });
+  }, [onStage, width]);
+  /** Which card's This one is the primary button: the one playing, else the one focused, else the first not chosen. */
+  const primaryCard = (prefix, count, picked) => {
+    const p = typeof playing === "string" && playing.startsWith(prefix) ? Number(playing.slice(1)) : NaN;
+    if (Number.isInteger(p) && p !== picked) return p;
+    const f = focusCard[prefix];
+    if (f !== undefined && f < count && f !== picked) return f;
+    return picked === 0 ? (count > 1 ? 1 : -1) : 0;
   };
   const layerProps = (id) => ({
     id, open: width === "narrow" ? sheetLayer === id : !!openLayers[id], onToggle: () => toggleLayer(id),
@@ -1623,7 +1656,7 @@ export default function App() {
                 <ul>{sheet.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>
               </details>
             )}
-            <details className="ar-depth">
+            <details className="ar-depth" ref={melodyFold}>
               <summary>Melody writing (for the next melodies)</summary>
               <div className="ar-depth-body"><MelodySettings settings={settings} edit={edit} inPlugin={inPlugin} /></div>
             </details>
@@ -1682,12 +1715,12 @@ export default function App() {
                 </p>
                 <ol className="ar-versions">
                   {cVersions.map((v, i) => visible(i) && (
-                    <li key={i} className={`ar-version${cPick === i ? " ar-picked" : ""}`} tabIndex={0} data-card={i} aria-label={`Chords ${LETTER(i)}`}>
+                    <li key={i} className={`ar-version${cPick === i ? " ar-picked" : ""}`} tabIndex={0} data-card={i} onFocus={() => setFocusCard((f) => (f.c === i ? f : { ...f, c: i }))} aria-label={`Chords ${LETTER(i)}`}>
                       <div className="ar-version-head">
                         <span className="es-num">{LETTER(i)}</span>
                         <span className="ar-headline">{v.lean}</span>
                         <button type="button" className="es-btn es-small" onClick={() => toggle(`c${i}`, cLine.notes, v.suggestion.frames)} aria-pressed={playing === `c${i}`}>{playing === `c${i}` ? "Stop" : "Play"}</button>
-                        <PickButton picked={cPick === i} teaches={!cLearned && cVersions.length > 1} taste="chord" count={chordModel.choices} onPick={() => pickChords(i)} label="These chords" />
+                        <PickButton picked={cPick === i} teaches={!cLearned && cVersions.length > 1} taste="chord" count={chordModel.choices} onPick={() => pickChords(i)} label="These chords" primary={primaryCard("c", cVersions.length, cPick) === i} />
                       </div>
                       <p className="ar-note ar-mono">{v.suggestion.leadsheet}</p>
                       <Grid parts={melodyAsPart(cLine.notes)} frames={v.suggestion.frames} height={110} degrees={degreesOf(melodyAsPart(cLine.notes), v.suggestion.frames)}
@@ -1715,12 +1748,12 @@ export default function App() {
                 <p className="ar-note">Melodies over the bars: play each, and pick one to hear it arranged. Your melody taste: {melodyModel.choices} pick{melodyModel.choices === 1 ? "" : "s"}.</p>
                 <ol className="ar-versions">
                   {mVersions.map((v, i) => visible(i) && (
-                    <li key={i} className={`ar-version${mPick === i ? " ar-picked" : ""}`} tabIndex={0} data-card={i} aria-label={`Melody ${LETTER(i)}`}>
+                    <li key={i} className={`ar-version${mPick === i ? " ar-picked" : ""}`} tabIndex={0} data-card={i} onFocus={() => setFocusCard((f) => (f.m === i ? f : { ...f, m: i }))} aria-label={`Melody ${LETTER(i)}`}>
                       <div className="ar-version-head">
                         <span className="es-num">{LETTER(i)}</span>
                         <span className="ar-headline">{v.melody.form !== "yours" ? `${v.melody.form} · ${v.melody.notes.length} notes` : v.lean}</span>
                         <button type="button" className="es-btn es-small" onClick={() => toggle(`m${i}`, v.melody.notes)} aria-pressed={playing === `m${i}`}>{playing === `m${i}` ? "Stop" : "Play"}</button>
-                        <PickButton picked={mPick === i} teaches={!mLearned && mVersions.length > 1} taste="melody" count={melodyModel.choices} onPick={() => pickMelody(i)} />
+                        <PickButton picked={mPick === i} teaches={!mLearned && mVersions.length > 1} taste="melody" count={melodyModel.choices} onPick={() => pickMelody(i)} primary={primaryCard("m", mVersions.length, mPick) === i} />
                       </div>
                       <Grid parts={melodyAsPart(v.melody.notes)} frames={frames} barTicks={bars.barTicks} pickup={sheet?.pickup ?? 0} height={110} spellKey={spellKey}
                         degrees={degreesOf(melodyAsPart(v.melody.notes), frames)} playId={`m${i}`} onSeek={seek}
@@ -1751,7 +1784,7 @@ export default function App() {
                     const card = cards[i] ?? {};
                     const meters = card.shape ? metersOf(card.shape, vl[i], targets) : null;
                     return (
-                      <li key={i} className={`ar-version${aPick === i ? " ar-picked" : ""}${v.stale ? " ar-stale" : ""}`} tabIndex={0} data-card={i} aria-label={`Version ${i + 1}: ${card.headline ?? ""}`}>
+                      <li key={i} className={`ar-version${aPick === i ? " ar-picked" : ""}${v.stale ? " ar-stale" : ""}`} tabIndex={0} data-card={i} onFocus={() => setFocusCard((f) => (f.a === i ? f : { ...f, a: i }))} aria-label={`Version ${i + 1}: ${card.headline ?? ""}`}>
                         <div className="ar-version-head">
                           <span className="es-num">{i + 1}</span>
                           <span className="ar-headline">{card.headline}</span>
@@ -1760,7 +1793,7 @@ export default function App() {
                               onChange={(e) => { const on = e.target.checked; setCompare((c) => ({ ...c, sel: on ? [...c.sel.filter((x) => x !== i), i].slice(-2) : c.sel.filter((x) => x !== i) })); }} /> compare</label>
                           )}
                           <button type="button" className="es-btn es-small" onClick={() => toggle(`a${i}`, allNotes(v.result))} aria-pressed={playing === `a${i}`}>{playing === `a${i}` ? "Stop" : "Play"}</button>
-                          <PickButton picked={aPick === i} teaches={!aLearned && aVersions.length > 1} taste={tasteName.arrangement} count={tasteOf.arrangement.choices} onPick={() => pickArrangement(i)} />
+                          <PickButton picked={aPick === i} teaches={!aLearned && aVersions.length > 1} taste={tasteName.arrangement} count={tasteOf.arrangement.choices} onPick={() => pickArrangement(i)} primary={primaryCard("a", shown.length, aPick) === i} />
                           <button type="button" className="es-btn es-small" aria-pressed={whyOpen === i} onClick={() => { setWhyOpen(whyOpen === i ? null : i); if (aPick !== i) setNote(null); }}>Why</button>
                           {!lines && frames.length > 0 && (
                             <button type="button" className="es-btn es-small" aria-pressed={editing === i} onClick={() => (editing === i ? setEditing(null) : openEdit(i, chordSel?.v === i ? chordSel.k : editFrame))}
@@ -1851,9 +1884,9 @@ export default function App() {
 }
 
 /** "This one", with the taste it teaches at the moment of choosing (§6.3). */
-function PickButton({ picked, teaches, taste, count, onPick, label = "This one" }) {
+function PickButton({ picked, teaches, taste, count, onPick, label = "This one", primary = false }) {
   return (
-    <button type="button" className={`es-btn es-small ar-pick${picked ? "" : " es-primary"}`} onClick={onPick} disabled={picked}
+    <button type="button" className={`es-btn es-small ar-pick${primary && !picked ? " es-primary" : ""}`} onClick={onPick} disabled={picked}
       title={teaches ? `Picking it teaches your ${taste} taste (${count} → ${count + 1} picks)` : undefined}>
       {picked ? "Chosen" : label}{teaches && !picked && <span className="ar-teaches"> · teaches your {taste} taste ({count} → {count + 1})</span>}
     </button>

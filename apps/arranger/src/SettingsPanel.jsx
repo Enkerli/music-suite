@@ -7,7 +7,8 @@
  * Every control here changes the versions on screen at once, with the same seeds (§2), except the melody
  * writing settings, which say "for the next melodies". The profile menu sits in the page's header.
  */
-import React, { useId, useState } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   SECTIONS, sectionStyle, leadIndex, ROLES, ROLE_WORDS, ROLE_LIBRARY, ROLE_MODES, FEELS, SPICES, CHORD_COLOURS, AMOUNT_STOPS, tensionZone, TENSION_WORDS,
 } from "@enkerli/arrange";
@@ -46,12 +47,34 @@ export const TEXTURES = {
  */
 export function Layer({ id, title, summary, changed, onRevert, open, onToggle, children, depth, depthLabel = "More", effect }) {
   const body = useId();
+  // The effect line shows under the control just changed for 6 s, then goes back to the layer's foot, and the
+  // title row's summary flashes (UX test P2.3): the feedback near its cause, wherever the column has scrolled.
+  const [near, setNear] = useState(null);
+  const [flash, setFlash] = useState(0);
+  const timer = useRef(null);
+  const touched = (e) => {
+    const c = e.target.closest?.(".ar-amount, .ar-slider, .ar-field, .ar-mixes, .ar-check");
+    if (!c || !effect || c.closest(".ar-effect, .ar-effect-near")) return;
+    setFlash((f) => f + 1);
+    setNear((n) => {
+      if (n?.anchor === c) return n;
+      n?.box.remove();
+      const box = document.createElement("div");
+      box.className = "ar-effect-near";
+      c.after(box);
+      return { anchor: c, box };
+    });
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setNear((n) => { n?.box.remove(); return null; }), 6000);
+  };
+  useEffect(() => () => { clearTimeout(timer.current); }, []);
+  useEffect(() => { if (!open) setNear((n) => { n?.box.remove(); return null; }); }, [open]);
   return (
     <section className={`ar-layer${open ? " ar-layer-open" : ""}`} aria-labelledby={`${body}-t`} data-layer={id}>
       <div className="ar-layer-head">
         <button type="button" id={`${body}-t`} className="ar-layer-title" aria-expanded={open} aria-controls={body} onClick={onToggle}>
           <span className="es-eyebrow">{title}</span>
-          <span className="ar-layer-summary">{summary}</span>
+          <span className={`ar-layer-summary${flash ? " ar-flash" : ""}`} key={flash}>{summary}</span>
         </button>
         {changed && (
           <>
@@ -62,7 +85,7 @@ export function Layer({ id, title, summary, changed, onRevert, open, onToggle, c
         )}
       </div>
       {open && (
-        <div id={body} className="ar-layer-body">
+        <div id={body} className="ar-layer-body" onChangeCapture={touched} onClickCapture={(e) => { if (e.target.closest?.("button")) touched(e); }}>
           {children}
           {depth && (
             <details className="ar-depth">
@@ -70,7 +93,8 @@ export function Layer({ id, title, summary, changed, onRevert, open, onToggle, c
               <div className="ar-depth-body">{depth}</div>
             </details>
           )}
-          {effect && <p className="ar-effect" aria-live="polite">{effect}</p>}
+          {effect && near && createPortal(<p className="ar-effect" aria-live="polite">{effect}</p>, near.box)}
+          {effect && !near && <p className="ar-effect" aria-live="polite">{effect}</p>}
         </div>
       )}
     </section>
@@ -88,17 +112,40 @@ function Slider({ label, value, min, max, step, onChange, show = (v) => v, value
   );
 }
 
-/** An amount in four stops (off · a touch · often · everywhere), as one menu. */
+/** The four stops' marks: short buttons, the words in their names and tooltips (UX test P2.2). */
+const STOP_MARKS = ["–", "◔", "◑", "●"];
+
+/**
+ * An amount in four stops (off · a touch · often · everywhere), all in view: one click, arrow keys move the
+ * stop (a radio group with one tab stop).
+ */
 export function AmountSelect({ label, value = 0, onChange, title, note }) {
-  const near = AMOUNT_STOPS.reduce((b, s) => (Math.abs(s.value - value) < Math.abs(b.value - value) ? s : b), AMOUNT_STOPS[0]);
+  const at = AMOUNT_STOPS.reduce((b, s, i) => (Math.abs(s.value - value) < Math.abs(AMOUNT_STOPS[b].value - value) ? i : b), 0);
+  const group = useRef(null);
+  const go = (i) => {
+    onChange(AMOUNT_STOPS[i].value);
+    requestAnimationFrame(() => group.current?.querySelectorAll("button")[i]?.focus());
+  };
+  const key = (e) => {
+    const d = e.key === "ArrowRight" || e.key === "ArrowUp" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowDown" ? -1 : 0;
+    if (e.key === "Home" || e.key === "End") { e.preventDefault(); go(e.key === "Home" ? 0 : AMOUNT_STOPS.length - 1); return; }
+    if (!d) return;
+    e.preventDefault();
+    go(Math.max(0, Math.min(AMOUNT_STOPS.length - 1, at + d)));
+  };
   return (
-    <label className="ar-amount" title={title}>
+    <div className="ar-amount" title={title}>
       <span className="ar-amount-name">{label}</span>
-      <select className="es-control" value={near.label} onChange={(e) => onChange(AMOUNT_STOPS.find((s) => s.label === e.target.value).value)}>
-        {AMOUNT_STOPS.map((s) => <option key={s.label} value={s.label}>{s.label}</option>)}
-      </select>
+      <span className="ar-stops" role="radiogroup" aria-label={label} ref={group} onKeyDown={key}>
+        {AMOUNT_STOPS.map((s, i) => (
+          <button key={s.label} type="button" role="radio" aria-checked={i === at} tabIndex={i === at ? 0 : -1}
+            className="es-btn es-small ar-stop" aria-label={s.label} title={`${label}: ${s.label}`} onClick={() => go(i)}>
+            <span aria-hidden="true" className="ar-stop-mark">{STOP_MARKS[i]}</span><span aria-hidden="true" className="ar-stop-word">{s.label}</span>
+          </button>
+        ))}
+      </span>
       {note && <span className="ar-amount-note">{note}</span>}
-    </label>
+    </div>
   );
 }
 
@@ -183,7 +230,8 @@ export function HarmonyLayer({ settings, edit, edits, notes, reach, offer, layer
           <button key={k} type="button" className="es-btn es-small" title={m.about} aria-pressed={sameColours(amounts, m.colours)}
             onClick={() => edit((s) => { s.chordColours = { ...m.colours }; })}>{m.name}</button>
         ))}
-        {on.length > 0 && <button type="button" className="es-btn es-small" onClick={() => edit((s) => { s.chordColours = {}; })}>No colours</button>}
+        <button type="button" className="es-btn es-small" aria-pressed={!on.length} onClick={() => edit((s) => { s.chordColours = {}; })}>No colours</button>
+        {on.length > 0 && !Object.values(MIXES).some((m) => sameColours(amounts, m.colours)) && <span className="ar-note ar-mix-custom">custom</span>}
       </div>
       <div className="ar-amounts">{shown.length ? shown.map(row) : <p className="ar-note">No colour finds anything to change in these chords: see More colours for what each looks for.</p>}</div>
     </Layer>

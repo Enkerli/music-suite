@@ -295,3 +295,21 @@ summary.es-btn::-webkit-details-marker { display: none; }
 .ar-w-narrow .ar-taste, .ar-w-narrow .ar-lead-shift { display: none; }
 .ar-w-narrow .ar-tune-head { flex-wrap: wrap; row-gap: var(--es-space-1); }
 .ar-w-narrow .ar-tune-head .ar-tune-title { flex: 1 1 auto; }
+
+/* Amounts in four stops, all in view (UX test P2.2): one joined row of short buttons; the words at wide width. */
+.ar-stops { display: inline-flex; }
+.ar-stop { min-width: 30px; padding-inline: 6px; border-radius: 0; margin-left: -1px; }
+.ar-stop:first-child { border-radius: var(--es-radius-sm, 4px) 0 0 var(--es-radius-sm, 4px); margin-left: 0; }
+.ar-stop:last-child { border-radius: 0 var(--es-radius-sm, 4px) var(--es-radius-sm, 4px) 0; }
+.ar-stop[aria-checked="true"] { position: relative; z-index: 1; }
+.ar-stop-word { display: none; }
+.ar-w-wide .ar-stop-mark { display: none; }
+.ar-w-wide .ar-stop-word { display: inline; }
+.ar-w-wide .ar-amount { grid-template-columns: minmax(6rem, 1fr) auto; }
+.ar-mix-custom { align-self: center; font-style: italic; }
+/* The effect line beside the control just moved (P2.3), and the layer's summary flashing as it changes. */
+.ar-effect-near { grid-column: 1 / -1; }
+.ar-effect-near .ar-effect { margin: var(--es-space-1) 0; padding: var(--es-space-1) var(--es-space-2); border-left: 3px solid var(--es-accent); background: var(--es-bg-sunken, var(--es-bg)); }
+@keyframes ar-flash { from { background: color-mix(in srgb, var(--es-accent) 25%, transparent); } to { background: transparent; } }
+.ar-layer-summary.ar-flash { animation: ar-flash 1.2s ease-out; border-radius: 3px; }
+@media (prefers-reduced-motion: reduce) { .ar-layer-summary.ar-flash { animation: none; } }

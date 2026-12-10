@@ -166,8 +166,20 @@ and at the plug-in's 480 × 600, found these, now changed:
 - The modal language's label in the Language menu is shorter: "the tune's own mode, its triads only, the
   double tonic".
 
-Still open from the test: an `<Amount>` segmented control in place of the colour menus (P2.2), the
-effect line beside its control (P2.3), layers that follow the stage (P2.4's first half), headlines that
-differ within a batch (P2.5), and most of P3. Its questions, with the defaults taken: keys named "E
-dorian", church modes in the Mode menu; undo covers settings only; Before/After is Alex's call; the grids
-stay as they are for now.
+- **Amounts in four stops, all in view** (P2.2): every colour, spice, planing and pedal is a row of four
+  buttons (– ◔ ◑ ●, the words at wide width and in their names and tooltips), a radio group the arrow
+  keys move. The mixes show which is in force, or "custom".
+- **The effect line by its cause** (P2.3): it shows under the control just changed for 6 s, then goes back
+  to the layer's foot; the layer's summary flashes as it changes.
+- **The layers follow the stage** (P2.4): choosing chords opens Harmony, an arrangement Texture, melodies
+  the melody writing fold; the others show their summary. A layer the person opens or closes stays as they
+  left it for the session. One This one per stage is the primary button: the card playing, else the one
+  focused, else the first not chosen.
+- **Headlines that tell a batch apart** (P2.5): each version leads with the measure where it is furthest
+  from the rest ("The most independent, 60% of moves with the tune. Jazzy: …"), each lead used once; when
+  two still match, the main voicing is added. A version in the middle on every measure keeps its plain
+  headline.
+
+Still open from the test: most of P3, and the checks of §5 (a Playwright smoke test). Its questions, with
+the defaults taken: keys named "E dorian", church modes in the Mode menu; undo covers settings only;
+Before/After is Alex's call; the grids stay as they are for now.

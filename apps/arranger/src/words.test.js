@@ -26,3 +26,24 @@ describe("the why in words", () => {
     expect(metersOf(shape(), null).length).toBe(3);
   });
 });
+
+describe("headlines that tell a batch apart", () => {
+  it("leads each version with what sets it apart, each lead once", async () => {
+    const { batchHeadlines } = await import("./words.js");
+    const shape = (withLead, outsideChord) => ({ withLead, outsideChord, resting: 0, held: 0.5 });
+    const same = "Jazzy: the parts holding while the tune moves.";
+    const h = batchHeadlines([
+      { headline: same, shape: shape(0.77, 0.1), meanSemis: 2.0 },
+      { headline: same, shape: shape(0.70, 0.1), meanSemis: 2.1 },
+      { headline: same, shape: shape(0.55, 0.1), meanSemis: 3.4 },
+    ]);
+    expect(new Set(h).size).toBe(3);
+    expect(h[2]).toMatch(/^(The most independent|Leaps the most)/);
+    expect(h[0]).toMatch(/^(Moves most with the tune|The smoothest)/);
+    expect(h.every((x) => x.endsWith(same))).toBe(true);
+  });
+  it("leaves a single version as it is", async () => {
+    const { batchHeadlines } = await import("./words.js");
+    expect(batchHeadlines([{ headline: "Plain.", shape: { withLead: 1 } }])).toEqual(["Plain."]);
+  });
+});
