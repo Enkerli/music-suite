@@ -42,7 +42,6 @@ body { margin: 0; background: var(--es-bg); }
 .ar-legend li { display: inline-flex; align-items: center; gap: var(--es-space-1); }
 .ar-ms { display: inline-flex; gap: 2px; margin-left: var(--es-space-1); }
 .ar-ms .es-btn { min-width: 1.6rem; padding: 0 0.3rem; }
-.ar-ms .es-btn[aria-pressed="true"] { background: var(--es-accent); border-color: var(--es-accent); color: var(--es-accent-fg); }
 .ar-legend li.ar-silent { opacity: 0.55; }
 .ar-swatch { width: 0.9rem; height: 0.9rem; border-radius: 3px; display: inline-block; }
 .ar-why summary { cursor: pointer; color: var(--es-fg); }
@@ -84,7 +83,7 @@ details.ar-note ul { margin: var(--es-space-1) 0 0; padding-left: 1.2em; }
 .ar-seg .es-btn:first-child { border-radius: var(--es-radius-sm) 0 0 var(--es-radius-sm); }
 .ar-seg .es-btn:last-child { border-radius: 0 var(--es-radius-sm) var(--es-radius-sm) 0; }
 .ar-seg .es-btn + .es-btn { margin-left: -1px; }
-.ar-seg .es-btn[aria-pressed="true"] { background: var(--es-accent); border-color: var(--es-accent); color: var(--es-accent-fg); position: relative; }
+.ar-seg .es-btn[aria-pressed="true"], .ar-seg .es-btn[aria-checked="true"] { position: relative; }
 .ar-field-label { font-size: var(--es-text-sm); color: var(--es-fg-2); }
 /* Degree lanes under the grids (Grid.jsx): chord tones muted, tensions plain, non-chord tones in the accent. */
 .ar-grid-deg { fill: var(--es-fg-muted); font-family: var(--es-font-mono); font-size: 10px; }
@@ -252,7 +251,7 @@ span.ar-part-role { grid-column: 3 / 5; text-align: end; }
 
 /* Narrow: the tab bar and the sheet it opens */
 .ar-w-narrow .ar-layers { display: none; }
-.ar-w-narrow .ar-layers.ar-sheet-open { display: grid; position: fixed; left: 0; right: 0; bottom: var(--es-touch-target); z-index: 30; max-height: 70vh; overflow-y: auto;
+.ar-w-narrow .ar-layers.ar-sheet-open { display: grid; position: fixed; left: 0; right: 0; bottom: var(--es-touch-target); z-index: 30; max-height: 45vh; overflow-y: auto;
   background: var(--es-bg); border-top: 1px solid var(--es-border); box-shadow: var(--es-shadow); padding: var(--es-space-2) 12px; }
 .ar-w-narrow .ar-layers.ar-sheet-open .ar-layer:not(.ar-layer-open) { display: none; }
 .ar-sheet-close { justify-self: end; }
@@ -276,3 +275,23 @@ span.ar-part-role { grid-column: 3 / 5; text-align: end; }
 .ar-layer .ar-field > select.es-control { width: 100%; text-overflow: ellipsis; }
 /* Narrow: a menu opens as a panel across the window, whatever button opened it. */
 .ar-w-narrow .ar-menu-panel { position: fixed; left: 12px; right: 12px; top: var(--es-space-6); width: auto; max-height: calc(100vh - 2 * var(--es-space-6) - var(--es-touch-target)); }
+
+/* A pressed view toggle says so in more than colour (DESIGN.md: no colour-only encoding). */
+.ar-stage-tools .es-btn[aria-pressed="true"]::before { content: "✓ "; }
+
+/* Narrow (the plugin's small window): the header is one row; tempo, Played, sound and theme behind ⋯ (UX test P1.8). */
+.ar-head-more { display: none; }
+.ar-w-narrow .ar-head-more { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; }
+.ar-w-narrow:not(.ar-head-open) .ar-head-extra { display: none; }
+.ar-abc-folded { align-items: center; gap: var(--es-space-2); margin: var(--es-space-2) 0 0; }
+.ar-undo { display: inline-flex; gap: var(--es-space-1); }
+.ar-status { display: flex; align-items: center; gap: var(--es-space-2); justify-content: space-between; }
+.ar-status .ar-note { margin: 0; }
+/* The ⋯ buttons: a square with the glyph centred (UX test P3); summaries centre their labels like buttons. */
+.ar-dots, .ar-head-more { width: 32px; padding: 0; display: inline-flex; align-items: center; justify-content: center; line-height: 1; }
+summary.es-btn { display: inline-flex; align-items: center; list-style: none; }
+summary.es-btn::-webkit-details-marker { display: none; }
+/* Narrow: the stage's first card comes first (P1.8); the keys hint and the lead's octave note are for wider windows. */
+.ar-w-narrow .ar-taste, .ar-w-narrow .ar-lead-shift { display: none; }
+.ar-w-narrow .ar-tune-head { flex-wrap: wrap; row-gap: var(--es-space-1); }
+.ar-w-narrow .ar-tune-head .ar-tune-title { flex: 1 1 auto; }

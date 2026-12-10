@@ -72,18 +72,25 @@ export const STYLES: readonly Style[] = ["plain", "modal", "functional", "contem
  * A tune's mode, read from its notes. "Major, open 7th" and "minor, open 6th" are gapped tunes that never
  * sound that degree (or sound both forms): either chord fits them. "Minor, raised 7th" is harmonic minor.
  */
-export type ModeName = "ionian" | "mixolydian" | "major, open 7th" | "dorian" | "aeolian" | "minor, open 6th" | "minor, raised 7th";
+export type ModeName = "ionian" | "mixolydian" | "lydian" | "major, open 7th" | "dorian" | "aeolian" | "phrygian" | "minor, open 6th" | "minor, raised 7th";
 /** Each mode's notes, in semitones above the tonic. */
 export const MODE_SCALES: Record<ModeName, readonly number[]> = {
   ionian: [0, 2, 4, 5, 7, 9, 11],
   mixolydian: [0, 2, 4, 5, 7, 9, 10],
+  lydian: [0, 2, 4, 6, 7, 9, 11],
   "major, open 7th": [0, 2, 4, 5, 7, 9, 10, 11],
   dorian: [0, 2, 3, 5, 7, 9, 10],
   aeolian: [0, 2, 3, 5, 7, 8, 10],
+  phrygian: [0, 1, 3, 5, 7, 8, 10],
   "minor, open 6th": [0, 2, 3, 5, 7, 8, 9, 10],
   "minor, raised 7th": [0, 2, 3, 5, 7, 8, 10, 11],
 };
-export interface ModalKey { key: Key; mode: ModeName }
+export interface ModalKey {
+  key: Key;
+  mode: ModeName;
+  /** Another reading the notes fit as well, centred on the last note (the page offers it, never takes it). */
+  also?: { key: Key; mode: ModeName };
+}
 
 export interface Key {
   /** The tonic's name, as chord symbols will spell it ("Eb", "F#"). */
@@ -148,6 +155,8 @@ export interface ChordSuggestion {
   key: Key;
   /** The mode the chords were chosen in (the modal style only). */
   modeName?: ModeName;
+  /** Another centre the melody's notes fit (the modal style, when the key was given): offered, not taken. */
+  alsoFits?: { key: Key; mode: ModeName };
   chords: SuggestedChord[];
   /** Bar notation ("C | Am7 Dm7 | G7 | C"), ready for `msuite arrange --chords`. */
   leadsheet: string;
@@ -290,9 +299,12 @@ export function estimateKey(melody: readonly MelodyNote[]): Key {
 }
 
 /**
- * The mode of a melody, from its notes (docs/CONSORT_IRISH.md). The tonic is the last note when it is one of
- * the three that sound longest (the last one counted four times), as in most trad tunes, else the given key's tonic (or the estimated one). The
- * mode comes from the 3rd, 6th and 7th above it: a form counts when it sounds at least twice as long as the other.
+ * The mode of a melody, from its notes (docs/CONSORT_IRISH.md). With a key given (the tune's own, from its
+ * file or the person), its tonic stays the tonic and only the mode is read; when the last note is another
+ * strong centre, that reading comes back as `also`, to offer. With no key, the tonic is the last note when it
+ * is one of the three that sound longest (the last one counted four times), as in most trad tunes, else the
+ * estimated key's. The mode comes from the 3rd, 6th and 7th above the tonic: a form counts when it sounds at
+ * least twice as long as the other.
  */
 export function estimateMode(melody: readonly MelodyNote[], given?: Key): ModalKey {
   const notes = monophonic(melody);
@@ -304,19 +316,30 @@ export function estimateMode(melody: readonly MelodyNote[], given?: Key): ModalK
   // the last note weighs four times its length here (as in estimateKey), only to decide the tonic
   const lw = w.map((x, pc) => x + (pc === last ? 3 * lastNote.durationTicks : 0));
   const top3 = [...lw.keys()].sort((a, b) => lw[b]! - lw[a]!).slice(0, 3);
-  const t = top3.includes(last) ? last : tonicPc(fallback.tonic);
   const total = w.reduce((a, b) => a + b, 0) || 1;
-  const s = (i: number) => w[mod12(t + i)]! / total;
-  const form = (a: number, b: number): "a" | "b" | "none" | "both" =>
-    s(a) + s(b) < 0.01 ? "none" : s(a) > 2 * s(b) ? "a" : s(b) > 2 * s(a) ? "b" : "both";
-  const third = form(4, 3), sixth = form(9, 8), seventh = form(11, 10);
-  const major = third === "a" || (third !== "b" && (third === "none" ? fallback.mode === "major" : s(4) >= s(3)));
-  let mode: ModeName;
-  if (major) mode = seventh === "a" ? "ionian" : seventh === "b" ? "mixolydian" : "major, open 7th";
-  else if (seventh === "a") mode = "minor, raised 7th";
-  else mode = sixth === "a" ? "dorian" : sixth === "b" ? "aeolian" : "minor, open 6th";
-  const keyMode: Mode = major ? "major" : "minor";
-  return { key: { tonic: (keyMode === "major" ? MAJOR_NAMES : MINOR_NAMES)[t]!, mode: keyMode }, mode };
+  const read = (t: number, hint: Mode): { key: Key; mode: ModeName } => {
+    const s = (i: number) => w[mod12(t + i)]! / total;
+    const form = (a: number, b: number): "a" | "b" | "none" | "both" =>
+      s(a) + s(b) < 0.01 ? "none" : s(a) > 2 * s(b) ? "a" : s(b) > 2 * s(a) ? "b" : "both";
+    const third = form(4, 3), sixth = form(9, 8), seventh = form(11, 10);
+    const major = third === "a" || (third !== "b" && (third === "none" ? hint === "major" : s(4) >= s(3)));
+    let mode: ModeName;
+    if (major) mode = seventh === "a" ? "ionian" : seventh === "b" ? "mixolydian" : "major, open 7th";
+    else if (seventh === "a") mode = "minor, raised 7th";
+    else mode = sixth === "a" ? "dorian" : sixth === "b" ? "aeolian" : "minor, open 6th";
+    const keyMode: Mode = major ? "major" : "minor";
+    return { key: { tonic: (keyMode === "major" ? MAJOR_NAMES : MINOR_NAMES)[t]!, mode: keyMode }, mode };
+  };
+  if (given) {
+    const t = tonicPc(given.tonic);
+    const mine = read(t, given.mode);
+    // the given tonic's name is kept (E, not a respelling)
+    const out: ModalKey = { key: { tonic: given.tonic, mode: mine.key.mode }, mode: mine.mode };
+    if (last !== t && top3.includes(last)) out.also = read(last, given.mode);
+    return out;
+  }
+  const t = top3.includes(last) ? last : tonicPc(fallback.tonic);
+  return read(t, fallback.mode);
 }
 
 /** The mode a key stands for when there is no melody to read one from: both forms of the uncertain degree. */
@@ -593,6 +616,7 @@ interface Model {
   roles: (s: number, c: number) => { pitch: number; role: Role; degree: string }[];
   melody: MelodyNote[];
   modeName?: ModeName;
+  alsoFits?: { key: Key; mode: ModeName };
 }
 
 function buildModel(melody: readonly MelodyNote[], opts: HarmonizeOptions): Model {
@@ -601,7 +625,8 @@ function buildModel(melody: readonly MelodyNote[], opts: HarmonizeOptions): Mode
   const style = opts.style ?? "contemporary";
   // In the modal style the notes say the tonic and the mode; a key signature often doesn't (a Mixolydian tune
   // written in the major key a fifth below, or ending on its 5th).
-  const modal = style === "modal" ? (opts.modeName ? { key: opts.key ?? estimateKey(mono), mode: opts.modeName } : estimateMode(mono, opts.key)) : null;
+  const modal: ModalKey | null = style === "modal"
+    ? (opts.modeName ? { key: opts.key ?? estimateKey(mono), mode: opts.modeName } : estimateMode(mono, opts.key)) : null;
   const key = modal?.key ?? opts.key ?? estimateKey(mono);
   const allow = style === "plain" ? (l: string) => isPlainLabel(l, key.mode)
     : modal ? (l: string) => isModalLabel(l, key.mode, modal.mode) : undefined;
@@ -628,7 +653,7 @@ function buildModel(melody: readonly MelodyNote[], opts: HarmonizeOptions): Mode
     pitch: sg.pitch, role: roleOf(mod12(sg.pitch), vocab.chords[ci]!, keyScale, tensions[ci]!),
     degree: degreeOf(sg.pitch, vocab.chords[ci]!),
   }));
-  return { vocab, fit, slotsPerBar: g.slotsPerBar, slotTicks: g.slotTicks, barTicks: g.barTicks, nSlots: g.slots.length, roles, melody: mono, ...(modal && { modeName: modal.mode }) };
+  return { vocab, fit, slotsPerBar: g.slotsPerBar, slotTicks: g.slotTicks, barTicks: g.barTicks, nSlots: g.slots.length, roles, melody: mono, ...(modal && { modeName: modal.mode }), ...(modal?.also && { alsoFits: modal.also }) };
 }
 
 /** The features of chord b arriving at slot s after chord a (a = -1 at the start). */
@@ -827,7 +852,7 @@ function suggestionOf(m: Model, path: number[], w: Record<string, number>): Chor
   });
   const features = pathFeatures(m, path);
   return {
-    key: m.vocab.key, ...(m.modeName && { modeName: m.modeName }), chords, leadsheet: leadsheetOf(m, path),
+    key: m.vocab.key, ...(m.modeName && { modeName: m.modeName }), ...(m.alsoFits && { alsoFits: m.alsoFits }), chords, leadsheet: leadsheetOf(m, path),
     frames: chords.map((c) => ({ start: c.start, end: c.end, chord: { symbol: c.symbol, rootPc: c.rootPc, pcs: [...c.pcs] } })),
     features, cost: dot(w, features), trace: explain(m, path, w),
   };

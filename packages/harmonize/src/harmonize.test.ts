@@ -245,8 +245,12 @@ describe("the modal language (docs/CONSORT_IRISH.md)", () => {
   it("reads the mode from the notes, not the key it is given", () => {
     expect(estimateMode(MIX, { tonic: "D", mode: "major" })).toEqual({ key: { tonic: "D", mode: "major" }, mode: "mixolydian" });
     expect(estimateMode(DOR)).toEqual({ key: { tonic: "E", mode: "minor" }, mode: "dorian" });
-    // a Mixolydian tune given as G major (its key signature): the last note, D, is the tonic
-    expect(estimateMode(MIX, { tonic: "G", mode: "major" }).key.tonic).toBe("D");
+    // a Mixolydian tune given as G major (its key signature): G stays the tonic, D Mixolydian is offered
+    const g = estimateMode(MIX, { tonic: "G", mode: "major" });
+    expect(g.key.tonic).toBe("G");
+    expect(g.also).toEqual({ key: { tonic: "D", mode: "major" }, mode: "mixolydian" });
+    // with no key, the last note is the tonic
+    expect(estimateMode(MIX).key.tonic).toBe("D");
   });
   it("keeps triads in the mode: ♭VII and no V in Mixolydian, IV major and no V in Dorian", () => {
     expect(isModalLabel("♭VII", "major", "mixolydian")).toBe(true);

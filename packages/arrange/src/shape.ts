@@ -100,6 +100,11 @@ export function shapeCandidateOptions(c: ShapeControls): { triads?: boolean } {
  */
 export type TensionZone = "consonant" | "jazz" | "out";
 export const tensionZone = (t: number): TensionZone => (t < 0.25 ? "consonant" : t > 0.75 ? "out" : "jazz");
+/**
+ * The one set of words for tension, on the slider, the headlines and the meters alike (Consort UX test P2.1):
+ * plain (triads, notes in the chord), jazzy (sixths, ninths, passing notes), tense (notes well outside).
+ */
+export const TENSION_WORDS: Record<TensionZone, string> = { consonant: "plain", jazz: "jazzy", out: "tense" };
 
 /** Whether the parts spell chords plainly at this tension: in the consonant zone. */
 export const tensionPlain = (t: number) => t < 0.25;
@@ -120,7 +125,9 @@ export function shapeHeadline(s: Shape, extras: { techniques?: Record<string, nu
     "satb-root": "root position", "bb-root": "barbershop chords", "bb-dominant": "barbershop sevenths",
   };
   // Texture: calm or tense, and the voicing that rules.
-  const texture = s.outsideChord < 0.04 ? "Calm" : s.outsideChord > 0.18 ? "Tense" : "Coloured";
+  const zone: TensionZone = s.outsideChord < 0.04 ? "consonant" : s.outsideChord > 0.18 ? "out" : "jazz";
+  const word = TENSION_WORDS[zone];
+  const texture = word.charAt(0).toUpperCase() + word.slice(1);
   const voicing = top && top[1] / total >= 0.5 && TECH[top[0]] ? ` and ${TECH[top[0]]}` : "";
   // Motion: with the tune, against it, or held.
   const motion = s.held > 0.45 ? "the parts holding while the tune moves"

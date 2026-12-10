@@ -9,7 +9,7 @@
  */
 import React, { useId, useState } from "react";
 import {
-  SECTIONS, sectionStyle, leadIndex, ROLES, ROLE_WORDS, ROLE_LIBRARY, ROLE_MODES, FEELS, SPICES, CHORD_COLOURS, AMOUNT_STOPS, tensionZone,
+  SECTIONS, sectionStyle, leadIndex, ROLES, ROLE_WORDS, ROLE_LIBRARY, ROLE_MODES, FEELS, SPICES, CHORD_COLOURS, AMOUNT_STOPS, tensionZone, TENSION_WORDS,
 } from "@enkerli/arrange";
 import { noteName, PART_COLORS } from "./Grid.jsx";
 import { TECHNIQUE_CHOICES, FORM_CHOICES, RHYTHM_CHOICES, SWING_PRESETS, DEFAULT_SETTINGS, LANGUAGES, SPELLINGS } from "./settings.js";
@@ -360,7 +360,7 @@ export function TextureLayer({ settings, edit, sectionId, lines, effect, layer }
   const sh = settings.shape, v = settings.voicing;
   const style = lines ? null : sectionStyle(SECTIONS[sectionId]);
   const soli = style === "soli";
-  const zone = tensionZone(sh.tension);
+  const zone = TENSION_WORDS[tensionZone(sh.tension)];
   const colourSpices = SPICES.filter((x) => x.id !== "pedal");
   const setSpice = (id, a) => edit((s) => { if (a > 0) s.spices[id] = a; else delete s.spices[id]; });
   const spicesOn = Object.entries(settings.spices).map(([id, a]) => `${SPICES.find((x) => x.id === id)?.name.toLowerCase()} ${AMOUNT_WORDS(a)}`);
@@ -426,15 +426,15 @@ export function TextureLayer({ settings, edit, sectionId, lines, effect, layer }
           <p className="ar-note">The taste you've taught still counts; these weigh on top of it.</p>
         </>
       )}>
-      <Slider label="Tension" value={sh.tension} min={0} max={1} step={0.05} show={(x) => `${tensionZone(x)} (${x.toFixed(2)})`}
+      <Slider label="Tension" value={sh.tension} min={0} max={1} step={0.05} show={(x) => `${TENSION_WORDS[tensionZone(x)]} (${x.toFixed(2)})`}
         valueText={`${zone}, ${sh.tension.toFixed(2)}`} onChange={(x) => edit((s) => { s.shape.tension = x; })}>
-        <span className="ar-zones" aria-hidden="true"><span>consonant</span><span>jazz</span><span>out</span></span>
+        <span className="ar-zones" aria-hidden="true"><span>plain</span><span>jazzy</span><span>tense</span></span>
       </Slider>
       <Slider label="Move against the melody" value={sh.independence} min={0} max={1} step={0.05} show={amountOff}
         onChange={(x) => edit((s) => { s.shape.independence = x; })} />
       {soli && <Slider label="Rests" value={sh.space} min={0} max={1} step={0.05} show={amountOff} onChange={(x) => edit((s) => { s.shape.space = x; })} />}
       <Slider label="Held notes" value={sh.holds} min={0} max={1} step={0.05} show={amountOff} onChange={(x) => edit((s) => { s.shape.holds = x; })} />
-      <Slider label="Smooth lines" value={v.smooth} min={0} max={3} step={0.25} show={(x) => `×${x}`} onChange={(x) => edit((s) => { s.voicing.smooth = x; })} />
+      <Slider label="Smooth lines" value={v.smooth} min={0} max={3} step={0.25} show={(x) => `${x < 1 ? "freer leaps" : x > 1 ? "smoother" : "as taught"} (×${x})`} onChange={(x) => edit((s) => { s.voicing.smooth = x; })} />
       {soli ? (
         <>
           <fieldset className="ar-fieldset ar-amounts-set">
@@ -626,7 +626,7 @@ export function ProfileMenu({ profiles, current, changed, onChoose, onSave, onDe
       </label>
       {changed.length > 0 && <span className="ar-changed" title={`Changed since: ${changed.join(", ")}`}><span aria-hidden="true">●</span> changed</span>}
       <details className="ar-menu">
-        <summary className="es-btn es-small" aria-label="Profile actions">⋯</summary>
+        <summary className="es-btn es-small ar-dots" aria-label="Profile actions">⋯</summary>
         <div className="ar-menu-panel">
           {cur && <p className="ar-note"><strong>{cur.name}</strong>{cur.about ? `: ${cur.about}` : ""} Sets {Object.keys(cur.layers).join(", ")}.</p>}
           {changed.length > 0 && <button type="button" className="es-btn es-small" onClick={onRevertAll}>Set {changed.join(", ")} back to {cur.name}</button>}
