@@ -63,6 +63,25 @@
   color: var(--es-accent-fg);
   border-color: var(--es-accent);
 }
+/* State that shows (DESIGN.md: visibility of state): a pressed toggle or a checked radio button looks
+   pressed in every app, and a disabled control looks unavailable. Apps may restyle either, never drop it. */
+.es-btn[aria-pressed="true"],
+.es-btn[aria-checked="true"] {
+  background: var(--es-accent);
+  color: var(--es-accent-fg);
+  border-color: var(--es-accent);
+}
+.es-btn:disabled,
+.es-control:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.es-btn:disabled:hover { background: var(--es-bg-raised); }
+.es-btn[aria-pressed="true"]:disabled:hover,
+.es-btn.es-primary:disabled:hover { background: var(--es-accent); }
+input[type="range"],
+input[type="checkbox"],
+input[type="radio"] { accent-color: var(--es-accent); }
 .es-btn.es-small {
   min-height: 32px;
   min-width: 32px;

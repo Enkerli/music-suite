@@ -41,7 +41,7 @@ export const noteName = (n) => `${NAMES[((n % 12) + 12) % 12]}${Math.floor(n / 1
  *           playId?: string, onSeek?: (tick:number, final:boolean)=>void,
  *           degrees?: ({degree,chordTone,nct,chord}|null)[][] }} props   (labelLine's, a list per part)
  */
-export default function Grid({ parts, frames, ticksPerBeat = 480, beatsPerBar = 4, barTicks, pickup = 0, height = 180, label, highlight = null, onPick, degrees, playId, onSeek, moves, span, spellKey, onChord, selected = null, onSelect, onOpen }) {
+export default function Grid({ parts, frames, ticksPerBeat = 480, beatsPerBar = 4, barTicks, pickup = 0, height = 180, label, highlight = null, onPick, degrees, playId, onSeek, moves, span, spellKey, onChord, selected = null, onSelect, onOpen, silent = [] }) {
   const all = parts.flatMap((p) => p.notes);
   if (!all.length) return null;
   const end = Math.max(frames[frames.length - 1]?.end ?? 0, ...all.map((n) => n.startTick + n.durationTicks));
@@ -121,7 +121,7 @@ export default function Grid({ parts, frames, ticksPerBeat = 480, beatsPerBar = 
           <rect
             key={`${pi}-${i}`}
             x={x(n.startTick)} y={y(n.pitch)} width={Math.max(3, x(n.startTick + n.durationTicks) - x(n.startTick) - 2)} height={Math.max(3, row - 1)}
-            rx={2} style={{ fill: PART_COLORS[pi % PART_COLORS.length] }} className={d?.nct ? "ar-grid-nct-note" : undefined}
+            rx={2} style={{ fill: PART_COLORS[pi % PART_COLORS.length], opacity: silent.includes(p.part?.name ?? p.name) ? 0.35 : undefined }} className={d?.nct ? "ar-grid-nct-note" : undefined}
             onClick={onPick ? () => onPick(n.startTick) : onChord ? (e) => { const k = frames.findIndex((f) => n.startTick >= f.start && n.startTick < f.end); if (k >= 0) chordClick(e, k); } : undefined}
           >
             <title>{`${p.name}: ${spell(n, p.notes)}${describe(d)}`}</title>

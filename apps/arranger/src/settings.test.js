@@ -100,3 +100,14 @@ describe("settings for the layers", () => {
     expect(sanitizePreferences({ versions: 40 }).versions).toBe(6);
   });
 });
+
+describe("what a change of settings did, in words", () => {
+  it("names the setting and both values, and counts the rest", async () => {
+    const { settingsChange } = await import("./settings.js");
+    const a = sanitizeSettings({}), b = sanitizeSettings({ shape: { tension: 0.6 } });
+    expect(settingsChange(a, b)).toBe("Tension 0.50 → 0.60");
+    expect(settingsChange(b, a)).toBe("Tension 0.60 → 0.50");
+    expect(settingsChange(a, sanitizeSettings({ shape: { tension: 0.6 }, language: "modal" }))).toMatch(/^Language contemporary → modal \(\+ 1 more\)$/);
+    expect(settingsChange(a, a)).toBe("nothing");
+  });
+});

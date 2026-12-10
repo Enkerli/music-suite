@@ -130,3 +130,56 @@ person's, kept apart from the session's settings.
 | 5. Built-in profiles | Seven first guesses, marked for tuning |
 | 6. Parameters for hosts | Not yet |
 | 7. Taste lean in words | Later |
+
+## The UX test of 2026-12-10, and what changed
+
+A walk through the page with two public-domain reels (Drowsy Maggie, K:Edor, and The Kesh, K:G), wide
+and at the plug-in's 480 × 600, found these, now changed:
+
+- **Pressed buttons look pressed** (P1.1): a pressed or checked `.es-btn` takes the accent colour
+  everywhere, and the stage's view toggles carry a ✓. Disabled buttons fade and say so with the cursor.
+  Sliders and checkboxes take the accent colour.
+- **The status line stays current** (P1.3): mute and solo, Compare, the Degrees and Voice leading views
+  and the lineage's stages each say what they did, and the line clears after 12 s rather than go stale.
+  A remake says what changed: "Tension 0.20 → 0.60. Remade versions 1–3: the same three, so you can
+  compare."
+- **Undo and redo for settings** (P1.4): ⌘Z / Ctrl+Z, ⇧⌘Z / Ctrl+Y (not while typing in a field), and
+  Undo and Redo buttons by the status line whose tooltips say what they undo. At most 50 steps; a burst of
+  moves (a slider dragged) is one step. Note edits keep their own undo; a session opened clears the history.
+- **The key a tune is in stays its key** (P1.5): a key given in the file (K:Edor) keeps its tonic; only
+  the mode is read from the notes. When the melody also fits another centre (Drowsy Maggie ends on D), the
+  chord stage offers it: "The notes also fit D mixolydian, centred on D. [Use D mixolydian]". Dorian, Mixolydian, Lydian and
+  Phrygian are in the Mode menu, and the key reads "E dorian" everywhere.
+- **The tune keeps its name** (P1.6): picking chords no longer turns Drowsy Maggie into "Your chords";
+  the title, the lineage and a saved session keep it.
+- **The Bars field says what to do** (P1.7): "Type bars (Dm7 | G7 | C), or make up chords", or, when
+  chord versions wait, "No chords yet: pick a set in Versions below".
+- **After a pick, the stage** (P1.8): the ABC list folds to one line ("Drowsy Maggie · from reels.abc ·
+  Change tune ▾") and the stage scrolls into view. Narrow, the header is one row (tempo, Played, sound,
+  Keep and theme behind ⋯), the Tune strip folds to its title once there are versions ("Edit tune ▾"),
+  and the first version's Play and This one sit above the fold (they were two screens down).
+- **One set of tension words** (P2.1): plain, jazzy, tense, on the slider, its zones, the headlines and
+  the effect line ("Coloured" is gone). Smooth lines says "freer leaps", "as taught" or "smoother".
+- **Card buttons** (P2.4): Play · This one · Why · Edit, with This one the primary button.
+- **The narrow sheet** (P2.6): at most 45% of the height; Escape closes it; its tabs carry `aria-expanded`.
+- **Muted parts look muted** (P2.7): their notes at 35% on every grid, and dimmed in the stage's legend.
+- The modal language's label in the Language menu is shorter: "the tune's own mode, its triads only, the
+  double tonic".
+
+- **Amounts in four stops, all in view** (P2.2): every colour, spice, planing and pedal is a row of four
+  buttons (– ◔ ◑ ●, the words at wide width and in their names and tooltips), a radio group the arrow
+  keys move. The mixes show which is in force, or "custom".
+- **The effect line by its cause** (P2.3): it shows under the control just changed for 6 s, then goes back
+  to the layer's foot; the layer's summary flashes as it changes.
+- **The layers follow the stage** (P2.4): choosing chords opens Harmony, an arrangement Texture, melodies
+  the melody writing fold; the others show their summary. A layer the person opens or closes stays as they
+  left it for the session. One This one per stage is the primary button: the card playing, else the one
+  focused, else the first not chosen.
+- **Headlines that tell a batch apart** (P2.5): each version leads with the measure where it is furthest
+  from the rest ("The most independent, 60% of moves with the tune. Jazzy: …"), each lead used once; when
+  two still match, the main voicing is added. A version in the middle on every measure keeps its plain
+  headline.
+
+Still open from the test: most of P3, and the checks of §5 (a Playwright smoke test). Its questions, with
+the defaults taken: keys named "E dorian", church modes in the Mode menu; undo covers settings only;
+Before/After is Alex's call; the grids stay as they are for now.

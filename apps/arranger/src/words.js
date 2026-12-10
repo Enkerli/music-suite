@@ -105,3 +105,55 @@ export function traceGroups(trace, bar, size = 4) {
   return groups;
 }
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+// ── Headlines that tell a batch apart (Consort UX test P2.5) ──
+// Each measure, the words for its two ends, a scale (what counts as a clear difference) and how to say a value.
+const SETS_APART = [
+  { get: (c) => c.shape?.withLead, scale: 0.15, high: "Moves most with the tune", low: "The most independent",
+    say: (v) => `${pc(v)} of moves with the tune` },
+  { get: (c) => c.shape?.outsideChord, scale: 0.06, high: "The most tense", low: "The plainest",
+    say: (v) => `${pc(v)} of notes outside the chord` },
+  { get: (c) => c.meanSemis, scale: 0.6, high: "Leaps the most", low: "The smoothest", say: (v) => `${v.toFixed(1)} semitones a move` },
+  { get: (c) => c.shape?.resting, scale: 0.08, high: "Rests the most", low: "Rests the least", say: (v) => `parts rest ${pc(v)}` },
+  { get: (c) => c.shape?.held, scale: 0.12, high: "Holds the most", low: "Holds the least", say: (v) => `${pc(v)} held` },
+];
+
+/**
+ * Headlines for a batch of versions, each leading with what sets it apart from the others: the measure where it
+ * is furthest from the rest, each lead used once ("The smoothest, 2.7 semitones a move. Jazzy: …"). When two
+ * full headlines still match, the main voicing is added. cards: [{ headline, shape, meanSemis?, techniques? }].
+ */
+export function batchHeadlines(cards) {
+  const out = cards.map((c) => c.headline ?? "");
+  if (cards.length < 2) return out;
+  const options = [];
+  cards.forEach((c, i) => {
+    SETS_APART.forEach((m, k) => {
+      const v = m.get(c);
+      const others = cards.filter((_, j) => j !== i).map(m.get).filter((x) => Number.isFinite(x));
+      if (!Number.isFinite(v) || !others.length) return;
+      const hi = v > Math.max(...others), lo = v < Math.min(...others);
+      if (!hi && !lo) return;
+      const gap = (hi ? v - Math.max(...others) : Math.min(...others) - v) / m.scale;
+      if (gap < 0.25) return;
+      options.push({ i, k, end: hi ? "high" : "low", gap, v });
+    });
+  });
+  options.sort((a, b) => b.gap - a.gap);
+  const done = new Set(), used = new Set();
+  for (const o of options) {
+    const lead = `${o.k}:${o.end}`;
+    if (done.has(o.i) || used.has(lead)) continue;
+    done.add(o.i); used.add(lead);
+    const m = SETS_APART[o.k];
+    out[o.i] = `${m[o.end]}, ${m.say(o.v)}. ${out[o.i]}`;
+  }
+  // Still the same words: add the voicing that rules each.
+  out.forEach((h, i) => {
+    if (out.some((x, j) => j !== i && x === h)) {
+      const t = topTechniques(cards[i].techniques)[0]?.[0];
+      if (t) out[i] = `${h.replace(/\.$/, "")}, in ${techWord(t)}.`;
+    }
+  });
+  return out;
+}

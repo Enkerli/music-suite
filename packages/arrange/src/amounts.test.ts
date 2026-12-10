@@ -98,9 +98,9 @@ describe("tension's zones, a version's headline, smoothness", () => {
   });
   it("a headline in words, no numbers", () => {
     const h = shapeHeadline({ outsideChord: 0.01, resting: 0, withLead: 0.8, held: 0.1, herd: 0.6 }, { techniques: { close: 9, drop2: 2 } });
-    expect(h).toBe("Calm and close: the parts moving with the tune.");
+    expect(h).toBe("Plain and close: the parts moving with the tune.");
     const h2 = shapeHeadline({ outsideChord: 0.1, resting: 0.33, withLead: 0.3, held: 0.1, herd: 0.2 }, { roles: ["the bari walks"] });
-    expect(h2).toMatch(/^Coloured: lines of their own.*parts rest often; the bari walks\.$/);
+    expect(h2).toMatch(/^Jazzy: lines of their own.*parts rest often; the bari walks\.$/);
     expect(h2).not.toMatch(/\d/);
   });
   it("smoothness: semitones a move", () => {

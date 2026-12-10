@@ -16,7 +16,7 @@ export const SECTION_IDS = ["sax-soli", "barbershop", "satb", "counter-below", "
 /** The harmonic languages (packages/harmonize, docs/CONSORT_DESIGN_ANSWERS.md §3.1). */
 export const LANGUAGES = {
   plain: "plain: trad chords, I IV V, ii, vi, no added notes",
-  modal: "modal trad: the tune's own mode (Mixolydian, Dorian…), its triads, the double tonic",
+  modal: "modal trad: the tune's own mode, its triads only, the double tonic",
   functional: "functional: the corpus's chords and moves",
   contemporary: "contemporary: colour chords, Lydian, roots moving freely",
 };
@@ -314,4 +314,32 @@ export function snapTick(tick, grid, tpb) {
   if (grid !== "triplets") return s;
   const t = Math.round(tick / (tpb / 3)) * (tpb / 3);
   return Math.abs(t - tick) < Math.abs(s - tick) ? t : s;
+}
+
+// ── What a change of settings did, in words (the undo buttons and the status line: UX test P1.4) ──
+const SETTING_WORDS = {
+  profile: "Profile", language: "Language", section: "Section", busy: "Busier lines", pad: "Chords under it", tuning: "Tuning",
+  "shape.tension": "Tension", "shape.space": "Rests", "shape.independence": "Move against the melody", "shape.holds": "Held notes",
+  "shape.planing": "Planing", "voicing.smooth": "Smooth lines", "voicing.spelling": "Chord spelling", "perform.on": "Played",
+  "perform.swing": "Swing", "perform.lilt": "Lilt",
+};
+const flat = (o, pre = "", out = {}) => {
+  for (const [k, v] of Object.entries(o ?? {})) {
+    const p = pre ? `${pre}.${k}` : k;
+    if (v && typeof v === "object" && !Array.isArray(v)) flat(v, p, out); else out[p] = v;
+  }
+  return out;
+};
+const said = (v) => (v === undefined || v === false || v === "" ? "off" : v === true ? "on" : typeof v === "number" ? (Number.isInteger(v) ? String(v) : v.toFixed(2)) : Array.isArray(v) ? v.join(", ") || "none" : String(v));
+const settingName = (p) => SETTING_WORDS[p]
+  ?? (p.startsWith("chordColours.") ? `Colour ${p.slice(13)}` : p.startsWith("spices.") ? `Spice ${p.slice(7)}`
+    : p.startsWith("mutes.") ? `Mute ${p.split(".").pop()}` : p.split(".").pop());
+/** What changes from settings `a` to `b`, in words: "Tension 0.20 → 0.60", "+ 2 more" when there are more. */
+export function settingsChange(a, b) {
+  const fa = flat(a), fb = flat(b);
+  const keys = [...new Set([...Object.keys(fa), ...Object.keys(fb)])].filter((k) => JSON.stringify(fa[k]) !== JSON.stringify(fb[k]));
+  if (!keys.length) return "nothing";
+  const first = keys.find((k) => SETTING_WORDS[k]) ?? keys[0];
+  const one = `${settingName(first)} ${said(fa[first])} → ${said(fb[first])}`;
+  return keys.length > 1 ? `${one} (+ ${keys.length - 1} more)` : one;
 }
