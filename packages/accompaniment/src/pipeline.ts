@@ -11,7 +11,7 @@
  *   rhythm replacement (optional, UPI) → bass adapter (frames) →
  *   articulation (optional) → SMF with the GLORIARP:v1 TRACE header.
  */
-import { parseLeadsheet, realizeLeadsheet } from "@enkerli/theory";
+import { framesFromLeadsheet } from "@enkerli/theory";
 import { createSMF, type MidiNote, type MidiMarker, type MidiController } from "@enkerli/midi";
 import { parseUPI, parsePolyUPI } from "@enkerli/upi";
 import type { AccompanimentPhrase, HarmonicFrame } from "./phrase.js";
@@ -35,28 +35,8 @@ export interface FramesOptions {
 
 /** Bar notation → contiguous harmonic frames (multi-chord bars split evenly). */
 export function framesFromProgression(progression: string, opts: FramesOptions): HarmonicFrame[] {
-  const prog = parseLeadsheet(progression, {
-    tonic: opts.tonic ?? "C",
-    mode: opts.mode ?? "major",
-  });
-  const realized = realizeLeadsheet(prog);
-  if (!realized.length || realized.every((bar) => !bar.length))
-    throw new Error("accompany: no chords parsed from the progression");
-  const beatsPerBar = prog.meta?.timeSig?.[0] ?? opts.beatsPerBar;
-  const barTicks = beatsPerBar * opts.ticksPerBeat;
-  const barCount = opts.bars ?? realized.length;
-  const frames: HarmonicFrame[] = [];
-  for (let bar = 0; bar < barCount; bar++) {
-    const chords = realized[bar % realized.length]!;
-    const span = barTicks / Math.max(1, chords.length);
-    chords.forEach((c, i) => {
-      frames.push({
-        start: bar * barTicks + i * span,
-        end: bar * barTicks + (i + 1) * span,
-        chord: { symbol: c.symbol, rootPc: c.rootPc, pcs: c.pcs },
-      });
-    });
-  }
+  const frames = framesFromLeadsheet(progression, opts);
+  if (!frames.length) throw new Error("accompany: no chords parsed from the progression");
   return frames;
 }
 
