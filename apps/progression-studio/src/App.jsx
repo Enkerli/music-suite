@@ -8,7 +8,7 @@ import { loadLibrary, saveLibrary, newId } from "./library.js";
 import { progressionFromSMF } from "@enkerli/midi";
 import { createBridge } from "./juceBridge.js";
 import * as midiOut from "./webmidi-out.js";
-import { analyzeKeyAreas, applySubstitutions, assertDegree, chordScaleFor, parseLeadsheet, planModulation, realizeChord, resolveDegree, spellRoot, transitionMotion } from "@enkerli/theory";
+import { analyzeKeyAreas, applySubstitutions, assertDegree, chordScaleFor, octaveOf, parseLeadsheet, planModulation, realizeChord, resolveDegree, spellRoot, transitionMotion } from "@enkerli/theory";
 import { createGlobalCluster } from "@enkerli/ui/global-cluster";
 import appIcon from "@enkerli/ui/icons/proggenie.svg";
 import { createPianoRoll } from "@enkerli/ui/piano-roll";
@@ -70,7 +70,7 @@ const REHARM_LEVELS = { subtle: { tritone: 0.25, backdoor: 0.15 }, bold: { trito
 // trigram distribution over the first-order row when a context exists.
 const SMART_LEVELS = { on: 0.6, deep: 1 };
 const SHARP = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
-const midiName = (m) => SHARP[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1);
+const midiName = (m) => SHARP[((m % 12) + 12) % 12] + octaveOf(m);
 const LBL = { display: "grid", gap: 4, fontSize: "var(--es-text-sm)" }; // generator control label
 
 /** The transition-table label (numeral + suffix) for a progression chord, in

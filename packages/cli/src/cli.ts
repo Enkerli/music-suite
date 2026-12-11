@@ -49,7 +49,7 @@ import { inflateRawSync } from "node:zlib";
 import {
   generateMelody, melodyVersions, learnFromExample, defaultMelodyWeights, FORMS, type FormName,
 } from "@enkerli/melody";
-import { pcToName } from "@enkerli/theory";
+import { octaveOf, pcToName } from "@enkerli/theory";
 import {
   suggestChords, chordVersions, learnChordFeatures, learnFromProgression, suggestionSmf, defaultHarmonyWeights,
   tonicPc, type ChordSuggestion, type HarmonizeOptions, type Key, type Style, type Palette, type HarmonicRhythm,
@@ -1267,7 +1267,7 @@ async function main(): Promise<number> {
         console.log(`wrote ${traceOut}`);
       }
       if (args.flags.has("explain")) {
-        const nm = (n: number | null) => (n === null ? "--" : `${pcToName(n % 12)}${Math.floor(n / 12) - 1}`);
+        const nm = (n: number | null) => (n === null ? "--" : `${pcToName(n % 12)}${octaveOf(n)}`);
         for (const t of r.trace.notes) {
           console.log(`${t.chord.padEnd(8)} ${nm(t.lead).padEnd(4)} ${t.technique.padEnd(20)} ${t.notes.map(nm).join(" ")}`);
           console.log(`         ${t.why}`
@@ -1342,7 +1342,7 @@ async function main(): Promise<number> {
         writeFileSync(out, counterpointSmf(r, frames, smfOpts));
         console.log(`wrote ${out}: ${r.parts.length} tracks (${r.parts.map((p) => p.part.name).join(", ")})`);
       }
-      const nm = (n: number | null) => (n === null ? "--" : `${pcToName(n % 12)}${Math.floor(n / 12) - 1}`);
+      const nm = (n: number | null) => (n === null ? "--" : `${pcToName(n % 12)}${octaveOf(n)}`);
       if (args.flags.has("explain")) {
         for (const t of r.trace.notes) {
           console.log(`${t.chord.padEnd(8)} beat ${String(t.tick / tpb + 1).padEnd(5)} ${t.notes.map(nm).join(" ").padEnd(14)} ${t.why}`);
@@ -1458,7 +1458,7 @@ async function main(): Promise<number> {
       }
       if (args.flags.has("explain")) {
         for (const t of s.trace) {
-          const notes = t.notes.map((n) => `${pcToName(n.pitch % 12)}${Math.floor(n.pitch / 12) - 1} ${n.role}${n.degree ? ` (${n.degree})` : ""}`);
+          const notes = t.notes.map((n) => `${pcToName(n.pitch % 12)}${octaveOf(n.pitch)} ${n.role}${n.degree ? ` (${n.degree})` : ""}`);
           console.log(`${t.symbol.padEnd(10)} ${t.label.padEnd(10)} ${notes.join(", ") || "no melody"}`);
           console.log(`           ${t.why}` + (t.runnerUp ? `; over ${t.runnerUp.symbol} (+${t.runnerUp.margin}): ${t.runnerUp.decidedBy}` : ""));
         }
@@ -1550,7 +1550,7 @@ async function main(): Promise<number> {
       };
       const bpm = one(args, "bpm") !== undefined ? Number(one(args, "bpm")) : 120;
       const markers = frames.map((f) => ({ tick: f.start, text: f.chord.symbol }));
-      const nm = (n: number) => `${pcToName(n % 12)}${Math.floor(n / 12) - 1}`;
+      const nm = (n: number) => `${pcToName(n % 12)}${octaveOf(n)}`;
       const show = (notes: MelodyNote[]) => notes.map((n) => `${nm(n.pitch)}:${+(n.durationTicks / tpb).toFixed(2)}`).join(" ");
       const nVersions = Number(one(args, "versions") ?? 1);
       if (nVersions > 1) {

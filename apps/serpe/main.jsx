@@ -40,6 +40,7 @@ import { initTheme } from '@enkerli/ui/theme';
 import { createGlobalCluster } from '@enkerli/ui/global-cluster';
 import { createLibraryBrowser } from '@enkerli/ui/library-browser';
 import { toast } from '@enkerli/ui/toast';
+import { midiName } from '@enkerli/ui/range-slider'; // C4 = 60, the suite rule
 
 // ── theme: the ONE shared mechanism (shared frame) ──
 // Serpe used to persist its own 'serpe.theme'; migrate it to the suite-wide
@@ -1656,7 +1657,7 @@ function SerpeApp() {
           h(Slider, { label: 'Swing', value: swing, min: 0, max: 60, set: setSwing, fmt: v => v + '%' }),
           h(Field, { label: 'MIDI note' },
             h('select', { className: 'es-control', value: midiNote, onChange: e => { setMidiNote(+e.target.value); if (juceAvailable()) sendParamActual('midiNote', +e.target.value); } },
-              [[36, 'C1 — kick'], [38, 'D1 — snare'], [42, 'F♯1 — hat'], [60, 'C3']].map(([v, t]) => h('option', { key: v, value: v }, t)))),
+              [[36, 'kick'], [38, 'snare'], [42, 'hat'], [60, 'middle C']].map(([v, t]) => h('option', { key: v, value: v }, `${midiName(v)} (${v}), ${t}`)))),
           h(Field, { label: 'MIDI channel' },
             h('select', { className: 'es-control', value: midiChan, onChange: e => setMidiChan(+e.target.value) },
               [1, 2, 3, 10].map(v => h('option', { key: v, value: v }, v))))),

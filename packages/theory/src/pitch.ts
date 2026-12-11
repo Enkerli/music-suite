@@ -44,6 +44,45 @@ export function pcToName(pc: PitchClass, accidentals: Accidentals = "flat"): str
   return names[mod12(pc)]!;
 }
 
+// ── Middle C and octave numbers ────────────────────────────────────────────
+// The suite names octaves in scientific pitch notation: MIDI note 60 is C4
+// (middle C), 69 is A4 (440 Hz), 0 is C-1. This is the convention of music
+// theory and education, MusicXML, MTILT and most music software. Yamaha and a
+// few DAWs (Ableton Live, FL Studio, Bitwig) call 60 "C3" instead; when the
+// suite quotes their labels it says so. Every place that turns a MIDI number
+// into a name with an octave, or back, goes through these helpers (see
+// CONVENTIONS.md, "Middle C").
+
+/** MIDI note number of middle C, named C4. */
+export const MIDDLE_C = 60;
+
+/** Octave number of a MIDI note under C4 = 60: 60 → 4, 59 → 3, 0 → -1. */
+export function octaveOf(midi: number): number {
+  return Math.floor(midi / 12) - 1;
+}
+
+/**
+ * MIDI note number → name with octave, e.g. 60 → "C4", 61 → "Db4" (or "C#4"
+ * with "sharp"). The octave follows the MIDI number, so a spelling that
+ * crosses the octave line (B#3, Cb4) is the job of structural spelling, not
+ * of this helper.
+ */
+export function midiToNoteName(midi: number, accidentals: Accidentals = "flat"): string {
+  return pcToName(mod12(midi), accidentals) + octaveOf(midi);
+}
+
+/**
+ * Note name with octave → MIDI note number under C4 = 60. Takes "C4",
+ * "F#1", "Bb3", "C♯-1", "D♭5" and "e4"; returns undefined for anything else.
+ */
+export function noteNameToMidi(name: string): number | undefined {
+  const m = /^([A-Ga-g])([#♯b♭]*)(-?\d+)$/.exec(name.trim());
+  if (!m) return undefined;
+  let pc = LETTER_PCS[m[1]!.toUpperCase()]!;
+  for (const acc of m[2]!) pc += acc === "#" || acc === "♯" ? 1 : -1;
+  return 12 * (Number(m[3]) + 1) + pc;
+}
+
 /**
  * Interval class: the smaller of the two circular distances between two PCs.
  * Always in 0–6.

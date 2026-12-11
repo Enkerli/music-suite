@@ -181,7 +181,8 @@ every name translated but *Twirl*; Alex reviews.
       0003) and playing while the window is hidden behind another plugin's
       (patch 0004).
 - [ ] **A drum map** (Claude): channel 10 as General MIDI (today) or as
-      Bitwig's drum machine (pads from C1), a choice in Out.
+      Bitwig's drum machine (pads from MIDI 36, which Bitwig labels C1 and
+      the suite calls C2), a choice in Out.
 - [ ] **Other hosts** (Alex, when convenient): the LV2 in Ardour, the CLAP
       in Reaper, the VST3 somewhere.
 - [ ] **Report the DPF patches upstream** (Claude drafts, Alex posts): the

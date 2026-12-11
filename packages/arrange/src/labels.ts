@@ -9,6 +9,7 @@
 import type { Chord } from "./candidates.js";
 import type { Frame } from "./arrange.js";
 import { chordRoles } from "./candidates.js";
+import { octaveOf } from "@enkerli/theory";
 
 export type NctKind = "passing" | "neighbour" | "suspension" | "retardation" | "appoggiatura" | "escape" | "anticipation";
 
@@ -208,7 +209,7 @@ const spelled = (pitch: number, letter: number, octave: boolean): string | null 
  *   (C C♯ D, but D D♭ C), and a white key stays natural.
  */
 export function spellOver(pitch: number, chord: Chord | undefined, key?: SpellKey, octave = true, dir = 0): string {
-  const flat = () => `${FLATS[mod12(pitch)]}${octave ? Math.floor(pitch / 12) - 1 : ""}`;
+  const flat = () => `${FLATS[mod12(pitch)]}${octave ? octaveOf(pitch) : ""}`;
   const m = chord && /^([A-G])/.exec(chord.symbol);
   const fromChord = (): string | null => {
     if (!chord || !m) return null;
