@@ -247,3 +247,12 @@ export class ProgressiveRun {
   next(): ProgressiveStep;
   reset(): void;
 }
+
+// ── Seeded randomness (src/rng.js) ─────────────────────────────────────────
+/** mulberry32 — the suite's one seeded PRNG. Same (seed, pass) → same stream. */
+export function rng(seed: number, pass?: number): () => number;
+/** A stable 32-bit seed for a step pattern (FNV-1a over the bits). */
+export function seedFromSteps(steps: ArrayLike<number | boolean>, salt?: number): number;
+/** Morph: a stream where a `rate` fraction of decisions re-roll on each pass > 0
+ *  (0 = every pass identical, 1 = unrelated) — GloriArp's drift convention. */
+export function morpher(seed: number, pass: number, rate: number): () => number;

@@ -1,0 +1,25 @@
+{
+  "name": "@enkerli/learner",
+  "version": "0.1.0",
+  "description": "An offline pattern learner: feed it MIDI (clips, a corpus, later live input) in one mode \u2014 comping, bass, drums, melody \u2014 and it generates new takes in the same feel over any chord progression. One gesture layer (bar cells: rhythm, microtiming, velocity, duration) times one harmony layer per mode. Headless, so a CLI, a web page and a DPF plugin can share it",
+  "license": "CC0-1.0",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "bin": {
+    "msuite-learner": "dist/cli.js"
+  },
+  "exports": {
+    ".": "./dist/index.js"
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@enkerli/theory": "*",
+    "@enkerli/midi": "*",
+    "@enkerli/upi": "*",
+    "@enkerli/accompaniment": "*"
+  }
+}
