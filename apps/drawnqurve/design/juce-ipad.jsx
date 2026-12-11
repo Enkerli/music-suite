@@ -216,7 +216,13 @@ function JuceIPadStudio({ width = 1024, height = 768 }) {
         e.preventDefault();
         engRef.current.setPlaying(p => !p);
       }
-      const n = parseInt(e.key, 10);
+      // 1–4 are single-key shortcuts, so they follow the suite-wide switch
+      // (WCAG 2.1.4) kept in enkerli.prefs.v1 — the same record
+      // @enkerli/ui/keyboard writes; read inline because the design files
+      // stay import-free.
+      let lettersOn = true;
+      try { lettersOn = JSON.parse(localStorage.getItem('enkerli.prefs.v1') || '{}').singleKeyShortcuts !== false; } catch {}
+      const n = lettersOn ? parseInt(e.key, 10) : NaN;
       if (n >= 1 && n <= engRef.current.lanes.length) {
         e.preventDefault();
         engRef.current.setFocus(engRef.current.lanes[n - 1].id);
