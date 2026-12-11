@@ -201,10 +201,19 @@ export function pcsToBinary(pcs: number[]): string {
 }
 
 /**
- * Convert a 12-bit binary string to its decimal value.
+ * Convert a 12-char binary string (pc0..pc11 left to right, as pcsToBinary
+ * writes it) to the decimal fingerprint, leftmost = LSB: the first character
+ * is the low bit, so binaryToDecimal(pcsToBinary(pcs)) === pcsToDecimal(pcs)
+ * and the major triad '100010010000' is 145.
+ *
+ * Until 2026-12-11 this read the string as a plain MSB numeral (2192 for the
+ * major triad), against the suite-wide convention in CONVENTIONS.md. Nothing
+ * outside tests called it.
  */
 export function binaryToDecimal(binary: string): number {
-  return parseInt(binary, 2);
+  let value = 0;
+  for (let i = 0; i < binary.length; i++) if (binary[i] === '1') value |= 1 << i;
+  return value;
 }
 
 /**
