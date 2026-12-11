@@ -46,7 +46,7 @@
  *    the corpus makes that move, and the runner-up with what decided.
  */
 
-import { chordScaleFor, mod12 } from "@enkerli/theory";
+import { chordScaleFor, chordCore, mod12 } from "@enkerli/theory";
 import { realizeLabel, splitLabel, type TransitionTable } from "@enkerli/proggen";
 import { createMultiTrackSMF, type MidiNote } from "@enkerli/midi";
 import { jitter, monophonic, recordChoice, rng, type Frame, type MelodyNote, type PreferenceModel } from "@enkerli/arrange";
@@ -572,14 +572,10 @@ export function degreeOf(pc: number, chord: { rootPc: number; pcs: readonly numb
  * A chord's core: the root, its third (or the suspended note), fifth, and seventh
  * (or sixth). What a chord adds over its core (a 9th, an 11th, a 13th…) colours a
  * melody note without settling it, so a melody note there counts as a tension.
+ * (Now shared: @enkerli/theory's chordCore.)
  */
 export function coreOf(chord: { rootPc: number; pcs: readonly number[] }): Set<number> {
-  const ivs = new Set(chord.pcs.map((p) => mod12(p - chord.rootPc)));
-  const core = [0];
-  if (ivs.has(4)) core.push(4); else if (ivs.has(3)) core.push(3); else if (ivs.has(5)) core.push(5); else if (ivs.has(2)) core.push(2);
-  if (ivs.has(7)) core.push(7); else if (ivs.has(6)) core.push(6); else if (ivs.has(8)) core.push(8);
-  if (ivs.has(10)) core.push(10); else if (ivs.has(11)) core.push(11); else if (ivs.has(9)) core.push(9);
-  return new Set(core.map((i) => mod12(chord.rootPc + i)));
+  return chordCore(chord);
 }
 
 function roleOf(pc: number, chord: Vocabulary["chords"][number], keyScale: Set<number>, tensions: Set<number>): Role {
