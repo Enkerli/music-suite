@@ -1,0 +1,71 @@
+/*
+ * Listen and choose (prototype): narrow first (390 px and the plugin window), then wider.
+ * Tokens only (packages/ui/DESIGN.md), so light and dark themes come for free.
+ *
+ * Order: page and header · sections · tune · yours and the path · the pair · your ear · keep · wider screens.
+ */
+body { margin: 0; background: var(--es-bg); color: var(--es-fg); font-family: var(--es-font-sans); }
+
+/* Page and header */
+.lc-app { max-width: 1080px; margin: 0 auto; padding: var(--es-space-3); display: grid; gap: var(--es-space-3); box-sizing: border-box; }
+.lc-head { display: grid; gap: var(--es-space-1); }
+.lc-title { margin: 0; font-size: var(--es-text-xl); }
+.lc-sub { margin: 0; color: var(--es-fg-2); font-size: var(--es-text-md); }
+.lc-proto { margin: 0; color: var(--es-fg-muted); font-size: var(--es-text-xs); }
+
+/* Sections: one card each */
+.lc-tune, .lc-yours, .lc-pair, .lc-ear, .lc-keep {
+  border: 1px solid var(--es-border); border-radius: var(--es-radius-md); background: var(--es-bg-raised);
+  padding: var(--es-space-3); display: grid; gap: var(--es-space-2); min-width: 0;
+}
+.lc-h { margin: 0; font-size: var(--es-text-lg); }
+.lc-note { margin: 0; color: var(--es-fg-2); font-size: var(--es-text-sm); }
+.lc-row, .lc-chips { display: flex; flex-wrap: wrap; gap: var(--es-space-2); }
+
+/* The tune */
+.lc-paste { display: grid; gap: var(--es-space-2); }
+.lc-paste textarea { width: 100%; box-sizing: border-box; font-family: var(--es-font-mono); font-size: var(--es-text-sm);
+  background: var(--es-bg-sunken); color: var(--es-fg); border: 1px solid var(--es-border); border-radius: var(--es-radius-sm); padding: var(--es-space-2); }
+
+/* Yours so far, and the path of picks */
+.lc-play { min-height: var(--es-touch-target, 44px); font-size: var(--es-text-md); }
+.lc-play-big { width: 100%; min-height: 56px; font-size: var(--es-text-lg); }
+.lc-playing { outline: 2px solid var(--es-accent); outline-offset: 2px; }
+.lc-path { display: grid; gap: var(--es-space-1); }
+.lc-path-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--es-space-1); }
+.lc-status { margin: 0; font-size: var(--es-text-sm); color: var(--es-fg); min-height: 2.5em; }
+
+/* The pair: stacked on a phone, side by side when there's room */
+.lc-ask { margin: 0; color: var(--es-fg-2); }
+.lc-options { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--es-space-2); }
+.lc-option { border: 1px solid var(--es-border); border-radius: var(--es-radius-md); padding: var(--es-space-2);
+  display: grid; gap: var(--es-space-2); background: var(--es-bg); }
+.lc-option .lc-play { width: 100%; min-height: 52px; }
+.lc-on { border-color: var(--es-accent); box-shadow: 0 0 0 1px var(--es-accent); }
+.lc-headline { margin: 0; font-size: var(--es-text-md); }
+.lc-keys { font-size: var(--es-text-xs); }
+
+/* Your ear */
+.lc-ear-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--es-space-2); }
+.lc-ear-list li { display: grid; grid-template-columns: 1fr auto; gap: 0 var(--es-space-2); align-items: center; }
+.lc-ear-words { grid-column: 1; }
+.lc-ear-name { grid-column: 1; color: var(--es-fg-muted); font-size: var(--es-text-xs); }
+.lc-ear-list .es-btn { grid-column: 2; grid-row: 1 / span 2; }
+
+/* Keep this one */
+.lc-tweak summary { cursor: pointer; color: var(--es-fg-2); min-height: 44px; display: flex; align-items: center; }
+.lc-table { border-collapse: collapse; width: 100%; font-size: var(--es-text-sm); }
+.lc-table th, .lc-table td { text-align: left; padding: var(--es-space-1) var(--es-space-2); border-bottom: 1px solid var(--es-border-soft); }
+.lc-table td:last-child { font-family: var(--es-font-mono); }
+
+/* Wider screens: the pair side by side; at desktop width, your ear beside the pair */
+@media (min-width: 700px) {
+  .lc-options { grid-template-columns: 1fr 1fr; }
+  .lc-play-big { width: auto; padding-inline: var(--es-space-6); }
+}
+@media (min-width: 1100px) {
+  .lc-app { grid-template-columns: 2fr 1fr; align-items: start; }
+  .lc-head, .lc-tune, .lc-yours, .lc-keep { grid-column: 1 / -1; }
+  .lc-pair { grid-column: 1; }
+  .lc-ear { grid-column: 2; }
+}
