@@ -27,6 +27,12 @@
        bundle's CSS loads — otherwise the title flashes visibly. */
     .es-sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px;
       overflow:hidden; clip:rect(0 0 0 0); clip-path:inset(50%); white-space:nowrap; border:0; }
+    /* Keyboard focus, drawn the same on every control: a ring you can see
+       on paper and on dark. Pointer clicks don't show it (:focus-visible). */
+    [tabindex]:focus-visible, button:focus-visible, select:focus-visible, input:focus-visible {
+      outline: 2px solid #c4873a; outline-offset: 2px;
+    }
+    [tabindex]:focus:not(:focus-visible) { outline: none; }
   </style>
 </head>
 <body>

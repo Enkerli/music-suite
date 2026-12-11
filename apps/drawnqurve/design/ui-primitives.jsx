@@ -40,7 +40,39 @@ function IconBtn({ active, onClick, children, size = 32, paper = window.PAPER, t
 // container is 44 px tall so the touch hit area meets the iOS minimum
 // (audit F-03).  The whole strip is draggable, so the user only needs to
 // land within 22 px above/below the track centre, not on the thumb itself.
-function Slider({ value, min = 0, max = 1, step = 0.01, onChange, width = 140, paper = window.PAPER, accent }) {
+// ── Keyboard for every slider-like control below ────────────────────────
+// The WAI-ARIA slider pattern, the same in every suite app: the arrows step,
+// Page Up/Down take big steps, Home/End go to the ends. Each control is a
+// focusable role="slider" with a spoken name (`label`) and value
+// (`format`), so it can be played without a pointer, by a screen reader
+// or a switch. Returns the new value, or null when the key isn't ours.
+function sliderKey(e, value, { min, max, step, big }) {
+  let v;
+  switch (e.key) {
+    case 'ArrowRight': case 'ArrowUp':   v = value + step; break;
+    case 'ArrowLeft':  case 'ArrowDown': v = value - step; break;
+    case 'PageUp':   v = value + big; break;
+    case 'PageDown': v = value - big; break;
+    case 'Home': v = min; break;
+    case 'End':  v = max; break;
+    default: return null;
+  }
+  e.preventDefault();
+  e.stopPropagation();
+  return Math.max(min, Math.min(max, v));
+}
+const fmtValue = (v) => String(Math.round(v * 100) / 100);
+const sliderAria = (label, value, min, max, format) => ({
+  role: 'slider',
+  tabIndex: 0,
+  'aria-label': label,
+  'aria-valuemin': min,
+  'aria-valuemax': max,
+  'aria-valuenow': Math.round(value * 1000) / 1000,
+  'aria-valuetext': (format || fmtValue)(value),
+});
+
+function Slider({ value, min = 0, max = 1, step = 0.01, onChange, width = 140, paper = window.PAPER, accent, label = 'Value', format }) {
   const ref = React.useRef(null);
   const [drag, setDrag] = React.useState(false);
   const set = (e) => {
@@ -60,6 +92,11 @@ function Slider({ value, min = 0, max = 1, step = 0.01, onChange, width = 140, p
       onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); setDrag(true); set(e); }}
       onPointerMove={(e) => { if (drag) set(e); }}
       onPointerUp={() => setDrag(false)}
+      {...sliderAria(label, value, min, max, format)}
+      onKeyDown={(e) => {
+        const v = sliderKey(e, value, { min, max, step, big: Math.max(step, (max - min) / 10) });
+        if (v !== null) onChange(Math.round(v / step) * step);
+      }}
       style={{
         width, height: H, position: 'relative',
         cursor: 'pointer', touchAction: 'none',
@@ -90,7 +127,10 @@ function Slider({ value, min = 0, max = 1, step = 0.01, onChange, width = 140, p
 // iOS minimum.  The mid-drag fill is the full 44 px height for the same
 // reason (transpose gesture lands anywhere inside the band, not just on the
 // 10 px stripe).
-function RangeSlider({ min, max, lo, hi, onChange, width = 140, paper = window.PAPER, accent }) {
+// Keyboard: each thumb is its own slider (low, high). Shift with an arrow
+// moves the whole range, the keyboard twin of dragging the band.
+function RangeSlider({ min, max, lo, hi, onChange, width = 140, paper = window.PAPER, accent,
+                       label = 'Range', format, step = (max - min) / 127 }) {
   const ref = React.useRef(null);
   const dragging = React.useRef(null); // 'lo' | 'hi' | 'mid'
   const midStart = React.useRef(null); // { x, lo, hi } at start of mid-drag
@@ -132,6 +172,25 @@ function RangeSlider({ min, max, lo, hi, onChange, width = 140, paper = window.P
   const loX = ((lo - min) / (max - min)) * width;
   const hiX = ((hi - min) / (max - min)) * width;
 
+  const gap = 0.01 * (max - min);   // same minimum span as the drag
+  const big = 12 * step;            // an octave when step is a semitone
+  const onKeyThumb = (which) => (e) => {
+    if (e.shiftKey && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) {
+      e.preventDefault(); e.stopPropagation();
+      const d = (e.key === 'ArrowRight' || e.key === 'ArrowUp') ? step : -step;
+      const dd = d > 0 ? Math.min(d, max - hi) : Math.max(d, min - lo);
+      onChange({ lo: lo + dd, hi: hi + dd });
+      return;
+    }
+    if (which === 'lo') {
+      const v = sliderKey(e, lo, { min, max: hi - gap, step, big });
+      if (v !== null) onChange({ lo: v, hi });
+    } else {
+      const v = sliderKey(e, hi, { min: lo + gap, max, step, big });
+      if (v !== null) onChange({ lo, hi: v });
+    }
+  };
+
   const H = 44;
   const trackY = (H - 2) / 2;
   return (
@@ -166,15 +225,19 @@ function RangeSlider({ min, max, lo, hi, onChange, width = 140, paper = window.P
         }} />
       </div>
       {/* Thumbs — 22 × 44 hit area centred on x; visible 12 px circle inside */}
-      <ThumbHit x={loX} onPointerDown={onDownLo} H={H} color={accent || paper.ink} paper={paper} />
-      <ThumbHit x={hiX} onPointerDown={onDownHi} H={H} color={accent || paper.ink} paper={paper} />
+      <ThumbHit x={loX} onPointerDown={onDownLo} H={H} color={accent || paper.ink} paper={paper}
+        aria={sliderAria(`${label} low`, lo, min, hi - gap, format)} onKeyDown={onKeyThumb('lo')} />
+      <ThumbHit x={hiX} onPointerDown={onDownHi} H={H} color={accent || paper.ink} paper={paper}
+        aria={sliderAria(`${label} high`, hi, lo + gap, max, format)} onKeyDown={onKeyThumb('hi')} />
     </div>
   );
 }
-function ThumbHit({ x, onPointerDown, H, color, paper }) {
+function ThumbHit({ x, onPointerDown, H, color, paper, aria, onKeyDown }) {
   return (
     <div
       onPointerDown={onPointerDown}
+      {...aria}
+      onKeyDown={onKeyDown}
       style={{
         position: 'absolute', top: 0, left: x - 11, width: 22, height: H,
         cursor: 'grab', touchAction: 'none',
@@ -194,7 +257,10 @@ function ThumbHit({ x, onPointerDown, H, color, paper }) {
 // `defaultValue` enables double-tap-to-reset (audit F-04).  Falls back to the
 // midpoint between min and max if the caller doesn't pass one — matches the
 // "centred dial" intuition users expect from analogue knobs.
-function DrawnDial({ value, min = 0, max = 1, defaultValue, onChange, size = 56, label, sublabel, paper = window.PAPER }) {
+// Keyboard: a slider like the others; Delete or Backspace resets to the
+// default, the keyboard twin of the double tap.
+function DrawnDial({ value, min = 0, max = 1, defaultValue, onChange, size = 56, label, sublabel, paper = window.PAPER,
+                     ariaLabel, format, step }) {
   const f = (value - min) / (max - min);
   const a = -135 + f * 270;
   const r = size / 2 - 8;
@@ -247,6 +313,18 @@ function DrawnDial({ value, min = 0, max = 1, defaultValue, onChange, size = 56,
         width={size} height={size}
         onPointerDown={onDown} onPointerMove={onMove}
         onPointerUp={onUp} onPointerCancel={onUp}
+        {...sliderAria(ariaLabel || label || 'Dial', value, min, max, format)}
+        onKeyDown={(e) => {
+          if (e.key === 'Delete' || e.key === 'Backspace') {
+            e.preventDefault(); e.stopPropagation();
+            const dv = defaultValue != null ? defaultValue : (min + max) / 2;
+            onChange(Math.max(min, Math.min(max, dv)));
+            return;
+          }
+          const st = step ?? (max - min) / 100;
+          const v = sliderKey(e, value, { min, max, step: st, big: (max - min) / 10 });
+          if (v !== null) onChange(v);
+        }}
         style={{ cursor: 'ns-resize', touchAction: 'none' }}
       >
         {/* full track */}
@@ -302,6 +380,7 @@ function LogSlider({
   value, min, max, onChange,
   ticks = [], snapTo = [],
   width = 140, paper = window.PAPER, accent,
+  label = 'Value', format,
 }) {
   const ref      = React.useRef(null);
   const isDrag   = React.useRef(false);
@@ -369,6 +448,21 @@ function LogSlider({
         isDrag.current = false;
         latestLocal.current = null;
         setLocalValue(null);             // abort — discard, do not commit
+      }}
+      {...sliderAria(label, value, min, max, format)}
+      onKeyDown={(e) => {
+        // Keys step in the log domain, so ½× and 2× are equally far from 1×.
+        // Page Up/Down jump to the next snap point (¼ ½ 1 2 4), Home/End to the ends.
+        if (e.key === 'PageUp' || e.key === 'PageDown') {
+          const up = e.key === 'PageUp';
+          const pts = [...snapTo].sort((a, b) => a - b);
+          const next = up ? pts.find((p) => p > value * 1.0001) : [...pts].reverse().find((p) => p < value / 1.0001);
+          e.preventDefault(); e.stopPropagation();
+          onChange(next ?? (up ? max : min));
+          return;
+        }
+        const f = sliderKey(e, toFrac(value), { min: 0, max: 1, step: 1 / 100, big: 1 / 10 });
+        if (f !== null) onChange(fromFrac(f));
       }}
       style={{ width, flexShrink: 0, height: H + TICK_H, position: 'relative', cursor: 'pointer', touchAction: 'none' }}
     >

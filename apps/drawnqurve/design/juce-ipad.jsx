@@ -584,6 +584,7 @@ function JuceTopBar({ eng, paper, h, helpOpen, setHelpOpen, useDark, setUseDark,
             value={eng.beats}
             min={1} max={32} step={1}
             onChange={v => eng.setBeats(v)}
+            label="Loop length" format={v => `${v} beat${v === 1 ? '' : 's'}`}
             paper={paper} width={96}
           />
         ) : (
@@ -594,6 +595,7 @@ function JuceTopBar({ eng, paper, h, helpOpen, setHelpOpen, useDark, setUseDark,
             value={parseFloat((1.0 / eng.speed).toFixed(2))}
             min={0.25} max={20} step={0.1}
             onChange={v => eng.setSpeed(1.0 / Math.max(0.05, v))}
+            label="Loop length" format={v => `${v.toFixed(1)} seconds`}
             paper={paper} width={96}
           />
         )}
@@ -742,6 +744,7 @@ function JuceShapeWell({ open, setOpen, eng, paper, focusLane, width }) {
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6 }}>
                 <Slider value={focusLane.targetDetail} min={0} max={127} step={1}
                   onChange={v => eng.updateLane(focusLane.id, { targetDetail: Math.round(v) })}
+                  label="CC number" format={v => String(Math.round(v))}
                   paper={paper} width={140} />
                 <span style={{
                   fontFamily: '"Instrument Serif", Georgia, serif',
@@ -781,6 +784,7 @@ function JuceShapeWell({ open, setOpen, eng, paper, focusLane, width }) {
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 6 }}>
               <Slider value={focusLane.channel} min={1} max={16} step={1}
                 onChange={v => eng.updateLane(focusLane.id, { channel: Math.round(v) })}
+                label="MIDI channel" format={v => String(Math.round(v))}
                 paper={paper} width={140} />
               <span style={{
                 fontFamily: '"Instrument Serif", Georgia, serif',
@@ -795,6 +799,7 @@ function JuceShapeWell({ open, setOpen, eng, paper, focusLane, width }) {
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 6 }}>
               <DrawnDial value={focusLane.smooth} size={52} defaultValue={0}
                 onChange={v => eng.updateLane(focusLane.id, { smooth: v })}
+                ariaLabel="Smooth" format={v => v.toFixed(2)}
                 sublabel={focusLane.smooth.toFixed(2)} paper={paper} />
             </div>
           </div>
@@ -804,6 +809,8 @@ function JuceShapeWell({ open, setOpen, eng, paper, focusLane, width }) {
             <div style={{ marginTop: 8 }}>
               <RangeSlider min={0} max={1} lo={focusLane.rangeMin} hi={focusLane.rangeMax}
                 onChange={({ lo, hi }) => eng.updateLane(focusLane.id, { rangeMin: lo, rangeMax: hi })}
+                label="Output range"
+                format={v => formatRange({ ...focusLane, rangeMin: v, rangeMax: v }, eng.useFlats).split(' – ')[0]}
                 accent={focusLane.color} paper={paper} width={210} />
               {/* Primary: real MIDI values */}
               <div style={{
@@ -838,6 +845,7 @@ function JuceShapeWell({ open, setOpen, eng, paper, focusLane, width }) {
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 6 }}>
                 <DrawnDial value={focusLane.velocity} min={1} max={127} size={52} defaultValue={100}
                   onChange={v => eng.updateLane(focusLane.id, { velocity: Math.round(v) })}
+                  ariaLabel="Velocity" step={1} format={v => String(Math.round(v))}
                   sublabel={focusLane.velocity} paper={paper} />
               </div>
             </div>
@@ -956,6 +964,7 @@ function JuceShapeWell({ open, setOpen, eng, paper, focusLane, width }) {
                         { value: 8,    label: '' },   // unlabelled — just a mark
                       ]}
                       onChange={v => eng.updateLane(focusLane.id, { laneSpeedMul: v })}
+                      label="Lane speed" format={v => `${Math.round(v * 100) / 100} times`}
                       paper={paper} width={150} />
                     <span style={{
                       fontFamily: '"Instrument Serif", Georgia, serif',
@@ -1003,6 +1012,7 @@ function JuceShapeWell({ open, setOpen, eng, paper, focusLane, width }) {
                 value={focusLane.phaseOffset ?? 0}
                 min={0} max={100} step={1}
                 onChange={v => eng.updateLane(focusLane.id, { phaseOffset: Math.round(v) })}
+                label="Phase offset" format={v => `${Math.round(v)}%`}
                 paper={paper} width={140} />
               <span style={{
                 fontFamily: '"Instrument Serif", Georgia, serif',
