@@ -197,12 +197,21 @@ function JuceIPadStudio({ width = 1024, height = 768 }) {
   const helpOpenRef = React.useRef(helpOpen);
   React.useEffect(() => { helpOpenRef.current = helpOpen; }, [helpOpen]);
   React.useEffect(() => {
+    // Controls that use keys themselves: Space on a focused button presses
+    // the button, and an arrow on a slider moves the slider, rather than
+    // starting playback or switching lanes behind the user's back.
+    const OWN_KEY_ROLES = ['button', 'slider', 'checkbox', 'switch', 'tab', 'option',
+                           'menuitem', 'radio', 'listbox', 'spinbutton'];
     const onKey = (e) => {
-      const tag = document.activeElement?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      const ae = document.activeElement;
+      const tag = ae?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || ae?.isContentEditable) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const onControl = tag === 'BUTTON' || OWN_KEY_ROLES.includes(ae?.getAttribute?.('role'));
       if (e.key === 'Escape') { setHelpOpen(false); return; }
       if (e.key === '?') { setHelpOpen(o => !o); return; }
       if (helpOpenRef.current) return; // swallow other keys when help is open
+      if (onControl) return;
       if (e.key === ' ') {
         e.preventDefault();
         engRef.current.setPlaying(p => !p);
