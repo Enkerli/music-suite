@@ -23,6 +23,35 @@ const el = (n, a = {}) => {
 const ang = (i, n) => (TAU * i) / n - Math.PI / 2;
 const pol = (cx, cy, r, a) => [cx + r * Math.cos(a), cy + r * Math.sin(a)];
 
+// ── Keyboard access for the step views ──────────────────────────────────
+// Each view is ONE tab stop (a roving tabindex): Tab lands on the last step
+// you were on, the arrow keys move round the pattern (wrapping, like the
+// cycle itself), Home/End jump to the ends, and Enter or Space toggles.
+// Serpe shows the circle and the lane together, so one stop each keeps a
+// 32-step pattern from costing 64 presses of Tab.
+const stepName = (i, steps, accents) =>
+  `Step ${i}${steps[i] && accents[i] ? ", accented" : ""}`;
+
+function stepKey(e, i, n, toggle, focusAt) {
+  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(i); return; }
+  let j = null;
+  if (e.key === "ArrowRight" || e.key === "ArrowDown") j = (i + 1) % n;
+  else if (e.key === "ArrowLeft" || e.key === "ArrowUp") j = (i - 1 + n) % n;
+  else if (e.key === "Home") j = 0;
+  else if (e.key === "End") j = n - 1;
+  if (j === null) return;
+  e.preventDefault();
+  focusAt(j);
+}
+
+/** Set role, name, state and roving tabindex on one step target. */
+function markStep(target, i, current, steps, accents) {
+  target.setAttribute("role", "button");
+  target.setAttribute("aria-label", stepName(i, steps, accents));
+  target.setAttribute("aria-pressed", String(!!steps[i]));
+  target.setAttribute("tabindex", i === current ? "0" : "-1");
+}
+
 // ── Donut-slice steps (docs/DESIGN_AGENT_ANSWERS.md §1, corrected
 // 2026-07-21 after a real screenshot review) ─────────────────────────────
 // The differentiator from Lascabettes's Rhythmic Circle: onsets are drawn
@@ -163,22 +192,51 @@ export function createCircleView(host, opts = {}) {
   svg.append(visuals, hits);
   host.replaceChildren(svg);
   let hitN = -1;
+  let current = 0; // the step that holds the view's one tab stop
+
+  const toggleAt = (idx) => { if (state.onToggle) state.onToggle(idx, state.steps[idx]); };
+  function focusHit(j) {
+    current = j;
+    [...hits.children].forEach((h, k) => h.setAttribute("tabindex", k === j ? "0" : "-1"));
+    hits.children[j]?.focus();
+  }
 
   function buildHits(n) {
+    const hadFocus = hits.contains(document.activeElement);
+    if (current >= n) current = 0;
     const cx = 160, cy = 160, R = 118;
     const els = [];
     for (let i = 0; i < n; i++) {
       const [x, y] = pol(cx, cy, R, ang(i, n));
       const hit = el("circle", { cx: x, cy: y, r: 16, fill: "transparent", style: "cursor:pointer" });
-      hit.addEventListener("click", ((idx) => () => { if (state.onToggle) state.onToggle(idx, state.steps[idx]); })(i));
+      hit.addEventListener("click", () => { current = i; toggleAt(i); });
+      hit.addEventListener("keydown", (e) => stepKey(e, i, hitN, toggleAt, focusHit));
+      // A visible focus ring: browsers draw none on SVG shapes reliably.
+      hit.addEventListener("focus", () => {
+        current = i;
+        hit.setAttribute("stroke", "var(--es-fg)");
+        hit.setAttribute("stroke-width", "2");
+        hit.setAttribute("stroke-dasharray", "3 2");
+      });
+      hit.addEventListener("blur", () => {
+        hit.removeAttribute("stroke");
+        hit.removeAttribute("stroke-width");
+        hit.removeAttribute("stroke-dasharray");
+      });
       els.push(hit);
     }
     hits.replaceChildren(...els);
     hitN = n;
+    if (hadFocus) hits.children[current]?.focus();
   }
 
   function render() {
     if (state.onToggle && (state.steps.length || 1) !== hitN) buildHits(state.steps.length || 1);
+    if (state.onToggle) {
+      // role="img" would hide the step buttons from assistive tech.
+      svg.setAttribute("role", "group");
+      [...hits.children].forEach((h, i) => markStep(h, i, current, state.steps, state.accents));
+    }
     const { steps, accents, playhead } = state;
     const n = steps.length || 1;
     const cx = 160, cy = 160, R_OUTER = 118, R_INNER = 34;
@@ -302,13 +360,25 @@ export function createStepView(host, opts = {}) {
   // ~per-step playhead updates, so steps stay clickable during playback.
   let cells = [];
   let builtN = -1, builtCols = -1, builtNums = -1;
+  let current = 0; // the step that holds the lane's one tab stop
+
+  const toggleAt = (i) => { if (state.onToggle) state.onToggle(i, state.steps[i]); };
+  function focusCell(j) {
+    current = j;
+    cells.forEach((c, k) => { if (c.hasAttribute("tabindex")) c.tabIndex = k === j ? 0 : -1; });
+    cells[j]?.focus();
+  }
 
   function build(n, cols, showNums) {
+    const hadFocus = wrap.contains(document.activeElement);
+    if (current >= n) current = 0;
     cells = [];
     for (let i = 0; i < n; i++) {
       const c = document.createElement("div");
       c.className = "serpe-step";
-      c.addEventListener("click", () => { if (state.onToggle) state.onToggle(i, state.steps[i]); });
+      c.addEventListener("click", () => { current = i; toggleAt(i); });
+      c.addEventListener("keydown", (e) => { if (state.onToggle) stepKey(e, i, cells.length, toggleAt, focusCell); });
+      c.addEventListener("focus", () => { current = i; });
       if (i % showNums === 0) {
         const lab = document.createElement("span");
         lab.className = "serpe-step-n";
@@ -320,6 +390,7 @@ export function createStepView(host, opts = {}) {
     wrap.style.setProperty("--cols", cols);
     wrap.replaceChildren(...cells);
     builtN = n; builtCols = cols; builtNums = showNums;
+    if (hadFocus) cells[current]?.focus();
   }
 
   function render() {
@@ -331,9 +402,11 @@ export function createStepView(host, opts = {}) {
     const rows = Math.max(1, Math.ceil(n / 16));
     const cols = Math.ceil(n / rows);
     const showNums = n <= 16 ? 1 : n <= 32 ? 2 : Math.ceil(n / 16);
+    if (state.onToggle) { wrap.setAttribute("role", "group"); wrap.setAttribute("aria-label", "Steps"); }
     if (n !== builtN || cols !== builtCols || showNums !== builtNums) build(n, cols, showNums);
     for (let i = 0; i < n; i++) {
       const c = cells[i];
+      if (state.onToggle) markStep(c, i, current, steps, accents);
       c.classList.toggle("on", !!steps[i]);
       c.classList.toggle("acc", !!accents[i]);
       c.classList.toggle("here", i === playhead);

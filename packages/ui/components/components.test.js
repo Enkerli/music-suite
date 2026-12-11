@@ -49,6 +49,18 @@ describe("pcs ring", () => {
     ring.update({ pcs: [5], colorByPc: true });
     expect(el.querySelector('path[data-pc="5"]').getAttribute("fill")).toBe("var(--es-pc-5)");
   });
+
+  it("keeps keyboard focus on the same segment after a toggle re-renders", () => {
+    const el = document.createElement("div");
+    document.body.appendChild(el);
+    let ring;
+    ring = createPcsRing(el, { pcs: [], onToggle: (pc, on) => ring.update({ pcs: on ? [pc] : [] }) });
+    el.querySelector('path[data-pc="4"]').focus();
+    el.querySelector('path[data-pc="4"]').dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    expect(document.activeElement?.getAttribute("data-pc")).toBe("4");
+    expect(document.activeElement?.getAttribute("aria-pressed")).toBe("true");
+    el.remove();
+  });
 });
 
 describe("pitch grid", () => {
@@ -110,6 +122,40 @@ describe("pitch grid", () => {
     expect(el.querySelector('rect[data-midi="48"]').getAttribute("fill")).toBe("var(--es-pc-pad-0)");
     expect(el.querySelector('rect[data-midi="50"]').getAttribute("fill")).toBe("var(--es-pc-pad-2)");
     expect(el.querySelector("text").getAttribute("fill")).toBe("var(--es-pc-pad-ink-0)");
+  });
+
+  it("tappable cells have a spoken name and an on/off state", () => {
+    const el = document.createElement("div");
+    createPitchGrid(el, { layout: "square", rows: 1, cols: 2, baseMidi: 60, colStep: 1, highlight: [0], onTap: () => {} });
+    const c4 = el.querySelector('rect[data-midi="60"]');
+    expect(c4.getAttribute("aria-label")).toBe("C4");
+    expect(c4.getAttribute("aria-pressed")).toBe("true");
+    expect(el.querySelector('rect[data-midi="61"]').getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("read-only cells stay out of the tab order", () => {
+    const el = document.createElement("div");
+    createPitchGrid(el, { layout: "square", rows: 1, cols: 2 });
+    expect(el.querySelector("rect").getAttribute("tabindex")).toBeNull();
+    expect(el.querySelector("rect").getAttribute("aria-pressed")).toBeNull();
+  });
+
+  it("keeps keyboard focus on the same cell after a tap re-renders", () => {
+    const el = document.createElement("div");
+    document.body.appendChild(el);
+    let grid;
+    grid = createPitchGrid(el, {
+      layout: "square", rows: 2, cols: 3, baseMidi: 48, rowStep: 1, colStep: 1,
+      onTap: (cell) => grid.update({ highlight: [cell.pc] }),
+    });
+    // MIDI 49 sits on two cells here (row 1 col 1, row 0 col 0); focus must
+    // come back to the one that was pressed, not the first match.
+    const pressed = el.querySelector('rect[data-cell="0,0"]');
+    pressed.focus();
+    pressed.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }));
+    expect(document.activeElement?.getAttribute("data-cell")).toBe("0,0");
+    expect(document.activeElement?.getAttribute("aria-pressed")).toBe("true");
+    el.remove();
   });
 });
 

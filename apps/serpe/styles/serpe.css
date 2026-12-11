@@ -166,6 +166,8 @@ body {
 /* accented onsets read in the suite amber — clearly distinct from plain onsets */
 .serpe-step.on.acc { background: var(--es-dim-pressure); }
 .serpe-step.here { outline: 3px solid var(--es-fg); outline-offset: 1px; z-index: 2; }
+/* Keyboard focus: dashed so it never reads as the playhead's solid ring. */
+.serpe-step:focus-visible { outline: 2px dashed var(--es-accent); outline-offset: 3px; z-index: 3; }
 .serpe-step-n { font-family: var(--es-font-mono); font-size: 9px; color: var(--es-fg-muted); padding: 2px 3px; pointer-events: none; }
 .serpe-step.on .serpe-step-n { color: var(--es-accent-fg); opacity: 0.85; }
 
