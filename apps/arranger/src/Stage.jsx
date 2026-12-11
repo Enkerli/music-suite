@@ -73,3 +73,42 @@ export function Trace({ trace, bar, row, title }) {
     </div>
   );
 }
+
+/**
+ * The version in view while a layer is open (experience review, rank 3).
+ *
+ * At narrow and medium widths an open layer covers the versions: on a phone the layer sheet sits over the
+ * stage, and at medium width the aside pushes the cards out of sight. Moving a slider then remade versions
+ * nobody could see. This strip sits at the top of the open layer and keeps one version in view: its number,
+ * its headline, its meters against the layers' targets, Play, and (narrow) ◀ ▶ to step through the others.
+ * The meters are the cards' own, so what the strip says is what the card says.
+ *
+ * @param {object} p
+ * @param {number} p.index              the version shown (0-based)
+ * @param {number} p.count              how many versions there are
+ * @param {string} [p.headline]         the card's headline
+ * @param {Array} [p.meters]            the card's meters (metersOf), or null
+ * @param {boolean} p.playing           this version is playing
+ * @param {boolean} [p.stale]           made before the last change, held for its edits
+ * @param {() => void} p.onPlay         play or stop it
+ * @param {(i: number) => void} [p.onStep]  show another version (narrow only)
+ */
+export function InView({ index, count, headline, meters, playing, stale = false, onPlay, onStep }) {
+  return (
+    <section className="ar-inview" aria-label={`In view: version ${index + 1} of ${count}`}>
+      <div className="ar-inview-head">
+        <span className="es-eyebrow">In view</span>
+        <span className="es-num">{index + 1}</span>
+        <span className="ar-headline">{headline}</span>
+        {stale && <span className="es-badge" title="Made before your last change, kept for its edits">held</span>}
+        <span className="ar-inview-tools">
+          {onStep && <button type="button" className="es-btn es-small" aria-label="The version before" disabled={index === 0} onClick={() => onStep(index - 1)}>◀</button>}
+          {onStep && <span className="ar-note">{index + 1} of {count}</span>}
+          {onStep && <button type="button" className="es-btn es-small" aria-label="The next version" disabled={index >= count - 1} onClick={() => onStep(index + 1)}>▶</button>}
+          <button type="button" className="es-btn es-small" aria-pressed={playing} onClick={onPlay}>{playing ? "Stop" : "Play"}</button>
+        </span>
+      </div>
+      {meters && <Meters meters={meters} />}
+    </section>
+  );
+}

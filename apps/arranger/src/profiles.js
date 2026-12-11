@@ -32,7 +32,7 @@ export const BUILT_IN = [
   },
   {
     id: "barbershop-tag", name: "Barbershop tag",
-    about: "The corpus's chords with dominants leading into each change; the quartet ringing, voices tuning to one another.",
+    about: "Chords as barbershop tags use them, with a dominant leading into each change; the quartet ringing, voices tuning to one another.",
     layers: {
       harmony: { language: "functional", colours: { approach: O } },
       section: { section: "barbershop" },

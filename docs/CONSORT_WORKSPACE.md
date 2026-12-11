@@ -198,3 +198,34 @@ Earlier with #139: the sliders' and checkboxes' accent colour, Keep's centred la
 Still open from the test: the checks of §5 (a Playwright smoke test), and §4's five moves. Its questions, with
 the defaults taken: keys named "E dorian", church modes in the Mode menu; undo covers settings only;
 Before/After is Alex's call; the grids stay as they are for now.
+
+## The experience review of 2026-12-11: newcomers
+
+The review's three fixes, for the web page and the plugin alike (the plugin's WebUI is the same page).
+
+1. **A first look that says where to start.** Until anything is made, a start strip above the Tune strip
+   offers three ways in: *Bring a tune* (Open…, or drop a file), *Type or make up chords* (the Bars field's
+   ii–V–I, Make up chords, Write a melody) and *Start from a profile* (opens the picker), with one line on
+   what comes next. It goes once chords, melodies or arrangements are made, or a tune is opened; Hide puts
+   it away on this device (`consort.start-hidden`). The layers start closed and stay closed until there is
+   something to choose, with a line in the aside saying so (any can still be opened). The melody writing
+   fold opens while melodies are being chosen and folds again after the pick, unless the person opened it.
+   Play with nothing to play stays focusable and says why, on hover and in the status line.
+   (`Start.jsx`; the layer effect in `App.jsx`.)
+2. **Profiles say what they'll change before they do.** The picker is a list, not a menu of names: each
+   profile with its about line, a *first guess* tag on the built-ins, and what choosing it would change
+   here, now, in words ("Changes Section to Barbershop quartet · Harmony to functional chords, approach
+   dominants often. Leaves Feel as it is."). A profile still applies at once, like every other control,
+   and Undo takes it back in one step: the preview does the work a confirm step would, without the extra
+   press. The status line says what it set in the same words, not the settings' ids; Undo's tooltip and
+   message name the profile ("Profile Barbershop tag → your own settings"). "No profile" is *Your own
+   settings*, and a profile changed since it was chosen reads *Barbershop tag, changed*. Layers are named
+   by their titles everywhere in the profile menu. (`profile-words.js` and its tests; `ProfileMenu` in
+   `SettingsPanel.jsx`; `settingsChange`'s `profileName`.)
+3. **The version stays in view while a layer is open.** At narrow width (the sheet over the stage) and
+   medium width (the aside below the cards), the open layer starts with an *In view* strip: the version's
+   number and headline, its meters against the layers' targets, Play, and at narrow width ◀ ▶. It is sticky,
+   so it stays while the layer scrolls. Which version: narrow, the one the stage shows; medium, the one
+   playing, else the one focused, else the one chosen, else the first. Wide width shows the cards beside
+   the layers already, so it has none. (`InView` in `Stage.jsx`.) The narrow sheet is 55% of the height
+   now, not 45%, to make room for it.

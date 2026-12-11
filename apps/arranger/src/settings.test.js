@@ -109,5 +109,10 @@ describe("what a change of settings did, in words", () => {
     expect(settingsChange(b, a)).toBe("Tension 0.60 → 0.50");
     expect(settingsChange(a, sanitizeSettings({ shape: { tension: 0.6 }, language: "modal" }))).toMatch(/^Language contemporary → modal \(\+ 1 more\)$/);
     expect(settingsChange(a, a)).toBe("nothing");
+    // A profile is said by its name, never its id (Consort experience review 2.2).
+    const names = { profileName: (id) => ({ "barbershop-tag": "Barbershop tag" })[id] };
+    const withProfile = sanitizeSettings({ profile: "barbershop-tag", section: "barbershop" });
+    expect(settingsChange(a, withProfile, names)).toBe("Profile your own settings → Barbershop tag, with the layers it sets");
+    expect(settingsChange(withProfile, a, names)).toBe("Profile Barbershop tag → your own settings, with the layers it sets");
   });
 });

@@ -56,7 +56,9 @@ import {
 import {
   TEXTURES, HarmonyLayer, SectionLayer, TextureLayer, FeelLayer, MelodySettings, ProfileMenu, PlayedSwitch, SynthVVoices, COLOUR_MARK, COLOUR_SHORT,
 } from "./SettingsPanel.jsx";
-import { Lineage, Meters, HeldBadge, Trace } from "./Stage.jsx";
+import { Lineage, Meters, HeldBadge, Trace, InView } from "./Stage.jsx";
+import { StartStrip, loadStartHidden, saveStartHidden } from "./Start.jsx";
+import { profileChanges, previewWords, appliedWords } from "./profile-words.js";
 import { headlineOf, metersOf, measuresOf, compareWords, roleLines, batchHeadlines } from "./words.js";
 
 // One page, two homes. In a browser it plays through Web Audio and downloads files. Inside the Consort
@@ -300,12 +302,19 @@ export default function App() {
   const [abcQuery, setAbcQuery] = useState("");
   const [abcPick, setAbcPick] = useState(null);
   // The layers open (wide: any; medium: one at a time; narrow: the one in the sheet), the stage's compare and why.
-  const [openLayers, setOpenLayers] = useState({ harmony: false, section: false, texture: true, feel: false });
+  // All closed at first: a newcomer meets the start strip, not four layers of settings (experience review, rank 1).
+  const [openLayers, setOpenLayers] = useState({ harmony: false, section: false, texture: false, feel: false });
   /** The layers the person opened or closed: theirs for the session; the others follow the stage (UX test P2.4). */
   const userLayers = useRef(new Set());
   /** The card last focused, by stage: with the one playing, it carries the one primary This one (P2.4). */
   const [focusCard, setFocusCard] = useState({});
   const melodyFold = useRef(null);
+  /** The melody writing fold was opened by the page (choosing melodies), not the person: it folds again after. */
+  const melodyAuto = useRef(false);
+  /** The header's profile picker, so the start strip's "Choose a profile" can open it. */
+  const profilePicker = useRef(null);
+  /** The start strip put away for good on this device (Hide). */
+  const [startHidden, setStartHidden] = useState(loadStartHidden);
   const [sheetLayer, setSheetLayer] = useState(null);
   // Escape closes the narrow layer sheet (UX test P2.6), unless a menu is open (its own Escape comes first).
   useEffect(() => {
@@ -358,7 +367,7 @@ export default function App() {
     const h = history.current, from = redo ? h.future : h.past, to = redo ? h.past : h.future;
     if (!from.length) return;
     const target = from.pop();
-    setSettings((cur) => { to.push(cur); h.at = 0; h.lastFrom = null; say(`${redo ? "Redone" : "Undone"}: ${settingsChange(cur, target)}.`); return target; });
+    setSettings((cur) => { to.push(cur); h.at = 0; h.lastFrom = null; say(`${redo ? "Redone" : "Undone"}: ${settingsChange(cur, target, { profileName })}.`); return target; });
     setHistoryTick((x) => x + 1);
   }
 
@@ -674,12 +683,17 @@ export default function App() {
     if (editing !== null && held.includes(editing + 1) === false) setEditing(null);
     // Right after a batch was made (a pick of chords re-reads them), the pick's own message stays.
     if (Date.now() - (before.batch ?? 0) < 1500 && !held.length && !dropped.length) return;
-    const what = before.st ? settingsChange(before.st, st) : "nothing";
+    // A profile just chosen: its own words (what it set), not the settings' ids (review rank 2).
+    const note = profileNote.current;
+    const fromProfile = !!note && before.st?.profile !== st.profile && st.profile === note.id;
+    const what = fromProfile ? note.words.replace(/\.$/, "") : before.st ? settingsChange(before.st, st, { profileName }) : "nothing";
+    if (note && st.profile === note.id) profileNote.current = null;
     const n = next.length - held.length;
     say([`${what === "nothing" ? "The chords changed" : what}.`,
       recipes ? `Remade ${n === next.length ? `versions 1–${n}` : `${n} version${n === 1 ? "" : "s"}`}: the same ${n === 1 ? "one" : ["", "", "two", "three", "four", "five", "six"][n] ?? n}, so you can compare.` : "A new section: new versions.",
       held.length ? `Version${held.length > 1 ? "s" : ""} ${held.join(", ")} ${held.length > 1 ? "are" : "is"} held for your edits.` : "",
-      dropped.length ? `The edits of version${dropped.length > 1 ? "s" : ""} ${dropped.join(", ")} were for the other section; they're gone with it.` : ""].filter(Boolean).join(" "));
+      dropped.length ? `The edits of version${dropped.length > 1 ? "s" : ""} ${dropped.join(", ")} were for the other section; they're gone with it.` : "",
+      fromProfile ? "Undo takes it back." : ""].filter(Boolean).join(" "));
   }
 
   /** A held version made again, keeping each edit whose note is still there and whose chord didn't change. */
@@ -979,12 +993,25 @@ export default function App() {
   // ── Profiles (§4) ──
   const profile = profiles.find((p) => p.id === settings.profile) ?? null;
   const changed = profile ? changedLayers(settings, profile) : [];
+  /** Profile words take the section's label from the page (TEXTURES), so no id reaches the screen. */
+  const wordsOpts = { sectionLabel: (id) => TEXTURES[id]?.label ?? id };
+  const profileName = (id) => profiles.find((p) => p.id === id)?.name;
+  /** The picker's preview line for a profile: what choosing it would change here, now (review rank 2). */
+  const describeProfile = (p) => previewWords(profileChanges(settings, p, wordsOpts));
+  /** The words of the profile just chosen, for the remake's status line (it would otherwise say the settings' ids). */
+  const profileNote = useRef(null);
+  /**
+   * Choosing a profile applies at once, like every other control (the rule of time), and Undo takes it back
+   * in one step: the picker has already said what it would change, so there is no confirm step to answer.
+   */
   function chooseProfile(id) {
-    if (!id) { edit((s) => { s.profile = ""; }); say("No profile: the layers stay as they are, yours to set."); return; }
+    if (!id) { edit((s) => { s.profile = ""; }); profileNote.current = null; say(appliedWords(null, { changes: [] })); return; }
     const p = profiles.find((x) => x.id === id);
     if (!p) return;
+    const words = appliedWords(p, profileChanges(settings, p, wordsOpts));
+    profileNote.current = { id: p.id, words };
     commit((s) => applyProfile(s, p));
-    say(`${p.name}: sets ${Object.keys(p.layers).join(", ")}.${aVersions.length ? " The versions on screen are remade with it." : ""}`);
+    say(`${words}${aVersions.length ? " The versions on screen are remade with it." : ""} Undo takes it back.`);
   }
   const revertLayer = (id) => { if (profile?.layers[id]) commit((s) => withLayer(s, id, profile.layers[id])); };
   function saveProfile(name, layers, id) {
@@ -1423,6 +1450,19 @@ export default function App() {
   ];
 
   const tuneFolded = width === "narrow" && aVersions.length > 0 && !tuneOpen;
+  /** Something to choose from has been made: chords, melodies or arrangements (layers and the start strip follow it). */
+  const madeAny = cVersions.length > 0 || mVersions.length > 0 || aVersions.length > 0;
+  /** Why Play has nothing to play: said on the button and in the status line when it's pressed. */
+  const nothingToPlay = frames.length ? "Nothing to play yet: write a melody first, then pick one to hear it arranged." : "Nothing to play yet: open a tune or type some chords first.";
+  /** The start strip: shown until anything is made or opened, unless the person hid it (review rank 1). */
+  const showStart = !startHidden && hydrated && !madeAny && !cLine && !tune && !melody;
+  const openProfiles = () => {
+    const d = profilePicker.current;
+    if (!d) return;
+    d.open = true;
+    d.scrollIntoView?.({ block: "nearest" });
+    d.querySelector("summary")?.focus();
+  };
   /** The next useful action is the one primary button (§5.1). */
   const primary = !frames.length && !melody ? (cLine ? null : "open") : !melody ? "melody" : !aVersions.length ? "voice" : null;
 
@@ -1434,17 +1474,22 @@ export default function App() {
   };
   // The layer that acts on what is being chosen opens: chords → Harmony, an arrangement → Texture; choosing
   // melodies opens the melody writing fold. A layer the person opened or closed stays as they left it.
+  // Until there is something to choose, every layer stays closed: the start strip and the aside's note say
+  // where to begin (experience review, rank 1). The melody fold folds again once a melody is picked, unless
+  // the person opened it themselves.
   useEffect(() => {
+    const fold = melodyFold.current;
+    if (fold && onStage === "melody" && width !== "narrow" && !fold.open) { fold.open = true; melodyAuto.current = true; }
+    if (fold && onStage !== "melody" && melodyAuto.current) { fold.open = false; melodyAuto.current = false; }
     if (width === "narrow") return;
-    if (onStage === "melody" && melodyFold.current) melodyFold.current.open = true;
-    const want = { harmony: onStage === "chords", section: false, texture: onStage === "arrangement", feel: false };
+    const want = { harmony: onStage === "chords", section: false, texture: onStage === "arrangement" && aVersions.length > 0, feel: false };
     setOpenLayers((o) => {
       if (width === "medium" && userLayers.current.size) return o;
       const n = { ...want };
       for (const id of userLayers.current) n[id] = o[id];
       return Object.keys(n).every((k) => !!n[k] === !!o[k]) ? o : n;
     });
-  }, [onStage, width]);
+  }, [onStage, width, aVersions.length > 0]); // eslint-disable-line react-hooks/exhaustive-deps
   /** Which card's This one is the primary button: the one playing, else the one focused, else the first not chosen. */
   const primaryCard = (prefix, count, picked) => {
     const p = typeof playing === "string" && playing.startsWith(prefix) ? Number(playing.slice(1)) : NaN;
@@ -1484,6 +1529,27 @@ export default function App() {
   /** Narrow: one version at a time, with ◀ ▶ (§8). */
   const visible = (i) => width !== "narrow" || i === stepShown;
 
+  // ── The version in view while a layer covers the stage (review rank 3) ──
+  // Narrow: the layer sheet sits over the stage; medium: the open layer pushes the cards out of sight.
+  // Which version: narrow, the one ◀ ▶ shows; otherwise the one playing, then the one focused, then the one
+  // chosen, then the first.
+  const layerCovers = width === "narrow" ? !!sheetLayer : width === "medium" && Object.values(openLayers).some(Boolean);
+  const inViewIndex = (() => {
+    if (onStage !== "arrangement" || !shown.length) return -1;
+    if (width === "narrow") return stepShown;
+    const p = typeof playing === "string" && playing.startsWith("a") ? Number(playing.slice(1)) : NaN;
+    for (const i of [p, focusCard.a, aPick, 0]) if (Number.isInteger(i) && shown[i]) return i;
+    return -1;
+  })();
+  const inView = layerCovers && inViewIndex >= 0 ? (() => {
+    const i = inViewIndex, card = cards[i] ?? {};
+    return (
+      <InView index={i} count={shown.length} headline={card.headline} stale={!!shown[i].stale}
+        meters={card.shape ? metersOf(card.shape, vl[i], targets) : null} playing={playing === `a${i}`}
+        onPlay={() => toggle(`a${i}`, allNotes(shown[i].result))} onStep={width === "narrow" ? setStep : undefined} />
+    );
+  })() : null;
+
   const layerPanel = (
     <>
       <HarmonyLayer settings={settings} edit={edit} edits={parsed.edits ?? []} notes={parsed.notes ?? []} reach={reach} offer={offer} layer={layerProps("harmony")} />
@@ -1510,10 +1576,13 @@ export default function App() {
         <h1 className="ar-brand">Consort</h1>
         <ProfileMenu profiles={profiles} current={settings.profile} changed={changed} onChoose={chooseProfile} onSave={saveProfile}
           onDelete={deleteProfile} onExport={exportProfile} onImport={importProfile} FileButton={FileButton}
+          describe={describeProfile} pickerRef={profilePicker}
           onRevertAll={() => { if (profile) commit((s) => applyProfile(s, profile)); }} onDefaults={startFromDefaults} />
         <div className="ar-transport" role="group" aria-label="Transport">
-          <button type="button" className="es-btn" aria-pressed={!!playing} disabled={!stageCount[onStage] && !playing}
-            onClick={() => (playing ? stop() : playIndex(transportIndex))}>{playing ? "■ Stop" : "▶ Play"}</button>
+          {/* aria-disabled, not disabled: it stays focusable and a press says why (review rank 1; touch has no tooltips) */}
+          <button type="button" className="es-btn" aria-pressed={!!playing} aria-disabled={!stageCount[onStage] && !playing}
+            title={!stageCount[onStage] && !playing ? nothingToPlay : undefined}
+            onClick={() => (playing ? stop() : stageCount[onStage] ? playIndex(transportIndex) : say(nothingToPlay))}>{playing ? "■ Stop" : "▶ Play"}</button>
           {width === "narrow" && (
             <button type="button" className="es-btn ar-head-more" aria-expanded={headOpen} aria-label="Tempo, Played, sound and theme"
               onClick={() => setHeadOpen((x) => !x)}>⋯</button>
@@ -1563,6 +1632,13 @@ export default function App() {
 
       <div className="ar-work">
         <main className="ar-main">
+          {showStart && (
+            <StartStrip
+              openButton={<FileButton label="Open…" accept={OPEN_ACCEPT} patterns={OPEN_PATTERNS} onFile={openAny} multiple />}
+              onMakeChords={newProgression} onWriteMelody={writeMelodies} canWrite={frames.length > 0}
+              onProfiles={openProfiles}
+              onHide={() => { saveStartHidden(); setStartHidden(true); say("The start strip is hidden on this device. The Tune strip has the same buttons."); }} />
+          )}
           <section className="es-panel ar-tune" aria-labelledby="tune-h">
             <div className="ar-tune-head">
               <h2 id="tune-h" className="es-eyebrow">Tune</h2>
@@ -1862,6 +1938,10 @@ export default function App() {
           {width === "narrow" && sheetLayer && (
             <button type="button" className="es-btn es-small ar-sheet-close" title="Close (Escape)" onClick={() => setSheetLayer(null)}>Close</button>
           )}
+          {inView}
+          {!madeAny && width !== "narrow" && (
+            <p className="ar-note ar-layers-intro">These four layers shape the versions you make. They open by themselves once there's something to choose, and you can open any of them now.</p>
+          )}
           {layerPanel}
         </aside>
       </div>
@@ -1870,9 +1950,9 @@ export default function App() {
         <p className="ar-note" role="status">{message}</p>
         <span className="ar-undo">
           <button type="button" className="es-btn es-small" disabled={!history.current.past.length} onClick={() => undo(false)}
-            title={history.current.past.length ? `Undo: ${settingsChange(settings, history.current.past.at(-1))} (⌘Z)` : "Nothing to undo"}>Undo</button>
+            title={history.current.past.length ? `Undo: ${settingsChange(settings, history.current.past.at(-1), { profileName })} (⌘Z)` : "Nothing to undo"}>Undo</button>
           <button type="button" className="es-btn es-small" disabled={!history.current.future.length} onClick={() => undo(true)}
-            title={history.current.future.length ? `Redo: ${settingsChange(settings, history.current.future.at(-1))} (⇧⌘Z)` : "Nothing to redo"}>Redo</button>
+            title={history.current.future.length ? `Redo: ${settingsChange(settings, history.current.future.at(-1), { profileName })} (⇧⌘Z)` : "Nothing to redo"}>Redo</button>
         </span>
       </footer>
       {width === "narrow" && (

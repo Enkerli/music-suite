@@ -334,11 +334,19 @@ const said = (v) => (v === undefined || v === false || v === "" ? "off" : v === 
 const settingName = (p) => SETTING_WORDS[p]
   ?? (p.startsWith("chordColours.") ? `Colour ${p.slice(13)}` : p.startsWith("spices.") ? `Spice ${p.slice(7)}`
     : p.startsWith("mutes.") ? `Mute ${p.split(".").pop()}` : p.split(".").pop());
-/** What changes from settings `a` to `b`, in words: "Tension 0.20 → 0.60", "+ 2 more" when there are more. */
-export function settingsChange(a, b) {
+/**
+ * What changes from settings `a` to `b`, in words: "Tension 0.20 → 0.60", "+ 2 more" when there are more.
+ * A change of profile is said by the profiles' names, with the layers they set, never by their ids
+ * (Consort experience review 2.2): `profileName(id)` gives a profile's name ("" is your own settings).
+ */
+export function settingsChange(a, b, { profileName } = {}) {
   const fa = flat(a), fb = flat(b);
   const keys = [...new Set([...Object.keys(fa), ...Object.keys(fb)])].filter((k) => JSON.stringify(fa[k]) !== JSON.stringify(fb[k]));
   if (!keys.length) return "nothing";
+  if (profileName && keys.includes("profile")) {
+    const name = (id) => (id ? profileName(id) ?? "a profile" : "your own settings");
+    return `Profile ${name(fa.profile)} → ${name(fb.profile)}${keys.length > 1 ? ", with the layers it sets" : ""}`;
+  }
   const first = keys.find((k) => SETTING_WORDS[k]) ?? keys[0];
   const one = `${settingName(first)} ${said(fa[first])} → ${said(fb[first])}`;
   return keys.length > 1 ? `${one} (+ ${keys.length - 1} more)` : one;
