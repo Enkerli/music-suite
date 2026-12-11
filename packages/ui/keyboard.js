@@ -177,9 +177,69 @@ export function usesOwnKeys(target) {
   return !!role && KEY_USING_ROLES.has(role);
 }
 
+const ARROW_USING_ROLES = new Set([
+  "slider", "spinbutton", "listbox", "option", "radio", "radiogroup", "tab",
+  "tablist", "menu", "menuitem", "menuitemcheckbox", "menuitemradio", "grid",
+  "gridcell", "tree", "treeitem", "combobox", "textbox", "application", "toolbar",
+]);
+
+/**
+ * True when the focused element uses the arrow keys itself (a field, a
+ * slider, a list, tabs, a roving group). A plain button doesn't, so app-wide
+ * arrow navigation can still run from one.
+ */
+export function usesArrowKeys(target) {
+  if (isTypingTarget(target)) return true;
+  const el = /** @type {Element} */ (target);
+  if (!el || typeof el.getAttribute !== "function") return false;
+  const role = el.getAttribute("role");
+  if (role && ARROW_USING_ROLES.has(role)) return true;
+  // An item in a roving group (tabindex -1 siblings) moves with arrows.
+  const group = el.closest?.('[role="group"],[role="toolbar"],[role="radiogroup"]');
+  return !!(group && el.hasAttribute("tabindex") && group.querySelector('[tabindex="-1"]'));
+}
+
 /** True when a key event has a modifier other than Shift. */
 export function hasCommandModifier(e) {
   return !!(e.metaKey || e.ctrlKey || e.altKey);
+}
+
+// ── Single-key shortcuts can be turned off (WCAG 2.1.4) ─────────────────
+// A letter that fires a command is a trap for speech input (saying a word
+// types its letters) and for anyone who slips onto the keyboard. Every app
+// that has single-letter shortcuts checks this before acting, and offers a
+// switch that calls setSingleKeyShortcuts. Stored in the suite's shared
+// preferences record, so turning them off in one app turns them off in all.
+
+const PREFS_KEY = "enkerli.prefs.v1";
+
+function readPrefs() {
+  try {
+    const raw = globalThis.localStorage?.getItem(PREFS_KEY);
+    const p = raw ? JSON.parse(raw) : {};
+    return p && typeof p === "object" && !Array.isArray(p) ? p : {};
+  } catch { return {}; }
+}
+
+/** Are single-letter shortcuts on? On unless the musicker turned them off. */
+export function singleKeyShortcutsEnabled() {
+  return readPrefs().singleKeyShortcuts !== false;
+}
+
+/** Turn single-letter shortcuts on or off, for every suite app on this device. */
+export function setSingleKeyShortcuts(on) {
+  const p = readPrefs();
+  p.singleKeyShortcuts = !!on;
+  try { globalThis.localStorage?.setItem(PREFS_KEY, JSON.stringify(p)); } catch { /* private mode */ }
+  globalThis.dispatchEvent?.(new CustomEvent("enkerli:prefs", { detail: { singleKeyShortcuts: !!on } }));
+}
+
+/**
+ * Should an app-wide single-letter shortcut act on this key press? No when
+ * shortcuts are off, a modifier is held, or the user is typing.
+ */
+export function singleKeyShortcutAllowed(e) {
+  return singleKeyShortcutsEnabled() && !hasCommandModifier(e) && !isTypingTarget(e.target);
 }
 
 // ── Status announcements ─────────────────────────────────────────────────

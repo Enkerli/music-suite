@@ -32,6 +32,10 @@ export function createRovingGroup(
 
 export function isTypingTarget(target: EventTarget | null): boolean;
 export function usesOwnKeys(target: EventTarget | null): boolean;
+export function usesArrowKeys(target: EventTarget | null): boolean;
 export function hasCommandModifier(e: { metaKey?: boolean; ctrlKey?: boolean; altKey?: boolean }): boolean;
 export function announce(message: string): void;
 export function keyboardProblems(root: Element): string[];
+export function singleKeyShortcutsEnabled(): boolean;
+export function setSingleKeyShortcuts(on: boolean): void;
+export function singleKeyShortcutAllowed(e: KeyboardEvent): boolean;

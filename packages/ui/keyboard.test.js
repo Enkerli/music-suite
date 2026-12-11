@@ -6,6 +6,10 @@ import {
   isActivateKey,
   keyboardProblems,
   nextIndex,
+  setSingleKeyShortcuts,
+  singleKeyShortcutAllowed,
+  singleKeyShortcutsEnabled,
+  usesArrowKeys,
   usesOwnKeys,
 } from "./keyboard.js";
 import { createPcsRing } from "./components/pcs-ring.js";
@@ -71,6 +75,49 @@ describe("isActivateKey and usesOwnKeys", () => {
     expect(usesOwnKeys(s)).toBe(true);
     expect(usesOwnKeys(d)).toBe(false);
     expect(usesOwnKeys(document.body)).toBe(false);
+  });
+});
+
+describe("usesArrowKeys", () => {
+  it("is true for sliders, lists and roving items, false for a plain button", () => {
+    const slider = document.createElement("div");
+    slider.setAttribute("role", "slider");
+    const button = document.createElement("button");
+    const group = document.createElement("div");
+    group.setAttribute("role", "group");
+    group.innerHTML = `<div role="button" tabindex="0"></div><div role="button" tabindex="-1"></div>`;
+    document.body.append(group);
+    expect(usesArrowKeys(slider)).toBe(true);
+    expect(usesArrowKeys(button)).toBe(false);
+    expect(usesArrowKeys(group.firstElementChild)).toBe(true);
+  });
+});
+
+describe("single-key shortcuts can be turned off", () => {
+  afterEach(() => { localStorage.clear(); });
+
+  it("are on by default, and the switch is remembered", () => {
+    expect(singleKeyShortcutsEnabled()).toBe(true);
+    setSingleKeyShortcuts(false);
+    expect(singleKeyShortcutsEnabled()).toBe(false);
+    expect(JSON.parse(localStorage.getItem("enkerli.prefs.v1"))).toEqual({ singleKeyShortcuts: false });
+    setSingleKeyShortcuts(true);
+    expect(singleKeyShortcutsEnabled()).toBe(true);
+  });
+
+  it("keeps other preferences in the shared record", () => {
+    localStorage.setItem("enkerli.prefs.v1", JSON.stringify({ textSize: "large" }));
+    setSingleKeyShortcuts(false);
+    expect(JSON.parse(localStorage.getItem("enkerli.prefs.v1"))).toEqual({ textSize: "large", singleKeyShortcuts: false });
+  });
+
+  it("stand aside for typing and for modifier keys", () => {
+    const input = document.createElement("input");
+    expect(singleKeyShortcutAllowed({ key: "d", target: document.body })).toBe(true);
+    expect(singleKeyShortcutAllowed({ key: "d", target: input })).toBe(false);
+    expect(singleKeyShortcutAllowed({ key: "d", metaKey: true, target: document.body })).toBe(false);
+    setSingleKeyShortcuts(false);
+    expect(singleKeyShortcutAllowed({ key: "d", target: document.body })).toBe(false);
   });
 });
 
