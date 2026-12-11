@@ -16,3 +16,4 @@ export * from "./motion.js";
 export * from "./leadsheet.js";
 export * from "./voicing.js";
 export * from "./intonation.js";
+export * from "./overChord.js";
