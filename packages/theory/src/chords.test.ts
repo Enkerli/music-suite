@@ -33,12 +33,19 @@ describe('pcsToBinary', () => {
 });
 
 describe('binaryToDecimal', () => {
-  it('reads a 12-bit string as a plain MSB numeral (generic helper)', () => {
-    expect(binaryToDecimal('100010010000')).toBe(2192);
+  it('reads the string leftmost = LSB, like pcsToDecimal: C major triad → 145', () => {
+    expect(binaryToDecimal('100010010000')).toBe(145);
   });
 
   it('all zeros → 0', () => {
     expect(binaryToDecimal('000000000000')).toBe(0);
+  });
+
+  it('round-trips with pcsToBinary for every quality', () => {
+    for (const q of getAllQualities()) {
+      expect(binaryToDecimal(q.binary)).toBe(q.decimal);
+      expect(binaryToDecimal(pcsToBinary(q.pcs))).toBe(pcsToDecimal(q.pcs));
+    }
   });
 });
 

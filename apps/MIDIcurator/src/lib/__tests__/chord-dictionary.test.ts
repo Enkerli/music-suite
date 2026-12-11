@@ -33,8 +33,8 @@ describe('pcsToBinary', () => {
 });
 
 describe('binaryToDecimal', () => {
-  it('C major triad binary → 2192', () => {
-    expect(binaryToDecimal('100010010000')).toBe(2192);
+  it('C major triad binary → 145 (leftmost = LSB, like pcsToDecimal)', () => {
+    expect(binaryToDecimal('100010010000')).toBe(145);
   });
 
   it('all zeros → 0', () => {

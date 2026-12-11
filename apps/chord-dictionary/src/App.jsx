@@ -4,7 +4,7 @@ import appIcon from "@enkerli/ui/icons/chord-dictionary.svg";
 import { broadcastChord } from "./control.js";
 import { createPitchGrid } from "@enkerli/ui/pitch-grid";
 import { chordCircleSVG } from "./chordCircle.js";
-import { FORTE_BY_DECIMAL } from "./forte.js";
+import { forteName } from "./forte.js";
 import {
   dictionarySize,
   getAllQualities,
@@ -218,7 +218,7 @@ export default function App() {
     () => (selected ? findEquivalents(root, selected, qualities) : { alt: [], inv: [] }),
     [selected, root, qualities],
   );
-  const forte = (selected && FORTE_BY_DECIMAL[selected.decimal]) || "—";
+  const forte = (selected && forteName(selected.pcs)) || "—";
 
   // Bring the selected row into view (e.g. when an alias search jumps to it).
   const activeRowRef = useRef(null);
