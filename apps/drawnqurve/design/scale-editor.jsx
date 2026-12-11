@@ -27,6 +27,31 @@ function formatMaskBits(mask) {
 // ──────────────────────────────────────────────────────────
 // v1: Piano-row — 5 black / 7 white layout (established idiom)
 // ──────────────────────────────────────────────────────────
+// ── Keyboard for the pitch-class pickers (piano row and wheel) ───────────
+// Each picker is ONE tab stop; the arrows move round the twelve pitch
+// classes (wrapping, as the octave does), Home/End go to C and B, Enter or
+// Space toggles the note in or out of the scale, and R makes it the root:
+// the keyboard twin of the double tap and the long press, so setting the
+// root never depends on timing.
+function pcKeyDown(e, pc, { toggle, setRoot, moveTo }) {
+  let next = null;
+  switch (e.key) {
+    case 'Enter': case ' ': e.preventDefault(); toggle(pc); return;
+    case 'r': case 'R':
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      e.preventDefault(); setRoot(pc); return;
+    case 'ArrowRight': case 'ArrowUp':   next = (pc + 1) % 12; break;
+    case 'ArrowLeft':  case 'ArrowDown': next = (pc + 11) % 12; break;
+    case 'Home': next = 0; break;
+    case 'End':  next = 11; break;
+    default: return;
+  }
+  e.preventDefault();
+  moveTo(next);
+}
+const pcSpoken = (pc, useFlats, active, isRoot) =>
+  `${window.pitchName(pc, useFlats)}${isRoot ? ', root' : ''}${active ? '' : ', not in scale'}`;
+
 function PianoScaleRow({ lane, updateLane, paper = window.PAPER, useFlats = false }) {
   const { scaleMask, scaleRoot, scaleId } = lane;
 
@@ -37,6 +62,19 @@ function PianoScaleRow({ lane, updateLane, paper = window.PAPER, useFlats = fals
   // any pcActive/togglePc lookup so the row transposes with scaleRoot.
   const relOf = (pc) => ((pc - scaleRoot) % 12 + 12) % 12;
 
+  const toggle = (pc) => {
+    const newMask = togglePc(scaleMask, relOf(pc));
+    updateLane(lane.id, { scaleMask: newMask, scaleId: recognizeScaleId(newMask) });
+  };
+  const setRoot = (pc) => updateLane(lane.id, { scaleRoot: pc });
+  // The key that holds the row's one tab stop, and refs to move focus.
+  const [stopPc, setStopPc] = React.useState(scaleRoot);
+  const keyRefs = React.useRef([]);
+  const moveTo = (pc) => { setStopPc(pc); keyRefs.current[pc]?.focus(); };
+
+  // Called as a function, not as <Key/>: a component defined inside render
+  // is a new type every render, so React would remount every key on each
+  // toggle and the keyboard focus would be lost.
   const Key = ({ pc, kind }) => {
     const active = !!pcActive(scaleMask, relOf(pc));
     const isRoot = pc === scaleRoot;
@@ -46,14 +84,14 @@ function PianoScaleRow({ lane, updateLane, paper = window.PAPER, useFlats = fals
     const fg = kind === 'white' ? paper.ink : 'oklch(92% 0.012 80)';
     return (
       <div
-        onClick={() => {
-          const newMask = togglePc(scaleMask, relOf(pc));
-          updateLane(lane.id, {
-            scaleMask: newMask,
-            scaleId: recognizeScaleId(newMask),
-          });
-        }}
-        onDoubleClick={() => updateLane(lane.id, { scaleRoot: pc })}
+        ref={(el) => { keyRefs.current[pc] = el; }}
+        role="button"
+        tabIndex={pc === stopPc ? 0 : -1}
+        aria-pressed={active}
+        aria-label={pcSpoken(pc, useFlats, active, isRoot)}
+        onClick={() => { setStopPc(pc); toggle(pc); }}
+        onDoubleClick={() => setRoot(pc)}
+        onKeyDown={(e) => pcKeyDown(e, pc, { toggle, setRoot, moveTo })}
         style={{
           width: kind === 'white' ? 42 : 28,
           height: kind === 'white' ? 82 : 54,
@@ -109,10 +147,10 @@ function PianoScaleRow({ lane, updateLane, paper = window.PAPER, useFlats = fals
         ))}
       </div>
 
-      <div style={{ position: 'relative', width: 42 * 7, height: 82 }}>
+      <div role="group" aria-label="Scale notes" style={{ position: 'relative', width: 42 * 7, height: 82 }}>
         {white.map((pc, i) => (
           <div key={pc} style={{ position: 'absolute', left: i * 42, top: 0 }}>
-            <Key pc={pc} kind="white" />
+            {Key({ pc, kind: 'white' })}
           </div>
         ))}
         {black.map(pc => (
@@ -121,7 +159,7 @@ function PianoScaleRow({ lane, updateLane, paper = window.PAPER, useFlats = fals
             left: blackOffsets[pc] * 42 + 42 - 14,
             top: 0, zIndex: 2,
           }}>
-            <Key pc={pc} kind="black" />
+            {Key({ pc, kind: 'black' })}
           </div>
         ))}
       </div>
@@ -134,6 +172,8 @@ function PianoScaleRow({ lane, updateLane, paper = window.PAPER, useFlats = fals
         <span>double-tap a key → set root</span>
         <span>•</span>
         <span>tap → toggle</span>
+        <span>•</span>
+        <span>keys: arrows move, Space toggles, R sets root</span>
       </div>
     </div>
   );
@@ -173,6 +213,18 @@ function ChromaticWheel({ lane, updateLane, paper = window.PAPER, size = 240, us
   const relOf = (pc) => ((pc - scaleRoot) % 12 + 12) % 12;
   const isActive = (pc) => !!pcActive(scaleMask, relOf(pc));
 
+  const toggle = (pc) => {
+    const newMask = togglePc(scaleMask, relOf(pc));
+    updateLane(lane.id, { scaleMask: newMask, scaleId: recognizeScaleId(newMask) });
+  };
+  const setRoot = (pc) => updateLane(lane.id, { scaleRoot: pc });
+  // One tab stop for the wheel; focusedPc draws the focus ring, because
+  // browsers draw none on SVG shapes reliably.
+  const [stopPc, setStopPc] = React.useState(scaleRoot);
+  const [focusedPc, setFocusedPc] = React.useState(null);
+  const nodeRefs = React.useRef([]);
+  const moveTo = (pc) => { setStopPc(pc); nodeRefs.current[pc]?.focus(); };
+
   // Long-press alternative for setting root (helpful on touch devices where
   // double-tap is awkward).
   const longPressRef = React.useRef(null);
@@ -201,7 +253,7 @@ function ChromaticWheel({ lane, updateLane, paper = window.PAPER, size = 240, us
   // Wheel is now SVG-only — picker logic moved to juce-ipad.jsx scale panel.
 
   return (
-      <svg width={size} height={size} style={{
+      <svg width={size} height={size} role="group" aria-label="Scale wheel" style={{
         flexShrink: 0, overflow: 'visible',
         // Suppress the iOS double-tap-to-zoom 300 ms delay, so onDoubleClick
         // fires immediately when setting the scale root (audit F-18).
@@ -240,19 +292,25 @@ function ChromaticWheel({ lane, updateLane, paper = window.PAPER, size = 240, us
           const isRoot = pc === scaleRoot;
           return (
             <g key={pc}
-               onClick={() => {
-                 const newMask = togglePc(scaleMask, relOf(pc));
-                 updateLane(lane.id, {
-                   scaleMask: newMask,
-                   scaleId: recognizeScaleId(newMask),
-                 });
-               }}
-               onDoubleClick={() => updateLane(lane.id, { scaleRoot: pc })}
+               ref={(el) => { nodeRefs.current[pc] = el; }}
+               role="button"
+               tabIndex={pc === stopPc ? 0 : -1}
+               aria-pressed={active}
+               aria-label={pcSpoken(pc, useFlats, active, isRoot)}
+               onFocus={() => { setFocusedPc(pc); setStopPc(pc); }}
+               onBlur={() => setFocusedPc((f) => (f === pc ? null : f))}
+               onKeyDown={(e) => pcKeyDown(e, pc, { toggle, setRoot, moveTo })}
+               onClick={() => toggle(pc)}
+               onDoubleClick={() => setRoot(pc)}
                onPointerDown={(e) => { e.stopPropagation(); startLongPress(pc); }}
                onPointerUp={cancelLongPress}
                onPointerLeave={cancelLongPress}
-               style={{ cursor: 'pointer' }}
+               style={{ cursor: 'pointer', outline: 'none' }}
             >
+              {focusedPc === pc && (
+                <circle cx={p.x} cy={p.y} r={22} fill="none"
+                  stroke={paper.ink} strokeWidth={2} strokeDasharray="3 2" />
+              )}
               <circle cx={p.x} cy={p.y} r={active ? 12 : 8}
                 fill={active ? paper.ink : paper.card}
                 stroke={isRoot ? paper.amberInk : paper.ink}
