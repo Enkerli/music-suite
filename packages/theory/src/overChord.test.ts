@@ -117,10 +117,10 @@ describe("frameAt", () => {
 });
 
 describe("resolveChords", () => {
-  it("lets a lead sheet over detection carry until its next chord or no-chord", () => {
+  it("lets a lead sheet over detection carry until its next chord; a no-chord holds one slot", () => {
     const detected = ["d0", "d1", "d2", "d3", "d4", "d5"];
     const leadsheet = [undefined, "A", undefined, null, undefined, "B"];
-    expect(resolveChords([leadsheet, detected])).toEqual(["d0", "A", "A", null, null, "B"]);
+    expect(resolveChords([leadsheet, detected])).toEqual(["d0", "A", "A", null, "d4", "B"]);
   });
   it("without carry, falls through to the next layer wherever a layer says nothing", () => {
     expect(resolveChords([[undefined, "A", undefined], ["x", "y", "z"]], { carry: false })).toEqual(["x", "A", "z"]);

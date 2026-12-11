@@ -88,9 +88,10 @@ export function frameAt<F extends { start: number; end: number }>(frames: readon
  * "no chord".
  *
  * With `carry` (the default), a layer's chord resonates: it holds through
- * the slots after it where that layer says nothing, until its next chord or
- * its next "no chord". Before a layer's first entry, the layers under it
- * decide. MIDIcurator's lead sheet over detection is two layers.
+ * the slots after it where that layer says nothing, until its next chord.
+ * A "no chord" holds for its own slot only and ends the resonance, so the
+ * layers under it decide again after it, as they do before a layer's first
+ * entry. MIDIcurator's lead sheet over detection is two layers.
  */
 export function resolveChords<C>(
   layers: readonly (readonly (C | null | undefined)[])[],
@@ -104,7 +105,7 @@ export function resolveChords<C>(
     let pick: C | null | undefined = undefined;
     layers.forEach((layer, k) => {
       const v = layer[s];
-      if (v !== undefined) held[k] = v;
+      if (v !== undefined) held[k] = v === null ? undefined : v;
       const here = v !== undefined ? v : carry ? held[k] : undefined;
       if (pick === undefined && here !== undefined) pick = here;
     });
