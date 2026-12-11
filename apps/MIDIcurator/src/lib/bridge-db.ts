@@ -9,7 +9,8 @@
  * Same public surface as MidiDB (lib/db.ts) — useDatabase picks one.
  *
  * File format: an `@enkerli/library` envelope index (docs/LIBRARY_SPEC.md
- * §5 — "the file becomes a library-index.json"). Each clip is a described
+ * §5 — "the file becomes a library-index.json"), read and written through
+ * clip-index.ts, which the browser's EnvelopeClipStore shares. Each clip is a described
  * item (kind "clip", identity, provenance, bpm/rating/flagged facets, tag
  * strings) carrying the Clip verbatim as its payload. The legacy
  * `{ clips, tags }` object is still ingested and upgrades on the next
@@ -21,25 +22,12 @@
  * carried-through pile.
  */
 
-import {
-  wrapClip, unwrapClip, validateEnvelope, type LibraryItem, type ClipLike,
-} from '@enkerli/library';
 import type { Clip, TagRecord } from '../types/clip';
 import { bridge } from './juce-bridge';
+import type { ClipStore } from './clip-store';
+import { readClipIndex, writeClipIndex, tagsByClip } from './clip-index';
 
-/** What both MidiDB and BridgeDB offer the app. */
-export interface ClipStore {
-  init(): Promise<unknown>;
-  addClip(clip: Clip): Promise<void>;
-  getAllClips(): Promise<Clip[]>;
-  getClip(id: string): Promise<Clip | undefined>;
-  updateClip(clip: Clip): Promise<void>;
-  deleteClip(id: string): Promise<void>;
-  addTag(clipId: string, tag: string): Promise<void>;
-  clearAllClips(): Promise<void>;
-  getClipTags(clipId: string): Promise<string[]>;
-  getAllTagsByClip(): Promise<Map<string, string[]>>;
-}
+export type { ClipStore } from './clip-store';
 
 interface LibraryFile {
   clips: Clip[];
@@ -47,17 +35,6 @@ interface LibraryFile {
 }
 
 const PERSIST_DEBOUNCE_MS = 300;
-
-function isEnvelope(x: unknown): x is LibraryItem {
-  return !!x && typeof x === 'object' &&
-    (x as { envelope?: unknown }).envelope === 'enkerli-library-item';
-}
-
-function isBareClip(x: unknown): x is Clip {
-  const c = x as Partial<Clip> | null;
-  return !!c && typeof c === 'object' &&
-    typeof c.id === 'string' && typeof c.filename === 'string' && !!c.gesture;
-}
 
 export class BridgeDB implements ClipStore {
   private clips = new Map<string, Clip>();
@@ -81,27 +58,11 @@ export class BridgeDB implements ClipStore {
       const parsed: unknown = JSON.parse(json);
 
       if (Array.isArray(parsed)) {
-        // Envelope index (current format).
-        const clips = new Map<string, Clip>();
-        const tags: TagRecord[] = [];
-        const carried: unknown[] = [];
-        for (const entry of parsed) {
-          if (isEnvelope(entry) && entry.kind === 'clip' && entry.payload &&
-              validateEnvelope(entry).ok) {
-            const clip = unwrapClip(entry) as unknown as Clip;
-            clips.set(clip.id, clip);
-            const at = Date.parse(entry.savedAt) || Date.now();
-            for (const tag of entry.tags ?? [])
-              tags.push({ clipId: clip.id, tag, added_at: at });
-          } else if (isBareClip(entry)) {
-            clips.set(entry.id, entry); // stored bare by a failed wrap — still a clip
-          } else {
-            carried.push(entry); // unknown (newer build?) — survives the round-trip
-          }
-        }
-        this.clips = clips;
-        this.tags = tags;
-        this.carried = carried;
+        // Envelope index (current format): the shared never-lose rules.
+        const index = readClipIndex(parsed);
+        this.clips = new Map(index.clips.map((c) => [c.id, c]));
+        this.tags = index.tags;
+        this.carried = index.carried;
       } else if (parsed && typeof parsed === 'object') {
         // Legacy { clips, tags } file — upgraded to envelopes on next persist.
         const lib = parsed as LibraryFile;
@@ -138,25 +99,7 @@ export class BridgeDB implements ClipStore {
     if (this.persistTimer) clearTimeout(this.persistTimer);
     this.persistTimer = setTimeout(() => {
       this.persistTimer = null;
-      const tagsByClip = new Map<string, string[]>();
-      for (const t of this.tags) {
-        if (!tagsByClip.has(t.clipId)) tagsByClip.set(t.clipId, []);
-        tagsByClip.get(t.clipId)!.push(t.tag);
-      }
-      const index: unknown[] = [...this.clips.values()].map((clip) => {
-        try {
-          const tags = tagsByClip.get(clip.id);
-          const item = wrapClip(clip as unknown as ClipLike,
-            tags !== undefined ? { tags } : undefined);
-          // Data preservation first: a clip whose envelope would be invalid is
-          // stored bare (ingest recognizes bare clips) rather than persisted
-          // as a malformed item or dropped.
-          return validateEnvelope(item).ok ? item : clip;
-        } catch {
-          return clip;
-        }
-      });
-      index.push(...this.carried);
+      const index = writeClipIndex([...this.clips.values()], this.tags, this.carried);
       bridge.send('enkerliStoreLibrary', { json: JSON.stringify(index) });
     }, PERSIST_DEBOUNCE_MS);
   }
@@ -204,11 +147,6 @@ export class BridgeDB implements ClipStore {
   }
 
   async getAllTagsByClip(): Promise<Map<string, string[]>> {
-    const map = new Map<string, string[]>();
-    for (const rec of this.tags) {
-      if (!map.has(rec.clipId)) map.set(rec.clipId, []);
-      map.get(rec.clipId)!.push(rec.tag);
-    }
-    return map;
+    return tagsByClip(this.tags);
   }
 }

@@ -10,6 +10,8 @@
  * This module is zero-dependency (like @enkerli/theory) and browser/node
  * neutral: no storage here — storage profiles (localStorage, bridge-backed
  * file, app-data dir) are the adopting app's concern (LIBRARY_SPEC §3).
+ * The rules for reading and writing an index without losing entries ARE
+ * shared, in store.ts (readIndex / writeIndex), re-exported below.
  * A test cross-checks the vocabularies and structural rules against the
  * JSON-Schema file so the two sources of truth cannot drift silently.
  */
@@ -265,6 +267,11 @@ export interface WrapOptions {
   /** Overrides the CC0-1.0 default for THIS item's rights. */
   license?: string;
   generatorVersion?: string;
+  /**
+   * Extra described facets (wrapClip only, for now). The wrapper's own
+   * facets (bpm, rating, flagged) win on a name clash.
+   */
+  facets?: Record<string, FacetValue>;
 }
 
 function baseProvenance(app: AppId, opts?: WrapOptions): Provenance {
@@ -434,6 +441,7 @@ export function wrapClip(clip: ClipLike, opts?: WrapOptions): LibraryItem {
     savedAt: importedIso ?? opts?.savedAt ?? nowIso(),
     provenance: baseProvenance("midicurator", opts),
     facets: {
+      ...opts?.facets,
       ...(typeof clip.bpm === "number" && Number.isFinite(clip.bpm) && { bpm: clip.bpm }),
       ...(typeof clip.rating === "number" && { rating: clip.rating }),
       ...(typeof clip.flagged === "boolean" && { flagged: clip.flagged }),
@@ -738,3 +746,6 @@ export function unwrapPattern(item: LibraryItem): PatternEntry {
     ...(Array.isArray(p.intervals) && { intervals: p.intervals as number[] }),
   };
 }
+
+// ── Index rules (store.ts): read/write an index without losing entries ──────
+export * from "./store.js";

@@ -142,6 +142,17 @@ A library on disk is: `library-index.json` (array of envelopes with
   vane-wavetable-library's `sources.json`)
 - Extending a vocabulary is a spec change (PR to this file), not an
   app-local invention — that is what makes it an authority.
+- **Harmonic facets (provisional — the MIDIcurator pilot, 2026-12).**
+  Written on `clip` items by MIDIcurator (`apps/MIDIcurator/src/lib/clip-facets.ts`),
+  and read back by its clip browser, so what you filter by is what is stored:
+  `chord` (overall symbol), `root` (spelled root), `quality` (theory quality key),
+  `pcs` (pitch classes as a mask, leftmost = LSB), `bars`, `progression`
+  (per-bar symbols joined `" | "`, leadsheet over detection, `NC` for none),
+  `chordCount` (distinct chords), `leadsheet` (has one), `key` (from Apple
+  Loops metadata, e.g. `"A minor"`, only when the loop states one).
+  Open question: facet values are scalars, so a chord list travels as one
+  string; allowing arrays would let other apps filter by any chord in a clip.
+  These names become an authority once a second app reads them.
 
 ## 5. Mapping — every existing content kind (verified at source)
 
@@ -174,6 +185,15 @@ Smallest honest MVP:
    inbox's missing half, plan doc §6 backlog).
 4. Only then: native apps (Vane/Serpe presets as `payloadRef` wraps),
    and DrawnQurve qurve files once qurves can leave the state chunk.
+
+Index rules (shared, 2026-12): `readIndex` / `writeIndex` in
+`packages/library/src/store.ts` hold the never-lose rules ProgGenie and
+MIDIcurator had each written by hand — valid envelopes of the reader's kind
+open, bare legacy values still read, everything else is carried verbatim, and
+a value whose envelope would be invalid is stored bare. Where the entries live
+is still each app's concern. First user: MIDIcurator (BridgeDB in the plugin,
+EnvelopeClipStore over IndexedDB in the browser, which keeps the old
+`MidiCurator` database complete as a mirror so the pilot can be turned off).
 
 Non-goals, permanently: cloud sync, accounts, telemetry, DRM, and any
 "store." A library is the musician's own material, described well.

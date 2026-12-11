@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { createLibraryBrowser } from '@enkerli/ui/library-browser';
 import type { Clip } from '../types/clip';
+import { clipFacets, chordCountBucket } from '../lib/clip-facets';
 
 type BrowserHandle = ReturnType<typeof createLibraryBrowser>;
 
@@ -30,7 +31,10 @@ export function ClipBrowser({ clips, selectedClipId, onSelectClip, onDeleteClip,
   cb.current = { onSelectClip, onDeleteClip };
 
   useEffect(() => {
-    const chordOf = (c: Clip) => c.harmonic?.detectedChord?.symbol ?? null;
+    // Harmony facets come from the same function that writes them into the
+    // library envelope, so what you filter by here is what gets stored.
+    const chordOf = (c: Clip) => (clipFacets(c).chord as string | undefined) ?? null;
+    const chordsOf = (c: Clip) => chordCountBucket(clipFacets(c).chordCount);
     const br = createLibraryBrowser(hostRef.current!, {
       items: clips,
       title: 'Clips',
@@ -50,6 +54,8 @@ export function ClipBrowser({ clips, selectedClipId, onSelectClip, onDeleteClip,
         { key: 'tempo', label: 'Tempo', kind: 'multi',
           values: ['≤80', '81–100', '101–120', '121–140', '>140'], accessor: (c: Clip) => bpmBucket(c.bpm) },
         { key: 'chord', label: 'Chord', kind: 'multi', badge: true, defaultOpen: false, limit: 16, accessor: chordOf },
+        { key: 'chords', label: 'Chords', kind: 'multi', defaultOpen: false,
+          values: ['1', '2', '3', '4+'], accessor: chordsOf },
       ],
       rowMeta: (c: Clip) =>
         `${c.flagged ? '⚑ ' : ''}${c.bpm ?? '?'} BPM · ${c.gesture?.density?.toFixed(1) ?? '?'} density`,

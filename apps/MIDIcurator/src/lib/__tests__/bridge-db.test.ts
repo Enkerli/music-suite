@@ -82,7 +82,9 @@ describe('BridgeDB envelope index', () => {
     expect(raw[0]!.envelope).toBe('enkerli-library-item');
     expect(raw[0]!.kind).toBe('clip');
     expect(raw[0]!.app).toBe('midicurator');
-    expect(raw[0]!.facets).toEqual({ bpm: 120, rating: 4 });
+    // bpm/rating from wrapClip, plus the harmonic facets (clip-facets.ts):
+    // C, E, G is pcs mask 145 (leftmost = LSB); one bar; no leadsheet.
+    expect(raw[0]!.facets).toEqual({ bpm: 120, rating: 4, pcs: 145, bars: 1, leadsheet: false });
     expect(raw[0]!.tags).toEqual(['jazz']);
     expect((raw[0]!.payload as Clip)).toEqual(clip()); // the Clip, verbatim
   });
