@@ -1,0 +1,45 @@
+/*
+ * Learner on DPF: a MIDI effect that learns comping, basslines, melodies or
+ * drum beats from the MIDI it is fed, and plays back takes of what it learned
+ * with the host's transport. The engine is the suite's (packages/learner) in
+ * the plugin's page; the native side (core/LearnerCore.hpp) listens and plays.
+ *
+ * Linux formats for now (LV2, CLAP, VST3, JACK), with the page in DPF's web
+ * view, as Consort; macOS and the iPad would take Consort's apple/ route.
+ */
+
+#ifndef DISTRHO_PLUGIN_INFO_H_INCLUDED
+#define DISTRHO_PLUGIN_INFO_H_INCLUDED
+
+#define DISTRHO_PLUGIN_BRAND   "Enkerli"
+#define DISTRHO_PLUGIN_NAME    "Learner"
+#define DISTRHO_PLUGIN_URI     "https://enkerli.com/plugins/Learner"
+#define DISTRHO_PLUGIN_CLAP_ID "com.enkerli.learner"
+
+#define DISTRHO_PLUGIN_BRAND_ID  Enke
+#define DISTRHO_PLUGIN_UNIQUE_ID Lrnr
+
+#define DISTRHO_PLUGIN_HAS_UI           1
+#define DISTRHO_PLUGIN_IS_RT_SAFE       1
+#define DISTRHO_PLUGIN_NUM_INPUTS       0
+#define DISTRHO_PLUGIN_NUM_OUTPUTS      0
+#define DISTRHO_PLUGIN_WANT_MIDI_INPUT  1
+#define DISTRHO_PLUGIN_WANT_MIDI_OUTPUT 1
+#define DISTRHO_PLUGIN_WANT_TIMEPOS     1
+// The session: { "v": 1, "settings", "ui", "live", "pending", "clip" }, one state key.
+#define DISTRHO_PLUGIN_WANT_STATE       1
+#define DISTRHO_PLUGIN_WANT_FULL_STATE  1
+// The page is the plugin's (Consort's ConsortPage); the UI shows it in its window.
+#define DISTRHO_PLUGIN_WANT_DIRECT_ACCESS 1
+#define DISTRHO_UI_WEB_VIEW             1
+#define DISTRHO_UI_USE_WEB_VIEW         0
+#define DISTRHO_UI_USER_RESIZABLE       1
+
+#define DISTRHO_PLUGIN_LV2_CATEGORY    "lv2:MIDIPlugin"
+#define DISTRHO_PLUGIN_VST3_CATEGORIES "Fx|Generator"
+#define DISTRHO_PLUGIN_CLAP_FEATURES   "note-effect", "utility"
+
+#define DISTRHO_UI_DEFAULT_WIDTH  620
+#define DISTRHO_UI_DEFAULT_HEIGHT 460
+
+#endif // DISTRHO_PLUGIN_INFO_H_INCLUDED

@@ -63,24 +63,23 @@ Drums skip all of this.
 
 - **Files and folders** (`learn a.mid b.mid corpus/`): a corpus is just a folder,
   plus an optional manifest.
-- **Live input**: `clipFromNotes(notes, source, { ticksPerBeat, meter, chords }, { mode })` and
-  `new Learner(...).observe(clip)` learn one bar at a time, so a DAW track
-  feeding the plugin can teach it while it plays. The same model can then be
-  saved, reloaded and observed again.
+- **Live input** (`live.ts`): `LiveSession` keeps one learner per mode and
+  learns a bar at a time (`learnBar`), as the plugin captures them: notes in
+  quarter notes from the bar's start, plus any notes on a chord channel.
+  Consecutive bars link into one phrase; a session saves (`state()`) and
+  resumes. `take()` returns a loop for the host to schedule, over typed
+  chords or over the chords that came in (`followedProgression`).
 - **Other formats**: anything the suite already turns into notes plugs in
   through `clipFromNotes` — MusicXML (`@enkerli/musicxml`), ABC (`@enkerli/abc`),
   Synthesizer V `.svp` (the midi package's reader). PDF and audio would need a
   transcription step first and are left for later.
 
-## The plugin path (DPF)
+## The plugin (DPF)
 
-The engine is plain TypeScript with no file or network access, so it runs
-inside the plugin's web view the same way Consort's engine does. The native
-DPF shell does two things: collect incoming MIDI per bar (the planned
-MidiInputCollector) and hand it to `observe()`, and schedule the notes that
-`generate()` returns against the host's transport (MidiClipScheduler). Chords
-come from the host clip, a chord track, or detection, through the same
-priority list as above.
+[`plugins/learner-dpf`](../../plugins/learner-dpf) is this engine as a MIDI
+plug-in, on Consort's DPF. The native side captures incoming MIDI bar by bar
+under the host's transport and loops the current take; the page runs
+`LiveSession` to learn the bars and make the takes. See its README.
 
 ## Privacy
 

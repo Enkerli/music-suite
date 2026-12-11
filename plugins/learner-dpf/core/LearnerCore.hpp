@@ -1,0 +1,667 @@
+/*
+ * LearnerCore: everything the Learner plugin does natively, without a
+ * framework, so the DPF plugin is a thin shell and the tests drive the same
+ * code a host does.
+ *
+ * The engine (learning and generating) is the suite's TypeScript
+ * (packages/learner, its live.ts), running in the plugin's page. This core is
+ * what has to keep working with the window closed:
+ *
+ *   - LISTEN: notes coming in while the host plays are captured against the
+ *     host's bars. Each finished bar is kept, whole (CapturedBar in live.ts),
+ *     until the page has learned it, so bars heard with the window closed
+ *     are learned the next time it opens, and a saved session keeps them.
+ *     A chord channel (16 by default) is captured beside the pattern: the
+ *     chords it was played against, and the chords to follow.
+ *   - PLAY: the page's latest take loops with the host's transport
+ *     (Consort's ClipScheduler), window open or not, and is kept in the
+ *     session so it plays as soon as a project opens.
+ *   - the session: { "v": 1, "settings": …, "ui": …, "live": …, "pending": […], "clip": … }.
+ *
+ * Threads: process() is the audio thread's and never locks, allocates or
+ * frees; it only writes a ring. service() (a worker thread, about 50 times a
+ * second) turns the ring into bars. The page's messages, the session and the
+ * page's idle come from other non-real-time threads; one lock between them.
+ */
+
+#ifndef LEARNER_CORE_HPP_INCLUDED
+#define LEARNER_CORE_HPP_INCLUDED
+
+#include "../../consort-dpf/core/ClipScheduler.hpp"
+#include "../../consort-dpf/core/Json.hpp"
+
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <cmath>
+#include <cstdint>
+#include <cstring>
+#include <deque>
+#include <mutex>
+#include <string>
+#include <vector>
+
+namespace learner {
+
+using enkerli::Json;
+
+/** What the core asks of the shell it runs in. */
+class Shell
+{
+public:
+    virtual ~Shell() {}
+    /** To the page: window.__ENKERLI__.receive(id, payload), payload already JSON. */
+    virtual void emit(const char* id, const std::string& payloadJson) = 0;
+    /** Save bytes through the native dialog. */
+    virtual void saveFile(const std::string& name, const std::vector<uint8_t>& bytes) = 0;
+    /** Open a file through the native picker; the shell answers with fileOpened(…). */
+    virtual void openFile(const std::string& patterns) = 0;
+};
+
+/** A MIDI message coming in, as the shell got it from the host. */
+struct InEvent
+{
+    uint32_t frame;
+    uint8_t data[3];
+    uint8_t size;
+};
+
+/** The host's bar at the block's first frame, in quarter notes (the shell reads it from DPF). */
+struct HostBar
+{
+    bool valid = false;
+    int index = 0;          // 0-based
+    double startQ = 0.0;    // where the bar began, quarter notes
+    double lengthQ = 4.0;
+    int num = 4, den = 4;
+};
+
+/** One note of a finished bar; times in quarters from the bar's start, channel 1-16. */
+struct BarNote
+{
+    double start, len;
+    int pitch, vel, ch;
+};
+
+struct Bar
+{
+    uint64_t serial = 0;    // the core's count, for the page's acknowledgement
+    int index = 0;          // the host's bar
+    int num = 4, den = 4;
+    std::vector<BarNote> notes, chordNotes;
+};
+
+class LearnerCore
+{
+public:
+    static constexpr size_t kMaxPending = 512;   // bars kept for the page: about 17 minutes of 4/4 at 120
+
+    // ── Settings (any thread; the audio thread reads them) ─────────────────
+
+    void setListening(bool on) noexcept { fListening.store(on, std::memory_order_relaxed); }
+    void setPatternChannel(int ch) noexcept { fPatternChannel.store(std::clamp(ch, 0, 16), std::memory_order_relaxed); }
+    void setChordChannel(int ch) noexcept { fChordChannel.store(std::clamp(ch, 0, 16), std::memory_order_relaxed); }
+    void setThru(bool on) noexcept { fThru.store(on, std::memory_order_relaxed); }
+    void setPlaying(bool on)
+    {
+        fPlaying.store(on, std::memory_order_relaxed);
+        const std::lock_guard<std::mutex> lock(fMutex);
+        applyPlayback();
+    }
+
+    bool listening() const noexcept { return fListening.load(std::memory_order_relaxed); }
+    bool playing() const noexcept { return fPlaying.load(std::memory_order_relaxed); }
+    int patternChannel() const noexcept { return fPatternChannel.load(std::memory_order_relaxed); }
+    int chordChannel() const noexcept { return fChordChannel.load(std::memory_order_relaxed); }
+    bool thru() const noexcept { return fThru.load(std::memory_order_relaxed); }
+
+    /** Should an incoming event pass through to the output? The chord channel never does: it steers. */
+    bool passes(const uint8_t* data, uint32_t size) const noexcept
+    {
+        if (size == 0)
+            return false;
+        const int status = data[0] & 0xF0;
+        const bool channelMsg = data[0] < 0xF0;
+        if (channelMsg && (status == 0x80 || status == 0x90) && (data[0] & 0x0F) + 1 == chordChannel())
+            return false;
+        return thru() || ! channelMsg;
+    }
+
+    // ── The page's messages (non-real-time) ────────────────────────────────
+
+    bool handle(const std::string& id, const Json& p, Shell& shell)
+    {
+        if (id == "uiReady")
+        {
+            fPageReady = true;
+            shell.emit("learnerSession", sessionForPage());
+            return true;
+        }
+        if (id == "learnerSettings") { applySettings(p); return true; }
+        if (id == "learnerUi") { const std::lock_guard<std::mutex> lock(fMutex); fUi = p; return true; }
+        if (id == "learnerLive") { const std::lock_guard<std::mutex> lock(fMutex); fLive = p; return true; }
+        if (id == "learnerLearned") { acknowledge((uint64_t) p.number("upTo", 0.0)); return true; }
+        if (id == "learnerSetClip") { setClip(p); return true; }
+        if (id == "learnerForgetPending") { const std::lock_guard<std::mutex> lock(fMutex); fPending.clear(); return true; }
+        if (id == "enkerliSaveFile")
+        {
+            std::string name = p.text("name", "export.bin");
+            for (char& c : name)
+                if (c == '/' || c == '\\' || c == ':')
+                    c = '-';
+            std::vector<uint8_t> bytes;
+            if (enkerli::base64Decode(p.text("b64"), bytes))
+                shell.saveFile(name, bytes);
+            return true;
+        }
+        if (id == "enkerliOpenFile") { shell.openFile(p.text("patterns", "*")); return true; }
+        return false;
+    }
+
+    /** "enkerli {"id":…, "payload":…}", as the page's DPF backend posts it. */
+    bool handleWire(const char* msg, size_t length, Shell& shell)
+    {
+        static const char prefix[] = "enkerli ";
+        const size_t n = sizeof prefix - 1;
+        if (length < n || std::memcmp(msg, prefix, n) != 0)
+            return false;
+        bool ok = false;
+        const Json m = Json::parse(msg + n, length - n, &ok);
+        if (! ok || ! m.get("id").isString())
+            return false;
+        return handle(m.get("id").asString(), m.get("payload"), shell);
+    }
+
+    static std::string fileOpenedPayload(const std::string& name, const std::vector<uint8_t>& bytes)
+    {
+        Json o = Json::object();
+        o.set("name", Json::string(name));
+        o.set("b64", Json::string(enkerli::base64Encode(bytes.data(), bytes.size())));
+        return o.dump();
+    }
+
+    void pageClosed() { fPageReady = false; }
+
+    /** About 10 times a second while the page is up: bars it hasn't seen, and the transport. */
+    void idle(Shell& shell)
+    {
+        if (! fPageReady)
+            return;
+        std::string bars;
+        if (unsentBars(bars))
+            shell.emit("learnerBars", bars);
+        Json t = Json::object();
+        t.set("playing", Json::boolean(fHostPlaying.load(std::memory_order_relaxed)));
+        t.set("bar", Json::number(fHostBar.load(std::memory_order_relaxed)));
+        t.set("bpm", Json::number(fScheduler.runningBpm()));
+        t.set("beat", Json::number(fScheduler.clipBeat()));
+        t.set("hearing", Json::number(fHeard.load(std::memory_order_relaxed)));
+        shell.emit("transport", t.dump());
+    }
+
+    // ── The session ────────────────────────────────────────────────────────
+
+    std::string sessionState() const
+    {
+        const std::lock_guard<std::mutex> lock(fMutex);
+        Json s = Json::object();
+        s.set("v", Json::number(1));
+        s.set("settings", settingsJson());
+        s.set("ui", fUi);
+        s.set("live", fLive);
+        Json pending = Json::array();
+        for (const Bar& b : fPending)
+            pending.push(barJson(b));
+        s.set("pending", std::move(pending));
+        s.set("clip", fClip);
+        return s.dump();
+    }
+
+    void restoreSession(const std::string& text)
+    {
+        if (text.find_first_not_of(" \t\r\n") == std::string::npos)
+            return;
+        bool ok = false;
+        const Json s = Json::parse(text, &ok);
+        if (! ok || ! s.isObject())
+            return;
+        applySettings(s.get("settings"));
+        const std::lock_guard<std::mutex> lock(fMutex);
+        fUi = s.get("ui");
+        fLive = s.get("live");
+        fPending.clear();
+        for (const Json& b : s.get("pending").items())
+            fPending.push_back(barFromJson(b));
+        fSerial = fPending.empty() ? fSerial : std::max(fSerial, fPending.back().serial);
+        fSentUpTo = 0;
+        fClip = s.get("clip");
+        applyPlayback();
+    }
+
+    // ── Bars (non-real-time) ───────────────────────────────────────────────
+
+    /** Turn what the audio thread captured into bars. A worker thread calls it often. */
+    void service()
+    {
+        Event e;
+        std::vector<Bar> finished;
+        while (pop(e))
+            consume(e, finished);
+        fScheduler.reclaim();
+        if (finished.empty())
+            return;
+        const std::lock_guard<std::mutex> lock(fMutex);
+        for (Bar& b : finished)
+        {
+            b.serial = ++fSerial;
+            fPending.push_back(std::move(b));
+        }
+        while (fPending.size() > kMaxPending)
+            fPending.pop_front();
+    }
+
+    size_t pendingCount() const { const std::lock_guard<std::mutex> lock(fMutex); return fPending.size(); }
+    std::vector<Bar> pendingBars() const { const std::lock_guard<std::mutex> lock(fMutex); return { fPending.begin(), fPending.end() }; }
+
+    // ── The audio thread ───────────────────────────────────────────────────
+
+    /** One block: capture what came in (when listening and the host plays), then the take's notes into `out`, sorted. */
+    void process(const enkerli::Transport& t, const HostBar& hb, double sampleRate, uint32_t frames,
+                 const InEvent* in, uint32_t inCount, enkerli::EventBlock& out) noexcept
+    {
+        const bool hostPlaying = t.valid && t.playing;
+        fHostPlaying.store(hostPlaying, std::memory_order_relaxed);
+        capture(t, hb, sampleRate, in, inCount, hostPlaying);
+        fScheduler.process(t, sampleRate, frames, out);
+        out.sort();
+    }
+
+    void panic(enkerli::EventBlock& out) noexcept { fScheduler.panic(out); }
+
+private:
+    // ── The ring: audio thread → service() ─────────────────────────────────
+
+    enum Kind : uint8_t { kOn, kOff, kBar, kStop };
+
+    struct Event
+    {
+        Kind kind;
+        uint8_t pitch, vel, ch;   // ch 1-16
+        bool chord;
+        int bar;                  // the host's bar the event falls in
+        double q;                 // host quarters
+        double barStartQ, barLenQ;
+        uint8_t num, den;
+    };
+
+    static constexpr int kCapacity = 4096;
+    std::array<Event, (size_t) kCapacity> fRing {};
+    std::atomic<int> fWritePos { 0 }, fReadPos { 0 };
+
+    void push(const Event& e) noexcept
+    {
+        const int w = fWritePos.load(std::memory_order_relaxed);
+        const int next = (w + 1) % kCapacity;
+        if (next == fReadPos.load(std::memory_order_acquire))
+            return; // full: drop (the service thread is far behind)
+        fRing[(size_t) w] = e;
+        fWritePos.store(next, std::memory_order_release);
+    }
+
+    bool pop(Event& e) noexcept
+    {
+        const int r = fReadPos.load(std::memory_order_relaxed);
+        if (r == fWritePos.load(std::memory_order_acquire))
+            return false;
+        e = fRing[(size_t) r];
+        fReadPos.store((r + 1) % kCapacity, std::memory_order_release);
+        return true;
+    }
+
+    void capture(const enkerli::Transport& t, const HostBar& hb, double sampleRate,
+                 const InEvent* in, uint32_t inCount, bool hostPlaying) noexcept
+    {
+        const bool on = hostPlaying && hb.valid && hb.lengthQ > 0.0 && listening();
+        if (! on)
+        {
+            if (fWasCapturing)
+                push(Event { kStop, 0, 0, 0, false, 0, t.ppq, 0.0, 0.0, 0, 0 });
+            fWasCapturing = false;
+            fHostBar.store(hostPlaying && hb.valid ? hb.index : -1, std::memory_order_relaxed);
+            return;
+        }
+        fHostBar.store(hb.index, std::memory_order_relaxed);
+        const Event barEvent { kBar, 0, 0, 0, false, hb.index, hb.startQ, hb.startQ, hb.lengthQ,
+                               (uint8_t) hb.num, (uint8_t) hb.den };
+        // A new bar, or a jump (the host looped or moved): the service closes what came before.
+        if (! fWasCapturing || hb.index != fLastBar)
+            push(barEvent);
+        fWasCapturing = true;
+        fLastBar = hb.index;
+
+        const double bpm = t.bpm > 0.0 ? t.bpm : 120.0;
+        const double qPerFrame = sampleRate > 0.0 ? bpm / 60.0 / sampleRate : 0.0;
+        const int pattern = patternChannel(), chords = chordChannel();
+        for (uint32_t i = 0; i < inCount; ++i)
+        {
+            const InEvent& m = in[i];
+            if (m.size < 3)
+                continue;
+            const int status = m.data[0] & 0xF0;
+            if (status != 0x80 && status != 0x90)
+                continue;
+            const int ch = (m.data[0] & 0x0F) + 1;
+            const bool isChord = chords != 0 && ch == chords;
+            if (! isChord && pattern != 0 && ch != pattern)
+                continue;
+            const double q = t.ppq + m.frame * qPerFrame;
+            // A block can cross the bar line: what falls after it belongs to the next bar.
+            Event e = barEvent;
+            if (q >= hb.startQ + hb.lengthQ - 1e-9)
+            {
+                e.bar = hb.index + 1;
+                e.barStartQ = hb.startQ + hb.lengthQ;
+            }
+            e.q = q;
+            e.pitch = m.data[1];
+            e.ch = (uint8_t) ch;
+            e.chord = isChord;
+            const bool noteOn = status == 0x90 && m.data[2] > 0;
+            e.kind = noteOn ? kOn : kOff;
+            e.vel = noteOn ? m.data[2] : 0;
+            push(e);
+            if (noteOn && ! isChord)
+                fHeard.fetch_add(1, std::memory_order_relaxed);
+        }
+    }
+
+    // ── Assembling bars (service thread) ───────────────────────────────────
+
+    struct Open
+    {
+        int pitch, ch;
+        bool chord;
+        double startQ;
+        int vel;
+        int bar;
+    };
+
+    struct OpenBar
+    {
+        Bar bar;
+        double startQ = 0.0, lengthQ = 4.0;
+    };
+
+    std::vector<Open> fSounding;     // notes on, not yet off
+    std::vector<OpenBar> fOpen;      // bars still being heard (at most two: this one and the next)
+
+    OpenBar* openBar(int index, double startQ, double lengthQ, int num, int den)
+    {
+        for (OpenBar& b : fOpen)
+            if (b.bar.index == index)
+                return &b;
+        OpenBar b;
+        b.bar.index = index;
+        b.bar.num = num;
+        b.bar.den = den;
+        b.startQ = startQ;
+        b.lengthQ = lengthQ;
+        fOpen.push_back(std::move(b));
+        return &fOpen.back();
+    }
+
+    void addNote(OpenBar& b, const Open& o, double endQ)
+    {
+        const double start = std::max(0.0, o.startQ - b.startQ);
+        const double len = std::max(1.0 / 128.0, std::min(endQ, b.startQ + b.lengthQ) - o.startQ);
+        (o.chord ? b.bar.chordNotes : b.bar.notes).push_back(BarNote { start, len, o.pitch, o.vel, o.ch });
+    }
+
+    /** Close every open bar before `index` (all of them for -1): it is finished. */
+    void closeBefore(int index, std::vector<Bar>& finished, bool carryChords)
+    {
+        std::sort(fOpen.begin(), fOpen.end(), [](const OpenBar& a, const OpenBar& b) { return a.bar.index < b.bar.index; });
+        while (! fOpen.empty() && (index < 0 || fOpen.front().bar.index < index))
+        {
+            OpenBar b = std::move(fOpen.front());
+            fOpen.erase(fOpen.begin());
+            const double end = b.startQ + b.lengthQ;
+            // Notes still sounding: cut at the bar line. A held chord goes on into the next bar,
+            // as if played again there, so that bar knows what it was played against.
+            for (auto it = fSounding.begin(); it != fSounding.end();)
+            {
+                if (it->bar != b.bar.index) { ++it; continue; }
+                addNote(b, *it, end);
+                if (it->chord && carryChords && index >= 0)
+                {
+                    it->startQ = end;
+                    it->bar = b.bar.index + 1;
+                    ++it;
+                }
+                else
+                    it = fSounding.erase(it);
+            }
+            if (! b.bar.notes.empty() || ! b.bar.chordNotes.empty())
+            {
+                std::sort(b.bar.notes.begin(), b.bar.notes.end(), [](const BarNote& x, const BarNote& y) { return x.start < y.start; });
+                finished.push_back(std::move(b.bar));
+            }
+        }
+    }
+
+    void consume(const Event& e, std::vector<Bar>& finished)
+    {
+        switch (e.kind)
+        {
+        case kStop:
+            // The host stopped (or listening did): a bar cut short is not a bar to learn.
+            fOpen.clear();
+            fSounding.clear();
+            fLastBarSeen = -1;
+            return;
+        case kBar:
+            if (fLastBarSeen >= 0 && e.bar != fLastBarSeen + 1 && e.bar != fLastBarSeen)
+            {
+                // A jump: the bar we were in is unfinished. Drop it, keep nothing sounding.
+                fOpen.clear();
+                fSounding.clear();
+            }
+            else
+                closeBefore(e.bar, finished, true);
+            fLastBarSeen = e.bar;
+            openBar(e.bar, e.barStartQ, e.barLenQ, e.num, e.den);
+            return;
+        case kOn:
+        {
+            openBar(e.bar, e.barStartQ, e.barLenQ, e.num, e.den);
+            // The same key again before its off: the first one ends here.
+            for (auto it = fSounding.begin(); it != fSounding.end(); ++it)
+                if (it->pitch == e.pitch && it->ch == e.ch)
+                {
+                    if (OpenBar* b = find(it->bar))
+                        addNote(*b, *it, e.q);
+                    fSounding.erase(it);
+                    break;
+                }
+            fSounding.push_back(Open { e.pitch, e.ch, e.chord, e.q, e.vel, e.bar });
+            return;
+        }
+        case kOff:
+            for (auto it = fSounding.begin(); it != fSounding.end(); ++it)
+                if (it->pitch == e.pitch && it->ch == e.ch)
+                {
+                    if (OpenBar* b = find(it->bar))
+                        addNote(*b, *it, e.q);
+                    fSounding.erase(it);
+                    break;
+                }
+            return;
+        }
+    }
+
+    OpenBar* find(int index)
+    {
+        for (OpenBar& b : fOpen)
+            if (b.bar.index == index)
+                return &b;
+        return nullptr;
+    }
+
+    // ── Under fMutex ───────────────────────────────────────────────────────
+
+    static Json barJson(const Bar& b)
+    {
+        auto notes = [](const std::vector<BarNote>& v) {
+            Json a = Json::array();
+            for (const BarNote& n : v)
+            {
+                Json o = Json::object();
+                o.set("start", Json::number(std::round(n.start * 1e4) / 1e4));
+                o.set("len", Json::number(std::round(n.len * 1e4) / 1e4));
+                o.set("pitch", Json::number(n.pitch));
+                o.set("vel", Json::number(n.vel));
+                o.set("ch", Json::number(n.ch));
+                a.push(std::move(o));
+            }
+            return a;
+        };
+        Json o = Json::object();
+        o.set("serial", Json::number((double) b.serial));
+        o.set("index", Json::number(b.index));
+        o.set("num", Json::number(b.num));
+        o.set("den", Json::number(b.den));
+        o.set("notes", notes(b.notes));
+        o.set("chordNotes", notes(b.chordNotes));
+        return o;
+    }
+
+    static Bar barFromJson(const Json& j)
+    {
+        auto notes = [](const Json& a) {
+            std::vector<BarNote> v;
+            for (const Json& n : a.items())
+                v.push_back(BarNote { n.number("start", 0.0), n.number("len", 0.25), (int) n.number("pitch", 60),
+                                      (int) n.number("vel", 96), (int) n.number("ch", 1) });
+            return v;
+        };
+        Bar b;
+        b.serial = (uint64_t) j.number("serial", 0.0);
+        b.index = (int) j.number("index", 0.0);
+        b.num = (int) j.number("num", 4.0);
+        b.den = (int) j.number("den", 4.0);
+        b.notes = notes(j.get("notes"));
+        b.chordNotes = notes(j.get("chordNotes"));
+        return b;
+    }
+
+    Json settingsJson() const
+    {
+        Json s = Json::object();
+        s.set("listening", Json::boolean(listening()));
+        s.set("playing", Json::boolean(playing()));
+        s.set("patternChannel", Json::number(patternChannel()));
+        s.set("chordChannel", Json::number(chordChannel()));
+        s.set("thru", Json::boolean(thru()));
+        return s;
+    }
+
+    void applySettings(const Json& s)
+    {
+        if (! s.isObject())
+            return;
+        setListening(s.flag("listening", listening()));
+        setPatternChannel((int) s.number("patternChannel", patternChannel()));
+        setChordChannel((int) s.number("chordChannel", chordChannel()));
+        setThru(s.flag("thru", thru()));
+        setPlaying(s.flag("playing", playing()));
+    }
+
+    std::string sessionForPage()
+    {
+        const std::lock_guard<std::mutex> lock(fMutex);
+        Json o = Json::object();
+        o.set("settings", settingsJson());
+        o.set("ui", fUi);
+        o.set("live", fLive);
+        Json pending = Json::array();
+        for (const Bar& b : fPending)
+            pending.push(barJson(b));
+        o.set("pending", std::move(pending));
+        o.set("clip", fClip);
+        fSentUpTo = fPending.empty() ? fSentUpTo : fPending.back().serial;
+        return o.dump();
+    }
+
+    bool unsentBars(std::string& payload)
+    {
+        const std::lock_guard<std::mutex> lock(fMutex);
+        Json bars = Json::array();
+        for (const Bar& b : fPending)
+            if (b.serial > fSentUpTo)
+                bars.push(barJson(b));
+        if (bars.size() == 0)
+            return false;
+        fSentUpTo = fPending.back().serial;
+        Json o = Json::object();
+        o.set("bars", std::move(bars));
+        payload = o.dump();
+        return true;
+    }
+
+    void acknowledge(uint64_t upTo)
+    {
+        const std::lock_guard<std::mutex> lock(fMutex);
+        while (! fPending.empty() && fPending.front().serial <= upTo)
+            fPending.pop_front();
+    }
+
+    void setClip(const Json& clip)
+    {
+        const std::lock_guard<std::mutex> lock(fMutex);
+        fClip = clip;
+        applyPlayback();
+    }
+
+    /** The kept clip to the scheduler while PLAY is on; nothing otherwise (its notes end). */
+    void applyPlayback()
+    {
+        if (! playing() || ! fClip.isObject())
+        {
+            fScheduler.clear();
+            return;
+        }
+        enkerli::Clip clip;
+        clip.lengthBeats = fClip.number("lengthQ", 0.0);
+        clip.loop = true;
+        for (const Json& n : fClip.get("notes").items())
+            clip.notes.push_back(enkerli::ClipNote::fromPage(n.number("start", 0.0), n.number("len", 0.25),
+                                                             (int) n.number("pitch", 60), (int) n.number("vel", 96),
+                                                             (int) n.number("ch", 1)));
+        fScheduler.setClip(std::move(clip));
+    }
+
+    enkerli::ClipScheduler fScheduler;
+
+    mutable std::mutex fMutex;
+    Json fUi, fLive, fClip;
+    std::deque<Bar> fPending;
+    uint64_t fSerial = 0, fSentUpTo = 0;
+    bool fPageReady = false;
+
+    std::atomic<bool> fListening { true }, fPlaying { false }, fThru { true };
+    std::atomic<int> fPatternChannel { 0 }, fChordChannel { 16 };
+
+    // Audio thread only.
+    bool fWasCapturing = false;
+    int fLastBar = -1;
+    // Service thread only.
+    int fLastBarSeen = -1;
+    // For the page.
+    std::atomic<bool> fHostPlaying { false };
+    std::atomic<int> fHostBar { -1 };
+    std::atomic<uint32_t> fHeard { 0 };
+};
+
+} // namespace learner
+
+#endif // LEARNER_CORE_HPP_INCLUDED

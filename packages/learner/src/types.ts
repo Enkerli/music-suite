@@ -59,7 +59,7 @@ export interface ClipContext {
   /** Key, when known — used by melody mode later; carried through now. */
   key?: { tonic: string; mode: "major" | "minor" };
   /** Where this context came from, for the model's provenance. */
-  chordSource?: "manifest" | "given" | "embedded" | "markers" | "detected" | "none";
+  chordSource?: "manifest" | "given" | "embedded" | "markers" | "channel" | "detected" | "none";
 }
 
 /** One piece of incoming material: a file, one bar of a live stream, a corpus entry. */

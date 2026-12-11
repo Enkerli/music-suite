@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Learner</title>
+<style>
+  :root { color-scheme: dark; --bg:#17181b; --panel:#212328; --line:#33363d; --fg:#e8e8ea; --muted:#9a9ca3; --accent:#e0a84a; }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:12px 14px; background:var(--bg); color:var(--fg);
+         font:13px/1.4 -apple-system, "Segoe UI", system-ui, sans-serif; }
+  h1 { font-size:15px; margin:0 0 10px; font-weight:600; letter-spacing:.02em; }
+  #modes { display:flex; gap:4px; margin-bottom:10px; }
+  #modes button { flex:1; padding:8px 0; font:inherit; font-weight:600; color:var(--fg);
+                  background:var(--panel); border:1px solid var(--line); border-radius:6px; cursor:pointer; }
+  #modes button.on { background:var(--accent); color:#1b1408; border-color:var(--accent); }
+  section { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:8px 10px; margin-bottom:8px; }
+  .row { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin:3px 0; }
+  label { display:inline-flex; align-items:center; gap:5px; }
+  input[type=text] { flex:1; min-width:160px; background:#15161a; color:var(--fg); border:1px solid var(--line);
+                     border-radius:4px; padding:4px 6px; font:inherit; }
+  select, button { font:inherit; color:var(--fg); background:#2b2e34; border:1px solid var(--line); border-radius:4px; padding:3px 8px; }
+  button:disabled { opacity:.45; }
+  .muted { color:var(--muted); }
+  pre#summary { margin:4px 0 0; font:11px/1.35 ui-monospace, Menlo, monospace; color:var(--muted); white-space:pre-wrap; max-height:84px; overflow:auto; }
+  #message:empty { display:none; }
+  #message { color:var(--accent); }
+  .big label { font-weight:600; }
+</style>
+</head>
+<body>
+<h1>Learner</h1>
+<div id="modes" role="radiogroup" aria-label="Mode"></div>
+
+<section>
+  <div class="row big">
+    <label><input type="checkbox" id="listen" /> Listen</label>
+    <label><input type="checkbox" id="play" /> Play</label>
+    <label><input type="checkbox" id="thru" /> Pass input through</label>
+    <span id="transport" class="muted"></span>
+  </div>
+  <div class="row">
+    <label>Learn from channel <select id="patternCh"></select></label>
+    <label>Chord channel <select id="chordCh"></select></label>
+    <label>Play on channel <select id="outCh"></select></label>
+  </div>
+</section>
+
+<section id="harmony">
+  <div class="row"><label for="progression">Play over</label><input type="text" id="progression" spellcheck="false" /></div>
+  <div class="row"><label><input type="checkbox" id="follow" /> Follow the chord channel instead</label></div>
+  <div class="row"><label for="learnOver">Learn over</label><input type="text" id="learnOver" spellcheck="false" placeholder="blank: the chord channel, else read from the notes" /></div>
+  <div class="row muted" id="over"></div>
+</section>
+
+<section>
+  <div class="row">
+    <label>Bars <select id="bars"><option>1</option><option>2</option><option>4</option><option>8</option><option>16</option></select></label>
+    <label>Variation <input type="range" id="variation" min="0" max="1" step="0.05" /></label>
+    <button type="button" id="newTake">New take</button>
+    <label title="A new take each time a loop's worth of new bars is learned"><input type="checkbox" id="evolve" /> Keep learning into new takes</label>
+  </div>
+  <div class="row muted" id="take"></div>
+</section>
+
+<section>
+  <div class="row">
+    <button type="button" id="open">Open .mid or model…</button>
+    <button type="button" id="saveTake">Save take (.mid)</button>
+    <button type="button" id="saveModel">Save model</button>
+    <button type="button" id="forget">Forget this mode</button>
+  </div>
+  <pre id="summary"></pre>
+  <div class="row" id="message"></div>
+</section>
+</body>
+</html>

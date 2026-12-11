@@ -15,6 +15,8 @@ export default defineConfig({
       // tools/ holds cross-repo checks (the WebView bridge audit) that need to
       // run with the normal suite, not as a thing someone remembers to invoke.
       "tools/**/*.test.mjs",
+      // The Learner plugin's page: its logic, and the built page in a DOM.
+      "plugins/learner-dpf/page/**/*.test.ts",
     ],
     exclude: [
       "**/node_modules/**",

@@ -3,7 +3,7 @@ import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { encodeTone, targetPc, intervalFor } from "./harmony.js";
 import { clipToCells, detectGrid, MODEL_TPB } from "./cells.js";
-import { learn, parseModel, serializeModel } from "./model.js";
+import { learn, Learner, parseModel, serializeModel } from "./model.js";
 import { generate } from "./generate.js";
 import { chordFromSymbol, clipFromNotes, clipFromSmf, spansFromBars } from "./ingest.js";
 import { takeToSmf } from "./smf.js";
@@ -183,5 +183,30 @@ describe.skipIf(!existsSync(FUNKA))("Funkastic (funka/, nine clips over E♭7)",
       for (const x of stacked)
         expect(allowed.has(x.pitch % 12) || resolves(x), `${x.pitch} at ${x.start} over ${f.chord.symbol}`).toBe(true);
     }
+  });
+});
+
+describe("live learning, bar by bar", () => {
+  const FOUR = { numerator: 4, denominator: 4 };
+  const S = MODEL_TPB / 4;
+  const bar = (pitches: number[]) => ({
+    source: "live",
+    notes: pitches.map((p, i) => ({ pitch: p, start: i * 4 * S, dur: S, vel: 90 })),
+    context: { ticksPerBeat: MODEL_TPB, meter: FOUR, chords: [{ start: 0, end: 16 * S, chord: chordFromSymbol("C7") }], chordSource: "given" as const },
+  });
+
+  it("links consecutive bars, keeps one source, and resumes from a saved model", () => {
+    const l = new Learner({ id: "live", mode: "bass" });
+    l.observe(bar([36, 40, 43, 46]), { continues: true });
+    l.observe(bar([36, 36, 43, 43]), { continues: true });
+    const m = l.model();
+    expect(m.transitions["0"]).toEqual({ "1": 1 });
+    expect(m.sources).toHaveLength(1);
+    expect(m.sources[0]!.bars).toBe(2);
+
+    const again = Learner.fromModel(parseModel(serializeModel(m)));
+    again.observe(bar([36, 40, 43, 46]));            // the first gesture again: weight, not a new cell
+    expect(again.model().cells).toHaveLength(2);
+    expect(again.bars).toBe(3);
   });
 });

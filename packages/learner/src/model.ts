@@ -69,8 +69,30 @@ export class Learner {
   private meter: Meter | null = null;
   private grid: Grid | null;
 
+  /** The last cell observed, so a live stream links bar to bar (`observe(clip, { continues: true })`). */
+  private last: number | null = null;
+
   constructor(private readonly opts: LearnOptions) {
     this.grid = opts.grid ?? null;
+  }
+
+  /**
+   * Carry on learning into a saved model (a plugin reopening its session).
+   * Everything observe() needs is in the model itself.
+   */
+  static fromModel(m: LearnerModel): Learner {
+    const l = new Learner({ id: m.id, mode: m.mode, grid: m.grid });
+    l.meter = m.meter;
+    l.cells = m.cells.map((c) => ({ ...c }));
+    l.cells.forEach((c, i) => l.index.set(cellKey(c, m.stepsPerBar), i));
+    l.transitions = JSON.parse(JSON.stringify(m.transitions)) as Learner["transitions"];
+    l.sources = [...m.sources];
+    return l;
+  }
+
+  /** Bars observed so far (cell weights). */
+  get bars(): number {
+    return this.cells.reduce((s, c) => s + c.weight, 0);
   }
 
   /**
@@ -78,7 +100,7 @@ export class Learner {
    * grid); a clip in another meter is refused by name rather than folded in
    * wrong — the same rule GloriArp applies to chords.
    */
-  observe(clip: Clip): this {
+  observe(clip: Clip, opts: { continues?: boolean } = {}): this {
     if (!this.meter) this.meter = clip.context.meter;
     else if (clip.context.meter.numerator !== this.meter.numerator || clip.context.meter.denominator !== this.meter.denominator)
       throw new Error(`learner: "${clip.source}" is in ${clip.context.meter.numerator}/${clip.context.meter.denominator}, `
@@ -86,7 +108,9 @@ export class Learner {
     if (!this.grid) this.grid = detectGrid([clip]);
     const cells = clipToCells(clip, { mode: this.opts.mode, grid: this.grid });
     const stepsPerBar = this.stepsPerBar();
-    let prev: number | null = null;
+    // A live stream arrives bar by bar: the bar that follows the last one
+    // heard continues its phrase, so the transition between them counts.
+    let prev: number | null = opts.continues ? this.last : null;
     for (const c of cells) {
       // Identical gestures (same rhythm, same functions, same velocities) are
       // one cell with more weight, not two copies. Funkastic repeats itself.
@@ -104,7 +128,17 @@ export class Learner {
       }
       prev = idx;
     }
+    this.last = prev;
     const chordNames = [...new Set(cells.flatMap((c) => c.chords))];
+    // A live stream is one source, however many bars it brings.
+    const tail = this.sources[this.sources.length - 1];
+    if (opts.continues && tail && tail.source === clip.source) {
+      tail.bars += cells.length;
+      const names = new Set(tail.chords === "—" ? [] : tail.chords.split(" "));
+      for (const c of chordNames) if (names.size < 24) names.add(c);
+      tail.chords = [...names].join(" ") || "—";
+      return this;
+    }
     this.sources.push({
       source: clip.source, bars: cells.length,
       chords: chordNames.join(" ") || "—",
