@@ -1,5 +1,6 @@
 import type { Note, Gesture, Harmonic, DetectedChord, BarChordInfo, Clip } from '../types/clip';
 import { detectOverallChord, detectChordsPerBar, type ChordMatch } from './chord-detect';
+import { resolveChords } from '@enkerli/theory';
 
 export function computeSyncopation(
   onsets: number[],
@@ -141,30 +142,21 @@ export function getEffectiveBarChords(clip: Clip): BarChordInfo[] | undefined {
 
   const leadsheetBarMap = new Map(clip.leadsheet.bars.map(lb => [lb.bar, lb]));
 
-  // Chord resonance: once a chord is established it carries forward until the
-  // next explicit chord or an explicit NC marker.
-  let prevLeadsheetChord: DetectedChord | null = null;
-
-  return raw.map(bc => {
+  // What the lead sheet says about each detected bar: nothing (no entry, an
+  // auto-filled repeat bar, no chords), an explicit NC (null), or a chord.
+  const fromLeadsheet = raw.map((bc): DetectedChord | null | undefined => {
     const lb = leadsheetBarMap.get(bc.bar);
+    if (!lb || lb.isRepeat || lb.chords.length === 0) return undefined;
+    return lb.chords[0]!.chord ?? null;
+  });
 
-    // No leadsheet entry, or auto-filled repeat bar → carry previous chord forward.
-    if (!lb || lb.isRepeat || lb.chords.length === 0) {
-      return prevLeadsheetChord !== null
-        ? { ...bc, chord: prevLeadsheetChord }
-        : bc; // no chord seen yet — leave MIDI detection untouched
-    }
-
-    const firstChord = lb.chords[0]!;
-
-    // Explicit NC: honour it (null chord), reset resonance.
-    if (!firstChord.chord) {
-      prevLeadsheetChord = null;
-      return { ...bc, chord: null };
-    }
-
-    // Real chord: update resonance state and override.
-    prevLeadsheetChord = firstChord.chord;
-    return { ...bc, chord: firstChord.chord };
+  // Chord resonance (@enkerli/theory resolveChords): once a chord is
+  // established it carries forward until the next explicit chord; an explicit
+  // NC holds for its bar and ends the resonance. Where the lead sheet says
+  // nothing and no chord carries, MIDI detection is left untouched.
+  const resolved = resolveChords([fromLeadsheet]);
+  return raw.map((bc, i) => {
+    const chord = resolved[i];
+    return chord === undefined ? bc : { ...bc, chord };
   });
 }
