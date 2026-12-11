@@ -248,6 +248,8 @@ main {
 .pad.on            { stroke: var(--es-fg); stroke-width: 3; }
 .pad.on.chord      { stroke: var(--es-fg); stroke-width: 3.5; }
 .pad.fingering-mode { cursor: crosshair; }
+.pad:focus         { outline: none; }
+.pad:focus-visible { stroke: var(--es-accent); stroke-width: 4; stroke-dasharray: 6 3; }
 
 .label {
   font-size: 10px;
