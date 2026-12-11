@@ -41,7 +41,7 @@ on Pages. The slugs above are checked against `scripts/sync-apps.mjs`'s
 
 | Package | One line (from its manifest) |
 |---|---|
-| theory | Zero-dependency music theory core: pitch classes, PCS, chords, voice leading, rhythm |
+| theory | Zero-dependency music theory core: pitch classes, PCS, chords, voice leading, rhythm, notes over chords ([OVER_CHORD.md](OVER_CHORD.md)) |
 | ui | Design tokens + shared web components (browsers and JUCE WebViews) |
 | midi | Standard MIDI File writing (promoted from MIDIcurator) |
 | webmidi | Shared real-time Web MIDI layer (wrapper over WEBMIDI.js) |
