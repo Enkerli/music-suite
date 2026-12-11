@@ -17,4 +17,15 @@ public:
     virtual void uiResize(unsigned width, unsigned height) = 0;
 };
 
+#ifdef LEARNER_APPLE
+// The plugin made last on this thread: DPF constructs it inside the CLAP
+// factory's create_plugin, which the Mac entry (apple/LearnerGlue.cpp) wraps,
+// to find the plugin behind each CLAP instance. Consort's consortLastCreated.
+inline LearnerPageAccess*& learnerLastCreated()
+{
+    static thread_local LearnerPageAccess* last = nullptr;
+    return last;
+}
+#endif
+
 #endif

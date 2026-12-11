@@ -19,7 +19,14 @@
 #define DISTRHO_PLUGIN_BRAND_ID  Enke
 #define DISTRHO_PLUGIN_UNIQUE_ID Lrnr
 
+// On the Mac (apple/: clap-wrapper's CLAP, VST3 and AUv2) the window is the
+// wrapper's: apple/LearnerGlue.cpp adds the CLAP GUI to DPF's CLAP and shows
+// the page (LearnerPageApple.mm) in it. DPF's own UI isn't built there.
+#ifdef LEARNER_APPLE
+#define DISTRHO_PLUGIN_HAS_UI           0
+#else
 #define DISTRHO_PLUGIN_HAS_UI           1
+#endif
 #define DISTRHO_PLUGIN_IS_RT_SAFE       1
 #define DISTRHO_PLUGIN_NUM_INPUTS       0
 #define DISTRHO_PLUGIN_NUM_OUTPUTS      0
@@ -31,9 +38,11 @@
 #define DISTRHO_PLUGIN_WANT_FULL_STATE  1
 // The page is the plugin's (Consort's ConsortPage); the UI shows it in its window.
 #define DISTRHO_PLUGIN_WANT_DIRECT_ACCESS 1
+#ifndef LEARNER_APPLE
 #define DISTRHO_UI_WEB_VIEW             1
 #define DISTRHO_UI_USE_WEB_VIEW         0
 #define DISTRHO_UI_USER_RESIZABLE       1
+#endif
 
 #define DISTRHO_PLUGIN_LV2_CATEGORY    "lv2:MIDIPlugin"
 #define DISTRHO_PLUGIN_VST3_CATEGORIES "Fx|Generator"

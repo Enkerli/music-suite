@@ -9,9 +9,24 @@ chord channel, on the host's transport.
 Built on [DPF](https://github.com/DISTRHO/DPF) exactly as
 [Consort](../consort-dpf) is: the same submodule, patches and web view.
 
+- **macOS:** CLAP, VST3 and AUv2 (a MIDI processor, `aumi`): DPF's CLAP,
+  wrapped by [clap-wrapper](https://github.com/free-audio/clap-wrapper), with
+  the page in WKWebView, as Consort does. `apple/build.sh` builds them and
+  installs them in `~/Library/Audio/Plug-Ins`.
 - **Linux:** JACK, LV2, CLAP and VST3 (`make`, then `make install`).
-- **macOS / iPad:** not yet. Consort's route (clap-wrapper over DPF's CLAP,
-  `../consort-dpf/apple`) applies as is; it needs a Mac to build and check.
+- **iPad:** not yet; Consort's `apple/` shows the way (an app holding the AUv3).
+
+### On the Mac
+
+```
+git submodule update --init --recursive plugins/consort-dpf/dpf
+plugins/learner-dpf/apple/build.sh
+```
+
+It needs Xcode's command-line tools and CMake 3.21 or later; clap-wrapper is
+fetched on the first build (or taken from a checkout beside music-suite).
+Logs are in `plugins/learner-dpf/build-mac/`. In Logic, Learner is under
+MIDI FX; in Bitwig and other CLAP hosts, use the CLAP.
 
 ## Using it
 
@@ -53,7 +68,11 @@ host MIDI ──► core (C++)                         page (TypeScript, web vie
   notes carry into the next bar, a jump or a stop drops the unfinished bar.
   Bars wait (up to 512) until the page acknowledges them. Playback is
   Consort's `ClipScheduler`.
-- `plugins/Learner/`: the DPF shell. Host position comes from DPF's
+- `plugins/Learner/`: the DPF shell. On the Mac, `apple/LearnerGlue.cpp` adds
+  the window to DPF's CLAP and `LearnerPageApple.mm` shows the page in it:
+  Consort's files, with the names that would clash when both are loaded in
+  one host changed (Objective-C classes, the page's origin), and DPF built
+  under a namespace of Learner's own. Host position comes from DPF's
   bar/beat/tick (CLAP beats are quarter notes; LV2, VST3 and JACK beats are the
   meter's unit, as in Consort's `core/HostTime.hpp`).
 - `page/`: `controller.ts` (no DOM: what to do with each message) and
@@ -77,6 +96,9 @@ opens. Running the engine headless (QuickJS, as Consort's
   minimal host: input under a host transport is captured into the session,
   passes through except for the chord channel, and a saved take loops on
   host time, in 4/4 and 6/8.
+- `make -C tests glue`: the Mac code path (the glue around DPF's CLAP, with a
+  stand-in for the web view) built on Linux and run through the same host,
+  plus the window's CLAP calls. It fetches the CLAP headers once.
 - `npx vitest run plugins/learner-dpf` (from the repo root): the page's logic
   fed the Funkastic clips bar by bar, and the built page in a DOM.
 
@@ -87,4 +109,5 @@ opens. Running the engine headless (QuickJS, as Consort's
 | Name | Learner |
 | CLAP id | `com.enkerli.learner` |
 | LV2 URI | `https://enkerli.com/plugins/Learner` |
-| Codes | `Enke` / `Lrnr` |
+| AU | `aumi` `Lrnr` `Enke` |
+| Bundle id (Mac) | `com.enkerli.learner` |

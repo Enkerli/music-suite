@@ -11,6 +11,7 @@
 #include "../../consort-dpf/dpf/distrho/src/clap/ext/note-ports.h"
 #include "../../consort-dpf/dpf/distrho/src/clap/ext/audio-ports.h"
 #include "../../consort-dpf/dpf/distrho/src/clap/ext/state.h"
+#include "../../consort-dpf/dpf/distrho/src/clap/ext/gui.h"
 #include "../../consort-dpf/dpf/distrho/src/clap/stream.h"
 
 #include <dlfcn.h>
@@ -216,6 +217,26 @@ int main(int argc, char** argv)
     CHECK(np && np->count(s.p, true) == 1 && np->count(s.p, false) == 1, "one note port in, one out");
     auto* st = (const clap_plugin_state_t*) s.p->get_extension(s.p, CLAP_EXT_STATE);
     CHECK(st != nullptr, "state extension");
+
+    // The Mac's window (apple/LearnerGlue.cpp adds the GUI to DPF's CLAP): checked
+    // when this is the Mac code path built on Linux (`make glue`), whose page is
+    // a stand-in, so a made-up parent view is safe. DPF's own Linux UI is X11: skipped.
+    auto* gui = (const clap_plugin_gui_t*) s.p->get_extension(s.p, CLAP_EXT_GUI);
+    if (gui && gui->is_api_supported(s.p, CLAP_WINDOW_API_COCOA, false))
+    {
+        std::puts("the Mac window: created, sized, shown, closed");
+        const char* api = nullptr; bool floating = true;
+        CHECK(gui->get_preferred_api(s.p, &api, &floating) && ! std::strcmp(api, CLAP_WINDOW_API_COCOA) && ! floating, "cocoa, embedded");
+        CHECK(! gui->is_api_supported(s.p, CLAP_WINDOW_API_COCOA, true), "no floating window");
+        CHECK(gui->create(s.p, CLAP_WINDOW_API_COCOA, false), "gui create");
+        uint32_t w = 0, h = 0;
+        CHECK(gui->get_size(s.p, &w, &h) && w == 620 && h == 460, "Learner's size, got %ux%u", w, h);
+        CHECK(gui->set_size(s.p, 700, 500) && gui->get_size(s.p, &w, &h) && w == 700 && h == 500, "resized");
+        int view = 0;
+        clap_window_t win {}; win.api = CLAP_WINDOW_API_COCOA; win.cocoa = &view;
+        CHECK(gui->set_parent(s.p, &win), "shown in the host's view");
+        gui->destroy(s.p);
+    }
 
     CHECK(s.p->activate(s.p, s.sr, 1, 4096), "activate");
     CHECK(s.p->start_processing(s.p), "start processing");

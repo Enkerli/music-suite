@@ -4,7 +4,8 @@
  * A thin shell around core/LearnerCore.hpp: this file connects it to DPF
  * (the host's time, MIDI and state), to a worker thread that turns captured
  * notes into bars while the window is closed, and to the page (Consort's
- * ConsortPage: DPF's web view, the suite's "enkerli {id, payload}" wire).
+ * ConsortPage class: DPF's web view on Linux, WKWebView on the Mac through
+ * LearnerPageApple.mm; the suite's "enkerli {id, payload}" wire).
  *
  * Incoming MIDI passes through (the chord channel never does; Thru off stops
  * the rest), merged in frame order with the take.
@@ -39,6 +40,9 @@ public:
         : Plugin(0, 0, 1), // no parameters, no programs, one state: the session
           fAlive(std::make_shared<LearnerPlugin*>(this))
     {
+#ifdef LEARNER_APPLE
+        learnerLastCreated() = this;
+#endif
         fService = std::thread([this] {
             while (! fQuit.load(std::memory_order_relaxed))
             {
@@ -269,6 +273,9 @@ private:
 
     String pageUrl() const
     {
+#ifdef LEARNER_APPLE
+        return String(); // built in (apple/CMakeLists.txt)
+#else
         String path;
         if (const char* const bundle = getBundlePath())
         {
@@ -282,6 +289,7 @@ private:
         }
         path.urlEncode();
         return "file://" + path + "/index.html";
+#endif
     }
 
     DISTRHO_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(LearnerPlugin)
