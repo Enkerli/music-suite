@@ -12,6 +12,10 @@
     "./fonts.css": "./fonts.css",
     "./global-cluster": "./components/global-cluster.js",
     "./icons/*": "./icons/*",
+    "./keyboard": {
+      "types": "./keyboard.d.ts",
+      "default": "./keyboard.js"
+    },
     "./knob": "./components/knob.js",
     "./leadsheet-editor": "./components/leadsheet-editor.js",
     "./library-browser": {
@@ -50,7 +54,9 @@
     "confirm.js",
     "confirm.d.ts",
     "fonts.css",
-    "fonts"
+    "fonts",
+    "keyboard.js",
+    "keyboard.d.ts"
   ],
   "dependencies": {
     "@enkerli/theory": "*",
