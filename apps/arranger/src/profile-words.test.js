@@ -41,6 +41,8 @@ describe("profile changes", () => {
     expect(r.changes.map((c) => c.id)).toEqual(["feel"]);
     expect(previewWords(r)).toMatch(/^Changes Feel to played with swing, a lilt, the tempo breathing/);
     expect(previewWords(r)).toMatch(/Leaves Section, Harmony and Texture as they are\.$/);
+    const line = profileChanges(fresh(), byId("line-against-it"), opts);
+    expect(previewWords(line)).toMatch(/Leaves Texture as it is\.$/);
   });
   it("say nothing changes once the profile is in force", () => {
     const p = byId("plain-hymn");

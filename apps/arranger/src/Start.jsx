@@ -14,6 +14,7 @@
  * The strip holds no state of its own: App passes the buttons' actions in, so the strip and the Tune strip
  * below it always do the same thing.
  */
+import React from "react";
 
 /** Where "hidden for good" is kept on this device (next to consort.settings and consort.preferences). */
 export const START_HIDDEN = "consort.start-hidden";

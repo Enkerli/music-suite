@@ -124,7 +124,7 @@ export function previewWords({ changes, same: kept, leaves }) {
   if (!parts.length) {
     return kept.length ? "Nothing changes: your layers already match it." : "It sets no layers.";
   }
-  const tail = leaves.length ? ` Leaves ${listWords(leaves.map((id) => LAYER_TITLES[id]))} as they are.` : "";
+  const tail = leaves.length ? ` Leaves ${listWords(leaves.map((id) => LAYER_TITLES[id]))} ${leaves.length === 1 ? "as it is" : "as they are"}.` : "";
   return `Changes ${parts.join(" · ")}.${tail}`;
 }
 

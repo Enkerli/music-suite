@@ -1456,13 +1456,14 @@ export default function App() {
   const nothingToPlay = frames.length ? "Nothing to play yet: write a melody first, then pick one to hear it arranged." : "Nothing to play yet: open a tune or type some chords first.";
   /** The start strip: shown until anything is made or opened, unless the person hid it (review rank 1). */
   const showStart = !startHidden && hydrated && !madeAny && !cLine && !tune && !melody;
-  const openProfiles = () => {
+  // Opened after this click has gone by: the page's click-outside rule closes any menu the click wasn't in.
+  const openProfiles = () => setTimeout(() => {
     const d = profilePicker.current;
     if (!d) return;
     d.open = true;
     d.scrollIntoView?.({ block: "nearest" });
     d.querySelector("summary")?.focus();
-  };
+  }, 0);
   /** The next useful action is the one primary button (§5.1). */
   const primary = !frames.length && !melody ? (cLine ? null : "open") : !melody ? "melody" : !aVersions.length ? "voice" : null;
 
