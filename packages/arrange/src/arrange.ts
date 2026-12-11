@@ -4,7 +4,7 @@
  * file I/O, no DOM: `msuite arrange` and any page call this same function.
  */
 
-import { parseLeadsheet, realizeLeadsheet, intervalsAbove, mod12, parseChordSymbol } from "@enkerli/theory";
+import { framesFromLeadsheet as sharedFrames, intervalsAbove, mod12, parseChordSymbol } from "@enkerli/theory";
 import { createMultiTrackSMF, type MidiNote } from "@enkerli/midi";
 import { candidatesFor, categorize, TECHNIQUES, type Candidate, type CandidateOptions, type Chord, type NoteContext } from "./candidates.js";
 import { jitter, recordChoice, rng, trySeed, type PreferenceModel } from "./preference.js";
@@ -33,19 +33,7 @@ export interface Frame {
 export function framesFromLeadsheet(
   text: string, opts: { ticksPerBeat?: number; beatsPerBar?: number; tonic?: string; mode?: "major" | "minor" } = {},
 ): Frame[] {
-  const tpb = opts.ticksPerBeat ?? 480;
-  const prog = parseLeadsheet(text, { tonic: opts.tonic ?? "C", mode: opts.mode ?? "major" });
-  const bars = realizeLeadsheet(prog);
-  const beats = prog.meta?.timeSig?.[0] ?? opts.beatsPerBar ?? 4;
-  const barTicks = beats * tpb;
-  const frames: Frame[] = [];
-  bars.forEach((chords, b) => {
-    const span = barTicks / Math.max(1, chords.length);
-    chords.forEach((c, i) => frames.push({
-      start: b * barTicks + i * span, end: b * barTicks + (i + 1) * span,
-      chord: { symbol: c.symbol, rootPc: c.rootPc, pcs: c.pcs },
-    }));
-  });
+  const frames = sharedFrames(text, opts);
   if (!frames.length) throw new Error("arrange: no chords in the leadsheet");
   return frames;
 }

@@ -9,7 +9,7 @@
 
 import {
   blockMembers, closeBelow, drop, noteBelow, spread, quartal,
-  minorNinths, isDominantFlat9, crowding, outside, chordScaleFor, intervalsAbove, mod12,
+  minorNinths, isDominantFlat9, crowding, outside, chordScaleFor, intervalsAbove, mod12, chordRoles, type ChordRoles,
 } from "@enkerli/theory";
 import { leadIndex, type Part } from "./section.js";
 
@@ -378,18 +378,8 @@ function barbershopVoicings(
 
 // ─── SATB (docs/ARRANGE.md §18) ─────────────────────────────────────────────
 
-/** A chord's members by role, as pitch classes. Triads have no seventh. */
-export interface ChordRoles { root: number; third: number; fifth: number; seventh: number | null }
-
-export function chordRoles(chord: Chord): ChordRoles {
-  const r = mod12(chord.rootPc);
-  const iv = intervalsAbove(r, chord.pcs);
-  const has = (i: number) => iv.includes(i);
-  const third = has(4) ? 4 : has(3) ? 3 : has(5) ? 5 : has(2) ? 2 : 4;
-  const fifth = has(7) ? 7 : has(6) ? 6 : has(8) ? 8 : 7;
-  const seventh = has(10) ? 10 : has(11) ? 11 : fifth === 6 && third === 3 && has(9) ? 9 : null;
-  return { root: r, third: mod12(r + third), fifth: mod12(r + fifth), seventh: seventh === null ? null : mod12(r + seventh) };
-}
+/** A chord's members by role, as pitch classes (now shared: @enkerli/theory overChord). */
+export { chordRoles, type ChordRoles };
 
 /** Does this chord's third lead up to the next chord's root (a dominant, applied or not)? */
 export function leadingTonePc(chord: Chord, next?: Chord): number | null {

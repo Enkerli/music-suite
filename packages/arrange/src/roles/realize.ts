@@ -6,7 +6,8 @@
  */
 import { parseUPI } from "@enkerli/upi";
 import type { Frame, MelodyNote } from "../arrange.js";
-import { chordRoles, type Chord } from "../candidates.js";
+import { degreePc, nearestPitch } from "@enkerli/theory";
+import type { Chord } from "../candidates.js";
 import { pitchSpans, pulseLine } from "../pulse.js";
 import type { Part } from "../section.js";
 import type { RoleSpec } from "./schema.js";
@@ -41,32 +42,11 @@ const SCALES: Record<RoleMode, readonly number[]> = {
 };
 /** A mode's scale, as semitones above its tonic. */
 export const modeScale = (mode: RoleMode): readonly number[] => SCALES[mode] ?? MAJOR;
-/** Semitones above the root for degrees that are not the chord's own. */
-const INTERVALS: Record<string, number> = {
-  "♭2": 1, "2": 2, "9": 2, "♭3": 3, "3": 4, "4": 5, "11": 5, "♯11": 6, "♭5": 6, "5": 7, "♯5": 8,
-  "♭6": 8, "6": 9, "13": 9, "♭7": 10, "7": 11, "8": 0,
-};
-
-/** The pitch class of a degree over a chord: R, 3, 5, 7 are the chord's own members. */
-export function degreePc(degree: string, chord: Chord): number {
-  const r = chordRoles(chord);
-  switch (degree) {
-    case "R": case "8": return r.root;
-    case "3": return r.third;
-    case "5": return r.fifth;
-    // A triad's 7, as a jazz player reads it: major seventh over a major triad, minor over a minor one.
-    case "7": return r.seventh ?? mod12(r.root + (mod12(r.third - r.root) === 4 ? 11 : 10));
-    default: return mod12(r.root + (INTERVALS[degree] ?? 0));
-  }
-}
+/** The pitch class of a degree over a chord (now shared: @enkerli/theory overChord). */
+export { degreePc };
 
 /** The pitch of class `pc` nearest to `near`, inside [lo, hi] when it can be. */
-function nearest(pc: number, near: number, [lo, hi]: readonly [number, number]): number {
-  let p = near + ((mod12(pc - near) + 6) % 12) - 6;
-  while (p < lo && p + 12 <= hi) p += 12;
-  while (p > hi && p - 12 >= lo) p -= 12;
-  return p;
-}
+const nearest = (pc: number, near: number, range: readonly [number, number]): number => nearestPitch(pc, near, range);
 
 /**
  * The pitch of class `pc` for a line that should stay home: near the last note,
