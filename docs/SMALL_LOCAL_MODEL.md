@@ -212,6 +212,16 @@ A first draft of that record is in [`packages/learner/src/choice.ts`](../package
 - **Takes in Consort:** takes from Vane soloing and from mvane-yard chording could come into Consort. A take holds more than its MIDI notes. With takes in the suite library and Consort reading the library, Consort could also reach abc tunes, SynthV projects, MusicXML scores and the like.
 - **Taste in context:** the library can keep taste in context. You might like stabs at the end of one phrase and held voices through another passage. The sound used for a lead line changes how you like the line itself. Much of a groove depends on context. The choice record now keeps the passage and the sound with each choice.
 
+### A chord painter, still taking shape
+
+Your idea from Dec 12, not yet a plan: paint lines over a chord structure or a scale, as a few DAWs and plugins let you, and take it further with progressions.
+
+- **Painting lines:** a stroke becomes notes that fit the chord under it, with an easy way to add non-chord tones (passing, neighbour, approach, suspension) at the right points.
+- **Painting progressions too:** the stroke could also shape the chords: patterns of tension and release, movement in fourths, substitutions, smooth voice leading, spices.
+- **With a stylus or Pencil:** pressure, speed and tilt are more to read than a mouse gives.
+- **What the suite already has for it:** Twirl draws strokes into sound with a finger or a Pencil; `@enkerli/theory` places a note over a chord (`degreeOf`, `nearestPitch`), finds a chord's scale (`chordScaleFor`) and applies substitutions; harmonize, proggen and the voicing code cover the progression side.
+- **How it feeds the model:** each stroke kept or erased, and each tone nudged, is a choice in the same record as tap-to-play, with the chord and the place in the phrase as context.
+
 ### Next steps
 
 1. Define the choice record, in the learner package or the protocol package. (Drafted, see above; it now also keeps the passage and the sound with each choice.)
