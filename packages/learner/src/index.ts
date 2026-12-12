@@ -18,3 +18,4 @@ export { takeToSmf } from "./smf.js";
 export { describeModel } from "./describe.js";
 export { LiveSession, barToClip, chordSpansFromNotes, followedProgression, takeToLoop, tryChord, type CapturedBar, type CapturedNote, type LoopClip, type LiveOptions, type LiveState, type TakeOptions } from "./live.js";
 export { heardPhrase, replay, type HeardPhrase, type ReplayOptions, type ReplayResult } from "./replay.js";
+export { defaultModelName, slugify, uniqueName, wrapLearnerModel, unwrapLearnerModel, readModelText, itemFileName, isLearnerItem, serializeItem, MODEL_FORMAT, type ReadModel, type WrapModelOptions } from "./library.js";

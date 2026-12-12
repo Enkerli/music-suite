@@ -81,7 +81,15 @@ plug-in, on Consort's DPF. The native side captures incoming MIDI bar by bar
 under the host's transport and loops the current take; the page runs
 `LiveSession` to learn the bars and make the takes. See its README.
 
+## In the suite library
+
+`library.ts` turns a model into a suite library item (`docs/LIBRARY_SPEC.md`):
+kind `style-model`, format `enkerli.learner`, the model as the payload, with
+a name (`defaultModelName` gives "Comping 2026-12-12 08:54"; `uniqueName`
+adds " 2", " 3" so nothing is replaced) and facets to find it by (mode,
+meter, bars, chords). `readModelText` reads an item or a bare model.
+
 ## Privacy
 
-A model holds the gestures of the clips it heard. It is marked `localOnly`;
+A model holds the gestures of the clips it heard. It is marked `localOnly` (in the library: license `NOASSERTION`, facet `localOnly`);
 keep it next to its corpus and don't ship it with the suite.

@@ -20,6 +20,7 @@
     "@enkerli/theory": "*",
     "@enkerli/midi": "*",
     "@enkerli/upi": "*",
-    "@enkerli/accompaniment": "*"
+    "@enkerli/accompaniment": "*",
+    "@enkerli/library": "*"
   }
 }
