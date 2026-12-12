@@ -84,7 +84,17 @@ one. GitHub's `gloriarp-dpf` check compiles the app unsigned on every push.
    loosened by Variation and reordered by Wander; drums play no style.
 6. **Pass input through** decides whether you hear what goes in. The chord
    channel never goes through, so a chord track can steer without sounding.
-7. The page uses the suite's look: light by default, with the theme toggle
+7. **Tap to play** plays the take's groove over one chord at a time, chosen
+   as you play. Fill **Chords to tap** (up to eight; *From the chords* takes
+   them from what it plays over), turn on Tap to play, and tap: notes on the
+   tap channel (15 by default) from the first pad note (36) up choose chords
+   one to eight, the next note (44) rests, and the page's pads do the same.
+   The chord changes at once, in the groove. Each tap is noted (how long you
+   stayed on a chord, which ones you came back to); **Keep these choices**
+   saves them to the suite library, on your computer only, under the
+   **Idea** you typed, for the small local model to learn from
+   (`docs/GLORIARP.md`, Tap to play).
+8. The page uses the suite's look: light by default, with the theme toggle
    at the top right for dark. The plugin remembers the choice.
 
 ### Names, and the suite library

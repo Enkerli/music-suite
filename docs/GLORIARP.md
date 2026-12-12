@@ -50,6 +50,38 @@ chords: it plays over the chords it is given.
 Models stay on the musicker's computer (`localOnly`), since they hold the
 gestures of whatever was played into them.
 
+## Tap to play
+
+Added 2026-12-12, as the first playflow for the small local model
+([SMALL_LOCAL_MODEL.md](SMALL_LOCAL_MODEL.md)): instead of picking from a list,
+the musicker plays chords by tapping, and the taps become what the model learns
+from.
+
+- **Chords to tap.** Up to eight chords, typed or taken from the chords played
+  over (*From the chords*: each chord once, in order).
+- **One groove, eight chords.** With *Tap to play* on, the page makes the take
+  once per chord, over that chord alone, with the same seed and settings, so
+  every chord shares one rhythm. The plugin gets them as one clip, each note
+  marked with its chord (Consort's ClipScheduler groups).
+- **Tapping.** Notes on the tap channel (15 by default) choose a chord: the
+  first pad note (36, a pad controller's first pad) and the seven above it are
+  the eight chords, and the next note (44) is a rest. The page's pads do the
+  same. The plugin switches at once, in the audio thread: notes of the old chord
+  end and the new chord's notes already under way sound, so a tap lands in the
+  groove without waiting for the next hit. Nothing plays until the first tap.
+  Tap notes are never learned and never pass through.
+- **Taps as choices.** Each tap comes back to the page with when it came, and
+  becomes a choice record (`@enkerli/learner`'s `fromTap`): a chord held for a
+  beat or more is a *hold* (stronger the longer it was held, up to two bars),
+  one left in under a beat is a *skip*, and one tapped again after another is a
+  *return*. Each carries the idea typed on the page, which take of it this is,
+  and where in the loop the tap came.
+- **Keep these choices** saves them to the suite library as a `choice-log`
+  item, local only, and starts the next take of the same idea.
+
+Drums have no chords: with Tap to play on, the first pad plays the take and the
+rest note stops it.
+
 ## Its part in the harmony side of the suite
 
 The harmony side, roughly: **ProgGenie** writes and edits progressions;
