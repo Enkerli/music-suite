@@ -15,6 +15,14 @@
  *     the same frame, because DPF's writeMidiEvent doesn't sort (JUCE's
  *     MidiBuffer did).
  *
+ * Groups (GloriArp's tap-to-play): each note may carry a group, and the
+ * scheduler can play one group at a time. A clip then holds several loops
+ * of the same length, one per memorized chord, all sharing one rhythm; a tap
+ * switches the group mid-loop. The switch ends what was sounding and strikes
+ * the new group's notes that are under way at that point, so the new chord
+ * sounds at once instead of waiting for its next hit. By default every group
+ * plays (kAllGroups), so a clip without groups (Consort's) is unaffected.
+ *
  * Channels are 0-15 here. The page speaks 1-16 for notes; convert at the
  * boundary (ClipNote::fromPage), nowhere else.
  *
@@ -41,6 +49,7 @@ struct ClipNote
     uint8_t pitch = 60;
     uint8_t velocity = 96;
     uint8_t channel = 0; // 0-15
+    uint8_t group = 0;   // which loop it belongs to, when the clip holds several (see Groups above)
 
     /** From the page's convention (channel 1-16), clamped as the JUCE build clamps. */
     static ClipNote fromPage(double start, double length, int pitch, int velocity, int channel1to16)
@@ -124,6 +133,10 @@ class ClipScheduler
 {
 public:
     static constexpr int kMaxActive = 512;
+    /** selectGroup(): play every note, whatever its group (the default). */
+    static constexpr int kAllGroups = -1;
+    /** selectGroup(): play nothing (a rest), since no note is in this group. */
+    static constexpr int kSilentGroup = 255;
 
     ClipScheduler() = default;
     ~ClipScheduler()
@@ -169,6 +182,15 @@ public:
         While the host plays, its position rules and this is dropped. */
     void seek(double beat) noexcept { fSeek.store(beat < 0.0 ? 0.0 : beat, std::memory_order_relaxed); }
 
+    /**
+     * Play only the notes of group `g` from the next block (kAllGroups for
+     * every note, kSilentGroup for none). Any thread; the audio thread picks
+     * it up at its next block.
+     */
+    void selectGroup(int g) noexcept { fWantGroup.store(g, std::memory_order_relaxed); }
+    /** The group asked for last (the audio thread switches to it at its next block). */
+    int selectedGroup() const noexcept { return fWantGroup.load(std::memory_order_relaxed); }
+
     /** Clip-relative beat for the page's chord-following; -1 when not running. */
     double clipBeat() const noexcept { return fClipBeat.load(std::memory_order_relaxed); }
 
@@ -196,6 +218,7 @@ public:
         const bool running = hostPlaying || fFreeRun.load(std::memory_order_relaxed);
         if (! running)
         {
+            fGroup = fWantGroup.load(std::memory_order_relaxed);
             if (fWasRunning)
                 flushActive(out, 0);
             fWasRunning = false;
@@ -232,6 +255,13 @@ public:
             blockStart = fInternalBeat;
         }
         const double blockEnd = blockStart + blockBeats;
+        const int want = fWantGroup.load(std::memory_order_relaxed);
+        if (want != fGroup)
+        {
+            fGroup = want;
+            flushActive(out, 0);
+            restrike(blockStart, out);
+        }
 
         const double wrapped = fCurrent->loop ? std::fmod(std::max(0.0, blockStart), fCurrent->lengthBeats) : blockStart;
         fClipBeat.store(wrapped, std::memory_order_relaxed);
@@ -289,6 +319,8 @@ private:
         // Ons whose (loop-wrapped) start falls in the window.
         for (const ClipNote& note : clip.notes)
         {
+            if (! inGroup(note))
+                continue;
             double start = note.startBeat;
             if (clip.loop)
             {
@@ -342,6 +374,35 @@ private:
         }
     }
 
+    bool inGroup(const ClipNote& n) const noexcept { return fGroup == kAllGroups || n.group == fGroup; }
+
+    /**
+     * After a group switch at `atBeat`: strike, at the block's first frame, the
+     * new group's notes already under way there (begun before it, not yet
+     * ended), each to end where it would have. Looping clips only; a note
+     * with less than a 32nd of a beat left is let go.
+     */
+    void restrike(double atBeat, EventBlock& out) noexcept
+    {
+        const Clip& clip = *fCurrent;
+        if (! clip.loop || clip.lengthBeats <= 0.0 || fGroup == kAllGroups)
+            return;
+        for (const ClipNote& note : clip.notes)
+        {
+            if (! inGroup(note))
+                continue;
+            // The latest time round the loop this note began, at or before atBeat.
+            const double start = note.startBeat + std::floor((atBeat - note.startBeat) / clip.lengthBeats) * clip.lengthBeats;
+            const double end = start + note.lengthBeats;
+            if (start >= atBeat || end - atBeat < 1.0 / 32.0)
+                continue; // begins in this window (emitWindow strikes it), or nearly over
+            if (fActiveCount >= kMaxActive)
+                return;
+            out.add(0, (uint8_t) (0x90 | note.channel), note.pitch, note.velocity, 3, 2);
+            fActive[fActiveCount++] = { note.pitch, note.channel, end };
+        }
+    }
+
     void flushActive(EventBlock& out, uint32_t frame) noexcept
     {
         for (int i = 0; i < fActiveCount; ++i)
@@ -362,6 +423,8 @@ private:
 
     std::atomic<double> fFallbackBpm { 120.0 }, fClipBeat { -1.0 }, fRunningBpm { 120.0 }, fSeek { -1.0 };
     std::atomic<bool> fFreeRun { false };
+    std::atomic<int> fWantGroup { kAllGroups };
+    int fGroup = kAllGroups;                // audio thread
     double fInternalBeat = 0.0, fExpectedNext = 0.0;
     bool fPositionValid = false, fWasRunning = false;
 };

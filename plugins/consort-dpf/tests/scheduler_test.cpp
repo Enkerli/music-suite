@@ -243,6 +243,73 @@ static void testSwapStress()
     CHECK(checkBalance(h.events, "swap") == 0, "left sounding after swaps and stop");
 }
 
+/** Two groups of one held chord each (a 4-beat loop): group 0 is C E G, group 1 is D F A. */
+static Clip twoChords()
+{
+    Clip c; c.lengthBeats = 4.0; c.loop = true;
+    const int a[] = { 60, 64, 67 }, b[] = { 62, 65, 69 };
+    for (int p : a) { ClipNote n = ClipNote::fromPage(0.0, 3.5, p, 90, 1); n.group = 0; c.notes.push_back(n); }
+    for (int p : b) { ClipNote n = ClipNote::fromPage(0.0, 3.5, p, 90, 1); n.group = 1; c.notes.push_back(n); }
+    return c;
+}
+
+static void testGroups()
+{
+    std::puts("groups: one plays at a time, a switch strikes the new chord at once");
+    {
+        ClipScheduler s; s.setClip(twoChords()); s.selectGroup(0);
+        Host h(s);
+        h.run(h.beatToFrame(1.0));
+        int ons0 = 0, ons1 = 0;
+        for (const Out& e : h.events) if (isOn(e)) (e.d1 == 60 || e.d1 == 64 || e.d1 == 67 ? ons0 : ons1)++;
+        CHECK(ons0 == 3 && ons1 == 0, "group 0 alone: %d/%d", ons0, ons1);
+        const size_t before = h.events.size();
+        const long switchAt = h.frame;
+        s.selectGroup(1);
+        h.run(h.beatToFrame(1.0));
+        int offs0 = 0, ons1Now = 0;
+        long firstOn = -1;
+        for (size_t i = before; i < h.events.size(); ++i)
+        {
+            const Out& e = h.events[i];
+            if (isOff(e) && (e.d1 == 60 || e.d1 == 64 || e.d1 == 67)) ++offs0;
+            if (isOn(e) && (e.d1 == 62 || e.d1 == 65 || e.d1 == 69)) { ++ons1Now; if (firstOn < 0) firstOn = e.frame; }
+        }
+        CHECK(offs0 == 3, "the old chord ends at the switch (%d offs)", offs0);
+        CHECK(ons1Now == 3, "the new chord is struck mid-loop (%d ons)", ons1Now);
+        CHECK(firstOn >= switchAt && firstOn - switchAt < 1024, "struck within a block of the switch (%ld frames)", firstOn - switchAt);
+        s.selectGroup(ClipScheduler::kSilentGroup);
+        h.run(h.beatToFrame(6.0));
+        int lateOns = 0;
+        for (const Out& e : h.events) if (isOn(e) && e.frame > switchAt + h.beatToFrame(1.5)) ++lateOns;
+        CHECK(lateOns == 0, "a rest plays nothing (%d ons)", lateOns);
+        h.run(2048, false);
+        CHECK(checkBalance(h.events, "groups") == 0, "left sounding after groups");
+    }
+    {
+        // No group chosen: every note plays, as before groups existed.
+        ClipScheduler s; s.setClip(twoChords());
+        Host h(s);
+        h.run(h.beatToFrame(1.0));
+        int ons = 0;
+        for (const Out& e : h.events) if (isOn(e)) ++ons;
+        CHECK(ons == 6, "all groups by default (%d ons)", ons);
+        h.run(2048, false);
+        CHECK(checkBalance(h.events, "all groups") == 0, "balanced");
+    }
+    {
+        // Switching from another thread while playing never leaves a note hanging.
+        ClipScheduler s; s.setClip(twoChords()); s.selectGroup(0);
+        Host h(s);
+        std::atomic<bool> stop { false };
+        std::thread ui([&] { int i = 0; while (! stop.load()) { s.selectGroup(i++ % 3 == 2 ? ClipScheduler::kSilentGroup : i % 2); std::this_thread::yield(); } });
+        h.run(48000L * 5, true, true, 16, 512);
+        stop = true; ui.join();
+        h.run(2048, false);
+        CHECK(checkBalance(h.events, "group stress") == 0, "left sounding after switching");
+    }
+}
+
 int main()
 {
     testTiming();
@@ -253,6 +320,7 @@ int main()
     testSeekAndSwapKeepPlace();
     testPageChannels();
     testSwapStress();
+    testGroups();
     CHECK(gAllocsWhileCounting.load() == 0, "process() allocated or freed %ld times", gAllocsWhileCounting.load());
     std::printf("%d checks, %d failures\n", gChecks, gFailures);
     return gFailures ? 1 : 0;
