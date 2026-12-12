@@ -13,6 +13,7 @@ A web-based MIDI pattern analysis and transformation tool. Import MIDI clips, de
 - **Density Transforms** — Generate 0.5x–1.5x density variants of any pattern
 - **GloriArp Grooves** — Type a chord progression (or reuse a clip's leadsheet) and generate a seeded, style-based bass accompaniment via `@enkerli/accompaniment`; in the plugin build it plays host-synced through the C++ clip scheduler (iPad AUv3 and standalones included)
 - **Clip Library** — IndexedDB-backed local database with tagging, rating, and search
+- **Suite Library** — Lists what Learner keeps in the suite's shared library folder: styles and models join the GloriArp list, takes come in as clips with their chords. The plugin reads the folder; in a browser, Chromium can open it (Safari and Firefox can't)
 - **Light/Dark Mode** — CSS custom property theming with toggle
 - **Keyboard Shortcuts** — Space (play/pause), D (download), V (variants), and more
 - **ZIP Export** — Bundle variant families into a single download
