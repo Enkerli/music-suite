@@ -33,6 +33,8 @@
   #message:empty { display:none; }
   #message { color:var(--es-accent); }
   .big label { font-weight:600; }
+  #pads button { min-width:4.2em; padding:8px 6px; font-weight:600; }
+  #pads button.on { background:var(--es-accent); color:var(--es-accent-fg); border-color:var(--es-accent); }
 </style>
 </head>
 <body>
@@ -74,6 +76,27 @@
   <div class="row"><label><input type="checkbox" id="follow" /> Follow the chord channel instead</label></div>
   <div class="row"><label for="learnOver">Learn over</label><input type="text" id="learnOver" spellcheck="false" placeholder="blank: the chord channel, else read from the notes" /></div>
   <div class="row muted" id="over"></div>
+</section>
+
+<section id="tapping">
+  <h2>Tap to play</h2>
+  <div class="row">
+    <label title="Notes on the tap channel choose one of the chords below, at once, in the take's groove"><input type="checkbox" id="tapOn" /> Tap to play</label>
+    <label>Tap channel <select id="tapCh"></select></label>
+    <label title="The note for the first chord; the next seven play the others and the one after them rests">First pad <input type="number" id="tapBase" min="0" max="119" step="1" style="width:4.5em" /></label>
+  </div>
+  <div class="row">
+    <label for="memory">Chords to tap</label>
+    <input type="text" id="memory" spellcheck="false" placeholder="up to eight, like Dm7 G7 Cmaj7 A7" />
+    <button type="button" id="fillMemory" title="Each chord played over, once, in order">From the chords</button>
+  </div>
+  <div class="row" id="pads" role="group" aria-label="Chords to tap"></div>
+  <div class="row">
+    <label for="idea">Idea</label>
+    <input type="text" id="idea" spellcheck="false" placeholder="what these takes are of, like verse groove" />
+    <button type="button" id="keepChoices" title="Keep what you tapped in the suite library, on this computer only, for the model to learn from">Keep these choices</button>
+  </div>
+  <div class="row muted" id="tapNote"></div>
 </section>
 
 <section>

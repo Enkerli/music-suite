@@ -9,23 +9,36 @@
  * Messages, plugin → page:
  *   gloriarpSession { settings, ui, live, pending: [bar], clip }   once the page says uiReady
  *   gloriarpBars    { bars: [bar] }                                bars heard since
- *   transport      { playing, bar, bpm, beat, hearing }           10 times a second
+ *   transport      { playing, bar, bpm, beat, hearing, slot }     10 times a second
+ *   gloriarpTaps   { taps: [{slot, q}] }                          taps since (Tap to play)
  *   fileOpened     { name, b64 }                                  after enkerliOpenFile
  *   gloriarpLibrary      { dir, items: [{file, id, kind, format, title, savedAt, facets}] }   GloriArp's models, styles and takes in the suite library
  *   gloriarpLibrarySaved { file, ok, error? }                       after gloriarpLibrarySave
  *   gloriarpLibraryItem  { file, text | error }                     after gloriarpLibraryLoad
  * Page → plugin:
- *   uiReady, gloriarpSettings {listening, playing, patternChannel, chordChannel, thru},
+ *   uiReady, gloriarpSettings {listening, playing, patternChannel, chordChannel, thru, tapping, tapChannel, tapBase},
  *   gloriarpUi {…}, gloriarpLive {mode, models, heard}, gloriarpLearned {upTo},
  *   gloriarpSetClip {notes, lengthQ}, enkerliSaveFile {name, b64}, enkerliOpenFile {patterns},
- *   gloriarpLibraryList, gloriarpLibrarySave {file, text}, gloriarpLibraryLoad {file}
+ *   gloriarpLibraryList, gloriarpLibrarySave {file, text}, gloriarpLibraryLoad {file},
+ *   gloriarpTap {slot}, gloriarpTapsKept {count}
+ *
+ * Tap to play: with tapping on, the page renders one loop per memorized
+ * chord (ui.memory, up to eight), each over that chord alone with the same
+ * seed and length, so they share one rhythm; the notes go to the plugin as
+ * one clip, each note marked with its chord's `group`. A tap (a pad on the
+ * tap channel, or one of the page's pads) switches the group in the plugin,
+ * without waiting for the page. The taps come back here and become choice
+ * records (@enkerli/learner's fromTap): how long each chord was held, and
+ * whether you came back to it. Keep these choices saves them to the suite
+ * library as a local-only choice log.
  */
 
 import {
   LiveSession, followedProgression, clipFromSmf, takeToSmf, describeModel,
   heardPhrase, replay, playStyle, MODES, defaultModelName, uniqueName, wrapLearnerModel, itemFileName, serializeItem, readModelText,
   slugify, toStyleModel, wrapGloriArpStyle, wrapLearnerTake, nextTakeName, learnerSaveKind, serializeModel,
-  type LearnerTake, type CapturedBar, type LearnerModel, type GenerateResult, type LiveState, type Mode, type ReplayResult,
+  fromTap, wrapChoiceLog, emptyLog, tryChord,
+  type Choice, type ChoiceContext, type LoopClip, type LearnerTake, type CapturedBar, type LearnerModel, type GenerateResult, type LiveState, type Mode, type ReplayResult,
 } from "@enkerli/learner";
 import { createSMF } from "@enkerli/midi";
 import { serializeModel as serializeStyleModel, looksLikeModel, validateModel, type StyleModel } from "@enkerli/accompaniment";
@@ -39,6 +52,12 @@ export interface Settings {
   /** 0 = none. */
   chordChannel: number;
   thru: boolean;
+  /** Tap to play: notes on the tap channel choose a memorized chord. */
+  tapping: boolean;
+  /** 1-16. */
+  tapChannel: number;
+  /** The note that chooses the first chord; the next seven choose the others, the one after them rests. */
+  tapBase: number;
 }
 
 /**
@@ -87,16 +106,28 @@ export interface UiState {
   keepTakes: boolean;
   /** The page's look; light is the suite's default. */
   theme: Theme;
+  /** The chords to tap, in pad order (up to eight). */
+  memory: string[];
+  /** What the taps are takes of, for the choice records ("verse groove", say). */
+  idea: string;
 }
+
+/** Chords a tap can choose. */
+export const SLOTS = 8;
+/** The slot a rest is (the note after the eight chords). */
+export const REST_SLOT = SLOTS;
 
 /** The loop lengths offered, in times round the progression. */
 export const ROUNDS = [1, 2, 4, 8];
 
-export const DEFAULT_SETTINGS: Settings = { listening: true, playing: false, patternChannel: 0, chordChannel: 16, thru: true };
+export const DEFAULT_SETTINGS: Settings = {
+  listening: true, playing: false, patternChannel: 0, chordChannel: 16, thru: true,
+  tapping: false, tapChannel: 15, tapBase: 36,
+};
 export const DEFAULT_UI: UiState = {
   source: "learned", progression: "Dm7 | G7 | Cmaj7 | A7", follow: false, learnOver: "",
   bars: 4, seed: 1, variation: 0.25, wander: 0.5, rounds: 4, outChannel: 0, evolve: true, names: {}, takeName: "",
-  style: null, keepTakes: true, theme: "light",
+  style: null, keepTakes: true, theme: "light", memory: [], idea: "",
 };
 
 /** Something GloriArp saved in the suite library, as the plugin lists it (no payload). */
@@ -151,7 +182,17 @@ export class Controller {
   private chordBars: CapturedBar[] = [];
   private followed = "";
   private sinceTake = 0;
-  transport = { playing: false, bar: -1, bpm: 120, beat: -1, hearing: 0 };
+  transport = { playing: false, bar: -1, bpm: 120, beat: -1, hearing: 0, slot: REST_SLOT };
+  /** The loop last made, as sent (or not) to the plugin. */
+  private lastLoop: LoopClip | null = null;
+  /** Choices from taps, not yet kept in the library. */
+  choices: Choice[] = [];
+  /** The last tap, until the next one says how long it was held. */
+  private lastTap: { slot: number; q: number; chord: string; offered: string[]; phrase?: number } | null = null;
+  /** Chords tapped since the last keep, in order, to tell a return. */
+  private tapped: string[] = [];
+  /** Which take of the idea the taps are: one more after each keep. */
+  tapTake = 1;
   /** What GloriArp has saved in the suite library (models, styles, takes), newest first. */
   library: LibraryEntry[] = [];
   /** Each mode's model as last saved to the library, so saving it again unchanged writes nothing new. */
@@ -181,6 +222,7 @@ export class Controller {
     } else if (id === "gloriarpLibrarySaved") {
       this.message = p?.ok ? `Saved ${this.describeFile(p.file)} to the suite library.` : `Couldn't save to the library: ${p?.error ?? "unknown error"}`;
     } else if (id === "gloriarpLibraryItem") this.libraryItem(p?.file ?? "", p?.text, p?.error);
+    else if (id === "gloriarpTaps") this.takeTaps(Array.isArray(p?.taps) ? p.taps : []);
     this.onChange();
   }
 
@@ -198,6 +240,8 @@ export class Controller {
     if (st && !(typeof st === "object" && typeof st.title === "string" && looksLikeModel(st.model) && validateModel(st.model).ok)) this.ui.style = null;
     if (typeof this.ui.keepTakes !== "boolean") this.ui.keepTakes = DEFAULT_UI.keepTakes;
     if (this.ui.theme !== "light" && this.ui.theme !== "dark") this.ui.theme = DEFAULT_UI.theme;
+    this.ui.memory = Array.isArray(this.ui.memory) ? this.ui.memory.filter((x) => typeof x === "string").slice(0, SLOTS) : [];
+    if (typeof this.ui.idea !== "string") this.ui.idea = "";
     this.ui.progression = prettyChordText(String(this.ui.progression ?? DEFAULT_UI.progression));
     this.ui.learnOver = prettyChordText(String(this.ui.learnOver ?? ""));
     const live = p?.live && typeof p.live === "object" ? p.live as Partial<LiveState> : undefined;
@@ -277,8 +321,11 @@ export class Controller {
   }
 
   setSettings(patch: Partial<Settings>): void {
+    const was = this.settings.tapping;
     this.settings = { ...this.settings, ...patch };
     this.host.send("gloriarpSettings", this.settings);
+    // The loop's notes are grouped by chord only while tapping.
+    if (this.settings.tapping !== was) this.retake();
     this.onChange();
   }
 
@@ -653,9 +700,16 @@ export class Controller {
    */
   retake(opts: { send?: boolean; isNew?: boolean } = {}): void {
     this.sinceTake = 0;
-    const keep = () => { if (opts.isNew && this.ui.keepTakes && this.take) this.keepTake({ quiet: true }); };
-    if (this.ui.source === "replay") { this.replayTake(opts); keep(); return; }
-    if (this.ui.source === "style") { this.styleTake(opts); keep(); return; }
+    if (this.tapsGrouped()) { this.tapTakes(opts); return; }
+    this.fromSource(opts);
+    if (opts.isNew && this.ui.keepTakes && this.take) this.keepTake({ quiet: true });
+  }
+
+  /** The take from the current source, sent unless `send` is false. */
+  private fromSource(opts: { send?: boolean }): void {
+    this.lastLoop = null;
+    if (this.ui.source === "replay") { this.replayTake(opts); return; }
+    if (this.ui.source === "style") { this.styleTake(opts); return; }
     this.replayed = this.styled = null;
     if (!this.session.model()) { this.take = this.learned = null; return; }
     const pitched = this.session.mode !== "drums";
@@ -675,8 +729,8 @@ export class Controller {
       });
       if (!out) return;
       this.take = this.learned = out.take;
+      this.lastLoop = out.loop;
       if (opts.send !== false) this.host.send("gloriarpSetClip", out.loop);
-      keep();
     } catch (e) {
       this.message = `No take: ${(e as Error).message}`;
     }
@@ -708,6 +762,7 @@ export class Controller {
         ...this.outChannel(),
       });
       this.take = this.replayed = r;
+      this.lastLoop = r.loop;
       if (opts.send !== false) this.host.send("gloriarpSetClip", r.loop);
     } catch (e) {
       this.message = `No replay: ${(e as Error).message}`;
@@ -746,11 +801,139 @@ export class Controller {
         ...this.outChannel(),
       }, this.session.mode);
       this.take = this.styled = r;
+      this.lastLoop = r.loop;
       if (opts.send !== false) this.host.send("gloriarpSetClip", r.loop);
     } catch (e) {
       this.take = this.styled = null;
       this.message = `No take from the style: ${(e as Error).message}`;
     }
+  }
+
+  // ── Tap to play ──────────────────────────────────────────────────────────
+
+  /** The memorized chords that are filled, with their slots. */
+  memorySlots(): Array<{ slot: number; chord: string }> {
+    return this.ui.memory.map((chord, slot) => ({ slot, chord: chord.trim() })).filter((m) => m.chord);
+  }
+
+  /** Whether takes are made one loop per memorized chord, for tapping (not for drums, which have no chords). */
+  private tapsGrouped(): boolean {
+    return this.settings.tapping && this.session.mode !== "drums" && this.memorySlots().length > 0;
+  }
+
+  /**
+   * One loop per memorized chord, from the current source, over that chord
+   * alone, with the same seed, bars and settings, so the loops share one
+   * rhythm; sent as one clip with each note marked with its chord's group.
+   * The take the page shows (and Keep take keeps) is the first chord's.
+   */
+  private tapTakes(opts: { send?: boolean }): void {
+    const ui = this.ui;
+    const notes: Array<LoopClip["notes"][number] & { group: number }> = [];
+    let lengthQ = 0;
+    let first: { take: TakeView | null; learned: GenerateResult | null; replayed: ReplayResult | null; styled: ReplayResult | null } | null = null;
+    try {
+      for (const { slot, chord } of this.memorySlots()) {
+        this.ui = { ...ui, follow: false, progression: Array.from({ length: ui.bars }, () => chord).join(" | ") };
+        this.fromSource({ send: false });
+        const loop = this.lastLoop;
+        if (!loop) continue;
+        lengthQ = Math.max(lengthQ, loop.lengthQ);
+        for (const n of loop.notes) notes.push({ ...n, group: slot });
+        first ??= { take: this.take, learned: this.learned, replayed: this.replayed, styled: this.styled };
+      }
+    } finally {
+      this.ui = ui;
+    }
+    if (first) ({ take: this.take, learned: this.learned, replayed: this.replayed, styled: this.styled } = first);
+    this.lastLoop = notes.length ? { notes, lengthQ } : null;
+    if (this.lastLoop && opts.send !== false) this.host.send("gloriarpSetClip", this.lastLoop);
+  }
+
+  /** The chords to tap, typed: up to eight, separated by spaces, commas or bars. */
+  setMemory(text: string): void {
+    const chords = prettyChordText(text).split(/[\s,|]+/).filter(Boolean);
+    this.setUi({ memory: [...new Set(chords)].slice(0, SLOTS) });
+  }
+
+  /** Fills the chords to tap from the chords played over (or followed): each chord once, in order, up to eight. */
+  fillMemory(): void {
+    const over = this.ui.follow ? this.followedText() : this.ui.progression;
+    const chords = prettyChordText(over).split(/[\s,|]+/).filter((c) => c && tryChord(c));
+    if (!chords.length) { this.message = "No chords to take: type some to play over, or follow the chord channel."; this.onChange(); return; }
+    this.setUi({ memory: [...new Set(chords)].slice(0, SLOTS) });
+  }
+
+  setIdea(idea: string): void {
+    this.setUi({ idea: idea.trim() }, { retake: false });
+  }
+
+  /** A tap from the page's pads: the plugin switches at once and sends the tap back with the others. */
+  tap(slot: number): void {
+    if (!(slot >= 0 && slot <= REST_SLOT)) return;
+    this.host.send("gloriarpTap", { slot });
+    this.transport = { ...this.transport, slot };
+    this.onChange();
+  }
+
+  /**
+   * Taps from the plugin, in order, become choices: each chord tapped is
+   * kept when the next tap comes, held for the beats between them (under a
+   * beat counts as a skip), and counted as a return when you came back to it
+   * after another. A rest ends the chord before it. The plugin is told how
+   * many it can let go.
+   */
+  private takeTaps(taps: Array<{ slot?: unknown; q?: unknown }>): void {
+    for (const t of taps) {
+      const slot = Number(t.slot);
+      const q = Number(t.q);
+      if (!Number.isInteger(slot) || slot < 0 || slot > REST_SLOT || !Number.isFinite(q)) continue;
+      this.closeTap(q);
+      const chord = slot < REST_SLOT ? (this.ui.memory[slot] ?? "").trim() : "";
+      const len = this.lastLoop?.lengthQ ?? 0;
+      this.lastTap = chord
+        ? { slot, q, chord, offered: this.memorySlots().map((m) => m.chord), ...(len > 0 ? { phrase: round3((((q % len) + len) % len) / len) } : {}) }
+        : null;
+    }
+    if (taps.length) this.host.send("gloriarpTapsKept", { count: taps.length });
+  }
+
+  /** Records the last tap as a choice, held until `q` (quarter notes). */
+  private closeTap(q: number | null): void {
+    const t = this.lastTap;
+    if (!t) return;
+    this.lastTap = null;
+    const held = q === null ? 1 : Math.max(0, q - t.q);
+    const before = this.tapped;
+    const returned = before.includes(t.chord) && before[before.length - 1] !== t.chord;
+    const context: ChoiceContext = {
+      take: `take ${this.tapTake}`,
+      ...(this.ui.idea ? { idea: this.ui.idea } : {}),
+      ...(t.phrase !== undefined ? { phrase: t.phrase } : {}),
+      ...(this.session.mode !== "drums" ? { tags: [this.session.mode, this.ui.source] } : {}),
+    };
+    this.choices.push(fromTap(t.offered.map((id) => ({ id })), t.chord, held, { returned, context, at: this.now().toISOString() }));
+    this.tapped = [...before, t.chord];
+  }
+
+  /**
+   * Keeps the choices from the taps in the suite library as a choice log
+   * (local only: it is about you), and starts the next take of the idea. The
+   * chord playing now counts as held for a beat.
+   */
+  keepChoices(): ReturnType<typeof wrapChoiceLog> | null {
+    this.closeTap(null);
+    if (!this.choices.length) { this.message = "No taps to keep yet."; this.onChange(); return null; }
+    const log = { ...emptyLog(this.ui.idea || undefined), choices: this.choices };
+    const name = `${this.ui.idea || "Tapped chords"}, take ${this.tapTake}`;
+    const item = wrapChoiceLog(log, { name, app: "gloriarp", savedAt: this.now().toISOString() });
+    this.host.send("gloriarpLibrarySave", { file: itemFileName(item), text: serializeItem(item) });
+    this.message = `Kept ${this.choices.length} choice(s) as “${name}” in the suite library.`;
+    this.choices = [];
+    this.tapped = [];
+    this.tapTake++;
+    this.onChange();
+    return item;
   }
 
   private followedText(): string {
@@ -778,6 +961,10 @@ export function fromBase64(b64: string): Uint8Array {
 /** What a library entry is; an entry without kind and format (an older plugin's listing) was a model. */
 function entryKind(e: LibraryEntry): "model" | "style" | "take" | null {
   return e.kind === undefined && e.format === undefined ? "model" : learnerSaveKind(e);
+}
+
+function round3(x: number): number {
+  return Math.round(x * 1000) / 1000;
 }
 
 /** A short fingerprint of a model's text (FNV-1a), to tell a changed model from one saved already. */

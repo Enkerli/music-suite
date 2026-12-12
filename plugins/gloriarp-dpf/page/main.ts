@@ -5,7 +5,7 @@
 import { MODES, type Mode } from "@enkerli/learner";
 import { createGlobalCluster } from "@enkerli/ui/global-cluster";
 import { resolvedTheme, setTheme as applyTheme } from "@enkerli/ui/theme";
-import { Controller, type Source } from "./controller";
+import { Controller, REST_SLOT, SLOTS, type Source } from "./controller";
 
 declare global {
   interface Window {
@@ -65,6 +65,38 @@ function channels(sel: HTMLSelectElement, zero: string) {
 channels(patternCh, "Any");
 channels(chordCh, "None");
 channels(outCh, "Auto (drums on 10)");
+
+// Tap to play
+const tapOn = $<HTMLInputElement>("tapOn");
+const tapCh = $<HTMLSelectElement>("tapCh");
+const tapBase = $<HTMLInputElement>("tapBase");
+const memory = $<HTMLInputElement>("memory");
+const idea = $<HTMLInputElement>("idea");
+for (let i = 1; i <= 16; i++) tapCh.add(new Option(String(i), String(i)));
+tapOn.onchange = () => c.setSettings({ tapping: tapOn.checked });
+tapCh.onchange = () => c.setSettings({ tapChannel: Number(tapCh.value) });
+tapBase.onchange = () => {
+  const n = Math.round(Number(tapBase.value));
+  if (n >= 0 && n <= 127 - SLOTS) c.setSettings({ tapBase: n });
+};
+memory.onchange = () => c.setMemory(memory.value);
+idea.onchange = () => c.setIdea(idea.value);
+$("fillMemory").onclick = () => c.fillMemory();
+$("keepChoices").onclick = () => c.keepChoices();
+const pads = $("pads");
+for (let i = 0; i <= REST_SLOT; i++) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.dataset.slot = String(i);
+  // Pressed, not clicked: a tap lands when the finger goes down, as on a pad.
+  b.onpointerdown = (e) => { e.preventDefault(); c.tap(i); };
+  b.onkeydown = (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); c.tap(i); } };
+  pads.appendChild(b);
+}
+
+/** A MIDI note's name, with 60 as C3 (the naming most DAWs use). */
+const NOTE_NAMES = ["C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B"];
+const noteName = (n: number) => `${NOTE_NAMES[n % 12]}${Math.floor(n / 12) - 2}`;
 
 listen.onchange = () => c.setSettings({ listening: listen.checked });
 play.onchange = () => c.setSettings({ playing: play.checked });
@@ -202,12 +234,43 @@ function draw() {
       + (c.ui.rounds > 1 ? `, changing each time round and repeating after ${c.ui.rounds}.` : ".")
     : "No take yet.";
 
+  drawTapping(drums);
+
   const t = c.transport;
   const hearing = c.settings.listening && t.hearing > 0;
   $("transport").textContent = t.playing
     ? `Bar ${t.bar + 1} · ${Math.round(t.bpm)} bpm${hearing ? " · hearing notes" : ""}`
     : "The host is stopped.";
   $("message").textContent = c.message;
+}
+
+/** Tap to play: the switch, the chords to tap as pads, and what is waiting to be kept. */
+function drawTapping(drums: boolean) {
+  const on = c.settings.tapping;
+  tapOn.checked = on;
+  set(tapCh, String(c.settings.tapChannel));
+  set(tapBase, String(c.settings.tapBase));
+  set(memory, c.ui.memory.join(" "));
+  set(idea, c.ui.idea);
+  const base = c.settings.tapBase;
+  for (const b of pads.querySelectorAll<HTMLButtonElement>("button")) {
+    const slot = Number(b.dataset.slot);
+    const chord = slot < REST_SLOT ? (c.ui.memory[slot] ?? "") : "";
+    b.textContent = slot === REST_SLOT ? "Rest" : chord || "·";
+    b.title = `${slot === REST_SLOT ? "Rest" : chord || "No chord"}: note ${base + slot} (${noteName(base + slot)}) on channel ${c.settings.tapChannel}`;
+    b.disabled = !on || (slot < REST_SLOT && !chord && !drums);
+    b.classList.toggle("on", on && c.transport.slot === slot);
+  }
+  const n = c.choices.length;
+  ($("keepChoices") as HTMLButtonElement).disabled = n === 0;
+  ($("keepChoices") as HTMLButtonElement).textContent = n ? `Keep these choices (${n})` : "Keep these choices";
+  $("tapNote").textContent = !on
+    ? "Turn on Tap to play, then choose chords with the pads here or on a pad controller."
+    : drums
+      ? "Drums have no chords: the first pad plays the take and Rest stops it."
+      : !c.ui.memory.length
+        ? "Add the chords to tap, or take them from the chords played over."
+        : `Pads ${noteName(base)} to ${noteName(base + SLOTS - 1)} on channel ${c.settings.tapChannel} choose a chord; ${noteName(base + SLOTS)} rests. Nothing plays until the first tap.`;
 }
 
 /** The styles to play: the library's GloriArp styles, and one opened from a file. */

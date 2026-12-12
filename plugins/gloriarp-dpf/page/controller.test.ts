@@ -446,3 +446,106 @@ describe("the second source: the bars just heard, played again over the chords",
     expect(h2.sent.some((m) => m.id === "gloriarpSetClip")).toBe(false);   // the plugin already plays it
   });
 });
+
+describe("tap to play: one loop per memorized chord, and taps as choices", () => {
+  const n = (start: number, pitch: number): CapturedNote => ({ start, len: 0.9, pitch, vel: 90, ch: 1 });
+  const C7 = chordTones([48, 52, 55, 58]);
+  const heard = [
+    { serial: 1, index: 0, num: 4, den: 4, notes: [n(0, 36), n(1.5, 43), n(2, 36), n(3, 43)], chordNotes: C7 },
+    { serial: 2, index: 1, num: 4, den: 4, notes: [n(0, 36), n(1.5, 43), n(2, 36), n(3, 43)], chordNotes: C7 },
+  ];
+  const session = (ui: object = {}, settings: object = {}) => {
+    const h = fakeHost();
+    const c = new Controller(h);
+    c.now = () => new Date("2026-12-12T22:00:00Z");
+    c.receive("gloriarpSession", {
+      settings, ui: { source: "replay", progression: "C7", bars: 2, rounds: 1, variation: 0, wander: 0, ...ui }, live: null, pending: [], clip: null,
+    });
+    c.setMode("bass");
+    c.receive("gloriarpBars", { bars: heard });
+    return { h, c };
+  };
+
+  it("sends one clip with a group per chord, all on the same rhythm", () => {
+    const { h, c } = session({ memory: ["D7", "G7", "", "C7"] });
+    const plain = h.last("gloriarpSetClip");
+    expect(plain.notes.every((x: any) => x.group === undefined)).toBe(true);   // not tapping yet
+    c.setSettings({ tapping: true });
+    const loop = h.last("gloriarpSetClip");
+    expect(loop.lengthQ).toBe(8);
+    const groups = [...new Set(loop.notes.map((x: any) => x.group))].sort();
+    expect(groups).toEqual([0, 1, 3]);                                            // the empty slot has none
+    const starts = (g: number) => loop.notes.filter((x: any) => x.group === g).map((x: any) => x.start);
+    expect(starts(1)).toEqual(starts(0));
+    expect(starts(3)).toEqual(starts(0));
+    const roots = (g: number) => new Set(loop.notes.filter((x: any) => x.group === g && x.start % 2 === 0).map((x: any) => x.pitch % 12));
+    expect([...roots(0)]).toEqual([2]);    // D
+    expect([...roots(1)]).toEqual([7]);    // G
+    expect(c.ui.progression).toBe("C7");   // the chords played over are as they were
+    c.setSettings({ tapping: false });
+    expect(h.last("gloriarpSetClip").notes.every((x: any) => x.group === undefined)).toBe(true);
+  });
+
+  it("fills the chords to tap from the chords played over, each once", () => {
+    const { c } = session({ progression: "Dm7 G7 | Cmaj7 | Dm7 G7 | A7" });
+    c.fillMemory();
+    expect(c.ui.memory).toEqual(["Dm7", "G7", "Cmaj7", "A7"]);
+    c.setMemory("Bb7, Eb7 | Bb7 F7 C7 G7 D7 A7 E7 B7");
+    expect(c.ui.memory).toEqual(["B♭7", "E♭7", "F7", "C7", "G7", "D7", "A7", "E7"]);   // eight at most
+  });
+
+  it("taps from the page go to the plugin, and the pad shows at once", () => {
+    const { h, c } = session({ memory: ["D7", "G7"] }, { tapping: true });
+    c.tap(1);
+    expect(h.last("gloriarpTap")).toEqual({ slot: 1 });
+    expect(c.transport.slot).toBe(1);
+    c.tap(9);
+    expect(h.last("gloriarpTap")).toEqual({ slot: 1 });   // out of range: nothing sent
+  });
+
+  it("turns taps into choices: held, skipped, came back to, and rests", () => {
+    const { h, c } = session({ memory: ["D7", "G7", "C7"], idea: "shuffle" }, { tapping: true });
+    c.receive("gloriarpTaps", { taps: [{ slot: 0, q: 0 }, { slot: 1, q: 4 }, { slot: 2, q: 4.5 }, { slot: 0, q: 6 }, { slot: 8, q: 10 }] });
+    expect(h.last("gloriarpTapsKept")).toEqual({ count: 5 });
+    expect(c.choices.map((x) => [x.kept, x.signal])).toEqual([["D7", "hold"], [null, "skip"], ["C7", "hold"], ["D7", "return"]]);
+    expect(c.choices[0]!.offered.map((o) => o.id)).toEqual(["D7", "G7", "C7"]);
+    expect(c.choices[0]!.strength).toBeCloseTo(1.5 * 0.6);   // held a bar: half again as strong
+    expect(c.choices[0]!.context).toMatchObject({ idea: "shuffle", take: "take 1", phrase: 0 });
+    expect(c.choices[2]!.context.phrase).toBeCloseTo(0.563);  // 4.5 of 8 quarter notes into the loop
+    expect(c.choices[0]!.app).toBe("gloriarp");
+  });
+
+  it("keeps the choices in the library as a local-only choice log, then starts the next take", () => {
+    const { h, c } = session({ memory: ["D7", "G7"], idea: "shuffle" }, { tapping: true });
+    c.receive("gloriarpTaps", { taps: [{ slot: 0, q: 0 }, { slot: 1, q: 8 }] });
+    const item = c.keepChoices()!;
+    expect(item.kind).toBe("choice-log");
+    expect(item.title).toBe("shuffle, take 1");
+    expect(item.facets).toMatchObject({ idea: "shuffle", choices: 2, localOnly: true });
+    const saved = h.last("gloriarpLibrarySave");
+    expect(saved.file).toMatch(/^shuffle-take-1-.*\.json$/);
+    const log = JSON.parse(saved.text).payload;
+    expect(log.format).toBe("enkerli-choice-log");
+    expect(log.choices.map((x: any) => x.kept)).toEqual(["D7", "G7"]);   // the chord still playing counts too
+    expect(c.choices).toEqual([]);
+    expect(c.tapTake).toBe(2);
+    expect(c.keepChoices()).toBeNull();
+    expect(c.message).toMatch(/No taps/);
+  });
+
+  it("keeps the chords to tap and the idea with the session", () => {
+    const { h, c } = session({}, { tapping: true });
+    c.setMemory("D7 G7");
+    c.setIdea("shuffle");
+    c.setSettings({ tapChannel: 10, tapBase: 48 });
+    const c2 = new Controller(fakeHost());
+    c2.receive("gloriarpSession", { settings: h.last("gloriarpSettings"), ui: h.last("gloriarpUi"), live: null, pending: [], clip: null });
+    expect(c2.ui.memory).toEqual(["D7", "G7"]);
+    expect(c2.ui.idea).toBe("shuffle");
+    expect(c2.settings).toMatchObject({ tapping: true, tapChannel: 10, tapBase: 48 });
+    const c3 = new Controller(fakeHost());
+    c3.receive("gloriarpSession", { settings: {}, ui: { memory: "D7", idea: 3 }, live: null, pending: [], clip: null });
+    expect(c3.ui.memory).toEqual([]);
+    expect(c3.ui.idea).toBe("");
+  });
+});
