@@ -1436,11 +1436,11 @@ export default function App() {
             </label>
             <label style={LBL}>Channels
               <select className="es-control" value={channelMode} onChange={(e) => setChannelMode(e.target.value)}
-                title="Route the voices to MIDI channels. Chord channel (16) is where Learner and Consort keep chords (docs/SUITE_MAP.md)">
-                <option value="single">single (1)</option>
+                title="Route the voices to MIDI channels. The whole chord on 1 or on 16 are the two global channels of MPE; set Learner's chord channel to match (docs/SUITE_MAP.md §4)">
+                <option value="single">whole chord on 1</option>
+                <option value="chordChannel">whole chord on 16</option>
                 <option value="split">bass 1 · chords 2</option>
                 <option value="perVoice">per voice (1…)</option>
-                <option value="chordChannel">chord channel (16)</option>
               </select>
             </label>
           </GenGroup>

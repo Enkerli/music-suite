@@ -35,10 +35,11 @@ export const CHORD_CHANNEL = 16;
  */
 /**
  * channelMode routes voices for downstream splitting:
- *   "single"   — everything on ch 1 (default)
+ *   "single"   — everything on ch 1 (default): the global channel of MPE's lower zone
  *   "split"    — bass on ch 1, chord voices on ch 2
  *   "perVoice" — bass on ch 1, voice i on ch 2+i (capped at 16)
- *   "chordChannel" — everything on ch 16, the suite's chord channel
+ *   "chordChannel" — everything on ch 16, the upper zone's global channel and the
+ *                    suite's default chord channel (ch 1 is often crowded by controllers)
  */
 export function voicingsToClip(voicings, channelMode = "single") {
   const notes = [];
