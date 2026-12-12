@@ -31,6 +31,10 @@ export class GridRenderer {
     this.fingeringPattern = null;
     this.fingeringMode = false;
     this.onPadClick = null; // Callback for pad clicks
+    // Keyboard access: the grid is one tab stop and the arrow keys move
+    // between pads. This is the pad that holds the tab stop.
+    this.focusRow = 0;
+    this.focusCol = 0;
   }
 
   /**
@@ -106,8 +110,14 @@ export class GridRenderer {
     const vb = getViewBox(this.orientation);
     this.svg.setAttribute('viewBox', vb.viewBox);
 
+    // Remember whether a pad had keyboard focus, so it can get it back
+    // after the redraw below replaces every pad.
+    const hadFocus = this.svg.contains(document.activeElement);
+
     // Clear existing content
     this.svg.innerHTML = '';
+    this.svg.setAttribute('role', 'group');
+    this.svg.setAttribute('aria-label', 'Exquis pads');
 
     // Create main group
     const gNode = document.createElementNS('http://www.w3.org/2000/svg', 'g');
@@ -130,6 +140,7 @@ export class GridRenderer {
     debugLog('grid', `[GridRenderer] Rendered ${padCount} pads`);
     this.svg.appendChild(gNode);
     debugLog('grid', '[GridRenderer] Grid appended to SVG');
+    if (hadFocus) this._focusPad(this.focusRow, this.focusCol);
   }
 
   /**
@@ -160,11 +171,22 @@ export class GridRenderer {
     }
 
     // Click handler
-    poly.addEventListener('click', () => {
+    const activate = () => {
+      this.focusRow = row;
+      this.focusCol = col;
       if (this.onPadClick) {
         this.onPadClick(row, col, midiNote, pc);
       }
-    });
+    };
+    poly.addEventListener('click', activate);
+
+    // Keyboard: Enter or Space acts like a click; arrows move between pads.
+    poly.dataset.pad = `${row},${col}`;
+    poly.setAttribute('role', 'button');
+    poly.setAttribute('tabindex', row === this.focusRow && col === this.focusCol ? '0' : '-1');
+    poly.setAttribute('aria-label', this._accessibleName(row, col, midiNote, pc));
+    poly.setAttribute('aria-pressed', String(this.highlightedPCs.has(pc)));
+    poly.addEventListener('keydown', (e) => this._padKey(e, row, col, activate));
 
     parent.appendChild(poly);
 
@@ -181,6 +203,56 @@ export class GridRenderer {
   }
 
   /**
+   * What a screen reader says for a pad: its note (with octave, C4 = MIDI
+   * 60), whether it is lit, and its fingering when there is one.
+   * @private
+   */
+  _accessibleName(row, col, midiNote, pc) {
+    const parts = [`${this._midiToNoteName(midiNote)}${Math.floor(midiNote / 12) - 1}`];
+    if (this.highlightedPCs.has(pc)) parts.push('lit');
+    const f = this.fingeringPattern?.getFingering(row, col);
+    if (f) parts.push(`${f.hand} hand finger ${f.finger}`);
+    return parts.join(', ');
+  }
+
+  /**
+   * Arrow keys move on the hex grid. Row 0 is at the bottom, so Up goes to
+   * the next row; in landscape the grid is turned a quarter turn, so the
+   * arrows turn with it.
+   * @private
+   */
+  _padKey(e, row, col, activate) {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      activate();
+      return;
+    }
+    const portrait = {
+      ArrowUp: [1, 0], ArrowDown: [-1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1],
+    };
+    const landscape = {
+      ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1],
+    };
+    let move = (this.orientation === 'landscape' ? landscape : portrait)[e.key];
+    if (e.key === 'Home') move = [-row, -col];
+    if (e.key === 'End') move = [ROW_COUNT - 1 - row, 99];
+    if (!move) return;
+    e.preventDefault();
+    const r = Math.max(0, Math.min(ROW_COUNT - 1, row + move[0]));
+    const c = Math.max(0, Math.min(getRowLength(r) - 1, col + move[1]));
+    this._focusPad(r, c);
+  }
+
+  /** @private */
+  _focusPad(row, col) {
+    const pads = this.svg.querySelectorAll('[data-pad]');
+    pads.forEach((p) => p.setAttribute('tabindex', p.dataset.pad === `${row},${col}` ? '0' : '-1'));
+    this.focusRow = row;
+    this.focusCol = col;
+    this.svg.querySelector(`[data-pad="${row},${col}"]`)?.focus();
+  }
+
+  /**
    * Render pad label
    * @private
    */
@@ -192,6 +264,7 @@ export class GridRenderer {
     text.setAttribute('y', cy + 4);
     text.setAttribute('text-anchor', 'middle');
     text.setAttribute('class', 'label');
+    text.setAttribute('aria-hidden', 'true'); // the pad's own label says it
     // Per-pad ink (black/white) chosen for legibility on the pad colour,
     // exactly as the Exquis labels its keys.
     text.setAttribute('fill', padInk(pc));
@@ -215,6 +288,7 @@ export class GridRenderer {
     text.setAttribute('y', cy - 8);
     text.setAttribute('text-anchor', 'middle');
     text.setAttribute('class', `fing ${fingering.hand}`);
+    text.setAttribute('aria-hidden', 'true');
 
     // Keep fingerings horizontal in landscape mode
     if (this.orientation === 'landscape') {

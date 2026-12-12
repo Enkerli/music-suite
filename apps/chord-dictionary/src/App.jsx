@@ -3,6 +3,7 @@ import { createGlobalCluster } from "@enkerli/ui/global-cluster";
 import appIcon from "@enkerli/ui/icons/chord-dictionary.svg";
 import { broadcastChord } from "./control.js";
 import { createPitchGrid } from "@enkerli/ui/pitch-grid";
+import { nextIndex } from "@enkerli/ui/keyboard";
 import { chordCircleSVG } from "./chordCircle.js";
 import { forteName } from "./forte.js";
 import {
@@ -224,6 +225,30 @@ export default function App() {
   const activeRowRef = useRef(null);
   useEffect(() => { activeRowRef.current?.scrollIntoView({ block: "nearest" }); }, [activeKey]);
 
+  // Keyboard: the table is ONE tab stop, on the selected row's symbol
+  // button. Up/Down (and Home/End, Page Up/Down) move the selection and
+  // focus with it, so the chord panel above follows as you go; Enter and
+  // Space pick the row, as a click does. If a filter hides the selected
+  // row, the first visible row holds the stop.
+  const stopKey = rows.some((r) => r.quality.key === activeKey) ? activeKey : rows[0]?.quality.key;
+  const stopBtnRef = useRef(null);
+  const focusAfterMove = useRef(false);
+  useEffect(() => {
+    if (!focusAfterMove.current) return;
+    focusAfterMove.current = false;
+    stopBtnRef.current?.focus();
+  }, [activeKey]);
+  const onRowKey = (e, i) => {
+    let j;
+    if (e.key === "PageDown") j = Math.min(rows.length - 1, i + 10);
+    else if (e.key === "PageUp") j = Math.max(0, i - 10);
+    else j = nextIndex(e.key, i, rows.length, { wrap: false, axis: "vertical" });
+    if (j === null || j === i) { if (j === i) e.preventDefault(); return; }
+    e.preventDefault();
+    focusAfterMove.current = true;
+    setSelectedKey(rows[j].quality.key);
+  };
+
   const jumpTo = (e) => { setRoot(e.root); setSelectedKey(e.quality.key); };
   const eqLink = (e, withInterval) => (
     <button
@@ -253,7 +278,7 @@ export default function App() {
         <header style={{ display: "flex", flexWrap: "wrap", gap: "var(--es-space-3)", alignItems: "baseline", marginBottom: "var(--es-space-4)" }}>
           <h1 style={{ fontSize: "var(--es-text-xl)", margin: 0 }}>Chord Dictionary</h1>
           <span style={{ color: "var(--es-fg-muted)", fontSize: "var(--es-text-sm)" }}>
-            {rows.length} of {dictionarySize()} qualities · type a chord or alias to jump · pick a row to inspect
+            {rows.length} of {dictionarySize()} qualities · type a chord or alias to jump · pick a row to inspect (arrow keys move through the rows)
           </span>
         </header>
 
@@ -351,16 +376,37 @@ export default function App() {
               </tr>
             </thead>
             <tbody>
-              {rows.map(({ quality: c, tones, hex }) => {
+              {rows.map(({ quality: c, tones, hex }, i) => {
                 const active = c.key === activeKey;
+                const isStop = c.key === stopKey;
                 return (
                   <tr
                     key={c.key}
                     ref={active ? activeRowRef : undefined}
                     onClick={() => setSelectedKey(c.key)}
-                    style={{ cursor: "pointer", background: active ? "var(--es-bg-sunken)" : undefined }}
+                    style={{
+                      cursor: "pointer",
+                      background: active ? "var(--es-bg-sunken)" : undefined,
+                      // Not colour alone: the selected row also gets a bar
+                      // down its left edge and a ▸ before its symbol.
+                      boxShadow: active ? "inset 4px 0 0 var(--es-accent)" : undefined,
+                    }}
                   >
-                    <td style={{ ...cell, fontWeight: 600, whiteSpace: "nowrap" }}>{root}{c.displayName}</td>
+                    <td style={{ ...cell, fontWeight: 600, whiteSpace: "nowrap" }}>
+                      <button
+                        type="button"
+                        ref={isStop ? stopBtnRef : undefined}
+                        tabIndex={isStop ? 0 : -1}
+                        aria-pressed={active}
+                        aria-label={`${root}${c.displayName}, ${c.fullName}`}
+                        onClick={(e) => { e.stopPropagation(); setSelectedKey(c.key); }}
+                        onKeyDown={(e) => onRowKey(e, i)}
+                        style={{ background: "none", border: 0, padding: 0, font: "inherit", color: "inherit", cursor: "pointer", textAlign: "left" }}
+                      >
+                        <span aria-hidden="true" style={{ display: "inline-block", width: "1em", color: "var(--es-accent)" }}>{active ? "▸" : ""}</span>
+                        {root}{c.displayName}
+                      </button>
+                    </td>
                     <td style={cell}>{c.fullName}</td>
                     <td style={{ ...cell, whiteSpace: "nowrap" }}>{tones.join(" ")}</td>
                     <td style={{ ...cell, ...mono }}>{c.intervals.join(" ")}</td>

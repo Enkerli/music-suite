@@ -96,6 +96,11 @@ export function createPitchGrid(el, opts = {}) {
   el.replaceChildren(svg);
 
   function render() {
+    // Rebuilding the cells would drop keyboard focus after every tap, so
+    // remember which cell (by row and column, since one pitch can sit on
+    // several cells) had focus and give it back after the rebuild.
+    const active = svg.ownerDocument?.activeElement;
+    const focusedCell = active && active !== svg && svg.contains(active) ? active.dataset?.cell : undefined;
     const cells = layoutCells(state);
     const unit = state.cellSize;
     const maxX = Math.max(...cells.map((c) => c.x)) + 1;
@@ -141,9 +146,14 @@ export function createPitchGrid(el, opts = {}) {
       }
       if (state.now.has(cell.pc)) shape.classList.add("es-pg-now"); // sounding (pulse)
       shape.dataset.midi = String(cell.midi);
+      shape.dataset.cell = `${cell.row},${cell.col}`;
       if (state.onTap) {
         shape.setAttribute("role", "button");
         shape.setAttribute("tabindex", "0");
+        // The visible label is a separate <text>, so name the button itself:
+        // the note plus its octave (C4 = MIDI 60, the suite's default).
+        shape.setAttribute("aria-label", accessibleName(cell));
+        shape.setAttribute("aria-pressed", String(on || on2));
         shape.style.cursor = "pointer";
         shape.addEventListener("click", () => state.onTap(cell));
         shape.addEventListener("keydown", (e) => {
@@ -188,6 +198,14 @@ export function createPitchGrid(el, opts = {}) {
       }
     }
     svg.replaceChildren(...children);
+    if (focusedCell !== undefined) svg.querySelector(`[data-cell="${focusedCell}"]`)?.focus();
+  }
+
+  function accessibleName(cell) {
+    const octave = Math.floor(cell.midi / 12) - 1;
+    const name = state.names?.get(cell.pc) ?? NOTE_NAMES[cell.pc];
+    const role = state.roles?.get(cell.pc);
+    return role ? `${name}${octave}, ${role} tone` : `${name}${octave}`;
   }
 
   function labelFor(cell) {

@@ -42,6 +42,12 @@ function segmentPath(cx, cy, rInner, rOuter, start, end) {
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
+/** The data-* value of the element inside `root` that has focus, if any. */
+function focusedData(root, key) {
+  const active = root.ownerDocument?.activeElement;
+  return active && active !== root && root.contains(active) ? active.dataset?.[key] : undefined;
+}
+
 /**
  * @param {Element} el host element (emptied)
  * @param {object} [opts]
@@ -80,6 +86,10 @@ export function createPcsRing(el, opts = {}) {
   }
 
   function render() {
+    // Rebuilding the segments would drop keyboard focus after every toggle,
+    // so a keyboard user would have to tab back round the ring each time.
+    // Remember which segment had focus and give it back after the rebuild.
+    const focusedPc = focusedData(svg, "pc");
     svg.style.width = `${state.size}px`;
     svg.style.height = `${state.size}px`;
     const cx = 120, cy = 120, rOuter = 112, rInner = 74;
@@ -146,6 +156,7 @@ export function createPcsRing(el, opts = {}) {
       }
     }
     svg.replaceChildren(...children);
+    if (focusedPc !== undefined) svg.querySelector(`[data-pc="${focusedPc}"]`)?.focus();
   }
 
   function labelFor(pc) {
