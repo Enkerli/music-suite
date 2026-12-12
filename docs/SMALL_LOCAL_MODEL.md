@@ -222,6 +222,16 @@ Your idea from Dec 12, not yet a plan: paint lines over a chord structure or a s
 - **What the suite already has for it:** Twirl draws strokes into sound with a finger or a Pencil; `@enkerli/theory` places a note over a chord (`degreeOf`, `nearestPitch`), finds a chord's scale (`chordScaleFor`) and applies substitutions; harmonize, proggen and the voicing code cover the progression side.
 - **How it feeds the model:** each stroke kept or erased, and each tone nudged, is a choice in the same record as tap-to-play, with the chord and the place in the phrase as context.
 
+### Playflows: where chords are chosen
+
+Your question from Dec 12, answered from the suite map: ProgGenie says what the harmony is, GloriArp says how a part moves through it, Consort arranges the whole tune, and MIDIcurator keeps and finds. GloriArp doesn't choose chords, so the chord side of tap to play, suggestions and painting fits ProgGenie, which already takes chords played in by MIDI, offers voice-led suggestions and substitutions, and keeps a taste profile you rate.
+
+1. **Tap a progression:** ProgGenie fills eight pads with suggestions for the next chord. You tap through them, each tap goes out on the chord channel, and GloriArp plays its groove over it. Your taps become choices in ProgGenie's taste profile and in the choice record.
+2. **Paint over the chords:** in ProgGenie, you draw a line with a Pencil over the progression. It lands on chord tones at strong beats and offers passing or neighbour tones between them. Painting a progression could work the same way, with tension and release, fourths or substitutions as the choices.
+3. **Choose between versions:** the chooser fits ProgGenie for chords, since its harmonizer already offers chord versions and learns from your pick. Consort gets the same chooser for whole takes and arrangements, and MIDIcurator keeps what you keep.
+
+One trade-off: GloriArp's tap mode switches at once, because all eight loops sit in one clip. Chords sent on the chord channel take effect at the next bar today, so GloriArp would need to follow a chord change mid-bar before taps from ProgGenie feel live. Until then, GloriArp's tap mode stays as a shortcut.
+
 ### Next steps
 
 1. Define the choice record, in the learner package or the protocol package. (Drafted, see above; it now also keeps the passage and the sound with each choice.)
