@@ -2569,7 +2569,9 @@ const TUN = {
 };
 const TUN_ORDER = ["edo12","just","pyth","meanqc","werck3","diat7","edo19","bp"];
 
-const tuningState = { source:'mts', internal:'just', name:'', sys:'', devTable:[], holeFlags:[] };
+// internal starts on 12-EDO, as the plugin does (TuningClient::kDefaultInternalId). It was 'just', so a preset
+// saved before anyone picked a tuning recorded just intonation and switched the plugin to it when loaded.
+const tuningState = { source:'mts', internal:'edo12', name:'', sys:'', devTable:[], holeFlags:[] };
 
 // Deviation-profile map SVG (the characterful wiggle IS the temperament).
 function tuningMapSvg(devTable, holeFlags, live, big){
@@ -2613,13 +2615,13 @@ function precSegInline(){
   const seg=(id,lbl,on,dis)=>`<button class="pbtn ${on?'on':''}" data-prec="${id}" ${dis?'disabled':''}>${lbl}</button>`;
   return `<div class="seg">${seg('mts','MTS',t.source==='mts',!state.mts)}${seg('internal','Internal',t.source==='internal',false)}${seg('off','Bypass',t.source==='off',false)}</div>`;
 }
-function sourceName(){ const t=tuningState; const tn=TUN[t.internal]||TUN.just;
+function sourceName(){ const t=tuningState; const tn=TUN[t.internal]||TUN.edo12;
   if(t.source==='off')      return '12-tone Equal';
   if(t.source==='internal') return tn.name;
   // FollowMTS: show the master name when connected; explicit "No master" otherwise
   // so the display never shows the internal tuning name in the master section.
   return state.mts ? (t.name||'Connected') : 'No master'; }
-function sourceSys(){ const t=tuningState; const tn=TUN[t.internal]||TUN.just;
+function sourceSys(){ const t=tuningState; const tn=TUN[t.internal]||TUN.edo12;
   if(t.source==='off')      return '12-EDO 100c/step';
   if(t.source==='internal') return tn.sys;
   return state.mts ? '' : 'Waiting for MTS-ESP master'; }
@@ -2648,7 +2650,7 @@ function soundingNotesHTML(){
 function paintStageTuning(){
   const el=$('#tuneStage'); if(!el) return;
   const t=tuningState;
-  const tn=TUN[t.internal]||TUN.just;
+  const tn=TUN[t.internal]||TUN.edo12;
   // When following MTS with no master, show flat 12-ET (no holes, no deviation)
   // — the internal table is irrelevant in this mode.
   const noMaster = (t.source==='mts' && !state.mts);

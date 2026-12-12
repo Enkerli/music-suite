@@ -961,6 +961,21 @@ function SerpeApp() {
     });
   }
   function sceneClear(i) { setScenes(prev => { const n = prev.slice(); n[i] = null; return n; }); if (activeScene === i) setActiveScene(-1); }
+  // A long-press clears a slot. The hold lives in a ref, not in the render's closure: playback re-renders many
+  // times a second, and a fresh closure could neither cancel the timer on release (so a plain tap while playing
+  // cleared the slot) nor know a long-press had just fired (so the click that follows saved the pattern straight
+  // back into the slot it had cleared).
+  const sceneHold = useRef({ timer: 0, fired: -1 });
+  function sceneHoldStart(i) {
+    clearTimeout(sceneHold.current.timer);
+    sceneHold.current.fired = -1;
+    sceneHold.current.timer = setTimeout(() => { sceneHold.current.fired = i; sceneClear(i); }, 600);
+  }
+  function sceneHoldEnd() { clearTimeout(sceneHold.current.timer); }
+  function sceneTap(i) {
+    if (sceneHold.current.fired === i) { sceneHold.current.fired = -1; return; }   // the long-press already acted
+    sceneClick(i);
+  }
 
   // ── transport (Web Audio in standalone; host drives the plugin) ──
   const audioCtx = useRef(null), timer = useRef(null);
@@ -1611,14 +1626,19 @@ function SerpeApp() {
         // Scenes
         h(Section, { title: 'Scenes' },
           h('div', { className: 'scenes' }, scenes.map((sc, i) => {
-            let timer;
             return h('button', { key: i, className: 'scene' + (sc ? ' filled' : '') + (i === activeScene ? ' active' : ''),
-              onPointerDown: () => { timer = setTimeout(() => sceneClear(i), 600); },
-              onPointerUp: () => clearTimeout(timer), onPointerLeave: () => clearTimeout(timer),
-              onClick: () => sceneClick(i) }, i + 1);
+              'aria-label': `Scene ${i + 1}, ${sc ? 'saved' : 'empty'}`, 'aria-pressed': i === activeScene,
+              onPointerDown: () => sceneHoldStart(i),
+              onPointerUp: sceneHoldEnd,
+              // Leaving the button means no click follows, so forget the long-press there too.
+              onPointerLeave: () => { sceneHoldEnd(); sceneHold.current.fired = -1; },
+              onPointerCancel: () => { sceneHoldEnd(); sceneHold.current.fired = -1; },
+              // Keyboard: Delete or Backspace clears, as the long-press does.
+              onKeyDown: e => { if ((e.key === 'Delete' || e.key === 'Backspace') && sc) { e.preventDefault(); sceneClear(i); } },
+              onClick: () => sceneTap(i) }, i + 1);
           })),
           h('p', { className: 'note', style: { fontSize: 11, color: 'var(--es-fg-muted)', margin: '9px 0 0' } },
-            'Tap to recall · long-press a filled slot clears it. Step between scenes while playing.')),
+            'Tap to recall · long-press a filled slot (or press Delete on it) clears it. Step between scenes while playing.')),
 
         // Timing & output
         h(Section, { title: 'Timing & output' },
