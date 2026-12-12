@@ -106,11 +106,21 @@ Drum models stay in Learner: GloriArp plays pitched parts.
 
 ## In the suite library
 
-`library.ts` turns a model into a suite library item (`docs/LIBRARY_SPEC.md`):
-kind `style-model`, format `enkerli.learner`, the model as the payload, with
-a name (`defaultModelName` gives "Comping 2026-12-12 08:54"; `uniqueName`
-adds " 2", " 3" so nothing is replaced) and facets to find it by (mode,
-meter, bars, chords). `readModelText` reads an item or a bare model.
+`library.ts` turns what Learner keeps into suite library items
+(`docs/LIBRARY_SPEC.md`), each with a name and facets to find it by:
+
+- a model: kind `style-model`, format `enkerli.learner`, the model as the
+  payload (`wrapLearnerModel`; `defaultModelName` gives "Comping 2026-12-12
+  08:54"; `uniqueName` adds " 2", " 3" so nothing is replaced);
+- a GloriArp style: kind `style-model`, format `gloriarp-style-model`, the
+  StyleModel verbatim (`wrapGloriArpStyle`);
+- a take: kind `clip`, format `learner-take`, the notes, a base64 SMF, the
+  chords and how it was made (`wrapLearnerTake`; `nextTakeName` gives "Funk
+  vamp take 1", "… take 2").
+
+A style or take can point back to its model (`fromModel` → `provenance.derivedFrom`).
+`readModelText` reads a model item or a bare model; `learnerSaveKind` says which
+of the three an item is. Learner's role in the suite is in `docs/LEARNER.md`.
 
 ## Privacy
 

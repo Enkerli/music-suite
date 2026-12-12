@@ -1,5 +1,16 @@
 /**
- * Learner models as suite library items (docs/LIBRARY_SPEC.md).
+ * What Learner saves, as suite library items (docs/LIBRARY_SPEC.md). Three
+ * things, in the library's own words:
+ *
+ * - a **model** (kind `style-model`, format `enkerli.learner`): what Learner
+ *   learned of a way of playing, bar cells and how they follow each other;
+ * - a **GloriArp style** (kind `style-model`, format `gloriarp-style-model`):
+ *   the same model folded into GloriArp's one-bar, per-slot statistics;
+ * - a **take** (kind `clip`, format `learner-take`): notes Learner played
+ *   from a model (or the bars it heard, played again) over some chords.
+ *
+ * Every save in the plugin writes one of these to the shared folder, so the
+ * rest of the suite can find it there.
  *
  * A model you keep gets a name, and the name travels with it: the plugin
  * suggests one from the mode and the time ("Comping 2026-12-12 08:54"), you
@@ -17,10 +28,16 @@
  * saved it before items existed.
  */
 import { newId, nowIso, validateEnvelope, type LibraryItem } from "@enkerli/library";
+import type { StyleModel } from "@enkerli/accompaniment";
 import { MODEL_KIND, MODEL_V, parseModel, type LearnerModel } from "./model.js";
 import type { Mode } from "./types.js";
 
 export const MODEL_FORMAT = MODEL_KIND;
+/** A GloriArp StyleModel, verbatim, as the payload of a `style-model` item. */
+export const STYLE_FORMAT = "gloriarp-style-model";
+/** A take Learner played, as the payload of a `clip` item. */
+export const TAKE_FORMAT = "learner-take";
+export const TAKE_V = 1;
 
 const MODE_NAMES: Record<Mode, string> = { comping: "Comping", bass: "Bass", melody: "Melody", drums: "Drums" };
 
@@ -139,4 +156,135 @@ export function isLearnerItem(x: unknown): x is LibraryItem {
 
 export function serializeItem(item: LibraryItem): string {
   return JSON.stringify(item, null, 1);
+}
+
+// ── GloriArp styles ─────────────────────────────────────────────────────────
+
+export interface WrapStyleOptions {
+  name: string;
+  id?: string;
+  savedAt?: string;
+  /** The library id of the Learner model it was made from, when that is saved. */
+  fromModel?: string;
+  generatorVersion?: string;
+}
+
+/** A GloriArp style as a `style-model` item; the StyleModel rides verbatim. */
+export function wrapGloriArpStyle(style: StyleModel, opts: WrapStyleOptions): LibraryItem {
+  return {
+    envelope: "enkerli-library-item",
+    envelopeVersion: 1,
+    id: opts.id ?? newId(),
+    kind: "style-model",
+    format: STYLE_FORMAT,
+    formatVersion: style.v,
+    title: opts.name.trim() || "Style",
+    app: "learner",
+    savedAt: opts.savedAt ?? nowIso(),
+    provenance: {
+      license: "NOASSERTION",
+      generator: { app: "learner", ...(opts.generatorVersion ? { version: opts.generatorVersion } : {}) },
+      ...(opts.fromModel ? { derivedFrom: [{ id: opts.fromModel, role: "model" }] } : {}),
+    },
+    facets: {
+      role: style.role,
+      chord: style.frame.symbol,
+      meter: `${style.meter.numerator}/${style.meter.denominator}`,
+      bars: style.takes,
+      localOnly: true,
+    },
+    tags: [style.role, "gloriarp", "local-only"],
+    payload: { ...style } as unknown as Record<string, unknown>,
+  };
+}
+
+// ── Takes ───────────────────────────────────────────────────────────────────
+
+/** Where a take's notes came from: a model, or the bars just heard. */
+export type TakeSource = "learned" | "replay";
+
+/** A take as the plugin keeps it: notes in ticks, and how it was made. */
+export interface LearnerTake {
+  mode: Mode;
+  source: TakeSource;
+  notes: Array<{ pitch: number; start: number; dur: number; vel: number }>;
+  ticksPerBeat: number;
+  bars: number;
+  meter: { numerator: number; denominator: number };
+  bpm: number;
+  /** The chords it was played over, bar notation. */
+  chords: string;
+  seed: number;
+  rounds?: number;
+  variation?: number;
+  wander?: number;
+  /** The same notes as a standard MIDI file, base64, for apps that read SMF. */
+  smf?: string;
+}
+
+const SOURCE_WORD: Record<TakeSource, string> = { learned: "take", replay: "replay" };
+
+/**
+ * A name for a take that no take in `taken` has: the model's name, then
+ * "take" (or "replay" for the bars heard played again) and the first free
+ * number: "Funkastic take 1", "Funkastic take 2"…
+ */
+export function nextTakeName(modelName: string, taken: Iterable<string>, source: TakeSource = "learned"): string {
+  const base = `${modelName.trim() || "Learner"} ${SOURCE_WORD[source]}`;
+  const used = new Set([...taken].map((t) => t.trim().toLowerCase()));
+  for (let i = 1; ; i++) {
+    const n = `${base} ${i}`;
+    if (!used.has(n.toLowerCase())) return n;
+  }
+}
+
+export interface WrapTakeOptions {
+  name: string;
+  id?: string;
+  savedAt?: string;
+  /** The library id of the model it was played from, when that is saved. */
+  fromModel?: string;
+  generatorVersion?: string;
+}
+
+/** A take as a `clip` item, with what made it in its provenance and facets. */
+export function wrapLearnerTake(take: LearnerTake, opts: WrapTakeOptions): LibraryItem {
+  const name = opts.name.trim() || "Take";
+  return {
+    envelope: "enkerli-library-item",
+    envelopeVersion: 1,
+    id: opts.id ?? newId(),
+    kind: "clip",
+    format: TAKE_FORMAT,
+    formatVersion: TAKE_V,
+    title: name,
+    app: "learner",
+    savedAt: opts.savedAt ?? nowIso(),
+    provenance: {
+      license: "NOASSERTION",
+      generator: { app: "learner", ...(opts.generatorVersion ? { version: opts.generatorVersion } : {}) },
+      ...(opts.fromModel ? { derivedFrom: [{ id: opts.fromModel, role: "model" }] } : {}),
+    },
+    facets: {
+      mode: take.mode,
+      source: take.source,
+      bars: take.bars,
+      meter: `${take.meter.numerator}/${take.meter.denominator}`,
+      bpm: take.bpm,
+      seed: take.seed,
+      ...(take.chords ? { chords: take.chords } : {}),
+      localOnly: true,
+    },
+    tags: [take.mode, "take", "local-only"],
+    payload: { name, ...take } as unknown as Record<string, unknown>,
+  };
+}
+
+/** What a library item Learner wrote is, in the plugin's words; null for anything else. */
+export function learnerSaveKind(x: { kind?: string; format?: string } | null | undefined): "model" | "style" | "take" | null {
+  if (!x) return null;
+  if (x.kind === "style-model" && x.format === MODEL_FORMAT) return "model";
+  if (x.kind === "style-model" && x.format === STYLE_FORMAT) return "style";
+  if (x.kind === "clip" && x.format === TAKE_FORMAT) return "take";
+  return null;
 }

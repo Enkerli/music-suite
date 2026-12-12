@@ -6,8 +6,10 @@ import { MODEL_TPB } from "./cells.js";
 import type { Clip } from "./types.js";
 import {
   defaultModelName, slugify, uniqueName, wrapLearnerModel, unwrapLearnerModel, readModelText,
-  itemFileName, isLearnerItem, serializeItem,
+  itemFileName, isLearnerItem, serializeItem, wrapGloriArpStyle, wrapLearnerTake, nextTakeName, learnerSaveKind,
+  type LearnerTake,
 } from "./library.js";
+import { toStyleModel } from "./gloriarp.js";
 
 const FOUR = { numerator: 4, denominator: 4 };
 
@@ -68,5 +70,43 @@ describe("Learner models in the suite library", () => {
     expect(() => unwrapLearnerModel(clipItem)).toThrow(/not a Learner model/);
     expect(() => readModelText("{nope")).toThrow(/not JSON/);
     expect(() => readModelText("{}")).toThrow(/not a learner model/);
+  });
+});
+
+describe("GloriArp styles and takes in the suite library", () => {
+  it("keeps a GloriArp style as a style-model item that points back to its model", () => {
+    const style = toStyleModel(model(), { id: "funk-vamp" });
+    const item = wrapGloriArpStyle(style, { name: "Funk vamp", fromModel: "model-id-1234" });
+    expect(validateEnvelope(item).ok).toBe(true);
+    expect([item.kind, item.format, item.app]).toEqual(["style-model", "gloriarp-style-model", "learner"]);
+    expect(item.payload).toEqual({ ...style });              // verbatim: GloriArp reads it as is
+    expect(item.provenance.derivedFrom).toEqual([{ id: "model-id-1234", role: "model" }]);
+    expect(item.facets).toMatchObject({ role: "comping", chord: style.frame.symbol, localOnly: true });
+    expect(isLearnerItem(item)).toBe(false);                 // not a Learner model: Load doesn't list it
+    expect(learnerSaveKind(item)).toBe("style");
+  });
+
+  it("names takes after their model, never twice the same", () => {
+    expect(nextTakeName("Funk vamp", [])).toBe("Funk vamp take 1");
+    expect(nextTakeName("Funk vamp", ["funk vamp take 1", "Funk vamp take 3"])).toBe("Funk vamp take 2");
+    expect(nextTakeName("Funk vamp", ["Funk vamp take 1"], "replay")).toBe("Funk vamp replay 1");
+    expect(nextTakeName("  ", [])).toBe("Learner take 1");
+  });
+
+  it("keeps a take as a clip item, with what made it", () => {
+    const take: LearnerTake = {
+      mode: "comping", source: "learned", ticksPerBeat: 480, bars: 4, meter: FOUR, bpm: 96,
+      notes: [{ pitch: 60, start: 0, dur: 240, vel: 90 }], chords: "C7 | F7", seed: 7, rounds: 4, smf: "TVRoZA==",
+    };
+    const item = wrapLearnerTake(take, { name: "Funk vamp take 1", fromModel: "model-id-1234" });
+    expect(validateEnvelope(item).ok).toBe(true);
+    expect([item.kind, item.format, item.title]).toEqual(["clip", "learner-take", "Funk vamp take 1"]);
+    expect(item.facets).toMatchObject({ mode: "comping", source: "learned", bars: 4, seed: 7, chords: "C7 | F7", localOnly: true });
+    expect((item.payload as any).notes).toHaveLength(1);
+    expect((item.payload as any).smf).toBe("TVRoZA==");
+    expect(item.provenance.derivedFrom?.[0].id).toBe("model-id-1234");
+    expect(learnerSaveKind(item)).toBe("take");
+    expect(learnerSaveKind(wrapLearnerModel(model(), { name: "m" }))).toBe("model");
+    expect(learnerSaveKind({ kind: "clip", format: "midicurator-clip" })).toBeNull();
   });
 });
