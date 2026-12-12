@@ -46,6 +46,16 @@ just heard through GloriArp's engine, and now also plays a GloriArp style
 from the library (§5). A separate GloriArp plugin would only add a second
 device with the same engine and less listening.
 
+**Decided 12-12 (Alex): Learner becomes GloriArp.** The "glorified
+arpeggiator" is about making and playing fun patterns from chords: a plain
+arp repeats up, down or bloom; a glorified one makes those patterns
+expressive and adaptive; GloriArp goes further with styles it learns,
+without getting into complexity. Learning and playing "in style" is one
+piece, so Learner takes the GloriArp name and is built as a suite plugin and
+app like the others (with an icon, for the iPad first). GloriArp was never
+its own plugin or app, so nothing clashes. MIDIcurator's GloriArp panel keeps
+playing styles, and the shared library is what links the two (§6).
+
 ## 3. What moves between pieces
 
 | What | Format | Who makes it | Who uses it |
@@ -85,10 +95,10 @@ then the instrument.**
 ```
 
 - **ProgGenie** passes what it receives straight through and adds its
-  progression. With *Channels → Chord channel (16)* the whole progression
-  goes out on 16, which is where Learner's *Follow the chord channel*
-  listens. Before this branch ProgGenie sent chords on channel 1, which
-  Learner would have learned as the pattern.
+  progression. Its *Channels* setting puts the whole chord on 1 or on 16 (or
+  splits it); Learner's *Chord channel* setting picks the same one. Before
+  this branch ProgGenie only had channel 1, which Learner would have learned
+  as the pattern unless told otherwise.
 - **Learner** listens for the part on any channel but 16 (or one you pick),
   follows chords on 16, and plays its take on its output channel. Its
   *Pass input through* lets the chords reach the instrument too, if you want
@@ -107,12 +117,19 @@ mode after it learns its patterns.
 
 ### The channel convention
 
+The chord channel is a **setting** on both ends, not a fixed number
+(Alex, 12-12). Chords are global information, and MPE has two global
+channels: 1 (the lower zone's) and 16 (the upper zone's). Channel 1 is
+Alex's preference for anything global in an MPE setup; 16 is safer when
+channel 1 is crowded, since many non-MPE controllers send on 1. The suite's
+defaults stay on 16 (Consort, Learner, ProgGenie's *whole chord on 16*).
+
 | Channel | Carries |
 |---|---|
-| 16 | the chords (Consort, ProgGenie's *Chord channel*, Learner's default chord channel) |
+| 16 or 1 | the chords: 16 by default; 1 where it is free (MPE's lower-zone global channel) |
 | 2–15 | MPE notes, when an instrument wants them (Consort's MPE out) |
 | 1–5 | parts and patterns (Consort's parts, Learner's take by default) |
-| 10 | drums, by General MIDI habit (Learner's drum takes) |
+| 10 | drums, by General MIDI habit: Learner's drum takes when its output channel is *Auto*; the convention to apply to Serpe and the drum-kit pieces next |
 
 ## 5. Learner and ProgGenie both feeding GloriArp
 
@@ -170,11 +187,14 @@ items those pieces make can say where they came from.
 Before this branch, Wander did nothing on *The bars just heard* with one
 round, and the drum replay ignored both sliders.
 
-## 8. Open questions for Alex
+## 8. Decisions (Alex, 12-12)
 
-- Should ProgGenie default to the chord channel when it runs as a plugin?
-  It stays on *single* for now, so existing sessions sound the same.
-- Is Learner the right home for the live GloriArp, or should the "GloriArp
-  as its own device" question stay open?
-- The next library step: MIDIcurator reading the folder (most useful for
-  styles), or ProgGenie writing to it (most useful for chords)?
+- **Chord channel:** a setting on both ends, 1 or 16 (§4). Defaults stay
+  on 16.
+- **Drums on 10:** Learner's drum takes play on 10 when its output channel
+  is *Auto*. Serpe and the drum-kit pieces should follow (their channels
+  are per lane, in the JUCE plugin, so that is a change there).
+- **Learner becomes GloriArp** (§2): renamed, and built as a suite plugin
+  and app, with an icon for the iPad.
+- **Next library step:** MIDIcurator reads the library folder, starting
+  with styles, so its GloriArp panel and Learner share them.
