@@ -10,6 +10,7 @@ import { GlobalClusterMount, type ClusterMidi } from './SharedFrame';
 import { ClipBrowser } from './ClipBrowser';
 import { ProgressionGenerator } from './ProgressionGenerator';
 import { GrooveGenerator } from './GrooveGenerator';
+import { SuiteLibraryPanel } from './SuiteLibraryPanel';
 import type { GrooveClipRequest } from '../lib/gloriarp-clip';
 
 interface SidebarProps {
@@ -30,6 +31,8 @@ interface SidebarProps {
   onLoadSamples?: () => void;
   loadingSamples?: boolean;
   onGenerateProgression?: (progressionIndex: number, keyOffset: number, voicing: VoicingShape) => void;
+  /** Suite library: add a Learner take (its MIDI file and loop chords) as a clip. */
+  onAddSuiteTake?: (smf: Uint8Array, filename: string, leadsheet: string, tags: string[]) => Promise<void>;
   /** GloriArp: build an accompaniment clip from a progression (bar notation). */
   onGenerateGroove?: (req: GrooveClipRequest) => void;
   /** Learn the selected clip as a GloriArp style; returns the saved name. */
@@ -107,6 +110,7 @@ export function Sidebar({
   onLoadSamples,
   loadingSamples,
   onGenerateProgression,
+  onAddSuiteTake,
   onGenerateGroove,
   onLearnGrooveStyle,
   onLearnFamilyStyle,
@@ -304,6 +308,8 @@ export function Sidebar({
           />
         </div>
       )}
+
+      {onAddSuiteTake && <SuiteLibraryPanel onAddTake={onAddSuiteTake} />}
 
       {onGenerateProgression && (
         <ProgressionGenerator onGenerate={onGenerateProgression} />

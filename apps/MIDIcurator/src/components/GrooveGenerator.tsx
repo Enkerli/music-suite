@@ -3,6 +3,7 @@ import { allStyleNames, importStyleFromJson } from '../lib/gloriarp-clip';
 import type { GrooveClipRequest } from '../lib/gloriarp-clip';
 import { bridge, IN_PLUGIN, b64ToBytes } from '../lib/juce-bridge';
 import { createKnob } from '@enkerli/ui/knob';
+import { STYLES_CHANGED } from '../lib/suite-library';
 
 /**
  * A knob as a React island (docs/DESIGN_AGENT_ANSWERS.md §3 — "a slider
@@ -126,6 +127,17 @@ export function GrooveGenerator({
       if (!name || !b64 || !/\.json$/i.test(name)) return;
       importJsonRef.current(new TextDecoder().decode(b64ToBytes(b64)), name);
     });
+  }, []);
+
+  // A style taken from the suite library panel joins the list and is picked.
+  useEffect(() => {
+    const onStyles = (e: Event) => {
+      const name = (e as CustomEvent<{ name?: string }>).detail?.name;
+      setStyleNames(allStyleNames());
+      if (name) { setStyle(name); setExpanded(true); }
+    };
+    window.addEventListener(STYLES_CHANGED, onStyles);
+    return () => window.removeEventListener(STYLES_CHANGED, onStyles);
   }, []);
 
   if (!expanded) {

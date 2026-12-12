@@ -1233,6 +1233,18 @@ export function MidiCurator() {
   // GloriArp style — extraction with honest chord-relative inference, saved
   // locally, immediately offered in the panel's style list. Throws with a
   // human-readable reason (no notes, no chord) for the panel to display.
+  // Suite library (lib/suite-library.ts): a Learner take arrives as its SMF
+  // plus the loop's chords, which become the clip's leadsheet.
+  const handleAddSuiteTake = useCallback(async (
+    smf: Uint8Array, filename: string, leadsheetText: string, tags: string[],
+  ) => {
+    const buffer = smf.buffer.slice(smf.byteOffset, smf.byteOffset + smf.byteLength) as ArrayBuffer;
+    const bars = leadsheetText ? leadsheetText.split('|').length : 0;
+    await importMidiBuffer(buffer, filename, tags, 'From the suite library',
+      leadsheetText ? parseLeadsheet(leadsheetText, bars) : null);
+    refreshClips();
+  }, [importMidiBuffer, refreshClips]);
+
   const handleLearnGrooveStyle = useCallback((name: string): string => {
     if (!selectedClip) throw new Error('select a clip to learn from');
     learnStyleFromClip(selectedClip, name);
@@ -1632,6 +1644,7 @@ export function MidiCurator() {
           onLoadSamples={samplesAvailable ? handleLoadSamples : undefined}
           loadingSamples={loadingSamples}
           onGenerateProgression={handleGenerateProgression}
+          onAddSuiteTake={handleAddSuiteTake}
           onGenerateGroove={handleGenerateGroove}
           onLearnGrooveStyle={handleLearnGrooveStyle}
           onLearnFamilyStyle={handleLearnFamilyStyle}
