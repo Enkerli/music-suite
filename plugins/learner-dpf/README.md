@@ -53,10 +53,18 @@ MIDI FX; in Bitwig and other CLAP hosts, use the CLAP.
    new phrase from the mode's model. *The bars just heard* keeps the last bars
    played (as many as the loop is long) and plays them again over the chords,
    with GloriArp's engine (`@enkerli/accompaniment`): the same rhythm and
-   contour, each note moved to what it was over the old chord. **Variation**
-   is GloriArp's variety there. Drums come back as heard.
+   contour, each note moved to what it was over the old chord. *A GloriArp
+   style* plays a style from the suite library (Learner's own, or one
+   MIDIcurator's GloriArp saved) or from a file, over the chords: Learner is
+   then GloriArp on the track. **Variation** and **Wander** do the same job in
+   all three (`docs/SUITE_MAP.md` §7): Variation is how loosely it plays
+   (GloriArp's variety and pocket outside *What it learned*), Wander how far
+   it leaves the order and how much each time round changes. Heard drums are
+   loosened by Variation and reordered by Wander; drums play no style.
 6. **Pass input through** decides whether you hear what goes in. The chord
    channel never goes through, so a chord track can steer without sounding.
+7. The page uses the suite's look: light by default, with the theme toggle
+   at the top right for dark. The plugin remembers the choice.
 
 ### Names, and the suite library
 
@@ -72,13 +80,24 @@ Learner keeps three kinds of thing, in the suite library's own words
 **Names.** Each mode's model has a name, shown in **Model name**. A new model
 gets one from the mode and the time ("Comping 2026-12-12 08:54"); type your
 own, or press **New name** for a fresh dated one. A take is named after its
-model and numbered ("Funk vamp take 1", "… take 2"; a replay is "… replay 1"),
-or type a name in **Take name**. **New take** goes back to the numbered name.
-A GloriArp style takes its model's name.
+model, or the style it plays, and numbered ("Funk vamp take 1", "… take 2";
+a replay is "… replay 1"), or type a name in **Take name**. **New take** goes
+back to the numbered name. A GloriArp style takes its model's name. Chords are
+written with ♭ and ♯, however they are typed ("Bb7" becomes "B♭7").
 
-**Every save goes to the library.** **Save model** keeps the model there;
-**Export model (.json)**, **Export for GloriArp (.json)** and **Save take
-(.mid)** each write the file you choose *and* the same thing to the library,
+**Model or style?** A *model* is Learner's working memory: every bar it
+learned, so it can learn more and make takes. A *style* is the suite's
+exchange format: the model folded into one bar, which GloriArp (in
+MIDIcurator, Workspace, `msuite accompany`, or Learner's third source) plays.
+**Save model** keeps the first; **Save as style** makes and keeps the second.
+
+**Save and Keep go to the library; Export also writes a file.** Every new
+take is kept in the library as it comes, under its automatic name, while
+**Keep every new take in the library** is ticked (a tweak of the same take,
+such as moving a slider, isn't a new take); **Keep take** keeps the one
+playing now. **Save model** and **Save as style** keep the model or its
+style. **Export take (.mid)**, **Export model (.json)** and **Export style
+(.json)** write the file you choose *and* keep the same thing in the library,
 so the rest of the suite can find it. The library is a folder shared by the
 suite's desktop plugins (`docs/LIBRARY_SPEC.md` §3):
 
@@ -92,7 +111,8 @@ file. A model saved again without having learned anything since isn't written
 twice. A style or take made from a saved model points back to it
 (`provenance.derivedFrom`), and names it in its facets either way. **Library
 models** lists the models there, newest first; **Load** puts one back into
-its mode. To remove anything, delete its file.
+its mode. **Style** (under *A GloriArp style*) lists the GloriArp styles
+there, from any app; **Open** also takes a style file. To remove anything, delete its file.
 
 A GloriArp style (`name.style-model.json`) is every bar the model heard
 folded into one bar of statistics, which GloriArp samples afresh each pass.

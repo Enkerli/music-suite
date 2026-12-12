@@ -29,8 +29,11 @@ chords: it plays over the chords it is given.
    often the walk leaves the order the bars were heard in; **Changes over**
    makes the loop several rounds long, each round a new pass, so it doesn't
    repeat every time round. Or Learner plays back *the bars just heard* over
-   new chords, through GloriArp's engine.
-4. **Keep.** Every save goes to the suite library:
+   new chords, or *a GloriArp style* from the library, through GloriArp's
+   engine. The two sliders mean the same in all three sources
+   (`docs/SUITE_MAP.md` §7).
+4. **Keep.** New takes go to the suite library as they come (while *Keep
+   every new take* is on), and Save and Export put models and styles there:
 
 | Learner's word | Library kind (format) | What it is |
 |---|---|---|
