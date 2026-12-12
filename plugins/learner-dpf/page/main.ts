@@ -1,0 +1,121 @@
+/**
+ * The Learner page: a mode switch, Listen and Play, what to play over, and
+ * the take's few knobs. Everything it does goes through controller.ts.
+ */
+import { MODES, type Mode } from "@enkerli/learner";
+import { Controller } from "./controller";
+
+declare global {
+  interface Window {
+    __ENKERLI__?: { framework?: string; post?: (s: string) => void; receive?: (id: string, payload: unknown) => void };
+  }
+}
+
+const bridge = (window.__ENKERLI__ ??= {});
+const c = new Controller({
+  send(id, payload) {
+    bridge.post?.("enkerli " + JSON.stringify({ id, payload: payload ?? null }));
+  },
+});
+bridge.receive = (id, payload) => c.receive(id, payload);
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const LABEL: Record<Mode, string> = { comping: "Comping", bass: "Bass", melody: "Melody", drums: "Drums" };
+
+// Mode switch
+const modes = $("modes");
+for (const m of MODES) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.textContent = LABEL[m];
+  b.dataset.mode = m;
+  b.setAttribute("role", "radio");
+  b.onclick = () => c.setMode(m);
+  modes.appendChild(b);
+}
+
+const listen = $<HTMLInputElement>("listen");
+const play = $<HTMLInputElement>("play");
+const thru = $<HTMLInputElement>("thru");
+const follow = $<HTMLInputElement>("follow");
+const evolve = $<HTMLInputElement>("evolve");
+const progression = $<HTMLInputElement>("progression");
+const learnOver = $<HTMLInputElement>("learnOver");
+const bars = $<HTMLSelectElement>("bars");
+const variation = $<HTMLInputElement>("variation");
+const patternCh = $<HTMLSelectElement>("patternCh");
+const chordCh = $<HTMLSelectElement>("chordCh");
+const outCh = $<HTMLSelectElement>("outCh");
+
+function channels(sel: HTMLSelectElement, zero: string) {
+  sel.add(new Option(zero, "0"));
+  for (let i = 1; i <= 16; i++) sel.add(new Option(String(i), String(i)));
+}
+channels(patternCh, "Any");
+channels(chordCh, "None");
+channels(outCh, "Auto");
+
+listen.onchange = () => c.setSettings({ listening: listen.checked });
+play.onchange = () => c.setSettings({ playing: play.checked });
+thru.onchange = () => c.setSettings({ thru: thru.checked });
+patternCh.onchange = () => c.setSettings({ patternChannel: Number(patternCh.value) });
+chordCh.onchange = () => c.setSettings({ chordChannel: Number(chordCh.value) });
+follow.onchange = () => c.setUi({ follow: follow.checked });
+evolve.onchange = () => c.setUi({ evolve: evolve.checked }, { retake: false });
+progression.onchange = () => c.setUi({ progression: progression.value });
+learnOver.onchange = () => c.setUi({ learnOver: learnOver.value }, { retake: false });
+bars.onchange = () => c.setUi({ bars: Number(bars.value) });
+variation.onchange = () => c.setUi({ variation: Number(variation.value) });
+outCh.onchange = () => c.setUi({ outChannel: Number(outCh.value) });
+$("newTake").onclick = () => c.newTake();
+$("open").onclick = () => c.openDialog();
+$("saveTake").onclick = () => c.saveTake();
+$("saveModel").onclick = () => c.saveModel();
+$("forget").onclick = () => {
+  if (confirm(`Forget everything learned as ${LABEL[c.session.mode].toLowerCase()}?`)) c.forget();
+};
+
+/** Don't overwrite a field the user is typing in. */
+const set = (el: HTMLInputElement | HTMLSelectElement, v: string) => { if (document.activeElement !== el) el.value = v; };
+
+function draw() {
+  const mode = c.session.mode;
+  for (const b of modes.querySelectorAll<HTMLButtonElement>("button")) {
+    const on = b.dataset.mode === mode;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-checked", String(on));
+    b.title = `${c.session.bars(b.dataset.mode as Mode)} bar(s) learned`;
+  }
+  listen.checked = c.settings.listening;
+  play.checked = c.settings.playing;
+  thru.checked = c.settings.thru;
+  set(patternCh, String(c.settings.patternChannel));
+  set(chordCh, String(c.settings.chordChannel));
+  follow.checked = c.ui.follow;
+  evolve.checked = c.ui.evolve;
+  set(progression, c.ui.progression);
+  set(learnOver, c.ui.learnOver);
+  set(bars, String(c.ui.bars));
+  set(variation, String(c.ui.variation));
+  set(outCh, String(c.ui.outChannel));
+
+  const drums = mode === "drums";
+  $("harmony").hidden = drums;
+  progression.disabled = c.ui.follow;
+  $("over").textContent = drums ? "" : `Playing over: ${c.playingOver()}`;
+  $("summary").textContent = c.summary();
+  $("take").textContent = c.take ? `Take ${c.ui.seed}: ${c.take.notes.length} notes over ${c.take.bars} bars.` : "No take yet.";
+  for (const id of ["saveTake", "newTake"]) ($(id) as HTMLButtonElement).disabled = !c.take;
+  ($("saveModel") as HTMLButtonElement).disabled = !c.session.model();
+
+  const t = c.transport;
+  const hearing = c.settings.listening && t.hearing > 0;
+  $("transport").textContent = t.playing
+    ? `Bar ${t.bar + 1} · ${Math.round(t.bpm)} bpm${hearing ? " · hearing notes" : ""}`
+    : "The host is stopped.";
+  $("message").textContent = c.message;
+}
+
+c.onChange = draw;
+draw();
+c.start();

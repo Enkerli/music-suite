@@ -1,0 +1,113 @@
+# Learner (plugin)
+
+[`@enkerli/learner`](../../packages/learner) as a MIDI-effect plug-in. Put it
+on a track, play MIDI into it, and it learns the pattern bar by bar in one of
+four modes (comping, bass, melody, drums). With Play on, it loops a take of
+what it learned, over chords you type or over chords that come in on a
+chord channel, on the host's transport.
+
+Built on [DPF](https://github.com/DISTRHO/DPF) exactly as
+[Consort](../consort-dpf) is: the same submodule, patches and web view.
+
+- **macOS:** CLAP, VST3 and AUv2 (a MIDI processor, `aumi`): DPF's CLAP,
+  wrapped by [clap-wrapper](https://github.com/free-audio/clap-wrapper), with
+  the page in WKWebView, as Consort does. `apple/build.sh` builds them and
+  installs them in `~/Library/Audio/Plug-Ins`.
+- **Linux:** JACK, LV2, CLAP and VST3 (`make`, then `make install`).
+- **iPad:** not yet; Consort's `apple/` shows the way (an app holding the AUv3).
+
+### On the Mac
+
+```
+git submodule update --init --recursive plugins/consort-dpf/dpf
+plugins/learner-dpf/apple/build.sh
+```
+
+It needs Xcode's command-line tools and CMake 3.21 or later; clap-wrapper is
+fetched on the first build (or taken from a checkout beside music-suite).
+Logs are in `plugins/learner-dpf/build-mac/`. In Logic, Learner is under
+MIDI FX; in Bitwig and other CLAP hosts, use the CLAP.
+
+## Using it
+
+1. Put Learner on a MIDI track before an instrument, or on a track of its own
+   whose output goes to one. Feed it a clip (or play live).
+2. Pick a mode. Each mode keeps its own model, so what you teach as bass stays
+   bass.
+3. **Listen** on (the default) and play the host. Each finished bar is learned.
+   Chords for what it hears come, in order: the "Learn over" field, notes on
+   the **chord channel** (16 by default; a held chord or a comping part is
+   enough), or a guess from the notes themselves.
+4. **Play** on: the take loops in time with the host. Type what to play over
+   ("Dm7 | G7 | Cmaj7 | A7"), or tick **Follow the chord channel** to play over
+   the last bars of chords that came in. **New take** changes the seed;
+   **Keep learning into new takes** makes a new take each time a loop's worth
+   of new bars has been learned.
+5. **Pass input through** decides whether you hear what goes in. The chord
+   channel never goes through, so a chord track can steer without sounding.
+
+Open a `.mid` (learned as the current mode) or a model saved by the CLI
+(`msuite-learner learn … -o model.json`); save the take as `.mid`, or the
+model as `.json`. Everything stays on your computer: the models are in the
+host's session and in files you save, nowhere else.
+
+## How it's built
+
+```
+host MIDI ──► core (C++)                         page (TypeScript, web view)
+              capture by host bar ──bars────────► LiveSession.learnBar
+              chord channel kept apart            (packages/learner/src/live.ts)
+              loop the take       ◄──clip──────── LiveSession.take
+              session: settings, models,
+              bars not yet learned, the take
+```
+
+- `core/LearnerCore.hpp`: the plug-in without DPF. The audio thread only pushes
+  note and bar events into a lock-free ring; a service thread (every 20 ms)
+  assembles bars: notes still sounding at a bar line are cut there, held chord
+  notes carry into the next bar, a jump or a stop drops the unfinished bar.
+  Bars wait (up to 512) until the page acknowledges them. Playback is
+  Consort's `ClipScheduler`.
+- `plugins/Learner/`: the DPF shell. On the Mac, `apple/LearnerGlue.cpp` adds
+  the window to DPF's CLAP and `LearnerPageApple.mm` shows the page in it:
+  Consort's files, with the names that would clash when both are loaded in
+  one host changed (Objective-C classes, the page's origin), and DPF built
+  under a namespace of Learner's own. Host position comes from DPF's
+  bar/beat/tick (CLAP beats are quarter notes; LV2, VST3 and JACK beats are the
+  meter's unit, as in Consort's `core/HostTime.hpp`).
+- `page/`: `controller.ts` (no DOM: what to do with each message) and
+  `main.ts` (the controls). `make page` (or `node WebUI/build.mjs`) builds the
+  packages, then bundles the page into one `WebUI/index.html` as a classic
+  script, which the bundles carry and which is committed, like Consort's.
+- One state key, `session`:
+  `{"v":1,"settings":…,"ui":…,"live":{mode,models},"pending":[bars],"clip":…}`.
+
+### With the window closed
+
+Capture and playback are native, so with the window closed Learner still
+hears bars (they wait in the session) and still loops the last take. Learning
+and new takes happen in the page: the bars are learned as soon as the window
+opens. Running the engine headless (QuickJS, as Consort's
+`docs/RISKS.md` weighs) would lift that; it is not done.
+
+## Tests
+
+- `make test`: the core (plain, ASan, TSan), then the built CLAP through a
+  minimal host: input under a host transport is captured into the session,
+  passes through except for the chord channel, and a saved take loops on
+  host time, in 4/4 and 6/8.
+- `make -C tests glue`: the Mac code path (the glue around DPF's CLAP, with a
+  stand-in for the web view) built on Linux and run through the same host,
+  plus the window's CLAP calls. It fetches the CLAP headers once.
+- `npx vitest run plugins/learner-dpf` (from the repo root): the page's logic
+  fed the Funkastic clips bar by bar, and the built page in a DOM.
+
+## Identity
+
+| | |
+|---|---|
+| Name | Learner |
+| CLAP id | `com.enkerli.learner` |
+| LV2 URI | `https://enkerli.com/plugins/Learner` |
+| AU | `aumi` `Lrnr` `Enke` |
+| Bundle id (Mac) | `com.enkerli.learner` |
