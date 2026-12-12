@@ -2,7 +2,8 @@
 
 *Written 2026-12-12, before the suite looks again at how its pieces work
 together. It says what Learner is now and what it hands to the rest of the
-suite; the open questions at the end are for that review, not decided here.*
+suite; the open questions at the end are for that review, not decided here.
+That review is [SUITE_MAP.md](SUITE_MAP.md), which answers most of them.*
 
 ## In one paragraph
 
