@@ -1,5 +1,5 @@
-# Learner on the Mac: DPF's CLAP (the MIDI and the state, without DPF's UI),
-# a window of our own (LearnerGlue.cpp, plugins/Learner/LearnerPageApple.mm),
+# GloriArp on the Mac: DPF's CLAP (the MIDI and the state, without DPF's UI),
+# a window of our own (GloriArpGlue.cpp, plugins/GloriArp/GloriArpPageApple.mm),
 # and clap-wrapper for the formats: CLAP, VST3 and AUv2 (a MIDI processor,
 # aumi). Consort's apple/CMakeLists.txt, for the Mac only (the iPad can follow
 # the same way, as Consort's does).
@@ -13,22 +13,22 @@
 
 cmake_minimum_required(VERSION 3.21)
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "macOS version")
-project(Learner VERSION 0.1.0 LANGUAGES C CXX OBJC OBJCXX)
+project(GloriArp VERSION 0.1.0 LANGUAGES C CXX OBJC OBJCXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
-    message(FATAL_ERROR "Learner builds for the Mac only so far (Consort's apple/ shows the iPad's way)")
+    message(FATAL_ERROR "GloriArp builds for the Mac only so far (Consort's apple/ shows the iPad's way)")
 endif()
 
-get_filename_component(LEARNER_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
-get_filename_component(SUITE_ROOT "${LEARNER_ROOT}/../.." ABSOLUTE)
+get_filename_component(GLORIARP_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
+get_filename_component(SUITE_ROOT "${GLORIARP_ROOT}/../.." ABSOLUTE)
 set(CONSORT_ROOT "${SUITE_ROOT}/plugins/consort-dpf")
 set(DPF "${CONSORT_ROOT}/dpf")
-set(LEARNER_SRC "${LEARNER_ROOT}/plugins/Learner")
+set(GLORIARP_SRC "${GLORIARP_ROOT}/plugins/GloriArp")
 
-option(LEARNER_INSTALL "Copy the plug-ins into ~/Library/Audio/Plug-Ins" ON)
-set(LEARNER_BUNDLE_ID "com.enkerli.learner")
+option(GLORIARP_INSTALL "Copy the plug-ins into ~/Library/Audio/Plug-Ins" ON)
+set(GLORIARP_BUNDLE_ID "com.enkerli.gloriarp")
 
 if(NOT EXISTS "${DPF}/distrho/DistrhoPluginMain.cpp")
     message(FATAL_ERROR "DPF not found at ${DPF}: git submodule update --init --recursive plugins/consort-dpf/dpf")
@@ -45,48 +45,48 @@ else()
 endif()
 
 # ── The page, built in ───────────────────────────────────────────────────────
-set(LEARNER_PAGE "${LEARNER_ROOT}/WebUI/index.html")
-if(NOT EXISTS "${LEARNER_PAGE}")
-    message(FATAL_ERROR "Learner's page not found at ${LEARNER_PAGE} (node plugins/learner-dpf/WebUI/build.mjs makes it)")
+set(GLORIARP_PAGE "${GLORIARP_ROOT}/WebUI/index.html")
+if(NOT EXISTS "${GLORIARP_PAGE}")
+    message(FATAL_ERROR "GloriArp's page not found at ${GLORIARP_PAGE} (node plugins/gloriarp-dpf/WebUI/build.mjs makes it)")
 endif()
 add_custom_command(
-    OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/learner_page.c"
-    COMMAND "${CMAKE_COMMAND}" -DIN=${LEARNER_PAGE} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/learner_page.c
+    OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/gloriarp_page.c"
+    COMMAND "${CMAKE_COMMAND}" -DIN=${GLORIARP_PAGE} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/gloriarp_page.c
             -P "${CMAKE_CURRENT_SOURCE_DIR}/embed.cmake"
-    DEPENDS "${LEARNER_PAGE}" "${CMAKE_CURRENT_SOURCE_DIR}/embed.cmake"
-    COMMENT "Building Learner's page in")
+    DEPENDS "${GLORIARP_PAGE}" "${CMAKE_CURRENT_SOURCE_DIR}/embed.cmake"
+    COMMENT "Building GloriArp's page in")
 
 # ── The plugin: DPF's CLAP and the window ────────────────────────────────────
-add_library(learner-impl STATIC
+add_library(gloriarp-impl STATIC
     "${DPF}/distrho/DistrhoPluginMain.cpp"
-    "${LEARNER_SRC}/LearnerPlugin.cpp"
-    "${LEARNER_SRC}/LearnerPageApple.mm"
-    LearnerGlue.cpp
-    "${CMAKE_CURRENT_BINARY_DIR}/learner_page.c")
+    "${GLORIARP_SRC}/GloriArpPlugin.cpp"
+    "${GLORIARP_SRC}/GloriArpPageApple.mm"
+    GloriArpGlue.cpp
+    "${CMAKE_CURRENT_BINARY_DIR}/gloriarp_page.c")
 # Consort's page class (ConsortPageApple.hpp) is included by its path, so no
 # folder of Consort's is searched (its DistrhoPluginInfo.h must not be found).
-target_include_directories(learner-impl PRIVATE "${LEARNER_SRC}" "${DPF}/distrho")
-# DISTRHO_NAMESPACE: DPF's C++ under a name of Learner's own, so nothing of it
+target_include_directories(gloriarp-impl PRIVATE "${GLORIARP_SRC}" "${DPF}/distrho")
+# DISTRHO_NAMESPACE: DPF's C++ under a name of GloriArp's own, so nothing of it
 # can be taken for Consort's when both are loaded in one host.
-target_compile_definitions(learner-impl PRIVATE LEARNER_APPLE=1 DISTRHO_PLUGIN_TARGET_CLAP=1
-    DISTRHO_NAMESPACE=LearnerDISTRHO)
-# DPF's entry, renamed: LearnerGlue.cpp wraps it, and LearnerEntry.cpp is the one exported.
+target_compile_definitions(gloriarp-impl PRIVATE GLORIARP_APPLE=1 DISTRHO_PLUGIN_TARGET_CLAP=1
+    DISTRHO_NAMESPACE=GloriArpDISTRHO)
+# DPF's entry, renamed: GloriArpGlue.cpp wraps it, and GloriArpEntry.cpp is the one exported.
 set_source_files_properties("${DPF}/distrho/DistrhoPluginMain.cpp" PROPERTIES
-    COMPILE_DEFINITIONS "clap_entry=learner_dpf_clap_entry")
-set_source_files_properties("${LEARNER_SRC}/LearnerPageApple.mm" PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
-target_link_libraries(learner-impl PUBLIC clap clap-wrapper-extensions
+    COMPILE_DEFINITIONS "clap_entry=gloriarp_dpf_clap_entry")
+set_source_files_properties("${GLORIARP_SRC}/GloriArpPageApple.mm" PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+target_link_libraries(gloriarp-impl PUBLIC clap clap-wrapper-extensions
     "-framework Foundation" "-framework WebKit" "-framework UniformTypeIdentifiers" "-framework AppKit")
 
 make_clapfirst_plugins(
-    TARGET_NAME learner
-    IMPL_TARGET learner-impl
-    OUTPUT_NAME "Learner"
-    ENTRY_SOURCE LearnerEntry.cpp
-    BUNDLE_IDENTIFIER "${LEARNER_BUNDLE_ID}"
+    TARGET_NAME gloriarp
+    IMPL_TARGET gloriarp-impl
+    OUTPUT_NAME "GloriArp"
+    ENTRY_SOURCE GloriArpEntry.cpp
+    BUNDLE_IDENTIFIER "${GLORIARP_BUNDLE_ID}"
     BUNDLE_VERSION ${PROJECT_VERSION}
-    COPY_AFTER_BUILD ${LEARNER_INSTALL}
+    COPY_AFTER_BUILD ${GLORIARP_INSTALL}
     PLUGIN_FORMATS CLAP VST3 AUV2
     AUV2_MANUFACTURER_NAME "Enkerli"
     AUV2_MANUFACTURER_CODE "Enke"
-    AUV2_SUBTYPE_CODE "Lrnr"
+    AUV2_SUBTYPE_CODE "GlAr"
     AUV2_INSTRUMENT_TYPE "aumi")

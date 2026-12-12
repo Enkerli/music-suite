@@ -16,7 +16,7 @@ function fakeHost() {
 
 const chordTones = (pitches: number[]): CapturedNote[] => pitches.map((p) => ({ start: 0, len: 4, pitch: p, vel: 80, ch: 16 }));
 
-describe.skipIf(!existsSync(FUNKA))("the Learner page", () => {
+describe.skipIf(!existsSync(FUNKA))("the GloriArp page", () => {
   // As the plugin sends them: one bar a message, E♭7 held on channel 16.
   const bars = readdirSync(FUNKA).filter((f) => f.endsWith(".mid")).sort().map((f, i) => {
     const smf = readSmfNotes(new Uint8Array(readFileSync(join(FUNKA, f))));
@@ -33,24 +33,24 @@ describe.skipIf(!existsSync(FUNKA))("the Learner page", () => {
     const c = new Controller(h);
     c.start();
     expect(h.sent[0]!.id).toBe("uiReady");
-    c.receive("learnerSession", { settings: {}, ui: null, live: null, pending: [], clip: null });
-    c.receive("learnerBars", { bars: bars.slice(0, 2) });
-    expect(h.last("learnerLearned")).toEqual({ upTo: 2 });
-    const loop = h.last("learnerSetClip");
+    c.receive("gloriarpSession", { settings: {}, ui: null, live: null, pending: [], clip: null });
+    c.receive("gloriarpBars", { bars: bars.slice(0, 2) });
+    expect(h.last("gloriarpLearned")).toEqual({ upTo: 2 });
+    const loop = h.last("gloriarpSetClip");
     expect(loop.lengthQ).toBe(64);                       // 4 bars of 4/4 over Dm7 | G7 | Cmaj7 | A7, 4 times round
     expect(loop.notes.length).toBeGreaterThan(10);
-    expect(h.last("learnerLive").models.comping.cells.length).toBeGreaterThan(0);
+    expect(h.last("gloriarpLive").models.comping.cells.length).toBeGreaterThan(0);
   });
 
   it("makes a new take once a loop's worth of new bars is learned", () => {
     const h = fakeHost();
     const c = new Controller(h);
-    c.receive("learnerBars", { bars: bars.slice(0, 1) });
-    const clips = () => h.sent.filter((m) => m.id === "learnerSetClip").length;
+    c.receive("gloriarpBars", { bars: bars.slice(0, 1) });
+    const clips = () => h.sent.filter((m) => m.id === "gloriarpSetClip").length;
     expect(clips()).toBe(1);
-    c.receive("learnerBars", { bars: bars.slice(1, 4) });
+    c.receive("gloriarpBars", { bars: bars.slice(1, 4) });
     expect(clips()).toBe(1);                              // 3 new bars: not yet
-    c.receive("learnerBars", { bars: bars.slice(4, 5) });
+    c.receive("gloriarpBars", { bars: bars.slice(4, 5) });
     expect(clips()).toBe(2);                              // the 4th: a new take
   });
 
@@ -58,12 +58,12 @@ describe.skipIf(!existsSync(FUNKA))("the Learner page", () => {
     const h = fakeHost();
     const c = new Controller(h);
     c.now = () => new Date(2026, 11, 12, 8, 54);
-    c.receive("learnerBars", { bars });
+    c.receive("gloriarpBars", { bars });
     expect(c.modelName()).toBe("Comping 2026-12-12 08:54");
     c.now = () => new Date(2026, 11, 12, 9, 3);
     c.newName();
     expect(c.modelName()).toBe("Comping 2026-12-12 09:03");
-    expect(h.last("learnerUi").names.comping).toBe("Comping 2026-12-12 09:03");   // kept with the session
+    expect(h.last("gloriarpUi").names.comping).toBe("Comping 2026-12-12 09:03");   // kept with the session
     c.setName("  Funkastic comping ");
     expect(c.modelName()).toBe("Funkastic comping");
     c.setMode("bass");
@@ -73,25 +73,25 @@ describe.skipIf(!existsSync(FUNKA))("the Learner page", () => {
   it("saves to the suite library under its name, never over another of the same name", () => {
     const h = fakeHost();
     const c = new Controller(h);
-    c.receive("learnerBars", { bars });
+    c.receive("gloriarpBars", { bars });
     c.setName("Funkastic comping");
-    c.receive("learnerLibrary", { dir: "/lib", items: [{ file: "funkastic-comping-aaaa1111.json", id: "aaaa1111", title: "Funkastic comping", savedAt: "2026-12-12T13:00:00Z" }] });
+    c.receive("gloriarpLibrary", { dir: "/lib", items: [{ file: "funkastic-comping-aaaa1111.json", id: "aaaa1111", title: "Funkastic comping", savedAt: "2026-12-12T13:00:00Z" }] });
     c.saveToLibrary();
-    const save = h.last("learnerLibrarySave");
+    const save = h.last("gloriarpLibrarySave");
     const item = JSON.parse(save.text);
     expect(item.title).toBe("Funkastic comping 2");
     expect(c.modelName()).toBe("Funkastic comping 2");
     expect(item.kind).toBe("style-model");
-    expect(item.app).toBe("learner");
+    expect(item.app).toBe("gloriarp");
     expect(item.facets).toMatchObject({ mode: "comping", localOnly: true });
     expect(item.payload.kind).toBe("enkerli.learner");
     expect(save.file).toMatch(/^funkastic-comping-2-[A-Za-z0-9]{1,8}\.json$/);
-    c.receive("learnerLibrarySaved", { file: save.file, ok: true });
+    c.receive("gloriarpLibrarySaved", { file: save.file, ok: true });
     expect(c.message).toContain("Funkastic comping 2");
 
     // Loading it back, as a fresh page would.
     const d = new Controller(fakeHost());
-    d.receive("learnerLibraryItem", { file: save.file, text: save.text });
+    d.receive("gloriarpLibraryItem", { file: save.file, text: save.text });
     expect(d.session.model()?.cells.length).toBe(c.session.model()?.cells.length);
     expect(d.modelName()).toBe("Funkastic comping 2");
     expect(d.message).toContain("Loaded");
@@ -100,25 +100,25 @@ describe.skipIf(!existsSync(FUNKA))("the Learner page", () => {
   it("changes the loop each time round, repeating only after the rounds asked for", () => {
     const h = fakeHost();
     const c = new Controller(h);
-    c.receive("learnerBars", { bars });
+    c.receive("gloriarpBars", { bars });
     const round = (loop: any, r: number) => JSON.stringify(loop.notes.filter((x: CapturedNote) => x.start >= r * 16 && x.start < (r + 1) * 16).map((x: CapturedNote) => [x.pitch, x.start - r * 16]));
-    const four = h.last("learnerSetClip");
+    const four = h.last("gloriarpSetClip");
     expect(four.lengthQ).toBe(64);
     expect(round(four, 1)).not.toBe(round(four, 0));
     c.setUi({ rounds: 1 });
-    expect(h.last("learnerSetClip").lengthQ).toBe(16);
+    expect(h.last("gloriarpSetClip").lengthQ).toBe(16);
     c.setUi({ rounds: 8, wander: 0.9 });
-    expect(h.last("learnerSetClip").lengthQ).toBe(128);
+    expect(h.last("gloriarpSetClip").lengthQ).toBe(128);
     // An old session without these settings gets the defaults.
     const d = new Controller(fakeHost());
-    d.receive("learnerSession", { settings: {}, ui: { bars: 4, rounds: 3, wander: 7 }, live: null, pending: [], clip: null });
+    d.receive("gloriarpSession", { settings: {}, ui: { bars: 4, rounds: 3, wander: 7 }, live: null, pending: [], clip: null });
     expect([d.ui.rounds, d.ui.wander]).toEqual([4, 0.5]);
   });
 
   it("exports a model GloriArp can play, named after it", () => {
     const h = fakeHost();
     const c = new Controller(h);
-    c.receive("learnerBars", { bars });
+    c.receive("gloriarpBars", { bars });
     c.setName("Funk vamp");
     c.exportStyle();
     const f = h.last("enkerliSaveFile");
@@ -129,15 +129,15 @@ describe.skipIf(!existsSync(FUNKA))("the Learner page", () => {
     expect(style).toMatchObject({ id: "funk-vamp", role: "comping", frame: { symbol: "E♭7" } });
     expect(c.message).toMatch(/GloriArp style/);
     c.setMode("drums");
-    c.receive("learnerBars", { bars: [{ ...bars[0]!, serial: 99, index: 50 }] });
+    c.receive("gloriarpBars", { bars: [{ ...bars[0]!, serial: 99, index: 50 }] });
     c.exportStyle();
-    expect(c.message).toMatch(/drum model stays in Learner/);
+    expect(c.message).toMatch(/drum model stays a model/);
   });
 
   it("exports a model as a named library item, and opens both kinds of file", () => {
     const h = fakeHost();
     const c = new Controller(h);
-    c.receive("learnerBars", { bars });
+    c.receive("gloriarpBars", { bars });
     c.setName("Funk vamp");
     c.saveModel();
     const f = h.last("enkerliSaveFile");
@@ -146,7 +146,7 @@ describe.skipIf(!existsSync(FUNKA))("the Learner page", () => {
     const d = new Controller(fakeHost());
     d.receive("fileOpened", { name: "whatever.json", b64: f.b64 });
     expect(d.modelName()).toBe("Funk vamp");
-    // A bare model, as Learner saved them before: named after its file.
+    // A bare model, as GloriArp saved them before: named after its file.
     const bare = JSON.stringify(JSON.parse(text).payload);
     const e = new Controller(fakeHost());
     e.receive("fileOpened", { name: "learner-comping.json", b64: toBase64(new TextEncoder().encode(bare)) });
@@ -157,25 +157,25 @@ describe.skipIf(!existsSync(FUNKA))("the Learner page", () => {
   it("names takes after the model, or as you type, and keeps each in the library", () => {
     const h = fakeHost();
     const c = new Controller(h);
-    c.receive("learnerBars", { bars });
+    c.receive("gloriarpBars", { bars });
     c.setName("Funk vamp");
     expect(c.takeName()).toBe("Funk vamp take 1");
     c.saveTake();
-    const save = h.last("learnerLibrarySave");
+    const save = h.last("gloriarpLibrarySave");
     const item = JSON.parse(save.text);
     expect([item.kind, item.format, item.title]).toEqual(["clip", "learner-take", "Funk vamp take 1"]);
     expect(item.facets).toMatchObject({ mode: "comping", source: "learned", model: "Funk vamp", localOnly: true });
     expect(item.payload.notes.length).toBe(c.take!.notes.length);
     expect(String.fromCharCode(...fromBase64(item.payload.smf).slice(0, 4))).toBe("MThd");
     expect(h.last("enkerliSaveFile").name).toBe("funk-vamp-take-1.mid");
-    c.receive("learnerLibrarySaved", { file: save.file, ok: true });
+    c.receive("gloriarpLibrarySaved", { file: save.file, ok: true });
     expect(c.message).toBe("Saved the take “Funk vamp take 1” to the suite library.");
     expect(c.takeName()).toBe("Funk vamp take 2");     // the next save never takes the same name
 
     c.setTakeName("Ghost notes");
     expect(c.takeName()).toBe("Ghost notes");
     c.saveTake();
-    expect(JSON.parse(h.last("learnerLibrarySave").text).title).toBe("Ghost notes");
+    expect(JSON.parse(h.last("gloriarpLibrarySave").text).title).toBe("Ghost notes");
     expect(h.last("enkerliSaveFile").name).toBe("ghost-notes.mid");
     c.setTakeName("Ghost notes");
     expect(c.takeName()).toBe("Ghost notes 2");
@@ -187,9 +187,9 @@ describe.skipIf(!existsSync(FUNKA))("the Learner page", () => {
   it("puts every save in the library: a model once while unchanged, a style linked to it", () => {
     const h = fakeHost();
     const c = new Controller(h);
-    c.receive("learnerBars", { bars });
+    c.receive("gloriarpBars", { bars });
     c.setName("Funk vamp");
-    const all = () => h.sent.filter((m) => m.id === "learnerLibrarySave").map((m) => JSON.parse(m.payload.text));
+    const all = () => h.sent.filter((m) => m.id === "gloriarpLibrarySave").map((m) => JSON.parse(m.payload.text));
     const saves = () => all().filter((s) => s.kind !== "clip");
     const takes = () => all().filter((s) => s.kind === "clip");
     expect(takes()).toHaveLength(1);                      // the first take was kept as it came
@@ -211,7 +211,7 @@ describe.skipIf(!existsSync(FUNKA))("the Learner page", () => {
     expect(takes().at(-1).provenance.derivedFrom).toEqual([{ id: model.id, role: "model" }]);
 
     // Once it has learned more, saving writes it again, under a new name.
-    c.receive("learnerBars", { bars: bars.slice(0, 2).map((b, i) => ({ ...b, serial: 500 + i, index: 500 + i })) });
+    c.receive("gloriarpBars", { bars: bars.slice(0, 2).map((b, i) => ({ ...b, serial: 500 + i, index: 500 + i })) });
     c.saveModel();
     expect(saves().at(-1).title).toBe("Funk vamp 2");
     expect(c.libraryModels()).toHaveLength(2);
@@ -220,33 +220,33 @@ describe.skipIf(!existsSync(FUNKA))("the Learner page", () => {
   it("keeps a model per mode, and restores the whole session", () => {
     const h = fakeHost();
     const c = new Controller(h);
-    c.receive("learnerBars", { bars });
+    c.receive("gloriarpBars", { bars });
     c.setMode("bass");
     expect(c.session.model()).toBeNull();
     expect(c.summary()).toMatch(/Nothing learned as bass/);
     c.setMode("comping");
     c.setUi({ progression: "E7#9 | A9", bars: 2 });
-    expect(h.last("learnerSetClip").lengthQ).toBe(32);   // 2 bars, 4 times round
+    expect(h.last("gloriarpSetClip").lengthQ).toBe(32);   // 2 bars, 4 times round
 
     const h2 = fakeHost();
     const again = new Controller(h2);
-    again.receive("learnerSession", { settings: h.last("learnerSettings") ?? {}, ui: h.last("learnerUi"), live: h.last("learnerLive"), pending: [], clip: h.last("learnerSetClip") });
+    again.receive("gloriarpSession", { settings: h.last("gloriarpSettings") ?? {}, ui: h.last("gloriarpUi"), live: h.last("gloriarpLive"), pending: [], clip: h.last("gloriarpSetClip") });
     expect(again.session.bars()).toBe(9);
     expect(again.ui.progression).toBe("E7♯9 | A9");
     expect(again.take).not.toBeNull();
-    expect(h2.sent.some((m) => m.id === "learnerSetClip")).toBe(false);   // the plugin already plays it
+    expect(h2.sent.some((m) => m.id === "gloriarpSetClip")).toBe(false);   // the plugin already plays it
   });
 
   it("follows the chord channel when asked", () => {
     const h = fakeHost();
     const c = new Controller(h);
-    c.receive("learnerBars", { bars: bars.slice(0, 4) });
+    c.receive("gloriarpBars", { bars: bars.slice(0, 4) });
     c.setUi({ follow: true, bars: 2 });
     // Two bars of D minor then G7 on the chord channel, with nothing to learn.
     const chordsOnly = [[50, 53, 57, 60], [55, 59, 62, 65]].map((p, i) => ({ serial: 100 + i, index: 50 + i, num: 4, den: 4, notes: [], chordNotes: chordTones(p) }));
-    c.receive("learnerBars", { bars: chordsOnly });
+    c.receive("gloriarpBars", { bars: chordsOnly });
     expect(c.playingOver()).toMatch(/^D.*\| G/);
-    expect(h.last("learnerSetClip").lengthQ).toBe(32);   // 2 bars, 4 times round
+    expect(h.last("gloriarpSetClip").lengthQ).toBe(32);   // 2 bars, 4 times round
   });
 
   it("learns a .mid opened from disk, and saves takes and models as files", () => {
@@ -271,8 +271,8 @@ describe.skipIf(!existsSync(FUNKA))("the Learner page", () => {
   it("keeps each new take in the library as it comes, once, and only while asked", () => {
     const h = fakeHost();
     const c = new Controller(h);
-    const kept = () => h.sent.filter((m) => m.id === "learnerLibrarySave").map((m) => JSON.parse(m.payload.text)).filter((s) => s.kind === "clip");
-    c.receive("learnerBars", { bars: bars.slice(0, 1) });
+    const kept = () => h.sent.filter((m) => m.id === "gloriarpLibrarySave").map((m) => JSON.parse(m.payload.text)).filter((s) => s.kind === "clip");
+    c.receive("gloriarpBars", { bars: bars.slice(0, 1) });
     expect(kept()).toHaveLength(1);
     c.keepTake();                                          // kept already: nothing new
     expect(kept()).toHaveLength(1);
@@ -280,11 +280,11 @@ describe.skipIf(!existsSync(FUNKA))("the Learner page", () => {
     c.setTakeName("Groove");                               // a new name: kept again, under it
     c.keepTake();
     expect(kept().at(-1).title).toBe("Groove");
-    c.receive("learnerBars", { bars: bars.slice(1, 5) });  // a loop's worth more: a new take, kept
+    c.receive("gloriarpBars", { bars: bars.slice(1, 5) });  // a loop's worth more: a new take, kept
     expect(kept()).toHaveLength(3);
     expect(new Set(kept().map((t) => t.title)).size).toBe(3);
     c.setUi({ keepTakes: false });
-    c.receive("learnerBars", { bars: bars.slice(5, 9).map((b, i) => ({ ...b, serial: 300 + i, index: 300 + i })) });
+    c.receive("gloriarpBars", { bars: bars.slice(5, 9).map((b, i) => ({ ...b, serial: 300 + i, index: 300 + i })) });
     expect(kept()).toHaveLength(3);
   });
 
@@ -298,25 +298,25 @@ describe.skipIf(!existsSync(FUNKA))("the Learner page", () => {
   it("plays a GloriArp style from the library over the typed chords", () => {
     const h = fakeHost();
     const c = new Controller(h);
-    c.receive("learnerBars", { bars });
+    c.receive("gloriarpBars", { bars });
     c.setName("Funk vamp");
     c.saveStyle();
-    const item = JSON.parse(h.last("learnerLibrarySave").text);
+    const item = JSON.parse(h.last("gloriarpLibrarySave").text);
     c.saveStyle();                                         // unchanged: no second style
-    expect(h.sent.filter((m) => m.id === "learnerLibrarySave" && JSON.parse(m.payload.text).kind === "style-model" && JSON.parse(m.payload.text).format === "gloriarp-style-model")).toHaveLength(1);
+    expect(h.sent.filter((m) => m.id === "gloriarpLibrarySave" && JSON.parse(m.payload.text).kind === "style-model" && JSON.parse(m.payload.text).format === "gloriarp-style-model")).toHaveLength(1);
 
     const h2 = fakeHost();
     const d = new Controller(h2);
-    d.receive("learnerLibrary", { dir: "/lib", items: [{ file: "funk.json", id: item.id, kind: item.kind, format: item.format, title: item.title, savedAt: "" }] });
+    d.receive("gloriarpLibrary", { dir: "/lib", items: [{ file: "funk.json", id: item.id, kind: item.kind, format: item.format, title: item.title, savedAt: "" }] });
     expect(d.libraryStyles().map((e) => e.title)).toEqual(["Funk vamp"]);
     d.chooseStyle("funk.json");
-    expect(h2.last("learnerLibraryLoad")).toEqual({ file: "funk.json" });
-    d.receive("learnerLibraryItem", { file: "funk.json", text: JSON.stringify(item) });
+    expect(h2.last("gloriarpLibraryLoad")).toEqual({ file: "funk.json" });
+    d.receive("gloriarpLibraryItem", { file: "funk.json", text: JSON.stringify(item) });
     expect(d.ui.source).toBe("style");
     expect(d.ui.style?.title).toBe("Funk vamp");
-    const loop = h2.last("learnerSetClip");
+    const loop = h2.last("gloriarpSetClip");
     expect(loop.notes.length).toBeGreaterThan(10);
-    const take = JSON.parse(h2.last("learnerLibrarySave").text);   // the style's first take, kept as it came
+    const take = JSON.parse(h2.last("gloriarpLibrarySave").text);   // the style's first take, kept as it came
     expect([take.kind, take.title, take.facets.source]).toEqual(["clip", "Funk vamp take 1", "style"]);
     expect(d.takeName()).toBe("Funk vamp take 2");
     expect(d.summary()).toMatch(/Funk vamp/);
@@ -326,7 +326,7 @@ describe.skipIf(!existsSync(FUNKA))("the Learner page", () => {
   it("opens a style file as the style to play", () => {
     const h = fakeHost();
     const c = new Controller(h);
-    c.receive("learnerBars", { bars });
+    c.receive("gloriarpBars", { bars });
     c.setName("Funk vamp");
     c.exportStyle();
     const d = new Controller(fakeHost());
@@ -340,8 +340,8 @@ describe.skipIf(!existsSync(FUNKA))("the Learner page", () => {
     const h = fakeHost();
     const c = new Controller(h);
     c.setMode("drums");
-    c.receive("learnerBars", { bars: bars.slice(0, 2).map((b) => ({ ...b, notes: b.notes.map((n) => ({ ...n, pitch: 36 + (n.pitch % 12), ch: 1 })) })) });
-    const chans = () => new Set(h.last("learnerSetClip").notes.map((n: CapturedNote) => n.ch));
+    c.receive("gloriarpBars", { bars: bars.slice(0, 2).map((b) => ({ ...b, notes: b.notes.map((n) => ({ ...n, pitch: 36 + (n.pitch % 12), ch: 1 })) })) });
+    const chans = () => new Set(h.last("gloriarpSetClip").notes.map((n: CapturedNote) => n.ch));
     expect([...chans()]).toEqual([10]);
     c.setUi({ outChannel: 3 });
     expect([...chans()]).toEqual([3]);
@@ -353,7 +353,7 @@ describe.skipIf(!existsSync(FUNKA))("the Learner page", () => {
     expect(c.ui.theme).toBe("light");
     c.setTheme("dark");
     const again = new Controller(fakeHost());
-    again.receive("learnerSession", { settings: {}, ui: h.last("learnerUi"), live: null, pending: [], clip: null });
+    again.receive("gloriarpSession", { settings: {}, ui: h.last("gloriarpUi"), live: null, pending: [], clip: null });
     expect(again.ui.theme).toBe("dark");
   });
 });
@@ -370,7 +370,7 @@ describe.skipIf(!existsSync(WEBUI))("the built page", () => {
     const doc = dom.window.document;
     expect(doc.querySelectorAll("#modes button")).toHaveLength(4);
     expect(posted.map((s) => JSON.parse(s.slice("enkerli ".length)).id)).toContain("uiReady");
-    (dom.window as any).__ENKERLI__.receive("learnerSession", { settings: { playing: true }, ui: { bars: 8 }, live: null, pending: [], clip: null });
+    (dom.window as any).__ENKERLI__.receive("gloriarpSession", { settings: { playing: true }, ui: { bars: 8 }, live: null, pending: [], clip: null });
     expect((doc.getElementById("play") as HTMLInputElement).checked).toBe(true);
     expect((doc.getElementById("bars") as HTMLSelectElement).value).toBe("8");
     (doc.querySelector('#modes button[data-mode="drums"]') as HTMLButtonElement).click();
@@ -382,7 +382,7 @@ describe.skipIf(!existsSync(WEBUI))("the built page", () => {
     expect(readFileSync(WEBUI, "utf8")).toContain("--es-bg-raised");
     (doc.getElementById("theme-toggle") as HTMLButtonElement).click();
     expect(doc.documentElement.getAttribute("data-theme")).toBe("dark");
-    const lastUi = () => posted.map((s) => JSON.parse(s.slice("enkerli ".length))).filter((m) => m.id === "learnerUi").pop();
+    const lastUi = () => posted.map((s) => JSON.parse(s.slice("enkerli ".length))).filter((m) => m.id === "gloriarpUi").pop();
     expect(lastUi().payload.theme).toBe("dark");
 
     // Dragging a slider while the host plays: redraws (one per transport
@@ -399,7 +399,7 @@ describe.skipIf(!existsSync(WEBUI))("the built page", () => {
     await new Promise((r) => setTimeout(r, 5));
     receive("transport", { playing: true, bar: 4, bpm: 100 });
     expect(variation.value).toBe("0.8");
-    const ui = posted.map((s) => JSON.parse(s.slice("enkerli ".length))).filter((m) => m.id === "learnerUi").pop();
+    const ui = posted.map((s) => JSON.parse(s.slice("enkerli ".length))).filter((m) => m.id === "gloriarpUi").pop();
     expect(ui.payload.variation).toBe(0.8);
     dom.window.close();
   });
@@ -417,10 +417,10 @@ describe("the second source: the bars just heard, played again over the chords",
   it("replays the heard bass line over the typed chords, keeping its rhythm", () => {
     const h = fakeHost();
     const c = new Controller(h);
-    c.receive("learnerSession", { settings: {}, ui: { source: "replay", progression: "D7 | G7", bars: 2, rounds: 1, variation: 0 }, live: null, pending: [], clip: null });
+    c.receive("gloriarpSession", { settings: {}, ui: { source: "replay", progression: "D7 | G7", bars: 2, rounds: 1, variation: 0 }, live: null, pending: [], clip: null });
     c.setMode("bass");
-    c.receive("learnerBars", { bars: heard });
-    const loop = h.last("learnerSetClip");
+    c.receive("gloriarpBars", { bars: heard });
+    const loop = h.last("gloriarpSetClip");
     expect(loop.lengthQ).toBe(8);
     expect(loop.notes.map((x: CapturedNote) => x.start)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
     expect(loop.notes.slice(0, 4).map((x: CapturedNote) => x.pitch % 12)).toEqual([2, 9, 2, 9]);
@@ -431,18 +431,18 @@ describe("the second source: the bars just heard, played again over the chords",
     const h = fakeHost();
     const c = new Controller(h);
     c.setMode("bass");
-    c.receive("learnerBars", { bars: heard });
-    const learned = h.last("learnerSetClip");
+    c.receive("gloriarpBars", { bars: heard });
+    const learned = h.last("gloriarpSetClip");
     c.setUi({ source: "replay", progression: "D7 | G7", bars: 2 });
-    const replayed = h.last("learnerSetClip");
+    const replayed = h.last("gloriarpSetClip");
     expect(replayed).not.toEqual(learned);
-    expect(h.last("learnerLive").heard).toHaveLength(2);
+    expect(h.last("gloriarpLive").heard).toHaveLength(2);
 
     const h2 = fakeHost();
     const c2 = new Controller(h2);
-    c2.receive("learnerSession", { settings: {}, ui: h.last("learnerUi"), live: h.last("learnerLive"), pending: [], clip: replayed });
+    c2.receive("gloriarpSession", { settings: {}, ui: h.last("gloriarpUi"), live: h.last("gloriarpLive"), pending: [], clip: replayed });
     expect(c2.heard).toHaveLength(2);
     expect(c2.take?.bars).toBe(8);   // 2 bars, 4 times round
-    expect(h2.sent.some((m) => m.id === "learnerSetClip")).toBe(false);   // the plugin already plays it
+    expect(h2.sent.some((m) => m.id === "gloriarpSetClip")).toBe(false);   // the plugin already plays it
   });
 });

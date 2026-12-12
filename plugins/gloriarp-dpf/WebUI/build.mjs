@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Build the Learner page (../page) into one self-contained WebUI/index.html,
+// Build the GloriArp page (../page) into one self-contained WebUI/index.html,
 // which the plugin's bundles carry. The rules are Consort's (its build.mjs):
 //  * a classic script, not an ES module (WKWebView under a custom scheme);
 //  * esbuild's IIFE, inlined at the END of <body> (classic scripts aren't deferred);
@@ -16,7 +16,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
 
-const here = import.meta.dirname;               // plugins/learner-dpf/WebUI
+const here = import.meta.dirname;               // plugins/gloriarp-dpf/WebUI
 const pageDir = resolve(here, "../page");
 const monorepo = [process.env.MUSIC_SUITE, resolve(here, "../../..")]
   .filter(Boolean).map((p) => resolve(p)).find((p) => existsSync(join(p, "packages/learner/package.json")));
@@ -37,7 +37,7 @@ const out = await build({
   format: "iife",
   platform: "browser",
   target: "safari16",
-  minify: !process.env.LEARNER_DEBUG,
+  minify: !process.env.GLORIARP_DEBUG,
   write: false,
   nodePaths: [join(monorepo, "node_modules")],
   logLevel: "warning",

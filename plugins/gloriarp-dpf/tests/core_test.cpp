@@ -1,15 +1,15 @@
-// LearnerCore without a host: drive process() as DPF would, block by block,
+// GloriArpCore without a host: drive process() as DPF would, block by block,
 // and check the bars the page would get, the take that loops, and the session.
 // Build and run: make -C tests (plain, then with sanitizers).
 
-#include "../core/LearnerCore.hpp"
+#include "../core/GloriArpCore.hpp"
 
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <thread>
 
-using namespace learner;
+using namespace gloriarp;
 
 static int failures = 0;
 #define CHECK(c) do { if (! (c)) { std::fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #c); ++failures; } } while (0)
@@ -37,7 +37,7 @@ struct Host
     double qPerFrame() const { return kBpm / 60.0 / kRate; }
 
     /** Run until quarter `untilQ`, sending each (q, status, d1, d2) at its frame. */
-    void run(LearnerCore& core, double untilQ, std::vector<std::array<double, 4>> events = {})
+    void run(GloriArpCore& core, double untilQ, std::vector<std::array<double, 4>> events = {})
     {
         std::sort(events.begin(), events.end(), [](auto& a, auto& b) { return a[0] < b[0]; });
         size_t next = 0;
@@ -80,7 +80,7 @@ int main()
 {
     // 1. Two bars of a pattern on channel 1, E♭7 held on channel 16 across both; the third bar is cut short by Stop.
     {
-        LearnerCore core;
+        GloriArpCore core;
         Host host;
         std::vector<std::array<double, 4>> ev;
         for (int b = 0; b < 3; ++b)
@@ -121,26 +121,26 @@ int main()
         // The page gets them once, then acknowledges: they're gone.
         NullShell shell;
         core.handle("uiReady", Json(), shell);
-        CHECK(shell.sent.size() == 1 && shell.sent[0].first == "learnerSession");
+        CHECK(shell.sent.size() == 1 && shell.sent[0].first == "gloriarpSession");
         CHECK(shell.sent[0].second.find("\"pending\":[{") != std::string::npos);
         core.idle(shell);
         bool resent = false;
-        for (auto& s : shell.sent) resent |= s.first == "learnerBars";
+        for (auto& s : shell.sent) resent |= s.first == "gloriarpBars";
         CHECK(! resent);
         Json ack = Json::object(); ack.set("upTo", Json::number((double) bars.back().serial));
-        core.handle("learnerLearned", ack, shell);
+        core.handle("gloriarpLearned", ack, shell);
         CHECK(core.pendingCount() == 0);
     }
 
     // 2. Not listening, or the host stopped: nothing captured. A pattern channel filters the rest.
     {
-        LearnerCore core;
+        GloriArpCore core;
         core.setListening(false);
         Host host;
         host.run(core, 8.5, { on(0.0, 1, 60), off(1.0, 1, 60), on(4.0, 1, 62), off(5.0, 1, 62) });
         CHECK(core.pendingCount() == 0);
 
-        LearnerCore filtered;
+        GloriArpCore filtered;
         filtered.setPatternChannel(2);
         Host h2;
         h2.run(filtered, 8.5, { on(0.0, 1, 60), off(1.0, 1, 60), on(4.0, 2, 62), off(5.0, 2, 62) });
@@ -150,7 +150,7 @@ int main()
 
     // 3. A jump (the host loops back to bar 0): the unfinished bar is dropped, not glued to bar 0.
     {
-        LearnerCore core;
+        GloriArpCore core;
         Host host;
         host.run(core, 6.0, { on(0.5, 1, 60), off(1.0, 1, 60), on(4.5, 1, 62), off(5.0, 1, 62) });
         host.q = 0.0;
@@ -166,18 +166,18 @@ int main()
 
     // 4. Play: the page's take loops with the host on its channel; Play off ends its notes.
     {
-        LearnerCore core;
+        GloriArpCore core;
         NullShell shell;
         bool ok = false;
         const Json clip = Json::parse(R"({"lengthQ":4,"notes":[{"start":0,"len":0.5,"pitch":60,"vel":90,"ch":3},{"start":2,"len":0.5,"pitch":67,"vel":80,"ch":3}]})", &ok);
         CHECK(ok);
-        core.handle("learnerSetClip", clip, shell);
+        core.handle("gloriarpSetClip", clip, shell);
         Host host;
         host.run(core, 4.0);
         CHECK(host.heard.empty());             // Play is off by default
 
         Json s = Json::object(); s.set("playing", Json::boolean(true));
-        core.handle("learnerSettings", s, shell);
+        core.handle("gloriarpSettings", s, shell);
         host.q = 4.0;                          // exactly (the blocks' sum drifts by an ulp)
         host.run(core, 12.0);
         int ons = 0;
@@ -187,7 +187,7 @@ int main()
 
         // The session keeps it: a new instance plays it at once.
         const std::string state = core.sessionState();
-        LearnerCore again;
+        GloriArpCore again;
         again.restoreSession(state);
         CHECK(again.playing());
         Host h2;
@@ -197,7 +197,7 @@ int main()
         CHECK(heard60);
 
         s.set("playing", Json::boolean(false));
-        core.handle("learnerSettings", s, shell);
+        core.handle("gloriarpSettings", s, shell);
         host.heard.clear();
         host.run(core, 16.0);
         for (auto& e : host.heard) CHECK((e.data[0] & 0xF0) != 0x90 || e.data[2] == 0);
@@ -205,7 +205,7 @@ int main()
 
     // 5. The chord channel never passes through; the rest does unless thru is off.
     {
-        LearnerCore core;
+        GloriArpCore core;
         const uint8_t chord[3] = { 0x9F, 60, 90 }, pattern[3] = { 0x90, 60, 90 };
         CHECK(! core.passes(chord, 3));
         CHECK(core.passes(pattern, 3));
@@ -215,11 +215,11 @@ int main()
 
     // 6. Bars survive a save while still pending (heard with the window closed).
     {
-        LearnerCore core;
+        GloriArpCore core;
         Host host;
         host.run(core, 4.5, { on(0.0, 1, 60), off(1.0, 1, 60) });
         CHECK(core.pendingCount() == 1);
-        LearnerCore again;
+        GloriArpCore again;
         again.restoreSession(core.sessionState());
         CHECK(again.pendingCount() == 1);
         // New bars continue the count, so an old acknowledgement can't drop them.
@@ -232,13 +232,13 @@ int main()
     // The suite library folder: list, save (never over an existing file), load.
     {
         namespace fs = std::filesystem;
-        const fs::path dir = fs::temp_directory_path() / ("learner-lib-test-" + std::to_string((long) std::rand()));
+        const fs::path dir = fs::temp_directory_path() / ("gloriarp-lib-test-" + std::to_string((long) std::rand()));
         fs::remove_all(dir);
         setenv("ENKERLI_LIBRARY_DIR", dir.string().c_str(), 1);
-        LearnerCore core;
+        GloriArpCore core;
         NullShell shell;
-        CHECK(core.handle("learnerLibraryList", Json::object(), shell));
-        CHECK(shell.sent.size() == 1 && shell.sent[0].first == "learnerLibrary");
+        CHECK(core.handle("gloriarpLibraryList", Json::object(), shell));
+        CHECK(shell.sent.size() == 1 && shell.sent[0].first == "gloriarpLibrary");
         CHECK(shell.sent[0].second.find("\"items\":[]") != std::string::npos);   // no folder yet: an empty list
 
         const std::string item = R"({"envelope":"enkerli-library-item","envelopeVersion":1,"id":"abc12345-x","kind":"style-model",)"
@@ -248,8 +248,8 @@ int main()
         save.set("file", Json::string("comping-2026-12-12-08-54-abc12345.json"));
         save.set("text", Json::string(item));
         shell.sent.clear();
-        core.handle("learnerLibrarySave", save, shell);
-        CHECK(shell.sent.size() == 2 && shell.sent[0].first == "learnerLibrarySaved" && shell.sent[1].first == "learnerLibrary");
+        core.handle("gloriarpLibrarySave", save, shell);
+        CHECK(shell.sent.size() == 2 && shell.sent[0].first == "gloriarpLibrarySaved" && shell.sent[1].first == "gloriarpLibrary");
         CHECK(shell.sent[0].second.find("\"ok\":true") != std::string::npos);
         CHECK(shell.sent[1].second.find("\"title\":\"Comping 2026-12-12 08:54\"") != std::string::npos);
         CHECK(shell.sent[1].second.find("\"payload\"") == std::string::npos);    // the listing leaves the model out
@@ -258,16 +258,16 @@ int main()
         // The same file again is refused, and the first one is untouched.
         shell.sent.clear();
         save.set("text", Json::string("{}"));
-        core.handle("learnerLibrarySave", save, shell);
+        core.handle("gloriarpLibrarySave", save, shell);
         CHECK(shell.sent[0].second.find("\"ok\":false") != std::string::npos);
         // A path out of the folder is refused too.
         shell.sent.clear();
         save.set("file", Json::string("../escape.json"));
-        core.handle("learnerLibrarySave", save, shell);
+        core.handle("gloriarpLibrarySave", save, shell);
         CHECK(shell.sent[0].second.find("\"ok\":false") != std::string::npos);
         CHECK(! fs::exists(dir / "escape.json"));
 
-        // Other apps' items in the folder aren't listed; Learner's takes and GloriArp styles are.
+        // Other apps' items in the folder aren't listed; GloriArp's takes and GloriArp styles are.
         { std::FILE* f = std::fopen((dir / "items" / "a-clip.json").string().c_str(), "wb");
           std::fputs(R"({"envelope":"enkerli-library-item","kind":"clip","format":"midicurator-clip","title":"x","savedAt":"2027-01-01T00:00:00Z"})", f);
           std::fclose(f); }
@@ -281,14 +281,14 @@ int main()
         shell.sent.clear();
         Json load = Json::object();
         load.set("file", Json::string("comping-2026-12-12-08-54-abc12345.json"));
-        core.handle("learnerLibraryLoad", load, shell);
-        CHECK(shell.sent.size() == 1 && shell.sent[0].first == "learnerLibraryItem");
+        core.handle("gloriarpLibraryLoad", load, shell);
+        CHECK(shell.sent.size() == 1 && shell.sent[0].first == "gloriarpLibraryItem");
         bool ok = false;
         const Json got = Json::parse(shell.sent[0].second.data(), shell.sent[0].second.size(), &ok);
         CHECK(ok && got.text("text") == item);
 
         shell.sent.clear();
-        core.handle("learnerLibraryList", Json::object(), shell);
+        core.handle("gloriarpLibraryList", Json::object(), shell);
         CHECK(shell.sent[0].second.find("a-clip") == std::string::npos);
         CHECK(shell.sent[0].second.find("abc12345") != std::string::npos);
         CHECK(shell.sent[0].second.find("\"file\":\"a-take.json\",\"id\":\"\",\"kind\":\"clip\",\"format\":\"learner-take\"") != std::string::npos);
@@ -298,6 +298,6 @@ int main()
     }
 
     if (failures == 0)
-        std::printf("learner core: all checks passed\n");
+        std::printf("gloriarp core: all checks passed\n");
     return failures == 0 ? 0 : 1;
 }

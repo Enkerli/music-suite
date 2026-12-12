@@ -1,5 +1,5 @@
 #!/bin/bash
-# Learner on the Mac, in one go (apple/CMakeLists.txt does the work).
+# GloriArp on the Mac, in one go (apple/CMakeLists.txt does the work).
 #
 #   apple/build.sh                CLAP, VST3, AUv2, installed in ~/Library/Audio/Plug-Ins
 #   apple/build.sh --no-install   built only (build-mac/)
@@ -21,19 +21,19 @@ for a in "$@"; do
 done
 die() { echo "FAIL: $*" >&2; exit 1; }
 
-[ "$(uname)" = Darwin ] || die "this builds the Mac plug-ins; on Linux, run make in plugins/learner-dpf"
+[ "$(uname)" = Darwin ] || die "this builds the Mac plug-ins; on Linux, run make in plugins/gloriarp-dpf"
 [ -f "$SUITE/plugins/consort-dpf/dpf/distrho/DistrhoPluginMain.cpp" ] \
   || git -C "$SUITE" submodule update --init --recursive plugins/consort-dpf/dpf
 
 B="$ROOT/build-mac"; mkdir -p "$B"
-echo "== Learner for macOS"
-cmake -S "$ROOT/apple" -B "$B" -DCMAKE_BUILD_TYPE=Release -DLEARNER_INSTALL=$([ $INSTALL = 1 ] && echo ON || echo OFF) \
+echo "== GloriArp for macOS"
+cmake -S "$ROOT/apple" -B "$B" -DCMAKE_BUILD_TYPE=Release -DGLORIARP_INSTALL=$([ $INSTALL = 1 ] && echo ON || echo OFF) \
       > "$B/configure.log" 2>&1 || die "configure failed (see $B/configure.log)"
 cmake --build "$B" --config Release -j "$(sysctl -n hw.ncpu)" > "$B/build.log" 2>&1 || die "build failed (see $B/build.log)"
 if [ $INSTALL = 1 ]; then
   # The AUv2 just changed: have macOS look at it again.
   killall -9 AudioComponentRegistrar 2>/dev/null || true
-  echo "  installed Learner.clap, Learner.vst3, Learner.component in ~/Library/Audio/Plug-Ins"
+  echo "  installed GloriArp.clap, GloriArp.vst3, GloriArp.component in ~/Library/Audio/Plug-Ins"
 else
   echo "  built in $B"
 fi

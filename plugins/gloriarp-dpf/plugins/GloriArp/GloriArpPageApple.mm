@@ -1,6 +1,6 @@
 /*
- * Learner's page on WKWebView (macOS; iPadOS later), behind Consort's
- * ConsortPage class (ConsortPageApple.hpp), which LearnerPlugin.cpp uses on
+ * GloriArp's page on WKWebView (macOS; iPadOS later), behind Consort's
+ * ConsortPage class (ConsortPageApple.hpp), which GloriArpPlugin.cpp uses on
  * every platform. Built with ARC.
  *
  * Consort's ConsortPageApple.mm, with what must differ when both plug-ins are
@@ -8,7 +8,7 @@
  * process: two classes of one name and the host uses either), the message
  * handler, the built-in page's symbol and the page's origin (each plug-in
  * keeps its own local storage). Apple builds also give DPF its own C++
- * namespace for Learner (apple/CMakeLists.txt). Anything else changed in
+ * namespace for GloriArp (apple/CMakeLists.txt). Anything else changed in
  * Consort's file belongs here too.
  */
 
@@ -20,10 +20,10 @@
 #include <TargetConditionals.h>
 #if TARGET_OS_IPHONE
 #import <UIKit/UIKit.h>
-typedef UIView LearnerNativeView;
+typedef UIView GloriArpNativeView;
 #else
 #import <AppKit/AppKit.h>
-typedef NSView LearnerNativeView;
+typedef NSView GloriArpNativeView;
 #endif
 
 #include <mach/mach.h>
@@ -34,8 +34,8 @@ typedef NSView LearnerNativeView;
 #include <vector>
 
 // The page, built in (apple/CMakeLists.txt makes this from WebUI/index.html).
-extern "C" const unsigned char learner_page_html[];
-extern "C" const unsigned int learner_page_html_len;
+extern "C" const unsigned char gloriarp_page_html[];
+extern "C" const unsigned int gloriarp_page_html_len;
 
 namespace {
 void onMain(void (^block)(void))
@@ -73,11 +73,11 @@ NSArray<UTType*>* typesFor(const std::string& patterns)
 }
 }
 
-@interface LearnerPageBridge : NSObject <WKScriptMessageHandler>
+@interface GloriArpPageBridge : NSObject <WKScriptMessageHandler>
 @property (nonatomic, assign) DISTRHO_NAMESPACE::ConsortPage::Listener* listener;
 @end
 
-@implementation LearnerPageBridge
+@implementation GloriArpPageBridge
 - (void)userContentController:(WKUserContentController*)controller didReceiveScriptMessage:(WKScriptMessage*)message
 {
     (void)controller;
@@ -92,34 +92,34 @@ NSArray<UTType*>* typesFor(const std::string& patterns)
 @end
 
 #if TARGET_OS_IPHONE
-@interface LearnerDocPickerDelegate : NSObject <UIDocumentPickerDelegate>
+@interface GloriArpDocPickerDelegate : NSObject <UIDocumentPickerDelegate>
 @property (nonatomic, copy) void (^handler)(NSURL* url);
 @end
 
 // The picker doesn't retain its delegate; live ones are parked here until done.
-static NSMutableSet<LearnerDocPickerDelegate*>* learnerLiveDelegates()
+static NSMutableSet<GloriArpDocPickerDelegate*>* gloriarpLiveDelegates()
 {
     static NSMutableSet* set = [NSMutableSet new];
     return set;
 }
 
-@implementation LearnerDocPickerDelegate
+@implementation GloriArpDocPickerDelegate
 - (void)documentPicker:(UIDocumentPickerViewController*)picker didPickDocumentsAtURLs:(NSArray<NSURL*>*)urls
 {
     (void)picker;
     if (self.handler)
         self.handler(urls.firstObject);
-    [learnerLiveDelegates() removeObject:self];
+    [gloriarpLiveDelegates() removeObject:self];
 }
 - (void)documentPickerWasCancelled:(UIDocumentPickerViewController*)picker
 {
     (void)picker;
-    [learnerLiveDelegates() removeObject:self];
+    [gloriarpLiveDelegates() removeObject:self];
 }
 @end
 
 /** The nearest view controller up the responder chain: an AUv3 can't use UIApplication. */
-static UIViewController* learnerHostController(UIView* view)
+static UIViewController* gloriarpHostController(UIView* view)
 {
     for (UIResponder* r = view; r != nil; r = [r nextResponder])
         if ([r isKindOfClass:[UIViewController class]])
@@ -133,9 +133,9 @@ START_NAMESPACE_DISTRHO
 struct ConsortPage::Impl {
     Listener& listener;
     WKWebView* web = nil;
-    LearnerPageBridge* bridge = nil;
+    GloriArpPageBridge* bridge = nil;
     dispatch_source_t idle = nil;
-    __weak LearnerNativeView* parent = nil;
+    __weak GloriArpNativeView* parent = nil;
     unsigned width = kWidth, height = kHeight;
     std::atomic<bool> ready { false }, started { false }, flushQueued { false }, closed { false };
     std::mutex jsMutex;
@@ -147,16 +147,16 @@ struct ConsortPage::Impl {
     {
         if (closed)
             return;
-        bridge = [LearnerPageBridge new];
+        bridge = [GloriArpPageBridge new];
         bridge.listener = &listener;
 
         WKWebViewConfiguration* const config = [WKWebViewConfiguration new];
         // The page's DPF backend (page/main.ts): one string each way.
         const std::string js = std::string()
-            + "window.__ENKERLI__ = { framework: 'dpf', post: function(s){ webkit.messageHandlers.learner.postMessage(s) } };"
+            + "window.__ENKERLI__ = { framework: 'dpf', post: function(s){ webkit.messageHandlers.gloriarp.postMessage(s) } };"
             + initialJS;
         NSString* const bridgeJS = [NSString stringWithUTF8String:js.c_str()];
-        [config.userContentController addScriptMessageHandler:bridge name:@"learner"];
+        [config.userContentController addScriptMessageHandler:bridge name:@"gloriarp"];
         [config.userContentController addUserScript:[[WKUserScript alloc] initWithSource:bridgeJS
                                                                            injectionTime:WKUserScriptInjectionTimeAtDocumentStart
                                                                         forMainFrameOnly:YES]];
@@ -168,15 +168,15 @@ struct ConsortPage::Impl {
 #if TARGET_OS_IPHONE
         web.scrollView.bounces = NO;
 #endif
-        NSString* const html = [[NSString alloc] initWithBytes:learner_page_html
-                                                        length:learner_page_html_len
+        NSString* const html = [[NSString alloc] initWithBytes:gloriarp_page_html
+                                                        length:gloriarp_page_html_len
                                                       encoding:NSUTF8StringEncoding];
-        // One origin for every Learner page, so what the page keeps on the
+        // One origin for every GloriArp page, so what the page keeps on the
         // device (nothing yet: the session holds the models) is found again in the next window.
-        [web loadHTMLString:html baseURL:[NSURL URLWithString:@"https://learner.plugin/"]];
+        [web loadHTMLString:html baseURL:[NSURL URLWithString:@"https://gloriarp.plugin/"]];
         ready = true;
 
-        if (LearnerNativeView* const p = parent)
+        if (GloriArpNativeView* const p = parent)
             show(p);
 
         idle = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
@@ -187,7 +187,7 @@ struct ConsortPage::Impl {
         flush();
     }
 
-    void show(LearnerNativeView* const p)
+    void show(GloriArpNativeView* const p)
     {
         if (closed || web == nil)
             return;
@@ -226,7 +226,7 @@ ConsortPage::~ConsortPage()
     onMainNow(^{
         if (impl->idle != nil)
             dispatch_source_cancel(impl->idle);
-        [impl->web.configuration.userContentController removeScriptMessageHandlerForName:@"learner"];
+        [impl->web.configuration.userContentController removeScriptMessageHandlerForName:@"gloriarp"];
         [impl->web stopLoading];
         [impl->web removeFromSuperview];
         impl->web = nil;
@@ -264,7 +264,7 @@ void ConsortPage::attach(const uintptr_t view, const unsigned width, const unsig
     onMainNow(^{
         impl->width = width;
         impl->height = height;
-        LearnerNativeView* const p = (__bridge LearnerNativeView*)reinterpret_cast<void*>(view);
+        GloriArpNativeView* const p = (__bridge GloriArpNativeView*)reinterpret_cast<void*>(view);
         impl->parent = p;
         impl->show(p);
     });
@@ -302,7 +302,7 @@ void ConsortPage::saveFile(const std::string& name, const std::vector<uint8_t>& 
         if (! [data writeToURL:url atomically:YES])
             return;
         UIView* const view = impl->web;
-        UIViewController* const host = view != nil ? learnerHostController(view) : nil;
+        UIViewController* const host = view != nil ? gloriarpHostController(view) : nil;
         if (host == nil)
             return;
         UIActivityViewController* const sheet = [[UIActivityViewController alloc] initWithActivityItems:@[url] applicationActivities:nil];
@@ -346,16 +346,16 @@ void ConsortPage::openFile(const std::string& patterns,
     onMain(^{
 #if TARGET_OS_IPHONE
         UIView* const view = impl->web;
-        UIViewController* const host = view != nil ? learnerHostController(view) : nil;
+        UIViewController* const host = view != nil ? gloriarpHostController(view) : nil;
         if (host == nil)
             return;
         // asCopy: a readable local copy, without security-scoped access (which
         // matters inside an app extension).
         UIDocumentPickerViewController* const picker = [[UIDocumentPickerViewController alloc]
             initForOpeningContentTypes:(types.count > 0 ? types : @[ UTTypeData ]) asCopy:YES];
-        LearnerDocPickerDelegate* const delegate = [LearnerDocPickerDelegate new];
+        GloriArpDocPickerDelegate* const delegate = [GloriArpDocPickerDelegate new];
         delegate.handler = ^(NSURL* url) { deliver(url); };
-        [learnerLiveDelegates() addObject:delegate];
+        [gloriarpLiveDelegates() addObject:delegate];
         picker.delegate = delegate;
         [host presentViewController:picker animated:YES completion:nil];
 #else

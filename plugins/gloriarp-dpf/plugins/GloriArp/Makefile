@@ -1,12 +1,12 @@
 #!/usr/bin/make -f
-# Learner as a DPF plugin: LV2, CLAP, VST3 and a JACK standalone (Linux).
+# GloriArp as a DPF plugin: LV2, CLAP, VST3 and a JACK standalone (Linux).
 # It builds against Consort's DPF (../../../consort-dpf/dpf, at its pin and
 # with its patches), so the two plugins share one DPF.
 
-NAME = Learner
+NAME = GloriArp
 
-FILES_DSP = LearnerPlugin.cpp
-FILES_UI  = LearnerUI.cpp
+FILES_DSP = GloriArpPlugin.cpp
+FILES_UI  = GloriArpUI.cpp
 
 DPF_TARGET_DIR = ../../bin
 DPF_BUILD_DIR = ../../build/$(NAME)

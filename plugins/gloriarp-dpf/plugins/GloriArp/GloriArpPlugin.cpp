@@ -1,11 +1,11 @@
 /*
- * Learner on DPF (DistrhoPluginInfo.h says what it is).
+ * GloriArp on DPF (DistrhoPluginInfo.h says what it is).
  *
- * A thin shell around core/LearnerCore.hpp: this file connects it to DPF
+ * A thin shell around core/GloriArpCore.hpp: this file connects it to DPF
  * (the host's time, MIDI and state), to a worker thread that turns captured
  * notes into bars while the window is closed, and to the page (Consort's
  * ConsortPage class: DPF's web view on Linux, WKWebView on the Mac through
- * LearnerPageApple.mm; the suite's "enkerli {id, payload}" wire).
+ * GloriArpPageApple.mm; the suite's "enkerli {id, payload}" wire).
  *
  * Incoming MIDI passes through (the chord channel never does; Thru off stops
  * the rest), merged in frame order with the take.
@@ -15,9 +15,9 @@
 #include "DistrhoPluginUtils.hpp"
 
 #include "../../../consort-dpf/plugins/Consort/ConsortPage.hpp"
-#include "LearnerShared.hpp"
+#include "GloriArpShared.hpp"
 
-#include "../../core/LearnerCore.hpp"
+#include "../../core/GloriArpCore.hpp"
 #include "../../../consort-dpf/core/HostTime.hpp"
 
 #include <atomic>
@@ -30,18 +30,18 @@
 
 START_NAMESPACE_DISTRHO
 
-class LearnerPlugin : public Plugin,
+class GloriArpPlugin : public Plugin,
                       public ConsortPage::Listener,
-                      public LearnerPageAccess,
-                      public learner::Shell
+                      public GloriArpPageAccess,
+                      public gloriarp::Shell
 {
 public:
-    LearnerPlugin()
+    GloriArpPlugin()
         : Plugin(0, 0, 1), // no parameters, no programs, one state: the session
-          fAlive(std::make_shared<LearnerPlugin*>(this))
+          fAlive(std::make_shared<GloriArpPlugin*>(this))
     {
-#ifdef LEARNER_APPLE
-        learnerLastCreated() = this;
+#ifdef GLORIARP_APPLE
+        gloriarpLastCreated() = this;
 #endif
         fService = std::thread([this] {
             while (! fQuit.load(std::memory_order_relaxed))
@@ -52,7 +52,7 @@ public:
         });
     }
 
-    ~LearnerPlugin() override
+    ~GloriArpPlugin() override
     {
         *fAlive = nullptr;
         closePage();
@@ -62,7 +62,7 @@ public:
     }
 
 protected:
-    const char* getLabel() const override { return "Learner"; }
+    const char* getLabel() const override { return "GloriArp"; }
     const char* getDescription() const override
     {
         return "Learns comping, basslines, melodies or drum beats from the MIDI it is fed, "
@@ -105,7 +105,7 @@ protected:
         t.valid = tp.bbt.valid;
         t.playing = tp.playing;
         t.bpm = tp.bbt.beatsPerMinute;
-        learner::HostBar hb;
+        gloriarp::HostBar hb;
         if (tp.bbt.valid && tp.bbt.ticksPerBeat > 0.0 && tp.bbt.beatType > 0.0)
         {
             // Beats are the time signature's unit in LV2, VST3 and JACK, quarter notes in CLAP (core/HostTime.hpp).
@@ -125,7 +125,7 @@ protected:
         {
             if (in[i].size > 3 || in[i].size == 0)
                 continue;
-            learner::InEvent& e = fInBuf[n++];
+            gloriarp::InEvent& e = fInBuf[n++];
             e.frame = in[i].frame;
             e.size = (uint8_t) in[i].size;
             std::memcpy(e.data, in[i].data, 3);
@@ -228,10 +228,10 @@ protected:
         ConsortPage* const page = fLive.load();
         if (page == nullptr)
             return;
-        const std::shared_ptr<LearnerPlugin*> alive = fAlive;
+        const std::shared_ptr<GloriArpPlugin*> alive = fAlive;
         page->openFile(patterns, [alive](const std::string& name, const std::vector<uint8_t>& bytes) {
-            if (LearnerPlugin* const self = *alive)
-                self->emit("fileOpened", learner::LearnerCore::fileOpenedPayload(name, bytes));
+            if (GloriArpPlugin* const self = *alive)
+                self->emit("fileOpened", gloriarp::GloriArpCore::fileOpenedPayload(name, bytes));
         });
     }
 
@@ -242,9 +242,9 @@ private:
         std::strcmp(getPluginFormatName(), "CLAP") == 0 ? enkerli::BeatConvention::QuarterNotes
                                                         : enkerli::BeatConvention::BeatUnit;
 
-    learner::LearnerCore fCore;
+    gloriarp::GloriArpCore fCore;
     enkerli::EventBlock fBlock;
-    learner::InEvent fInBuf[kMaxIn];
+    gloriarp::InEvent fInBuf[kMaxIn];
     bool fNeedsPanic = false;
 
     std::atomic<bool> fQuit { false };
@@ -253,7 +253,7 @@ private:
     std::mutex fPageMutex;
     std::unique_ptr<ConsortPage> fPage;
     std::atomic<ConsortPage*> fLive { nullptr };
-    const std::shared_ptr<LearnerPlugin*> fAlive;
+    const std::shared_ptr<GloriArpPlugin*> fAlive;
     uint32_t fIdleCount = 0;
 
     void closePage()
@@ -273,7 +273,7 @@ private:
 
     String pageUrl() const
     {
-#ifdef LEARNER_APPLE
+#ifdef GLORIARP_APPLE
         return String(); // built in (apple/CMakeLists.txt)
 #else
         String path;
@@ -292,12 +292,12 @@ private:
 #endif
     }
 
-    DISTRHO_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(LearnerPlugin)
+    DISTRHO_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(GloriArpPlugin)
 };
 
 Plugin* createPlugin()
 {
-    return new LearnerPlugin();
+    return new GloriArpPlugin();
 }
 
 END_NAMESPACE_DISTRHO

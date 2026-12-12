@@ -1,5 +1,5 @@
 /*
- * LearnerCore: everything the Learner plugin does natively, without a
+ * GloriArpCore: everything the GloriArp plugin does natively, without a
  * framework, so the DPF plugin is a thin shell and the tests drive the same
  * code a host does.
  *
@@ -24,8 +24,8 @@
  * page's idle come from other non-real-time threads; one lock between them.
  */
 
-#ifndef LEARNER_CORE_HPP_INCLUDED
-#define LEARNER_CORE_HPP_INCLUDED
+#ifndef GLORIARP_CORE_HPP_INCLUDED
+#define GLORIARP_CORE_HPP_INCLUDED
 
 #include "../../consort-dpf/core/ClipScheduler.hpp"
 #include "../../consort-dpf/core/Json.hpp"
@@ -42,7 +42,7 @@
 #include <string>
 #include <vector>
 
-namespace learner {
+namespace gloriarp {
 
 using enkerli::Json;
 
@@ -92,7 +92,7 @@ struct Bar
     std::vector<BarNote> notes, chordNotes;
 };
 
-class LearnerCore
+class GloriArpCore
 {
 public:
     static constexpr size_t kMaxPending = 512;   // bars kept for the page: about 17 minutes of 4/4 at 120
@@ -135,15 +135,15 @@ public:
         if (id == "uiReady")
         {
             fPageReady = true;
-            shell.emit("learnerSession", sessionForPage());
+            shell.emit("gloriarpSession", sessionForPage());
             return true;
         }
-        if (id == "learnerSettings") { applySettings(p); return true; }
-        if (id == "learnerUi") { const std::lock_guard<std::mutex> lock(fMutex); fUi = p; return true; }
-        if (id == "learnerLive") { const std::lock_guard<std::mutex> lock(fMutex); fLive = p; return true; }
-        if (id == "learnerLearned") { acknowledge((uint64_t) p.number("upTo", 0.0)); return true; }
-        if (id == "learnerSetClip") { setClip(p); return true; }
-        if (id == "learnerForgetPending") { const std::lock_guard<std::mutex> lock(fMutex); fPending.clear(); return true; }
+        if (id == "gloriarpSettings") { applySettings(p); return true; }
+        if (id == "gloriarpUi") { const std::lock_guard<std::mutex> lock(fMutex); fUi = p; return true; }
+        if (id == "gloriarpLive") { const std::lock_guard<std::mutex> lock(fMutex); fLive = p; return true; }
+        if (id == "gloriarpLearned") { acknowledge((uint64_t) p.number("upTo", 0.0)); return true; }
+        if (id == "gloriarpSetClip") { setClip(p); return true; }
+        if (id == "gloriarpForgetPending") { const std::lock_guard<std::mutex> lock(fMutex); fPending.clear(); return true; }
         if (id == "enkerliSaveFile")
         {
             std::string name = p.text("name", "export.bin");
@@ -156,8 +156,8 @@ public:
             return true;
         }
         if (id == "enkerliOpenFile") { shell.openFile(p.text("patterns", "*")); return true; }
-        if (id == "learnerLibraryList") { shell.emit("learnerLibrary", libraryListing()); return true; }
-        if (id == "learnerLibraryLoad")
+        if (id == "gloriarpLibraryList") { shell.emit("gloriarpLibrary", libraryListing()); return true; }
+        if (id == "gloriarpLibraryLoad")
         {
             const std::string file = p.text("file");
             std::string text, error;
@@ -165,10 +165,10 @@ public:
             o.set("file", Json::string(file));
             if (enkerli::suitelib::readItem(file, text, error)) o.set("text", Json::string(text));
             else o.set("error", Json::string(error));
-            shell.emit("learnerLibraryItem", o.dump());
+            shell.emit("gloriarpLibraryItem", o.dump());
             return true;
         }
-        if (id == "learnerLibrarySave")
+        if (id == "gloriarpLibrarySave")
         {
             const std::string file = p.text("file");
             std::string error;
@@ -177,15 +177,15 @@ public:
             o.set("file", Json::string(file));
             o.set("ok", Json::boolean(ok));
             if (! ok) o.set("error", Json::string(error));
-            shell.emit("learnerLibrarySaved", o.dump());
-            shell.emit("learnerLibrary", libraryListing());
+            shell.emit("gloriarpLibrarySaved", o.dump());
+            shell.emit("gloriarpLibrary", libraryListing());
             return true;
         }
         return false;
     }
 
     /**
-     * What Learner has saved in the suite library folder, newest first: its
+     * What GloriArp has saved in the suite library folder, newest first: its
      * models, GloriArp styles and takes. Each item's file, id, kind, format,
      * title, savedAt and facets, without its payload.
      */
@@ -222,7 +222,7 @@ public:
         return o.dump();
     }
 
-    /** A model, a GloriArp style or a take, as Learner writes them (packages/learner/src/library.ts). */
+    /** A model, a GloriArp style or a take, as GloriArp writes them (packages/learner/src/library.ts; formats kept from Learner). */
     static bool isLearnerSave(const Json& item)
     {
         const std::string kind = item.text("kind"), format = item.text("format");
@@ -261,7 +261,7 @@ public:
             return;
         std::string bars;
         if (unsentBars(bars))
-            shell.emit("learnerBars", bars);
+            shell.emit("gloriarpBars", bars);
         Json t = Json::object();
         t.set("playing", Json::boolean(fHostPlaying.load(std::memory_order_relaxed)));
         t.set("bar", Json::number(fHostBar.load(std::memory_order_relaxed)));
@@ -734,6 +734,6 @@ private:
     std::atomic<uint32_t> fHeard { 0 };
 };
 
-} // namespace learner
+} // namespace gloriarp
 
-#endif // LEARNER_CORE_HPP_INCLUDED
+#endif // GLORIARP_CORE_HPP_INCLUDED

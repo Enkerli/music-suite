@@ -1,19 +1,19 @@
 /*
- * Learner on the Mac, through clap-wrapper: DPF's CLAP, with a window.
+ * GloriArp on the Mac, through clap-wrapper: DPF's CLAP, with a window.
  * Consort's apple/ConsortGlue.cpp (itself Twirl's), renamed, without the
- * JUCE sessions Consort has to read (Learner never had a JUCE build).
+ * JUCE sessions Consort has to read (GloriArp never had a JUCE build).
  *
  * DPF makes the CLAP (the MIDI, the state): built here without DPF's UI
- * (LEARNER_APPLE), its entry renamed learner_dpf_clap_entry. This wraps it:
+ * (GLORIARP_APPLE), its entry renamed gloriarp_dpf_clap_entry. This wraps it:
  * the same factory and plugins, with the CLAP GUI extension added, which
- * shows the page (plugins/Learner/LearnerPageApple.mm) in the host's NSView
+ * shows the page (plugins/GloriArp/GloriArpPageApple.mm) in the host's NSView
  * ("cocoa"). clap-wrapper then makes the CLAP, VST3 and AUv2 out of this one
  * CLAP (apple/CMakeLists.txt).
  *
  * Each CLAP plugin is DPF's own struct with two functions swapped in place
  * (get_extension, to add the GUI; destroy, to forget it), so DPF sees its own
  * pointers throughout. The plugin behind each one is the one DPF made inside
- * create_plugin (learnerLastCreated, LearnerShared.hpp).
+ * create_plugin (gloriarpLastCreated, GloriArpShared.hpp).
  */
 
 #include <clap/clap.h>
@@ -26,12 +26,12 @@
 #include <mutex>
 #include <string>
 
-#ifndef LEARNER_APPLE
-#define LEARNER_APPLE 1
+#ifndef GLORIARP_APPLE
+#define GLORIARP_APPLE 1
 #endif
-#include "LearnerShared.hpp"
+#include "GloriArpShared.hpp"
 
-extern "C" const clap_plugin_entry_t learner_dpf_clap_entry;
+extern "C" const clap_plugin_entry_t gloriarp_dpf_clap_entry;
 
 namespace {
 
@@ -42,7 +42,7 @@ const char* const kApi = CLAP_WINDOW_API_COCOA;
 #endif
 
 struct Instance {
-    LearnerPageAccess* page = nullptr;
+    GloriArpPageAccess* page = nullptr;
     unsigned width = 620, height = 460;
     bool shown = false;
 };
@@ -184,10 +184,10 @@ bool gDpfInited = false;
 bool dpfReady()
 {
     const std::lock_guard<std::mutex> lock(gInitMutex);
-    if (! learner_dpf_clap_entry.init(gPath.c_str()))
+    if (! gloriarp_dpf_clap_entry.init(gPath.c_str()))
         return false;
     gDpfInited = true;
-    gDpfFactory = static_cast<const clap_plugin_factory_t*>(learner_dpf_clap_entry.get_factory(CLAP_PLUGIN_FACTORY_ID));
+    gDpfFactory = static_cast<const clap_plugin_factory_t*>(gloriarp_dpf_clap_entry.get_factory(CLAP_PLUGIN_FACTORY_ID));
     return gDpfFactory != nullptr;
 }
 
@@ -205,14 +205,14 @@ const clap_plugin_t* CLAP_ABI factoryCreate(const clap_plugin_factory_t*, const 
 {
     if (! dpfReady())
         return nullptr;
-    learnerLastCreated() = nullptr;
+    gloriarpLastCreated() = nullptr;
     const clap_plugin_t* const plugin = gDpfFactory->create_plugin(gDpfFactory, host, id);
     if (plugin == nullptr)
         return nullptr;
     {
         const std::lock_guard<std::mutex> lock(gMutex);
         Instance in;
-        in.page = learnerLastCreated();
+        in.page = gloriarpLastCreated();
         gInstances[plugin->plugin_data] = in;
     }
     gDpfGetExtension = plugin->get_extension;
@@ -227,23 +227,23 @@ const clap_plugin_factory_t kFactory = { factoryCount, factoryDescriptor, factor
 
 } // namespace
 
-bool learner_entry_init(const char* const path)
+bool gloriarp_entry_init(const char* const path)
 {
     const std::lock_guard<std::mutex> lock(gInitMutex);
     gPath = path != nullptr ? path : "";
     return true;
 }
 
-void learner_entry_deinit()
+void gloriarp_entry_deinit()
 {
     const std::lock_guard<std::mutex> lock(gInitMutex);
     if (gDpfInited)
-        learner_dpf_clap_entry.deinit();
+        gloriarp_dpf_clap_entry.deinit();
     gDpfInited = false;
     gDpfFactory = nullptr;
 }
 
-const void* learner_entry_get_factory(const char* const id)
+const void* gloriarp_entry_get_factory(const char* const id)
 {
     // DPF's CLAP has only the plugin factory.
     if (id != nullptr && std::strcmp(id, CLAP_PLUGIN_FACTORY_ID) == 0)

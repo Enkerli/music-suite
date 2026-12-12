@@ -1,5 +1,5 @@
 /**
- * The Learner page: a mode switch, Listen and Play, what to play over, and
+ * The GloriArp page: a mode switch, Listen and Play, what to play over, and
  * the take's few knobs. Everything it does goes through controller.ts.
  */
 import { MODES, type Mode } from "@enkerli/learner";

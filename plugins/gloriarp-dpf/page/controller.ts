@@ -1,24 +1,24 @@
 /**
- * The Learner page's logic, without the DOM: what to do with each message
+ * The GloriArp page's logic, without the DOM: what to do with each message
  * from the plugin and each change on the page. main.ts draws it; the tests
  * drive it directly.
  *
- * The plugin (core/LearnerCore.hpp) captures bars and loops the take; this
+ * The plugin (core/GloriArpCore.hpp) captures bars and loops the take; this
  * side learns (packages/learner's LiveSession) and makes the takes.
  *
  * Messages, plugin → page:
- *   learnerSession { settings, ui, live, pending: [bar], clip }   once the page says uiReady
- *   learnerBars    { bars: [bar] }                                bars heard since
+ *   gloriarpSession { settings, ui, live, pending: [bar], clip }   once the page says uiReady
+ *   gloriarpBars    { bars: [bar] }                                bars heard since
  *   transport      { playing, bar, bpm, beat, hearing }           10 times a second
  *   fileOpened     { name, b64 }                                  after enkerliOpenFile
- *   learnerLibrary      { dir, items: [{file, id, kind, format, title, savedAt, facets}] }   Learner's models, styles and takes in the suite library
- *   learnerLibrarySaved { file, ok, error? }                       after learnerLibrarySave
- *   learnerLibraryItem  { file, text | error }                     after learnerLibraryLoad
+ *   gloriarpLibrary      { dir, items: [{file, id, kind, format, title, savedAt, facets}] }   GloriArp's models, styles and takes in the suite library
+ *   gloriarpLibrarySaved { file, ok, error? }                       after gloriarpLibrarySave
+ *   gloriarpLibraryItem  { file, text | error }                     after gloriarpLibraryLoad
  * Page → plugin:
- *   uiReady, learnerSettings {listening, playing, patternChannel, chordChannel, thru},
- *   learnerUi {…}, learnerLive {mode, models, heard}, learnerLearned {upTo},
- *   learnerSetClip {notes, lengthQ}, enkerliSaveFile {name, b64}, enkerliOpenFile {patterns},
- *   learnerLibraryList, learnerLibrarySave {file, text}, learnerLibraryLoad {file}
+ *   uiReady, gloriarpSettings {listening, playing, patternChannel, chordChannel, thru},
+ *   gloriarpUi {…}, gloriarpLive {mode, models, heard}, gloriarpLearned {upTo},
+ *   gloriarpSetClip {notes, lengthQ}, enkerliSaveFile {name, b64}, enkerliOpenFile {patterns},
+ *   gloriarpLibraryList, gloriarpLibrarySave {file, text}, gloriarpLibraryLoad {file}
  */
 
 import {
@@ -99,7 +99,7 @@ export const DEFAULT_UI: UiState = {
   style: null, keepTakes: true, theme: "light",
 };
 
-/** Something Learner saved in the suite library, as the plugin lists it (no payload). */
+/** Something GloriArp saved in the suite library, as the plugin lists it (no payload). */
 /** General MIDI's drum channel: where drum takes play when the channel is Auto. */
 export const DRUM_CHANNEL = 10;
 
@@ -152,7 +152,7 @@ export class Controller {
   private followed = "";
   private sinceTake = 0;
   transport = { playing: false, bar: -1, bpm: 120, beat: -1, hearing: 0 };
-  /** What Learner has saved in the suite library (models, styles, takes), newest first. */
+  /** What GloriArp has saved in the suite library (models, styles, takes), newest first. */
   library: LibraryEntry[] = [];
   /** Each mode's model as last saved to the library, so saving it again unchanged writes nothing new. */
   private savedModel: Partial<Record<Mode, { sig: string; id: string; title: string }>> = {};
@@ -167,20 +167,20 @@ export class Controller {
 
   start(): void {
     this.host.send("uiReady");
-    this.host.send("learnerLibraryList");
+    this.host.send("gloriarpLibraryList");
   }
 
   receive(id: string, p: any): void {
-    if (id === "learnerSession") this.restore(p);
-    else if (id === "learnerBars") this.learnBars(p?.bars ?? []);
+    if (id === "gloriarpSession") this.restore(p);
+    else if (id === "gloriarpBars") this.learnBars(p?.bars ?? []);
     else if (id === "transport") { this.transport = { ...this.transport, ...p }; }
     else if (id === "fileOpened") this.openFile(p?.name ?? "", p?.b64 ?? "");
-    else if (id === "learnerLibrary") {
+    else if (id === "gloriarpLibrary") {
       this.library = Array.isArray(p?.items) ? p.items : [];
       this.libraryDir = typeof p?.dir === "string" ? p.dir : "";
-    } else if (id === "learnerLibrarySaved") {
+    } else if (id === "gloriarpLibrarySaved") {
       this.message = p?.ok ? `Saved ${this.describeFile(p.file)} to the suite library.` : `Couldn't save to the library: ${p?.error ?? "unknown error"}`;
-    } else if (id === "learnerLibraryItem") this.libraryItem(p?.file ?? "", p?.text, p?.error);
+    } else if (id === "gloriarpLibraryItem") this.libraryItem(p?.file ?? "", p?.text, p?.error);
     this.onChange();
   }
 
@@ -224,7 +224,7 @@ export class Controller {
     }
     this.chordBars = this.chordBars.slice(-FOLLOW_BARS);
     this.heard = this.heard.slice(-HEARD_BARS);
-    this.host.send("learnerLearned", { upTo: Math.max(...bars.map((b) => b.serial)) });
+    this.host.send("gloriarpLearned", { upTo: Math.max(...bars.map((b) => b.serial)) });
     if (learned || played) this.saveLive();
     // A replay changes with every bar played; a learned take, with every bar
     // learned; a style, with neither (only the chords it follows).
@@ -278,7 +278,7 @@ export class Controller {
 
   setSettings(patch: Partial<Settings>): void {
     this.settings = { ...this.settings, ...patch };
-    this.host.send("learnerSettings", this.settings);
+    this.host.send("gloriarpSettings", this.settings);
     this.onChange();
   }
 
@@ -294,7 +294,7 @@ export class Controller {
     if (typeof p.learnOver === "string") p.learnOver = prettyChordText(p.learnOver);
     if (p.source !== undefined && p.source !== this.ui.source) opts = { ...opts, isNew: true };
     this.ui = { ...this.ui, ...p };
-    this.host.send("learnerUi", this.ui);
+    this.host.send("gloriarpUi", this.ui);
     if (opts.retake !== false) this.retake({ isNew: !!opts.isNew });
     this.onChange();
   }
@@ -313,7 +313,7 @@ export class Controller {
     this.heard = [];
     this.take = this.learned = this.replayed = this.styled = null;
     this.saveLive();
-    this.host.send("learnerSetClip", null);
+    this.host.send("gloriarpSetClip", null);
     this.newName();
     this.message = `Forgot what was learned as ${this.session.mode}.`;
     this.onChange();
@@ -325,7 +325,7 @@ export class Controller {
 
   // ── The style source ─────────────────────────────────────────────────────
 
-  /** The GloriArp styles in the suite library, from Learner or anyone else, for the style source. */
+  /** The GloriArp styles in the suite library, saved here or by anyone else, for the style source. */
   libraryStyles(): LibraryEntry[] {
     return this.library.filter((e) => entryKind(e) === "style");
   }
@@ -334,7 +334,7 @@ export class Controller {
   chooseStyle(file: string): void {
     if (!file) return;
     this.pendingStyle = file;
-    this.host.send("learnerLibraryLoad", { file });
+    this.host.send("gloriarpLibraryLoad", { file });
   }
 
   private adoptStyle(style: ChosenStyle): void {
@@ -444,7 +444,7 @@ export class Controller {
     if (!n) {
       n = defaultModelName(mode, this.now());
       this.ui = { ...this.ui, names: { ...this.ui.names, [mode]: n } };
-      this.host.send("learnerUi", this.ui);
+      this.host.send("gloriarpUi", this.ui);
     }
     return n;
   }
@@ -479,7 +479,7 @@ export class Controller {
    * Saves the model as a GloriArp style in the suite library: the model
    * folded into one bar of statistics over the chord it heard most, the
    * format every player in the suite reads (MIDIcurator's GloriArp,
-   * Workspace, `msuite accompany`, and Learner's own style source). Linked
+   * Workspace, `msuite accompany`, and GloriArp's own style source). Linked
    * to the model when that is saved. Unchanged since it was saved: nothing
    * new is written.
    */
@@ -493,10 +493,10 @@ export class Controller {
     try {
       if (last && last.sig === sig) {
         this.message = `“${last.title}” is already in the suite library as a style, unchanged.`;
-        return { name: last.title, style: toStyleModel(m, { id: slugify(last.title), note: `Learner model "${modelName}"` }) };
+        return { name: last.title, style: toStyleModel(m, { id: slugify(last.title), note: `GloriArp model "${modelName}"` }) };
       }
       const name = uniqueName(modelName, this.libraryTitles("style"));
-      const style = toStyleModel(m, { id: slugify(name), note: `Learner model "${modelName}"` });
+      const style = toStyleModel(m, { id: slugify(name), note: `GloriArp model "${modelName}"` });
       const fromModel = this.savedModelId();
       const item = wrapGloriArpStyle(style, { name, ...(fromModel ? { fromModel } : {}) });
       item.facets = { ...item.facets, model: modelName };
@@ -554,7 +554,7 @@ export class Controller {
 
   private toLibrary(item: ReturnType<typeof wrapLearnerModel>): void {
     const file = itemFileName(item);
-    this.host.send("learnerLibrarySave", { file, text: serializeItem(item) });
+    this.host.send("gloriarpLibrarySave", { file, text: serializeItem(item) });
     this.library = [{
       file, id: item.id, kind: item.kind, format: item.format, title: item.title, savedAt: item.savedAt,
       ...(item.facets ? { facets: item.facets } : {}),
@@ -566,17 +566,17 @@ export class Controller {
     return this.library.filter((e) => entryKind(e) === kind).map((e) => e.title);
   }
 
-  /** The library's Learner models, for Load. */
+  /** The library's GloriArp models, for Load. */
   libraryModels(): LibraryEntry[] {
     return this.library.filter((e) => entryKind(e) === "model");
   }
 
   loadFromLibrary(file: string): void {
-    if (file) this.host.send("learnerLibraryLoad", { file });
+    if (file) this.host.send("gloriarpLibraryLoad", { file });
   }
 
   refreshLibrary(): void {
-    this.host.send("learnerLibraryList");
+    this.host.send("gloriarpLibraryList");
   }
 
   private titleOf(file: string): string {
@@ -617,7 +617,7 @@ export class Controller {
     this.session.adopt(m);
     this.session.mode = m.mode;
     this.ui = { ...this.ui, names: { ...this.ui.names, [m.mode]: name.trim() || defaultModelName(m.mode, this.now()) } };
-    this.host.send("learnerUi", this.ui);
+    this.host.send("gloriarpUi", this.ui);
   }
 
   // ── What the page shows ──────────────────────────────────────────────────
@@ -675,7 +675,7 @@ export class Controller {
       });
       if (!out) return;
       this.take = this.learned = out.take;
-      if (opts.send !== false) this.host.send("learnerSetClip", out.loop);
+      if (opts.send !== false) this.host.send("gloriarpSetClip", out.loop);
       keep();
     } catch (e) {
       this.message = `No take: ${(e as Error).message}`;
@@ -708,7 +708,7 @@ export class Controller {
         ...this.outChannel(),
       });
       this.take = this.replayed = r;
-      if (opts.send !== false) this.host.send("learnerSetClip", r.loop);
+      if (opts.send !== false) this.host.send("gloriarpSetClip", r.loop);
     } catch (e) {
       this.message = `No replay: ${(e as Error).message}`;
     }
@@ -746,7 +746,7 @@ export class Controller {
         ...this.outChannel(),
       }, this.session.mode);
       this.take = this.styled = r;
-      if (opts.send !== false) this.host.send("learnerSetClip", r.loop);
+      if (opts.send !== false) this.host.send("gloriarpSetClip", r.loop);
     } catch (e) {
       this.take = this.styled = null;
       this.message = `No take from the style: ${(e as Error).message}`;
@@ -758,7 +758,7 @@ export class Controller {
   }
 
   private saveLive(): void {
-    this.host.send("learnerLive", { ...this.session.state(), heard: this.heard });
+    this.host.send("gloriarpLive", { ...this.session.state(), heard: this.heard });
   }
 }
 
@@ -790,7 +790,7 @@ function signature(text: string): string {
 /**
  * A GloriArp style from a file's or a library item's text: a library item
  * (`kind: style-model`, GloriArp's format) or a bare StyleModel. Null for
- * anything else, a Learner model included.
+ * anything else, a GloriArp model included.
  */
 export function readStyleText(text: string): { title: string; model: StyleModel } | null {
   let x: any;
