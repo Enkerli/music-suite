@@ -19,7 +19,7 @@ that adds or removes a deliverable. Vocabulary lives in
 | MIDIcurator | `aumi Mcur` | AU·VST3·Standalone·AUv3 | Clip library and curation; host-synced auditioning; file-backed library |
 | Suite Workspace | `aumi Wksp` | AU·VST3·Standalone·AUv3; LV2·VST3·CLAP·Standalone on Linux | The workspace webapp in a DAW: bus notes out as host MIDI, host MIDI in to bindings |
 | Consort (formerly the Arranger) | `aumi Arrg` | AU·VST3·CLAP (macOS) and AUv3 with a standalone (iPadOS), through clap-wrapper; LV2·VST3·CLAP·JACK on Linux (in this repo, `plugins/consort-dpf`, on DPF; CI `consort-dpf.yml`; `suite-build consort`). Took over the JUCE build's identity on 2026-12-07 | The Consort page in a DAW: the chosen version plays with the host, a MIDI channel per part; records a line from MIDI in |
-| Learner | `aumi Lrnr` | CLAP·VST3·AUv2 (macOS, through clap-wrapper, not yet built on a Mac); LV2·VST3·CLAP·JACK on Linux (`plugins/learner-dpf`, on DPF) | Learns a pattern from MIDI in and plays takes over typed or incoming chords; or replays the bars just heard over new chords (GloriArp's engine) |
+| GloriArp (formerly Learner, renamed 2026-12-12) | `aumi GlAr` | CLAP·VST3·AUv2 (macOS, through clap-wrapper, not yet built on a Mac); LV2·VST3·CLAP·JACK on Linux (`plugins/gloriarp-dpf`, on DPF) | Learns a pattern from MIDI in and plays takes over typed or incoming chords; or replays the bars just heard, or a GloriArp style, over new chords |
 | RND Companion | `aumi Rndc` | AUv3·AU·VST3·CLAP·LV2·Standalone (its repo's CMake; not yet in `suite-build`) | Capture, send and curate patch seeds on a Cymaforma RND Synth, over SysEx |
 
 Planned, not built: a Twirl plugin (an aumi MIDI effect on the Workspace

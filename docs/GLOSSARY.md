@@ -64,10 +64,15 @@ naming a sender/target in the protocol.
   Engines: `@enkerli/melody`, `@enkerli/arrange`. Also a MIDI-effect
   plugin, `plugins/consort-dpf` (code `Arrg`, on DPF), the one plugin built in this
   repo.
-- **Learner** — a MIDI-effect plugin (`plugins/learner-dpf`, on DPF) that
+- **GloriArp** (formerly **Learner**, renamed 2026-12-12) — a glorified
+  arpeggiator: a MIDI-effect plugin (`plugins/gloriarp-dpf`, on DPF) that
   learns a way of playing from MIDI coming in (comping, bass, melody or
-  drums) and plays new takes of it over any chords. Its role in the suite:
-  [LEARNER.md](LEARNER.md).
+  drums) and plays new takes of it over any chords, or plays a GloriArp style.
+  Its learning engine is `@enkerli/learner`; its playing engine for styles is
+  `@enkerli/accompaniment`, which MIDIcurator's GloriArp panel also plays.
+  Its role in the suite: [GLORIARP.md](GLORIARP.md).
+- **Learner** — the earlier name of the GloriArp plugin; still the name of
+  its learning engine (`@enkerli/learner`) and of its file formats.
 - **exquisite-fingerings** — fingering builder for isomorphic grid
   instruments (Exquis / Launchpad-style). (App id: `exquisite-fingerings`.)
 - **style-gallery** — the design-system showcase (not a user tool).

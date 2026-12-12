@@ -5,7 +5,12 @@ part-related pieces: what each one is for, what moves between them, the
 order they sit in on a track, and how they share the suite library. It
 complements [PLAN_2027.md](PLAN_2027.md) (where the work goes next),
 [LIBRARY_SPEC.md](LIBRARY_SPEC.md) (the library's format) and
-[LEARNER.md](LEARNER.md) (Learner in depth).*
+[GLORIARP.md](GLORIARP.md) (the GloriArp plugin, formerly Learner, in depth).
+
+Renamed the same day: **the Learner plugin is now GloriArp**
+(`plugins/gloriarp-dpf`). This map was written just before, so where it
+says *Learner* it means that plugin; `@enkerli/learner` stays the name of its
+learning engine.*
 
 ---
 
@@ -55,6 +60,10 @@ piece, so Learner takes the GloriArp name and is built as a suite plugin and
 app like the others (with an icon, for the iPad first). GloriArp was never
 its own plugin or app, so nothing clashes. MIDIcurator's GloriArp panel keeps
 playing styles, and the shared library is what links the two (§6).
+**Done 12-12:** renamed on this branch (plug-in ids, files, page, docs); its
+icon is `packages/ui/icons/gloriarp.svg` (a chord unfolding into a moving
+pattern that lands on one bright note), with the iPad's sizes in
+`plugins/gloriarp-dpf/apple/Assets.xcassets`, ready for an iPad build.
 
 ## 3. What moves between pieces
 
