@@ -19,6 +19,7 @@ that adds or removes a deliverable. Vocabulary lives in
 | MIDIcurator | `aumi Mcur` | AU·VST3·Standalone·AUv3 | Clip library and curation; host-synced auditioning; file-backed library |
 | Suite Workspace | `aumi Wksp` | AU·VST3·Standalone·AUv3; LV2·VST3·CLAP·Standalone on Linux | The workspace webapp in a DAW: bus notes out as host MIDI, host MIDI in to bindings |
 | Consort (formerly the Arranger) | `aumi Arrg` | AU·VST3·CLAP (macOS) and AUv3 with a standalone (iPadOS), through clap-wrapper; LV2·VST3·CLAP·JACK on Linux (in this repo, `plugins/consort-dpf`, on DPF; CI `consort-dpf.yml`; `suite-build consort`). Took over the JUCE build's identity on 2026-12-07 | The Consort page in a DAW: the chosen version plays with the host, a MIDI channel per part; records a line from MIDI in |
+| Learner | `aumi Lrnr` | CLAP·VST3·AUv2 (macOS, through clap-wrapper, not yet built on a Mac); LV2·VST3·CLAP·JACK on Linux (`plugins/learner-dpf`, on DPF) | Learns a pattern from MIDI in and plays takes over typed or incoming chords; or replays the bars just heard over new chords (GloriArp's engine) |
 | RND Companion | `aumi Rndc` | AUv3·AU·VST3·CLAP·LV2·Standalone (its repo's CMake; not yet in `suite-build`) | Capture, send and curate patch seeds on a Cymaforma RND Synth, over SysEx |
 
 Planned, not built: a Twirl plugin (an aumi MIDI effect on the Workspace
@@ -37,7 +38,7 @@ directory, `apps/rnd-companion`, is the RND Companion plugin's UI and is not
 on Pages. The slugs above are checked against `scripts/sync-apps.mjs`'s
 `MANIFEST` by `npm run check-inventory`.
 
-## Packages (22, `@enkerli/*`, TypeScript/JS)
+## Packages (23, `@enkerli/*`, TypeScript/JS)
 
 | Package | One line (from its manifest) |
 |---|---|
@@ -48,6 +49,7 @@ on Pages. The slugs above are checked against `scripts/sync-apps.mjs`'s
 | upi | Serpe's UPI rhythm engine: notation, generators, transforms, analysis |
 | proggen | ProgGenie's progression engine: Markov/trigram generation, curation, voicing |
 | accompaniment | GloriArp's engine: curated phrases reharmonized across a progression, seeded |
+| learner | Learns a pattern bar by bar in one of four modes (comping, bass, melody, drums) and plays new takes over any chords, or replays the bars just heard over new chords through GloriArp's engine (the Learner plugin, `plugins/learner-dpf`) |
 | arrange | One line in, an ensemble out: a melody voiced for a section (sax soli first), whole-phrase search, traced ([ARRANGE.md](ARRANGE.md)) |
 | consort-engine | Consort's one engine API: a JSON request in, versions and diagnostics out; the same seeded code in the page, Node and QuickJS (the DPF plugin). Stage E0 wraps `arrange` unchanged and adds the first validator check |
 | melody | Melodies over a progression: a motive developed through a form, ranked by a taste learned from your choices ([ARRANGE.md](ARRANGE.md) §15) |

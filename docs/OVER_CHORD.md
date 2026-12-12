@@ -33,11 +33,13 @@ Each of these would change some output, so each waits for a decision or an ear:
 - **accompaniment** counts a chord-tone degree as an index into `pcs` (bass.ts) and its nearest pitch goes *up* at a tritone, where the shared one goes down. Moving either changes GloriArp's committed acceptance vectors.
 - **MIDIcurator `describeSegmentDegrees`** takes its labels from the chord dictionary's interval names, not from roles.
 - **arrange `framesFromChordTimes`** holds the chord before through a no-chord (every note needs a frame to be voiced in): a different rule from `resolveChords`, kept.
-- **Learner** (its harmony module, on the unmerged `learner-mvp` branch) has its own Tone-by-interval scheme. It should move onto `degreeOf`/`degreePc` when that branch is brought up to date with main.
+- **Learner** (`packages/learner/src/harmony.ts`) has its own Tone-by-interval scheme, stored in saved models. Moving it onto `degreeOf`/`degreePc` changes what a model holds, so it waits for a model version bump.
 - About a dozen private `mod12` helpers across arrange and accompaniment; theory exports `mod12`.
 
 ## Next
 
-GloriArp and Learner both play a part over chords. With frames and degrees
-shared, the next step is the one device with two phrase sources (learned, or a
-GloriArp style), on Learner's DPF shell.
+GloriArp and Learner now share one device: the Learner plugin takes a take
+either from what it learned or from the bars just heard, replayed over the
+chords through GloriArp's engine (`packages/learner/src/replay.ts`). What
+remains is GloriArp's own controls there (rhythm, pocket, gate, slides) and,
+later, the Learner harmony module on `degreeOf`.

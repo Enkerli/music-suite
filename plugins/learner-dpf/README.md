@@ -43,7 +43,13 @@ MIDI FX; in Bitwig and other CLAP hosts, use the CLAP.
    the last bars of chords that came in. **New take** changes the seed;
    **Keep learning into new takes** makes a new take each time a loop's worth
    of new bars has been learned.
-5. **Pass input through** decides whether you hear what goes in. The chord
+5. **Take from** picks where the take comes from. *What it learned* makes a
+   new phrase from the mode's model. *The bars just heard* keeps the last bars
+   played (as many as the loop is long) and plays them again over the chords,
+   with GloriArp's engine (`@enkerli/accompaniment`): the same rhythm and
+   contour, each note moved to what it was over the old chord. **Variation**
+   is GloriArp's variety there. Drums come back as heard.
+6. **Pass input through** decides whether you hear what goes in. The chord
    channel never goes through, so a chord track can steer without sounding.
 
 Open a `.mid` (learned as the current mode) or a model saved by the CLI
