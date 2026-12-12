@@ -4,8 +4,8 @@
  * with the host's transport. The engine is the suite's (packages/learner) in
  * the plugin's page; the native side (core/GloriArpCore.hpp) listens and plays.
  *
- * Linux formats for now (LV2, CLAP, VST3, JACK), with the page in DPF's web
- * view, as Consort; macOS and the iPad would take Consort's apple/ route.
+ * Linux (LV2, CLAP, VST3, JACK) with the page in DPF's web view, as Consort;
+ * macOS and the iPad through Consort's apple/ route (apple/).
  */
 
 #ifndef DISTRHO_PLUGIN_INFO_H_INCLUDED
@@ -19,8 +19,8 @@
 #define DISTRHO_PLUGIN_BRAND_ID  Enke
 #define DISTRHO_PLUGIN_UNIQUE_ID GlAr
 
-// On the Mac (apple/: clap-wrapper's CLAP, VST3 and AUv2) the window is the
-// wrapper's: apple/GloriArpGlue.cpp adds the CLAP GUI to DPF's CLAP and shows
+// On Apple platforms (apple/: clap-wrapper's CLAP, VST3, AUv2 and the iPad's
+// AUv3) the window is the wrapper's: apple/GloriArpGlue.cpp adds the CLAP GUI to DPF's CLAP and shows
 // the page (GloriArpPageApple.mm) in it. DPF's own UI isn't built there.
 #ifdef GLORIARP_APPLE
 #define DISTRHO_PLUGIN_HAS_UI           0
@@ -29,7 +29,18 @@
 #endif
 #define DISTRHO_PLUGIN_IS_RT_SAFE       1
 #define DISTRHO_PLUGIN_NUM_INPUTS       0
+// An AU MIDI processor (aumi) needs an output bus: hosts such as AUM fail to
+// initialize one without (OSStatus -10875). clap-wrapper gives the AUv2 one but
+// not the AUv3, so on the iPad GloriArp has a silent stereo output (run() clears
+// it), as Consort does (its DistrhoPluginInfo.h).
+#if defined(__APPLE__)
+# include <TargetConditionals.h>
+#endif
+#if defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE
+#define DISTRHO_PLUGIN_NUM_OUTPUTS      2
+#else
 #define DISTRHO_PLUGIN_NUM_OUTPUTS      0
+#endif
 #define DISTRHO_PLUGIN_WANT_MIDI_INPUT  1
 #define DISTRHO_PLUGIN_WANT_MIDI_OUTPUT 1
 #define DISTRHO_PLUGIN_WANT_TIMEPOS     1
