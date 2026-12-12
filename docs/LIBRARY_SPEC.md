@@ -115,6 +115,7 @@ Rules:
 | Browser | localStorage / IndexedDB, one index + items | ProgGenie's `proggenie.library.v1` is the seed |
 | Plugin WebView | **file-backed over the bridge** (C++-owned JSON) | `juce://` opaque origin breaks IndexedDB — MIDIcurator's `library.json` already does this correctly |
 | Desktop standalone | app-data directory (`userApplicationDataDirectory/<App>/`) | where Vane/Serpe presets live today |
+| Desktop plugins (DPF) | **the suite library folder**, shared by every plugin: `~/Library/Application Support/Enkerli/Library` (macOS), `$XDG_DATA_HOME/enkerli/library`, else `~/.local/share/enkerli/library` (Linux), `%APPDATA%\Enkerli\Library` (Windows). One envelope file per item in `items/`, so two plugins saving at once never overwrite each other; an index can always be rebuilt by reading the folder | Learner is the first writer (2026-12) |
 | iPadOS shared | App Group container `group.com.enkerli.suite` | **pending Apple-account provisioning** (plan doc §6 backlog); until then each sandbox is an island |
 | Interchange | explicit export: JSON file, or SMF with `MCURATOR:v1 PROG` text-meta | export is a user act; nothing syncs silently |
 
@@ -128,13 +129,24 @@ A library on disk is: `library-index.json` (array of envelopes with
   `derived-table` · `collection` · `phrase` (an
   `@enkerli/accompaniment` AccompanimentPhrase — a curated or generated
   accompaniment fragment with chord-relative annotations; generated takes
-  carry provenance to their source phrase, seed, and engine version)
+  carry provenance to their source phrase, seed, and engine version) ·
+  `pattern` · `control-map` · `style-model` (what a learner keeps of a
+  style: statistics about the playing, never the source clips. Two
+  formats so far: `enkerli.learner`, the Learner plugin's model of bar
+  cells and transitions, and `gloriarp-style-model`, GloriArp's per-slot
+  `StyleModel`. These
+  models are kept locally and not published, so their license is
+  `NOASSERTION` and they carry the facet `localOnly: true`)
 - `app`: `proggenie` · `midicurator` · `serpe` · `vane` · `drawnqurve` ·
   `pitchfold` · `exquisite-fingerings` · `pickpcs` · `chord-dictionary` ·
-  `drums` · `rnd-companion` · `external`
+  `drums` · `rnd-companion` · `learner` · `consort` · `gloriarp` ·
+  `workspace` · `external`
   (`drums` is the synthesised kit, not a windowed app; `rnd-companion` is the
   Cymaforma RND hardware companion, which saves captured seeds as `patch`
-  items)
+  items; `learner` is the Learner plugin, which saves `style-model` items,
+  models and GloriArp styles, and `clip` items of format `learner-take`, the
+  takes it plays: notes, a base64 SMF, chords, seed, linked to their model by
+  `provenance.derivedFrom`)
 - `facets.status`: `stub` · `draft` · `complete` · `verified`
   (adopted from manifold's schema, which already uses exactly this)
 - `provenance.sources[].licenseStatus`: `verified` ·
@@ -146,13 +158,28 @@ A library on disk is: `library-index.json` (array of envelopes with
   Written on `clip` items by MIDIcurator (`apps/MIDIcurator/src/lib/clip-facets.ts`),
   and read back by its clip browser, so what you filter by is what is stored:
   `chord` (overall symbol), `root` (spelled root), `quality` (theory quality key),
-  `pcs` (pitch classes as a mask, leftmost = LSB), `bars`, `progression`
-  (per-bar symbols joined `" | "`, leadsheet over detection, `NC` for none),
+  `pcs` (pitch classes as a mask, leftmost = LSB), `bars`, `chords`
+  (per-bar symbols joined `" | "`, leadsheet over detection, `NC` for none,
+  in the stored spelling below; called `progression` before 2026-12-12),
   `chordCount` (distinct chords), `leadsheet` (has one), `key` (from Apple
   Loops metadata, e.g. `"A minor"`, only when the loop states one).
   Open question: facet values are scalars, so a chord list travels as one
   string; allowing arrays would let other apps filter by any chord in a clip.
   These names become an authority once a second app reads them.
+- **Chords on progressions, and one stored spelling (2026-12-12).** A
+  `progression` item carries the same `chords` facet as a clip, so one search
+  finds a ProgGenie progression and a clip that plays it; beside it,
+  `numerals` (the same as Roman numerals, only when it was written that way),
+  `style` (the range it came from: `jazz standards`, `modal`, `functional`,
+  `contemporary`, …), `engine` (what made it) and `seed` (what makes it
+  again). `wrapProgression` writes them; ProgGenie's web library fills
+  `chords` and `numerals` from the progression itself
+  (`progressionChordText`, `progressionNumeralText` in `@enkerli/theory`).
+  Every app stores chords in one spelling, `canonicalChordSymbol`: the root
+  as spelled, the dictionary's display suffix, Unicode accidentals, so
+  `D-7`, `Dmin7` and `Dm7` all store as `Dm7` and `C∆` as `Cmaj7`. An app
+  may show chords its own way; it stores them this way. `query`'s text
+  search covers `chords` and `numerals`, with ♭ and ♯ matching b and #.
 
 ## 5. Mapping — every existing content kind (verified at source)
 
@@ -168,6 +195,7 @@ A library on disk is: `library-index.json` (array of envelopes with
 | vane-wavetable-library | repo: `metadata/sources.json` + `tables.schema.json` + WAV banks | richest metadata in the suite (license evidence, curationStatus, family, morphIntent, analysis) | `kind: wavetable`, `payloadRef` to WAV; its fields map ~1:1 (it inspired §1–§4) | none; it's the model citizen |
 | manifold controller profiles | repo: YAML per controller, `schema_version: 0.2`, `meta.slug/category/status` | capability database | `kind: controller-profile`; slug = the authority key other items reference | YAML stays canonical in its repo; envelopes reference, not copy |
 | Corpus-derived tables | monorepo `packages/proggen/src/data/transitions.json`, `…/trigrams.json` (+ private `regenerated/`) | derived statistics | `kind: derived-table`; provenance chain: Bunks corpus + Impro-Visor imaginary book (attribute both), extractor version | provenance currently in prose (REGENERATION.md) — envelope makes it structured |
+| Learner models, GloriArp styles and takes | the suite library folder (one envelope file per item, `items/`), written by the GloriArp plugin (formerly Learner) on every save | `enkerli.learner` model (cells, transitions, step statistics); GloriArp `StyleModel`; `learner-take` (notes, SMF, chords, seed) | models and styles `kind: style-model`, takes `kind: clip`; inline payloads; `title` = the name given in the plugin; facets `mode`/`role`, `bars`, `meter`, `chords`, `model`, `localOnly` | first writer of the shared folder; Learner also reads GloriArp styles from it (its style source); MIDIcurator reads the folder too (Suite library panel: styles and models to its GloriArp list, takes to its clips; plugin over the bridge, `suiteLibraryList`/`suiteLibraryLoad`, or a folder picked in a Chromium browser) |
 | SMF interchange files | user-chosen locations; `MCURATOR:v1 PROG` text-meta | format-0 SMF carrying a `Progression` | already self-carrying; an envelope with `payloadRef` describes exported copies in a library | none |
 
 ## 6. What implementation looks like (staged MVP)

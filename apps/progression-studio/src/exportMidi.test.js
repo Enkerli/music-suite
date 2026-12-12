@@ -139,4 +139,9 @@ describe("channel modes", async () => {
     expect(channels.length).toBeGreaterThan(2);
     expect(Math.max(...channels)).toBeLessThanOrEqual(16);
   });
+
+  it("chordChannel puts the whole chord, bass too, on 16, where Learner follows chords", () => {
+    const { notes } = voicingsToClip(voicings, "chordChannel");
+    expect(new Set(notes.map((n) => n.channel))).toEqual(new Set([16]));
+  });
 });

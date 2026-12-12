@@ -21,6 +21,7 @@ import {
   wrapProgression, unwrapProgression, wrapPatch, wrapCurationProfile,
   unwrapSelfIdentified, validateEnvelope,
 } from "@enkerli/library";
+import { progressionChordText, progressionNumeralText } from "@enkerli/theory";
 
 const KEY = "proggenie.library.v1";
 
@@ -49,7 +50,21 @@ function toEnvelope(entry) {
   if (entry.kind === "patch") return wrapPatch(entry.file, entry.title, opts);
   if (entry.kind === "profile") return wrapCurationProfile(entry.file, entry.title, opts);
   const { kind, ...doc } = entry; // document (or legacy, kind-less)
-  return wrapProgression(doc);
+  return wrapProgression({ ...describeChords(doc.prog), ...doc });
+}
+
+/** The chords as the library stores and searches them (LIBRARY_SPEC §4):
+ *  read off the progression itself, so an entry saved before this existed
+ *  gains them on its next save. Nothing when the progression can't be read. */
+function describeChords(prog) {
+  try {
+    if (!prog || !Array.isArray(prog.sections)) return {};
+    const chords = progressionChordText(prog);
+    const numerals = progressionNumeralText(prog);
+    return { ...(chords && { chords }), ...(numerals && { numerals }) };
+  } catch {
+    return {};
+  }
 }
 
 export function loadLibrary() {

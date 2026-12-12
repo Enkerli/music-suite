@@ -23,6 +23,7 @@
     "@enkerli/midi": "*",
     "@enkerli/ui": "*",
     "@enkerli/library": "*",
+    "@enkerli/learner": "*",
     "@enkerli/webmidi": "*"
   },
   "devDependencies": {

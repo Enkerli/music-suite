@@ -18,8 +18,14 @@ $L generate funkastic.json --progression "Dm7 | G7 | Cmaj7 | A7" --seed 1 -o tak
 
 `--seed` picks a take, `--pass` moves to the next take of the same seed,
 `--morph` (0–1) says how far a pass may stray from the previous one,
-`--variation` (0–1) how much each bar may drop, borrow or nudge hits, and
+`--variation` (0–1) how much each bar may drop, borrow or nudge hits,
+`--wander` (0–1) how often it leaves the order the bars were heard in, and
 `--no-anticipate` keeps a pushed last-sixteenth hit on the current chord.
+
+A take learned from one long performance has almost one successor per bar,
+so at `--wander 0` it plays the performance back nearly in order; the
+default (0.25) leaves that order a bar in four, and the plugin's default
+(0.5) every other bar.
 
 ## How it thinks
 
@@ -76,12 +82,47 @@ Drums skip all of this.
 
 ## The plugin (DPF)
 
-[`plugins/learner-dpf`](../../plugins/learner-dpf) is this engine as a MIDI
+[`plugins/gloriarp-dpf`](../../plugins/gloriarp-dpf) (the GloriArp plugin, called Learner until 2026-12-12) is this engine as a MIDI
 plug-in, on Consort's DPF. The native side captures incoming MIDI bar by bar
 under the host's transport and loops the current take; the page runs
 `LiveSession` to learn the bars and make the takes. See its README.
 
+## In GloriArp
+
+`gloriarp.ts` turns a comping, bass or melody model into a GloriArp style
+model (`@enkerli/accompaniment`'s StyleModel): every bar it heard becomes a
+one-bar take, folded into per-slot statistics against the chord it heard
+most (bars over other chords are moved onto it, function by function).
+GloriArp then samples a fresh bar from those statistics on each pass, so
+the feel stays and the bars recombine. MIDIcurator imports Learner files
+this way, and the CLI writes the file:
+
+```sh
+$L gloriarp funkastic.json -o funkastic.style-model.json
+msuite accompany --source funkastic.style-model.json --progression "Dm7 | G7 | Cmaj7 | A7" --pass 1
+```
+
+Drum models stay models: GloriArp styles are for pitched parts.
+
+## In the suite library
+
+`library.ts` turns what Learner keeps into suite library items
+(`docs/LIBRARY_SPEC.md`), each with a name and facets to find it by:
+
+- a model: kind `style-model`, format `enkerli.learner`, the model as the
+  payload (`wrapLearnerModel`; `defaultModelName` gives "Comping 2026-12-12
+  08:54"; `uniqueName` adds " 2", " 3" so nothing is replaced);
+- a GloriArp style: kind `style-model`, format `gloriarp-style-model`, the
+  StyleModel verbatim (`wrapGloriArpStyle`);
+- a take: kind `clip`, format `learner-take`, the notes, a base64 SMF, the
+  chords and how it was made (`wrapLearnerTake`; `nextTakeName` gives "Funk
+  vamp take 1", "… take 2").
+
+A style or take can point back to its model (`fromModel` → `provenance.derivedFrom`).
+`readModelText` reads a model item or a bare model; `learnerSaveKind` says which
+of the three an item is. The plugin's role in the suite is in `docs/GLORIARP.md`.
+
 ## Privacy
 
-A model holds the gestures of the clips it heard. It is marked `localOnly`;
+A model holds the gestures of the clips it heard. It is marked `localOnly` (in the library: license `NOASSERTION`, facet `localOnly`);
 keep it next to its corpus and don't ship it with the suite.

@@ -64,6 +64,15 @@ naming a sender/target in the protocol.
   Engines: `@enkerli/melody`, `@enkerli/arrange`. Also a MIDI-effect
   plugin, `plugins/consort-dpf` (code `Arrg`, on DPF), the one plugin built in this
   repo.
+- **GloriArp** (formerly **Learner**, renamed 2026-12-12) — a glorified
+  arpeggiator: a MIDI-effect plugin (`plugins/gloriarp-dpf`, on DPF) that
+  learns a way of playing from MIDI coming in (comping, bass, melody or
+  drums) and plays new takes of it over any chords, or plays a GloriArp style.
+  Its learning engine is `@enkerli/learner`; its playing engine for styles is
+  `@enkerli/accompaniment`, which MIDIcurator's GloriArp panel also plays.
+  Its role in the suite: [GLORIARP.md](GLORIARP.md).
+- **Learner** — the earlier name of the GloriArp plugin; still the name of
+  its learning engine (`@enkerli/learner`) and of its file formats.
 - **exquisite-fingerings** — fingering builder for isomorphic grid
   instruments (Exquis / Launchpad-style). (App id: `exquisite-fingerings`.)
 - **style-gallery** — the design-system showcase (not a user tool).
@@ -137,6 +146,14 @@ Authority: [LIBRARY_SPEC.md](LIBRARY_SPEC.md).
   field.
 - **Facet** — an orthogonal axis for finding items (kind × app × key × mood
   × status…), as opposed to a folder path.
+- **Style model** — the library kind (`style-model`) for what a learner
+  keeps of a way of playing: statistics, never the clips it heard. Learner's
+  own **model** (format `enkerli.learner`) and a **GloriArp style** (format
+  `gloriarp-style-model`) are both style models.
+- **Take** — notes played once: in Twirl, a recording of what you did; in
+  Learner, what it played from a model (or the bars it heard, played again)
+  over some chords. A Learner take in the library is a `clip` item of format
+  `learner-take`.
 - **LibraryBrowser** — the shared, config-driven browse/search/filter UI
   (`@enkerli/ui` `createLibraryBrowser`) every app is meant to instantiate.
 

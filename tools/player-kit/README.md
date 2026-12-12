@@ -58,6 +58,23 @@ the media and a README with the iframe to paste, for any web host (WordPress upl
 The lab has the same buttons, so files that were never published can be packed too. From the command line:
 `--standalone out.html` and `--package DIR` (the folder and its .zip).
 
+## From the suite library
+
+The lab page (`docs/excerpts/lab.html`) also opens the suite library folder and lists the takes in it,
+newest first, with a search over the Sound, the chords and the date. Vane (Frankensax included) adds a
+take to the library each time you keep one (an item of format `vane-take` that points at the take's
+folder), and GloriArp adds its takes with their MIDI file inside.
+
+- A **GloriArp take** plays at once, through the sketch synth.
+- A **Vane take** needs its folder, since the library item only points at it: the page asks once for
+  Vane's takes folder (`Music/Vane/Takes`). In Chromium the page remembers that folder and only asks
+  next time whether it may read it again.
+
+The library folder is opened with a plain folder input, because Chromium's folder picker refuses
+`~/Library` on macOS and `%APPDATA%` on Windows, which is where the library is. Nothing is uploaded
+and nothing is written to the library. The pure part (reading items, searching, matching a take to its
+folder) is `docs/excerpts/take-library.mjs`, with its tests.
+
 ## One command per take
 
 ```bash

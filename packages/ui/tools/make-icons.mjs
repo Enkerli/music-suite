@@ -9,7 +9,8 @@
  * default design target.
  *
  * Outputs SVG sources to packages/ui/icons/. PNGs for JUCE ICON_BIG are
- * rendered by tools/render-icon.swift. Regenerate after edits here:
+ * rendered by tools/render-icon.swift on a Mac, or tools/render-icon.py
+ * (Pillow) anywhere for every icon without text. Regenerate after edits here:
  *   node packages/ui/tools/make-icons.mjs
  */
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -136,6 +137,26 @@ ${dot(800, 300, 56, ACCENT.bend)}
 ${dot(800, 442, 42, RAISED)}
 ${dot(800, 582, 42, RAISED)}
 ${dot(800, 724, 42, RAISED)}`),
+
+  // GloriArp (formerly Learner) — a glorified arpeggiator: a chord (the
+  // stacked dots) unfolds into a pattern that moves, notes of varied
+  // weight, and lands on one bright note.
+  gloriarp: tile(`
+  <line x1="256" y1="352" x2="256" y2="672" stroke="${INK}" stroke-width="26" stroke-linecap="round"/>
+  <path d="M 256 512 C 320 512 340 612 404 612 C 468 612 452 452 516 452 C 584 452 560 660 628 660 C 708 660 676 400 732 368 C 756 354 770 336 784 324"
+        fill="none" stroke="${INK}" stroke-width="26" stroke-linecap="round"/>
+${dot(256, 352, 46, RAISED)}
+${dot(256, 512, 46, RAISED)}
+${dot(256, 672, 46, RAISED)}
+${dot(404, 612, 30, RAISED)}
+${dot(516, 452, 38, RAISED)}
+${dot(628, 660, 30, RAISED)}
+${dot(796, 316, 60, ACCENT.pressure)}
+  <g stroke="${INK}" stroke-width="22" stroke-linecap="round">
+    <line x1="796" y1="192" x2="796" y2="226"/>
+    <line x1="884" y1="228" x2="860" y2="252"/>
+    <line x1="920" y1="316" x2="886" y2="316"/>
+  </g>`),
 
   // Style gallery — the palette itself.
   "style-gallery": tile(`

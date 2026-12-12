@@ -1,0 +1,96 @@
+// @vitest-environment jsdom
+// The lab page's library section, in a DOM: open a library folder, see its takes, search, play a GloriArp
+// take, and be asked for Vane's takes folder before a Vane take plays, then play it from there.
+import { describe, it, expect, beforeAll, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+const here = (p) => fileURLToPath(new URL(p, import.meta.url));
+const body = readFileSync(here("./lab.html"), "utf8").match(/<body>([\s\S]*)<\/body>/)[1].replace(/<script[\s\S]*?<\/script>/g, "");
+
+// A file as a folder input gives it: its path inside the folder picked.
+const file = (path, text, type = "") => {
+  const f = new File([text], path.split("/").pop(), { type });
+  Object.defineProperty(f, "webkitRelativePath", { value: path });
+  return f;
+};
+const pick = (input, files) => {
+  Object.defineProperty(input, "files", { value: files, configurable: true });
+  input.dispatchEvent(new Event("change"));
+};
+const settle = () => new Promise((r) => setTimeout(r, 20));
+
+const SMF = btoa(String.fromCharCode(0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 0, 0, 1, 1, 0xe0, 0x4d, 0x54, 0x72, 0x6b, 0, 0, 0, 4, 0, 0xff, 0x2f, 0));
+const item = (o) => JSON.stringify({ envelope: "enkerli-library-item", envelopeVersion: 1, kind: "clip", formatVersion: 1, provenance: { license: "NOASSERTION", generator: { app: o.app } }, ...o });
+const vaneItem = item({ id: "v1234567", format: "vane-take", app: "vane", title: "Frankensax, 2026-12-12 14:08", savedAt: "2026-12-12T19:08:32Z",
+  facets: { sound: "Frankensax", seconds: 12.3, bpm: 132, notes: 31 }, payload: { folder: "/Users/someone/Music/Vane/Takes/2026-12-12 14-08-20 Frankensax", take: { sound: "Frankensax" } } });
+const gloriItem = item({ id: "g1234567", format: "learner-take", app: "gloriarp", title: "Walking over a ii V", savedAt: "2026-12-11T10:00:00Z",
+  facets: { chords: "Dm7 | G7", bars: 2 }, payload: { smf: SMF, chords: "Dm7 | G7", bars: 2 } });
+
+describe("the Take Player's library section", () => {
+  const mount = vi.fn();
+  beforeAll(async () => {
+    document.body.innerHTML = body;
+    globalThis.VanePlayer = { mount };
+    // jsdom's File has no text(); browsers do.
+    if (!Blob.prototype.text) Blob.prototype.text = function () { return new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsText(this); }); };
+    URL.createObjectURL = vi.fn(() => `blob:${Math.random()}`);
+    URL.revokeObjectURL = vi.fn();
+    Element.prototype.scrollIntoView = vi.fn();
+    delete window.showDirectoryPicker;   // the plain folder input, as in Safari and Firefox
+    await import("./lab-library.mjs");
+  });
+  const $ = (id) => document.getElementById(id);
+  const rows = () => [...$("lib-list").querySelectorAll("button")];
+
+  it("lists the takes in the library folder, newest first, and skips other items", async () => {
+    pick($("lib-input"), [
+      file("Library/items/vane-take-1.json", vaneItem),
+      file("Library/items/gloriarp-take-1.json", gloriItem),
+      file("Library/items/prog.json", item({ id: "p1234567", kind: "progression", format: "proggenie-leadsheet", app: "proggenie", title: "ii V" })),
+      file("Library/notes.txt", "not an item"),
+    ]);
+    await settle();
+    expect(rows().map((b) => b.querySelector("b").textContent)).toEqual(["Frankensax, 2026-12-12 14:08", "Walking over a ii V"]);
+    expect($("lib-status").textContent).toBe("2 takes in Library.");
+    expect($("lib-list").hidden).toBe(false);
+  });
+
+  it("searches by Sound or chords", async () => {
+    $("lib-q").value = "g7";
+    $("lib-q").dispatchEvent(new Event("input"));
+    expect(rows()).toHaveLength(1);
+    expect($("lib-status").textContent).toBe("1 take found.");
+    $("lib-q").value = "";
+    $("lib-q").dispatchEvent(new Event("input"));
+    expect(rows()).toHaveLength(2);
+  });
+
+  it("plays a GloriArp take straight away, through the sketch synth", async () => {
+    rows()[1].click();
+    await settle();
+    expect(mount).toHaveBeenCalledTimes(1);
+    expect(mount.mock.calls[0][1]).toMatchObject({ title: "Walking over a ii V", audio: null });
+    expect(mount.mock.calls[0][1].midi).toMatch(/^blob:/);
+  });
+
+  it("asks for Vane's takes folder, then plays the take with its sound", async () => {
+    rows()[0].click();
+    await settle();
+    expect(mount).toHaveBeenCalledTimes(1);
+    expect($("takes-need").hidden).toBe(false);
+    expect($("takes-why").textContent).toContain("Music/Vane/Takes");
+    pick($("takes-input"), [
+      file("Takes/2026-12-12 14-08-20 Frankensax/take.json", "{}"),
+      file("Takes/2026-12-12 14-08-20 Frankensax/take.mid", "MThd", "audio/midi"),
+      file("Takes/2026-12-12 14-08-20 Frankensax/take.wav", "RIFF", "audio/wav"),
+      file("Takes/2026-12-01 09-00-00 Dio/take.mid", "MThd"),
+    ]);
+    await settle();
+    expect(mount).toHaveBeenCalledTimes(2);
+    expect(mount.mock.calls[1][1]).toMatchObject({ title: "Frankensax, 2026-12-12 14:08", sound: "Frankensax", seconds: 12.3, appName: "Vane", audioType: "audio/wav" });
+    expect(mount.mock.calls[1][1].audio).toMatch(/^blob:/);
+    expect($("takes-need").hidden).toBe(true);
+    expect(rows()[0].getAttribute("aria-current")).toBe("true");
+  });
+});

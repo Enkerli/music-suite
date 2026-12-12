@@ -155,6 +155,9 @@ MIDIcurator UI for style-model learning (currently CLI-only).
   `accompany --source`). MIDIcurator's import is durable (localStorage,
   alongside learned styles) and paired with `exportStyleJson` for the
   round trip; the workspace's is session-local (documented tradeoff).
+  MIDIcurator's import also takes a Learner model (bare, or the library
+  item the Learner plugin saves): `toStyleModel` in packages/learner folds
+  every bar it heard into one bar of slot statistics.
   MIDIcurator also gained `learnStyleModelFromClips` (several clips → one
   StyleModel, refusing a chord mismatch by name) and `importStyleFromJson`
   /`exportStyleJson`, and `learnStyleFromClip` now tags a polyphonic clip's

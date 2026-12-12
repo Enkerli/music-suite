@@ -8,11 +8,15 @@
  * clip browser's facet rail (so what you filter by is what gets stored).
  *
  * Facet values must be scalars (string | number | boolean) today, so the
- * per-bar chords travel as one searchable string ("C∆ | A-7 | D-7 | G7").
+ * per-bar chords travel as one searchable string, `chords`, in the spelling
+ * the whole suite stores (theory's canonicalChordText): "Cmaj7 | Am7 | Dm7 | G7",
+ * however the clip's detection or lead sheet wrote them. ProgGenie's
+ * progressions carry the same facet, so one search finds both.
  * Whether the spec should allow arrays instead is an open question the pilot
  * reports on.
  */
 import type { FacetValue } from '@enkerli/library';
+import { canonicalChordSymbol } from '@enkerli/theory';
 import type { Clip } from '../types/clip';
 import { getEffectiveBarChords } from './gesture';
 
@@ -42,7 +46,7 @@ export function clipFacets(clip: Clip): ClipFacets {
   const barChords = safeEffectiveBarChords(clip);
   if (barChords && barChords.length > 0) {
     const symbols = barChords.map((b) => b.chord?.symbol ?? 'NC');
-    f.progression = symbols.join(' | ');
+    f.chords = symbols.map(canonicalChordSymbol).join(' | ');
     f.chordCount = new Set(symbols.filter((s) => s !== 'NC')).size;
   }
 

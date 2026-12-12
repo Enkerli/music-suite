@@ -1137,6 +1137,8 @@ export default function App() {
       id: newId(), kind: "document", title, composer: (docMeta.composer || "").trim(),
       source: docMeta.source || "edited", savedAt: new Date().toISOString(),
       key: `${tonic} ${mode}`, bars: docBarCount, prog: clone(effectiveProg),
+      // Made here, not typed or imported: say so, so the library can show where it came from.
+      ...(docMeta.source === "generated" && { style: "jazz standards", engine: "proggenie", seed }),
     };
     setLibrary((list) => [entry, ...list]);
     setDocMeta((m) => ({ ...m, title, source: "saved" }));
@@ -1436,8 +1438,9 @@ export default function App() {
             </label>
             <label style={LBL}>Channels
               <select className="es-control" value={channelMode} onChange={(e) => setChannelMode(e.target.value)}
-                title="Route the voices to MIDI channels — divides the output by voice">
-                <option value="single">single (1)</option>
+                title="Route the voices to MIDI channels. The whole chord on 1 or on 16 are the two global channels of MPE; set Learner's chord channel to match (docs/SUITE_MAP.md §4)">
+                <option value="single">whole chord on 1</option>
+                <option value="chordChannel">whole chord on 16</option>
                 <option value="split">bass 1 · chords 2</option>
                 <option value="perVoice">per voice (1…)</option>
               </select>

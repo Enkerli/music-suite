@@ -5,6 +5,9 @@
  *
  *   1. CHOOSE a cell — following the learned transitions when the source had
  *      multi-bar clips, otherwise by weight (how often the gesture was heard).
+ *      `wander` (0…1) is how often it leaves the learned order for any bar it
+ *      heard: a take learned from one long performance has almost one
+ *      successor per bar, so without wandering it replays the performance.
  *   2. VARY it — `variation` (0…1) drops a few weak hits, borrows a few hits
  *      other cells played on empty steps, and loosens velocity and timing by
  *      the amounts the source itself varied. 0 replays cells as heard.
@@ -43,6 +46,8 @@ export interface GenerateOptions {
   morph?: number;
   /** How far from the cells as heard (0…1). Default 0.25. */
   variation?: number;
+  /** How often to leave the learned bar order (0…1). Default 0.25. */
+  wander?: number;
   /** Let late hits take the next chord. Default true. */
   anticipate?: boolean;
   /** Key for Roman-numeral progressions. */
@@ -80,6 +85,7 @@ export function generate(model: LearnerModel, opts: GenerateOptions = {}): Gener
   const bars = opts.bars ?? (frames.length ? Math.round(frames[frames.length - 1]!.end / barLen) : 4);
 
   const variation = clamp01(opts.variation ?? 0.25);
+  const wander = clamp01(opts.wander ?? 0.25);
   const R = morpher(opts.seed ?? 1, opts.pass ?? 0, clamp01(opts.morph ?? 0.3));
   const anticipate = opts.anticipate ?? true;
 
@@ -94,7 +100,7 @@ export function generate(model: LearnerModel, opts: GenerateOptions = {}): Gener
     // 1. Choose. Draw both numbers every bar so the stream stays aligned.
     const useTransition = R(), pickR = R();
     const row: Record<string, number> | undefined = prevCell !== null ? model.transitions[prevCell] : undefined;
-    const ci: number = row && useTransition < 0.75 ? weightedPick(row, pickR) : weightedPick(weightsOf(model), pickR);
+    const ci: number = row && useTransition < 1 - wander ? weightedPick(row, pickR) : weightedPick(weightsOf(model), pickR);
     prevCell = ci;
     const cell = model.cells[ci]!;
 
