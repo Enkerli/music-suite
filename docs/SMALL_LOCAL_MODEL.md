@@ -160,6 +160,55 @@ After hearing eight replayed chord answers to the Dio Smoothie take, some parts 
 - **Continual learning:** learning that keeps going, alongside RL, LoRA and similar methods. RLVR (reinforcement learning from verifiable rewards) may be less useful here than something more interactive and fluid.
 - **Context decides:** what you enjoy in one context wouldn't work in another. Part of that comes from the musical events just before, such as the tonal context of the previous phrase. Part comes from your mood, "because musical perception is the very definition of subjective experience."
 
+## What the chooser taught, and where the plan goes next
+
+On December 12 you spent four sessions on a page that let you mark a stretch of your Dio Smoothie take and keep a chord, a rhythm or a voicing there. This section says what that showed and how the plan changes because of it.
+
+### What four sessions showed
+
+- **What held across sessions:** you left the opening with no chord each time the option was there, and the time after your last note too. You kept open voicings with a bass note. Your rhythm choices moved from held chords toward answering in the gaps you leave.
+- **What swung:** the chord preferences changed every session. Moves by step won first, then moves by a fifth, then moves by a third were steered away from. One take with many factors can't settle a taste, and one set of weights averages contradicting sessions away.
+- **The workflow:** marking and picking was slow, and the rhythm options were too few. It also repeats Consort's own loop, where each step offers versions and your picks teach it. That is why it felt like another suite piece rather than the model.
+- **What is worth keeping:** the record each keep left behind. Where it was, which dimension, what was there, what you heard and what you kept. That record, not the page, is what the model learns from.
+
+### How the dimensions relate
+
+| Dimension | What it decides | Already in the suite | Depends on |
+|---|---|---|---|
+| Chord | What sounds | harmonize and proggen propose; harmonize's named costs and arrange's preference model learn | Your melody, the chord before, the key |
+| Rhythm and feel | How it moves | GloriArp (the learner package) keeps rhythm, push, velocity, length and strum apart from the notes | Your phrasing: notes, gaps and breaths |
+| Voicing and register | Where the notes sit | theory's voicings; the learner stores tones as roles in the chord | The chord, and where you are playing |
+| Harmonic rhythm | When chords change | Nothing yet: the chooser placed changes by hand | Your phrasing and your breath |
+| Space | Whether to play at all | Nothing yet: no chord was a choice only on the chooser | Where you are in the phrase |
+
+The dimensions share one context: where you are in the phrase, your register, how busy you are and when you breathe. So each learner can stay small, but all of them read the same context and leave the same kind of record.
+
+### Tap-to-play, the next thing to try
+
+1. **An idea is a handful of chords:** up to eight, proposed by harmonize and proggen for the key of your phrase, or taken from chords you kept. PCS Pads already has the shape: eight favourite slots, and changes that are cued and land on a beat or a bar.
+2. **You tap while you play:** each tap, or each pad, sounds the next chord or the chosen one. GloriArp's learned rhythm fills in how it moves between taps.
+3. **Playing is the teaching:** a chord you hold through a phrase counts as a keep, a quick skip to another counts as a no, and coming back to a chord counts double. Nothing to mark or fill in.
+4. **Several takes on one idea:** you play the same idea a few times. What stays put across takes becomes the profile for that idea, and what varies becomes the room the model is free to play in.
+
+### Steering, so learning can be guided over time
+
+- **Sliders set the weights directly:** for instance home to away for chords, held to busy for rhythm, close to wide for voicing, and a switch to leave the low range free. GloriArp's morph, variation and wander already work this way.
+- **A slider's pull fades:** as keeps and skips build up, the learned weights take over, unless you pin a slider where it is.
+- **Profiles rather than one taste:** each idea or mood keeps its own weights, so a stepwise session and a falling-fifths session don't cancel out.
+
+### Where to build it
+
+- **Not a new page.** The proposal is tap-to-play as a mode of GloriArp, which already follows a chord channel and loops a learned rhythm, with a chord memory shaped like PCS Pads' favourites. Consort keeps the slower loop of versions to pick from.
+- **One choice record for the whole suite:** when, which dimension, the context, what was offered, what was kept, and how strong the signal was (a pick, a hold, a skip or a slider). Consort, GloriArp, ProgGenie and any later piece write the same record, and the small local model learns from all of it.
+
+A first draft of that record is in [`packages/learner/src/choice.ts`](../packages/learner/src/choice.ts): adapters for ProgGenie likes and cuts, Consort version picks, tap-to-play holds, skips and returns, steering sliders and saved library items; `profile()` weighs each past choice by how close its context is to the one at hand, so the model adapts instead of averaging one taste; `stability()` says what stays put across takes of one idea. Saved library items count least, since a library also holds things kept without being enjoyed. Choice logs are library items of kind `choice-log`, kept local.
+
+### Next steps
+
+1. Define the choice record, in the learner package or the protocol package. (Drafted, see above.)
+2. Prototype tap-to-play: up to eight chords on pads or keys, sounded with GloriArp's rhythm, with holds and skips written as choice records.
+3. Play three takes on the Dio Smoothie idea and compare the profiles they leave.
+
 ## Open questions
 
 Eight choices shape the prototype and what follows it; the first two decide how Answer feels in the hands.
