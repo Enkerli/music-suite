@@ -11,7 +11,7 @@
  *   learnerBars    { bars: [bar] }                                bars heard since
  *   transport      { playing, bar, bpm, beat, hearing }           10 times a second
  *   fileOpened     { name, b64 }                                  after enkerliOpenFile
- *   learnerLibrary      { dir, items: [{file, id, title, savedAt, facets}] }   the suite library's Learner models
+ *   learnerLibrary      { dir, items: [{file, id, kind, format, title, savedAt, facets}] }   Learner's models, styles and takes in the suite library
  *   learnerLibrarySaved { file, ok, error? }                       after learnerLibrarySave
  *   learnerLibraryItem  { file, text | error }                     after learnerLibraryLoad
  * Page → plugin:
@@ -24,7 +24,8 @@
 import {
   LiveSession, followedProgression, clipFromSmf, takeToSmf, describeModel,
   heardPhrase, replay, MODES, defaultModelName, uniqueName, wrapLearnerModel, itemFileName, serializeItem, readModelText,
-  slugify, toStyleModel, type CapturedBar, type LearnerModel, type GenerateResult, type LiveState, type Mode, type ReplayResult,
+  slugify, toStyleModel, wrapGloriArpStyle, wrapLearnerTake, nextTakeName, learnerSaveKind, serializeModel,
+  type LearnerTake, type CapturedBar, type LearnerModel, type GenerateResult, type LiveState, type Mode, type ReplayResult,
 } from "@enkerli/learner";
 import { createSMF } from "@enkerli/midi";
 import { serializeModel as serializeStyleModel } from "@enkerli/accompaniment";
@@ -66,6 +67,8 @@ export interface UiState {
   evolve: boolean;
   /** Each mode's model's name, as saved to the library or a file. */
   names: Partial<Record<Mode, string>>;
+  /** The take's own name; blank for one made from the model's name ("… take 3"). */
+  takeName: string;
 }
 
 /** The loop lengths offered, in times round the progression. */
@@ -74,13 +77,16 @@ export const ROUNDS = [1, 2, 4, 8];
 export const DEFAULT_SETTINGS: Settings = { listening: true, playing: false, patternChannel: 0, chordChannel: 16, thru: true };
 export const DEFAULT_UI: UiState = {
   source: "learned", progression: "Dm7 | G7 | Cmaj7 | A7", follow: false, learnOver: "",
-  bars: 4, seed: 1, variation: 0.25, wander: 0.5, rounds: 4, outChannel: 0, evolve: true, names: {},
+  bars: 4, seed: 1, variation: 0.25, wander: 0.5, rounds: 4, outChannel: 0, evolve: true, names: {}, takeName: "",
 };
 
-/** A Learner model in the suite library, as the plugin lists it (no payload). */
+/** Something Learner saved in the suite library, as the plugin lists it (no payload). */
 export interface LibraryEntry {
   file: string;
   id: string;
+  /** "style-model" or "clip"; with format, says whether it's a model, a GloriArp style or a take. */
+  kind?: string;
+  format?: string;
   title: string;
   savedAt: string;
   facets?: Record<string, string | number | boolean>;
@@ -117,8 +123,10 @@ export class Controller {
   private followed = "";
   private sinceTake = 0;
   transport = { playing: false, bar: -1, bpm: 120, beat: -1, hearing: 0 };
-  /** The suite library's Learner models, newest first. */
+  /** What Learner has saved in the suite library (models, styles, takes), newest first. */
   library: LibraryEntry[] = [];
+  /** Each mode's model as last saved to the library, so saving it again unchanged writes nothing new. */
+  private savedModel: Partial<Record<Mode, { sig: string; id: string; title: string }>> = {};
   libraryDir = "";
   /** Clock for new names (the tests set it). */
   now: () => Date = () => new Date();
@@ -142,7 +150,7 @@ export class Controller {
       this.library = Array.isArray(p?.items) ? p.items : [];
       this.libraryDir = typeof p?.dir === "string" ? p.dir : "";
     } else if (id === "learnerLibrarySaved") {
-      this.message = p?.ok ? `Saved “${this.titleOf(p.file)}” to the suite library.` : `Couldn't save to the library: ${p?.error ?? "unknown error"}`;
+      this.message = p?.ok ? `Saved ${this.describeFile(p.file)} to the suite library.` : `Couldn't save to the library: ${p?.error ?? "unknown error"}`;
     } else if (id === "learnerLibraryItem") this.libraryItem(p?.file ?? "", p?.text, p?.error);
     this.onChange();
   }
@@ -155,6 +163,7 @@ export class Controller {
     if (!this.ui.names || typeof this.ui.names !== "object") this.ui.names = {};
     if (!(this.ui.wander >= 0 && this.ui.wander <= 1)) this.ui.wander = DEFAULT_UI.wander;
     if (!ROUNDS.includes(this.ui.rounds)) this.ui.rounds = DEFAULT_UI.rounds;
+    if (typeof this.ui.takeName !== "string") this.ui.takeName = "";
     const live = p?.live && typeof p.live === "object" ? p.live as Partial<LiveState> : undefined;
     try { this.session = new LiveSession(live); }
     catch { this.session = new LiveSession(); this.message = "The saved models couldn't be read; starting fresh."; }
@@ -235,8 +244,9 @@ export class Controller {
     this.onChange();
   }
 
+  /** A new take is a new thing, so it takes a name of its own again (blank: from the model's). */
   newTake(): void {
-    this.setUi({ seed: (this.ui.seed % 9999) + 1 });
+    this.setUi({ seed: (this.ui.seed % 9999) + 1, takeName: "" });
   }
 
   forget(): void {
@@ -254,19 +264,58 @@ export class Controller {
     this.host.send("enkerliOpenFile", { patterns: "*.mid *.midi *.json" });
   }
 
+  /**
+   * Saves the take as a .mid file of your choosing, and to the suite library
+   * under its name (a `clip` item with the notes, the chords and what made it).
+   */
   saveTake(): void {
+    const t = this.currentTake();
+    if (!t) return;
+    const name = this.takeName();
+    // A learned take keeps its chord markers (and channels) in the file; a replay has the notes only.
+    const bytes = t.source === "learned" && this.learned
+      ? takeToSmf(this.learned, { bpm: t.bpm, trackName: name })
+      : createSMF(t.notes.map((n) => ({ pitch: n.pitch, startTick: n.start, durationTicks: n.dur, velocity: n.vel })),
+        { bpm: t.bpm, ticksPerBeat: t.ticksPerBeat, trackName: name });
+    const smf = toBase64(bytes);
+    const fromModel = this.savedModelId();
+    const item = wrapLearnerTake({ ...t, smf }, { name, ...(fromModel ? { fromModel } : {}) });
+    item.facets = { ...item.facets, model: this.modelName() };
+    this.toLibrary(item);
+    this.host.send("enkerliSaveFile", { name: `${slugify(name)}.mid`, b64: smf });
+    // A typed name has been used; the next save of this take gets a number.
+    if (this.ui.takeName) this.setUi({ takeName: "" }, { retake: false });
+  }
+
+  /** The take now playing, in the shape the library keeps. */
+  private currentTake(): LearnerTake | null {
     const bpm = this.transport.bpm || 120;
     const mode = this.session.mode;
-    if (this.ui.source === "replay" && this.replayed) {
+    const common = {
+      mode, bpm, chords: this.playingOver(), seed: this.ui.seed,
+      variation: this.ui.variation, wander: this.ui.wander, rounds: this.ui.rounds,
+    };
+    const notes = (ns: Array<{ pitch: number; start: number; dur: number; vel: number }>) =>
+      ns.map(({ pitch, start, dur, vel }) => ({ pitch, start, dur, vel }));
+    if (this.ui.source === "replay") {
       const r = this.replayed;
-      const bytes = createSMF(r.notes.map((n) => ({ pitch: n.pitch, startTick: n.start, durationTicks: n.dur, velocity: n.vel })),
-        { bpm, ticksPerBeat: r.ticksPerBeat, trackName: `Learner ${mode} replay` });
-      this.host.send("enkerliSaveFile", { name: `learner-${mode}-replay-${this.ui.seed}.mid`, b64: toBase64(bytes) });
-      return;
+      if (!r) return null;
+      return { ...common, source: "replay", notes: notes(r.notes), ticksPerBeat: r.ticksPerBeat, bars: r.bars, meter: r.meter };
     }
-    if (!this.learned) return;
-    const bytes = takeToSmf(this.learned, { bpm, trackName: `Learner ${mode}` });
-    this.host.send("enkerliSaveFile", { name: `learner-${mode}-${this.ui.seed}.mid`, b64: toBase64(bytes) });
+    const m = this.session.model();
+    if (!this.learned || !m) return null;
+    return { ...common, source: "learned", notes: notes(this.learned.notes), ticksPerBeat: this.learned.ticksPerBeat, bars: this.learned.bars, meter: m.meter };
+  }
+
+  /** The take's name: the one typed, else the model's name and the next free number ("Funk take 3"). */
+  takeName(): string {
+    const takes = this.libraryTitles("take");
+    const typed = this.ui.takeName.trim();
+    return typed ? uniqueName(typed, takes) : nextTakeName(this.modelName(), takes, this.ui.source);
+  }
+
+  setTakeName(name: string): void {
+    this.setUi({ takeName: name.trim() }, { retake: false });
   }
 
   // ── Names and the library ────────────────────────────────────────────────
@@ -295,37 +344,36 @@ export class Controller {
 
   /**
    * Saves the current mode's model to the suite library, under its name. A
-   * name the library already has gets a number ("… 2"), so nothing is replaced.
+   * name the library already has gets a number ("… 2"), so nothing is
+   * replaced; a model saved before and unchanged since isn't written twice.
    */
   saveToLibrary(): void {
-    const m = this.session.model();
-    if (!m) return;
-    const name = uniqueName(this.modelName(), this.library.map((e) => e.title));
-    if (name !== this.modelName()) this.setName(name);
-    const item = wrapLearnerModel(m, { name });
-    this.host.send("learnerLibrarySave", { file: itemFileName(item), text: serializeItem(item) });
-    this.library = [{ file: itemFileName(item), id: item.id, title: name, savedAt: item.savedAt, ...(item.facets ? { facets: item.facets } : {}) }, ...this.library];
+    this.modelItem();
   }
 
-  /** Saves the current mode's model as a file of your choosing (a library item, so it keeps its name). */
+  /** Saves the current mode's model as a file of your choosing, and to the suite library (one item, one id). */
   saveModel(): void {
-    const m = this.session.model();
-    if (!m) return;
-    const name = this.modelName();
-    const item = wrapLearnerModel(m, { name });
-    this.host.send("enkerliSaveFile", { name: `${slugify(name)}.json`, b64: toBase64(new TextEncoder().encode(serializeItem(item))) });
+    const item = this.modelItem();
+    if (!item) return;
+    this.host.send("enkerliSaveFile", { name: `${slugify(item.title)}.json`, b64: toBase64(new TextEncoder().encode(serializeItem(item))) });
   }
 
   /**
    * The model as a GloriArp style model (`name.style-model.json`), for
-   * MIDIcurator's GloriArp or `msuite accompany --source`.
+   * MIDIcurator's GloriArp or `msuite accompany --source`; also saved to the
+   * suite library as a style, linked to the model when that is saved.
    */
   exportGloriArp(): void {
     const m = this.session.model();
     if (!m) return;
-    const name = this.modelName();
+    const modelName = this.modelName();
+    const name = uniqueName(modelName, this.libraryTitles("style"));
     try {
-      const style = toStyleModel(m, { id: slugify(name), note: `Learner model "${name}"` });
+      const style = toStyleModel(m, { id: slugify(name), note: `Learner model "${modelName}"` });
+      const fromModel = this.savedModelId();
+      const item = wrapGloriArpStyle(style, { name, ...(fromModel ? { fromModel } : {}) });
+      item.facets = { ...item.facets, model: modelName };
+      this.toLibrary(item);
       this.host.send("enkerliSaveFile", {
         name: `${slugify(name)}.style-model.json`,
         b64: toBase64(new TextEncoder().encode(serializeStyleModel(style))),
@@ -335,6 +383,55 @@ export class Controller {
       this.message = `No GloriArp style: ${(e as Error).message}.`;
     }
     this.onChange();
+  }
+
+  /**
+   * The current model as a library item, saved: written now if it changed
+   * since its last save (under a name no model in the library has), or the
+   * item it was saved as.
+   */
+  private modelItem(): ReturnType<typeof wrapLearnerModel> | null {
+    const m = this.session.model();
+    if (!m) return null;
+    const mode = this.session.mode;
+    const sig = signature(serializeModel(m));
+    const last = this.savedModel[mode];
+    if (last && last.sig === sig && last.title === this.modelName()) {
+      this.message = `“${last.title}” is already in the suite library, unchanged.`;
+      return wrapLearnerModel(m, { name: last.title, id: last.id });
+    }
+    const name = uniqueName(this.modelName(), this.libraryTitles("model"));
+    if (name !== this.modelName()) this.setName(name);
+    const item = wrapLearnerModel(m, { name });
+    this.toLibrary(item);
+    this.savedModel[mode] = { sig, id: item.id, title: name };
+    return item;
+  }
+
+  /** The library id of the current model, when it's saved there and hasn't changed since. */
+  private savedModelId(): string | undefined {
+    const m = this.session.model();
+    const last = this.savedModel[this.session.mode];
+    return m && last && last.sig === signature(serializeModel(m)) && last.title === this.modelName() ? last.id : undefined;
+  }
+
+  private toLibrary(item: ReturnType<typeof wrapLearnerModel>): void {
+    const file = itemFileName(item);
+    this.host.send("learnerLibrarySave", { file, text: serializeItem(item) });
+    this.library = [{
+      file, id: item.id, kind: item.kind, format: item.format, title: item.title, savedAt: item.savedAt,
+      ...(item.facets ? { facets: item.facets } : {}),
+    }, ...this.library];
+  }
+
+  /** The titles of one kind of save in the library. */
+  private libraryTitles(kind: "model" | "style" | "take"): string[] {
+    return this.library.filter((e) => entryKind(e) === kind).map((e) => e.title);
+  }
+
+  /** The library's Learner models, for Load. */
+  libraryModels(): LibraryEntry[] {
+    return this.library.filter((e) => entryKind(e) === "model");
   }
 
   loadFromLibrary(file: string): void {
@@ -347,6 +444,14 @@ export class Controller {
 
   private titleOf(file: string): string {
     return this.library.find((e) => e.file === file)?.title ?? file;
+  }
+
+  /** "the take “Funk take 2”", for messages. */
+  private describeFile(file: string): string {
+    const e = this.library.find((x) => x.file === file);
+    if (!e) return `“${file}”`;
+    const word = { model: "the model", style: "the GloriArp style", take: "the take" }[entryKind(e) ?? "model"];
+    return `${word} “${e.title}”`;
   }
 
   private libraryItem(file: string, text: unknown, error: unknown): void {
@@ -468,4 +573,16 @@ export function fromBase64(b64: string): Uint8Array {
   const out = new Uint8Array(s.length);
   for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
   return out;
+}
+
+/** What a library entry is; an entry without kind and format (an older plugin's listing) was a model. */
+function entryKind(e: LibraryEntry): "model" | "style" | "take" | null {
+  return e.kind === undefined && e.format === undefined ? "model" : learnerSaveKind(e);
+}
+
+/** A short fingerprint of a model's text (FNV-1a), to tell a changed model from one saved already. */
+function signature(text: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+  return `${text.length}:${(h >>> 0).toString(16)}`;
 }

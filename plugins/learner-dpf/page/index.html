@@ -70,6 +70,10 @@
     <button type="button" id="newTake">New take</button>
     <label title="A new take each time a loop's worth of new bars comes in"><input type="checkbox" id="evolve" /> Keep learning into new takes</label>
   </div>
+  <div class="row">
+    <label for="takeName">Take name</label>
+    <input type="text" id="takeName" spellcheck="false" />
+  </div>
   <div class="row muted" id="take"></div>
 </section>
 
@@ -80,8 +84,8 @@
     <button type="button" id="newName" title="A new name from the mode and the time, so the next save doesn't touch the last one">New name</button>
   </div>
   <div class="row">
-    <button type="button" id="saveLibrary" title="Keep this model in the suite library, under its name">Save to library</button>
-    <label>Library <select id="library"></select></label>
+    <button type="button" id="saveLibrary" title="Keep this model in the suite library, under its name">Save model</button>
+    <label>Library models <select id="library"></select></label>
     <button type="button" id="loadLibrary">Load</button>
   </div>
   <div class="row muted" id="libraryDir"></div>
@@ -90,11 +94,12 @@
 <section>
   <div class="row">
     <button type="button" id="open">Open .mid or model…</button>
-    <button type="button" id="saveTake">Save take (.mid)</button>
-    <button type="button" id="saveModel">Export model (.json)</button>
-    <button type="button" id="exportGloriArp" title="A GloriArp style model, for MIDIcurator's GloriArp or msuite accompany">Export for GloriArp (.json)</button>
+    <button type="button" id="saveTake" title="A .mid file, and the take in the suite library under its name">Save take (.mid)</button>
+    <button type="button" id="saveModel" title="A .json file, and the model in the suite library under its name">Export model (.json)</button>
+    <button type="button" id="exportGloriArp" title="A GloriArp style (for MIDIcurator's GloriArp or msuite accompany), also kept in the suite library">Export for GloriArp (.json)</button>
     <button type="button" id="forget">Forget this mode</button>
   </div>
+  <p class="muted">Every save also goes to the suite library, where the rest of the suite can find it.</p>
   <pre id="summary"></pre>
   <div class="row" id="message"></div>
 </section>

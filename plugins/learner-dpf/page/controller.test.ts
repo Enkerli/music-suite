@@ -154,6 +154,65 @@ describe.skipIf(!existsSync(FUNKA))("the Learner page", () => {
     expect(e.modelName()).toBe("learner-comping");
   });
 
+  it("names takes after the model, or as you type, and keeps each in the library", () => {
+    const h = fakeHost();
+    const c = new Controller(h);
+    c.receive("learnerBars", { bars });
+    c.setName("Funk vamp");
+    expect(c.takeName()).toBe("Funk vamp take 1");
+    c.saveTake();
+    const save = h.last("learnerLibrarySave");
+    const item = JSON.parse(save.text);
+    expect([item.kind, item.format, item.title]).toEqual(["clip", "learner-take", "Funk vamp take 1"]);
+    expect(item.facets).toMatchObject({ mode: "comping", source: "learned", model: "Funk vamp", localOnly: true });
+    expect(item.payload.notes.length).toBe(c.take!.notes.length);
+    expect(String.fromCharCode(...fromBase64(item.payload.smf).slice(0, 4))).toBe("MThd");
+    expect(h.last("enkerliSaveFile").name).toBe("funk-vamp-take-1.mid");
+    c.receive("learnerLibrarySaved", { file: save.file, ok: true });
+    expect(c.message).toBe("Saved the take “Funk vamp take 1” to the suite library.");
+    expect(c.takeName()).toBe("Funk vamp take 2");     // the next save never takes the same name
+
+    c.setTakeName("Ghost notes");
+    expect(c.takeName()).toBe("Ghost notes");
+    c.saveTake();
+    expect(JSON.parse(h.last("learnerLibrarySave").text).title).toBe("Ghost notes");
+    expect(h.last("enkerliSaveFile").name).toBe("ghost-notes.mid");
+    c.setTakeName("Ghost notes");
+    expect(c.takeName()).toBe("Ghost notes 2");
+    c.newTake();                                          // a new take: named after the model again
+    expect(c.ui.takeName).toBe("");
+    expect(c.libraryModels()).toEqual([]);                // takes aren't models: Load doesn't list them
+  });
+
+  it("puts every save in the library: a model once while unchanged, a style linked to it", () => {
+    const h = fakeHost();
+    const c = new Controller(h);
+    c.receive("learnerBars", { bars });
+    c.setName("Funk vamp");
+    const saves = () => h.sent.filter((m) => m.id === "learnerLibrarySave").map((m) => JSON.parse(m.payload.text));
+    c.saveToLibrary();
+    c.saveModel();                                        // unchanged: the file, but no second library item
+    expect(saves()).toHaveLength(1);
+    const model = saves()[0];
+    const file = JSON.parse(new TextDecoder().decode(fromBase64(h.last("enkerliSaveFile").b64)));
+    expect(file.id).toBe(model.id);                       // the file and the library item are one item
+    expect(c.libraryModels().map((e) => e.title)).toEqual(["Funk vamp"]);
+
+    c.exportGloriArp();
+    const style = saves()[1];
+    expect([style.kind, style.format, style.title]).toEqual(["style-model", "gloriarp-style-model", "Funk vamp"]);
+    expect(style.provenance.derivedFrom).toEqual([{ id: model.id, role: "model" }]);
+    expect(looksLikeModel(style.payload)).toBe(true);
+    c.saveTake();
+    expect(saves()[2].provenance.derivedFrom).toEqual([{ id: model.id, role: "model" }]);
+
+    // Once it has learned more, saving writes it again, under a new name.
+    c.receive("learnerBars", { bars: bars.slice(0, 2).map((b, i) => ({ ...b, serial: 500 + i, index: 500 + i })) });
+    c.saveModel();
+    expect(saves().at(-1).title).toBe("Funk vamp 2");
+    expect(c.libraryModels()).toHaveLength(2);
+  });
+
   it("keeps a model per mode, and restores the whole session", () => {
     const h = fakeHost();
     const c = new Controller(h);

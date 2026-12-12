@@ -267,9 +267,15 @@ int main()
         CHECK(shell.sent[0].second.find("\"ok\":false") != std::string::npos);
         CHECK(! fs::exists(dir / "escape.json"));
 
-        // Other kinds in the folder aren't listed as Learner models.
+        // Other apps' items in the folder aren't listed; Learner's takes and GloriArp styles are.
         { std::FILE* f = std::fopen((dir / "items" / "a-clip.json").string().c_str(), "wb");
           std::fputs(R"({"envelope":"enkerli-library-item","kind":"clip","format":"midicurator-clip","title":"x","savedAt":"2027-01-01T00:00:00Z"})", f);
+          std::fclose(f); }
+        { std::FILE* f = std::fopen((dir / "items" / "a-take.json").string().c_str(), "wb");
+          std::fputs(R"({"envelope":"enkerli-library-item","kind":"clip","format":"learner-take","title":"Comping take 1","savedAt":"2027-01-01T00:00:00Z"})", f);
+          std::fclose(f); }
+        { std::FILE* f = std::fopen((dir / "items" / "a-style.json").string().c_str(), "wb");
+          std::fputs(R"({"envelope":"enkerli-library-item","kind":"style-model","format":"gloriarp-style-model","title":"Comping","savedAt":"2027-01-02T00:00:00Z"})", f);
           std::fclose(f); }
 
         shell.sent.clear();
@@ -285,6 +291,8 @@ int main()
         core.handle("learnerLibraryList", Json::object(), shell);
         CHECK(shell.sent[0].second.find("a-clip") == std::string::npos);
         CHECK(shell.sent[0].second.find("abc12345") != std::string::npos);
+        CHECK(shell.sent[0].second.find("\"file\":\"a-take.json\",\"id\":\"\",\"kind\":\"clip\",\"format\":\"learner-take\"") != std::string::npos);
+        CHECK(shell.sent[0].second.find("\"file\":\"a-style.json\"") < shell.sent[0].second.find("a-take.json"));   // newest first
         fs::remove_all(dir);
         unsetenv("ENKERLI_LIBRARY_DIR");
     }

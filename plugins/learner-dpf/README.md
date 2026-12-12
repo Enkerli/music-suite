@@ -58,34 +58,52 @@ MIDI FX; in Bitwig and other CLAP hosts, use the CLAP.
 6. **Pass input through** decides whether you hear what goes in. The chord
    channel never goes through, so a chord track can steer without sounding.
 
-### Naming and keeping models
+### Names, and the suite library
 
-Each mode's model has a name, shown in **Model name**. A new model gets one
-from the mode and the time ("Comping 2026-12-12 08:54"); type your own, or
-press **New name** for a fresh dated one.
+Learner keeps three kinds of thing, in the suite library's own words
+(`docs/LIBRARY_SPEC.md` §4; what each is for is in `docs/LEARNER.md`):
 
-**Save to library** keeps the model in the suite library, a folder shared by
-the suite's desktop plugins (see `docs/LIBRARY_SPEC.md` §3):
+| In the plugin | In the library | What it is |
+|---|---|---|
+| model | `style-model`, format `enkerli.learner` | what Learner learned of a way of playing: bar cells and how they follow each other |
+| GloriArp style | `style-model`, format `gloriarp-style-model` | the same model folded into one bar of per-slot statistics, for GloriArp |
+| take | `clip`, format `learner-take` | notes Learner played from a model (or the bars it heard, played again) over some chords |
+
+**Names.** Each mode's model has a name, shown in **Model name**. A new model
+gets one from the mode and the time ("Comping 2026-12-12 08:54"); type your
+own, or press **New name** for a fresh dated one. A take is named after its
+model and numbered ("Funk vamp take 1", "… take 2"; a replay is "… replay 1"),
+or type a name in **Take name**. **New take** goes back to the numbered name.
+A GloriArp style takes its model's name.
+
+**Every save goes to the library.** **Save model** keeps the model there;
+**Export model (.json)**, **Export for GloriArp (.json)** and **Save take
+(.mid)** each write the file you choose *and* the same thing to the library,
+so the rest of the suite can find it. The library is a folder shared by the
+suite's desktop plugins (`docs/LIBRARY_SPEC.md` §3):
 
 - macOS: `~/Library/Application Support/Enkerli/Library/items/`
 - Linux: `$XDG_DATA_HOME/enkerli/library/items/` (else `~/.local/share/…`)
 - Windows: `%APPDATA%\Enkerli\Library\items\`
 
 (`ENKERLI_LIBRARY_DIR` points it elsewhere.) Saving never replaces anything:
-a name already in the library becomes "… 2", "… 3", and each model is its own
-file. The **Library** list shows the Learner models there, newest first;
-**Load** puts one back into its mode. To remove one, delete its file.
+a name already in the library becomes "… 2", "… 3", and each item is its own
+file. A model saved again without having learned anything since isn't written
+twice. A style or take made from a saved model points back to it
+(`provenance.derivedFrom`), and names it in its facets either way. **Library
+models** lists the models there, newest first; **Load** puts one back into
+its mode. To remove anything, delete its file.
 
-Each model is a library item of kind `style-model`, the Learner model inside
-it as is. **Export model (.json)** writes the same item anywhere you choose.
-Other apps don't read the folder yet.
+A GloriArp style (`name.style-model.json`) is every bar the model heard
+folded into one bar of statistics, which GloriArp samples afresh each pass.
+Import it in MIDIcurator's GloriArp panel (the file, or the library item), or
+play it with `msuite accompany --source`. MIDIcurator also imports Learner's
+own model files directly. Drum models stay in Learner. A take's library item
+carries its notes, a standard MIDI file of them, the chords, the seed and the
+knobs that made it.
 
-**Export for GloriArp (.json)** writes the model as a GloriArp style model
-(`name.style-model.json`): every bar it heard folded into one bar of
-statistics, which GloriArp samples afresh each pass. Import it in
-MIDIcurator's GloriArp panel, or play it with `msuite accompany --source`.
-MIDIcurator also imports Learner's own model files directly. Drum models
-stay in Learner.
+Other apps don't read the folder by themselves yet: that is the next step
+for the suite as a whole.
 
 Open a `.mid` (learned as the current mode), an exported model, or a bare
 model saved by the CLI (`msuite-learner learn … -o model.json`); save the take

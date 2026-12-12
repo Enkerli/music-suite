@@ -78,6 +78,8 @@ $("open").onclick = () => c.openDialog();
 $("saveTake").onclick = () => c.saveTake();
 $("saveModel").onclick = () => c.saveModel();
 $("exportGloriArp").onclick = () => c.exportGloriArp();
+const takeName = $<HTMLInputElement>("takeName");
+takeName.onchange = () => c.setTakeName(takeName.value);
 const modelName = $<HTMLInputElement>("modelName");
 const library = $<HTMLSelectElement>("library");
 modelName.onchange = () => c.setName(modelName.value);
@@ -151,6 +153,9 @@ function draw() {
   ($("exportGloriArp") as HTMLButtonElement).disabled = !hasModel || drums;
   set(modelName, c.ui.names[mode] ?? (hasModel ? c.modelName() : ""));
   modelName.placeholder = "named from the mode and the time when you save";
+  set(takeName, c.ui.takeName);
+  takeName.placeholder = c.take ? c.takeName() : "named after the model when you save";
+  takeName.disabled = !c.take;
   drawLibrary();
   $("take").textContent = c.take
     ? `${c.ui.source === "replay" ? "Replay" : "Take"} ${c.ui.seed}: ${c.take.notes.length} notes over ${c.take.bars} bars`
@@ -165,22 +170,23 @@ function draw() {
   $("message").textContent = c.message;
 }
 
-/** The library list: newest first, "title · mode · bars". Keeps the choice across redraws. */
+/** The library's models: newest first, "title (mode, bars)". Keeps the choice across redraws. */
 function drawLibrary() {
-  const keys = c.library.map((e) => e.file).join("\n");
+  const models = c.libraryModels();
+  const keys = models.map((e) => e.file).join("\n");
   if (library.dataset.keys !== keys) {
     const was = library.value;
     library.replaceChildren();
-    if (!c.library.length) library.add(new Option("(no models saved yet)", ""));
-    for (const e of c.library) {
+    if (!models.length) library.add(new Option("(no models saved yet)", ""));
+    for (const e of models) {
       const f = e.facets ?? {};
       const extra = [f.mode, f.bars !== undefined ? `${f.bars} bars` : ""].filter(Boolean).join(", ");
       library.add(new Option(extra ? `${e.title} (${extra})` : e.title, e.file));
     }
-    if (c.library.some((e) => e.file === was)) library.value = was;
+    if (models.some((e) => e.file === was)) library.value = was;
     library.dataset.keys = keys;
   }
-  ($("loadLibrary") as HTMLButtonElement).disabled = !c.library.length;
+  ($("loadLibrary") as HTMLButtonElement).disabled = !models.length;
   $("libraryDir").textContent = c.libraryDir ? `Suite library: ${c.libraryDir}` : "";
 }
 

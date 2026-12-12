@@ -185,8 +185,9 @@ public:
     }
 
     /**
-     * The Learner models in the suite library folder, newest first: each
-     * item's file, id, title, savedAt and facets, without its payload.
+     * What Learner has saved in the suite library folder, newest first: its
+     * models, GloriArp styles and takes. Each item's file, id, kind, format,
+     * title, savedAt and facets, without its payload.
      */
     static std::string libraryListing()
     {
@@ -199,12 +200,13 @@ public:
                 continue;
             bool ok = false;
             const Json item = Json::parse(text.data(), text.size(), &ok);
-            if (! ok || item.text("envelope") != "enkerli-library-item"
-                || item.text("kind") != "style-model" || item.text("format") != "enkerli.learner")
+            if (! ok || item.text("envelope") != "enkerli-library-item" || ! isLearnerSave(item))
                 continue;
             Json e = Json::object();
             e.set("file", Json::string(file));
             e.set("id", Json::string(item.text("id")));
+            e.set("kind", Json::string(item.text("kind")));
+            e.set("format", Json::string(item.text("format")));
             e.set("title", Json::string(item.text("title", file)));
             e.set("savedAt", Json::string(item.text("savedAt")));
             e.set("facets", item.get("facets"));
@@ -218,6 +220,14 @@ public:
         o.set("dir", Json::string(enkerli::suitelib::libraryDir().string()));
         o.set("items", std::move(list));
         return o.dump();
+    }
+
+    /** A model, a GloriArp style or a take, as Learner writes them (packages/learner/src/library.ts). */
+    static bool isLearnerSave(const Json& item)
+    {
+        const std::string kind = item.text("kind"), format = item.text("format");
+        return (kind == "style-model" && (format == "enkerli.learner" || format == "gloriarp-style-model"))
+            || (kind == "clip" && format == "learner-take");
     }
 
     /** "enkerli {"id":…, "payload":…}", as the page's DPF backend posts it. */
