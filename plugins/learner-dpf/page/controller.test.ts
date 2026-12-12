@@ -53,6 +53,69 @@ describe.skipIf(!existsSync(FUNKA))("the Learner page", () => {
     expect(clips()).toBe(2);                              // the 4th: a new take
   });
 
+  it("names a model from the mode and the time, and New name makes another", () => {
+    const h = fakeHost();
+    const c = new Controller(h);
+    c.now = () => new Date(2026, 11, 12, 8, 54);
+    c.receive("learnerBars", { bars });
+    expect(c.modelName()).toBe("Comping 2026-12-12 08:54");
+    c.now = () => new Date(2026, 11, 12, 9, 3);
+    c.newName();
+    expect(c.modelName()).toBe("Comping 2026-12-12 09:03");
+    expect(h.last("learnerUi").names.comping).toBe("Comping 2026-12-12 09:03");   // kept with the session
+    c.setName("  Funkastic comping ");
+    expect(c.modelName()).toBe("Funkastic comping");
+    c.setMode("bass");
+    expect(c.ui.names.comping).toBe("Funkastic comping");            // each mode keeps its own
+  });
+
+  it("saves to the suite library under its name, never over another of the same name", () => {
+    const h = fakeHost();
+    const c = new Controller(h);
+    c.receive("learnerBars", { bars });
+    c.setName("Funkastic comping");
+    c.receive("learnerLibrary", { dir: "/lib", items: [{ file: "funkastic-comping-aaaa1111.json", id: "aaaa1111", title: "Funkastic comping", savedAt: "2026-12-12T13:00:00Z" }] });
+    c.saveToLibrary();
+    const save = h.last("learnerLibrarySave");
+    const item = JSON.parse(save.text);
+    expect(item.title).toBe("Funkastic comping 2");
+    expect(c.modelName()).toBe("Funkastic comping 2");
+    expect(item.kind).toBe("style-model");
+    expect(item.app).toBe("learner");
+    expect(item.facets).toMatchObject({ mode: "comping", localOnly: true });
+    expect(item.payload.kind).toBe("enkerli.learner");
+    expect(save.file).toMatch(/^funkastic-comping-2-[A-Za-z0-9]{1,8}\.json$/);
+    c.receive("learnerLibrarySaved", { file: save.file, ok: true });
+    expect(c.message).toContain("Funkastic comping 2");
+
+    // Loading it back, as a fresh page would.
+    const d = new Controller(fakeHost());
+    d.receive("learnerLibraryItem", { file: save.file, text: save.text });
+    expect(d.session.model()?.cells.length).toBe(c.session.model()?.cells.length);
+    expect(d.modelName()).toBe("Funkastic comping 2");
+    expect(d.message).toContain("Loaded");
+  });
+
+  it("exports a model as a named library item, and opens both kinds of file", () => {
+    const h = fakeHost();
+    const c = new Controller(h);
+    c.receive("learnerBars", { bars });
+    c.setName("Funk vamp");
+    c.saveModel();
+    const f = h.last("enkerliSaveFile");
+    expect(f.name).toBe("funk-vamp.json");
+    const text = new TextDecoder().decode(fromBase64(f.b64));
+    const d = new Controller(fakeHost());
+    d.receive("fileOpened", { name: "whatever.json", b64: f.b64 });
+    expect(d.modelName()).toBe("Funk vamp");
+    // A bare model, as Learner saved them before: named after its file.
+    const bare = JSON.stringify(JSON.parse(text).payload);
+    const e = new Controller(fakeHost());
+    e.receive("fileOpened", { name: "learner-comping.json", b64: toBase64(new TextEncoder().encode(bare)) });
+    expect(e.session.model()).not.toBeNull();
+    expect(e.modelName()).toBe("learner-comping");
+  });
+
   it("keeps a model per mode, and restores the whole session", () => {
     const h = fakeHost();
     const c = new Controller(h);
@@ -99,7 +162,9 @@ describe.skipIf(!existsSync(FUNKA))("the Learner page", () => {
     expect(String.fromCharCode(...fromBase64(take.b64).slice(0, 4))).toBe("MThd");
     c.saveModel();
     const model = h.last("enkerliSaveFile");
-    expect(JSON.parse(new TextDecoder().decode(fromBase64(model.b64))).mode).toBe("comping");
+    const saved = JSON.parse(new TextDecoder().decode(fromBase64(model.b64)));
+    expect(saved.kind).toBe("style-model");          // a library item, the model inside
+    expect(saved.payload.mode).toBe("comping");
   });
 });
 

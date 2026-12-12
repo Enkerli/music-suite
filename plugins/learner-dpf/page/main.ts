@@ -73,6 +73,13 @@ $("newTake").onclick = () => c.newTake();
 $("open").onclick = () => c.openDialog();
 $("saveTake").onclick = () => c.saveTake();
 $("saveModel").onclick = () => c.saveModel();
+const modelName = $<HTMLInputElement>("modelName");
+const library = $<HTMLSelectElement>("library");
+modelName.onchange = () => c.setName(modelName.value);
+$("newName").onclick = () => c.newName();
+$("saveLibrary").onclick = () => c.saveToLibrary();
+$("loadLibrary").onclick = () => c.loadFromLibrary(library.value);
+library.onfocus = () => c.refreshLibrary();
 $("forget").onclick = () => {
   if (confirm(`Forget everything learned as ${LABEL[c.session.mode].toLowerCase()}?`)) c.forget();
 };
@@ -108,7 +115,11 @@ function draw() {
   $("over").textContent = drums ? "" : `Playing over: ${c.playingOver()}`;
   $("summary").textContent = c.summary();
   for (const id of ["saveTake", "newTake"]) ($(id) as HTMLButtonElement).disabled = !c.take;
-  ($("saveModel") as HTMLButtonElement).disabled = !c.session.model();
+  const hasModel = !!c.session.model();
+  for (const id of ["saveModel", "saveLibrary"]) ($(id) as HTMLButtonElement).disabled = !hasModel;
+  set(modelName, c.ui.names[mode] ?? (hasModel ? c.modelName() : ""));
+  modelName.placeholder = "named from the mode and the time when you save";
+  drawLibrary();
   $("take").textContent = c.take
     ? `${c.ui.source === "replay" ? "Replay" : "Take"} ${c.ui.seed}: ${c.take.notes.length} notes over ${c.take.bars} bars.`
     : "No take yet.";
@@ -119,6 +130,25 @@ function draw() {
     ? `Bar ${t.bar + 1} · ${Math.round(t.bpm)} bpm${hearing ? " · hearing notes" : ""}`
     : "The host is stopped.";
   $("message").textContent = c.message;
+}
+
+/** The library list: newest first, "title · mode · bars". Keeps the choice across redraws. */
+function drawLibrary() {
+  const keys = c.library.map((e) => e.file).join("\n");
+  if (library.dataset.keys !== keys) {
+    const was = library.value;
+    library.replaceChildren();
+    if (!c.library.length) library.add(new Option("(no models saved yet)", ""));
+    for (const e of c.library) {
+      const f = e.facets ?? {};
+      const extra = [f.mode, f.bars !== undefined ? `${f.bars} bars` : ""].filter(Boolean).join(", ");
+      library.add(new Option(extra ? `${e.title} (${extra})` : e.title, e.file));
+    }
+    if (c.library.some((e) => e.file === was)) library.value = was;
+    library.dataset.keys = keys;
+  }
+  ($("loadLibrary") as HTMLButtonElement).disabled = !c.library.length;
+  $("libraryDir").textContent = c.libraryDir ? `Suite library: ${c.libraryDir}` : "";
 }
 
 c.onChange = draw;

@@ -1,0 +1,139 @@
+/*
+ * The suite library folder, on disk (docs/LIBRARY_SPEC.md §3, "Desktop
+ * plugins"). Every plugin of the suite shares one folder:
+ *
+ *   macOS    ~/Library/Application Support/Enkerli/Library
+ *   Linux    $XDG_DATA_HOME/enkerli/library, else ~/.local/share/enkerli/library
+ *   Windows  %APPDATA%\Enkerli\Library
+ *
+ * (ENKERLI_LIBRARY_DIR, when set, wins: the tests use it, and so can anyone
+ * who keeps the library somewhere else.)
+ *
+ * Items live one per file in items/, each a library envelope with its payload
+ * inline. One file per item means two plugins saving at the same moment can't
+ * overwrite each other, and a save never replaces an item: a file that already
+ * exists is refused. The page picks the file name (name + start of the id).
+ *
+ * No real-time use: the page's messages arrive on the UI or message thread.
+ */
+#ifndef ENKERLI_SUITE_LIBRARY_HPP_INCLUDED
+#define ENKERLI_SUITE_LIBRARY_HPP_INCLUDED
+
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <string>
+#include <system_error>
+#include <vector>
+
+namespace enkerli {
+namespace suitelib {
+
+namespace fs = std::filesystem;
+
+inline std::string env(const char* name)
+{
+    const char* v = std::getenv(name);
+    return v != nullptr ? std::string(v) : std::string();
+}
+
+/** The library folder (it may not exist yet). Empty when no home can be found. */
+inline fs::path libraryDir()
+{
+    const std::string over = env("ENKERLI_LIBRARY_DIR");
+    if (! over.empty())
+        return fs::path(over);
+#if defined(_WIN32)
+    const std::string appdata = env("APPDATA");
+    return appdata.empty() ? fs::path() : fs::path(appdata) / "Enkerli" / "Library";
+#elif defined(__APPLE__)
+    const std::string home = env("HOME");
+    return home.empty() ? fs::path() : fs::path(home) / "Library" / "Application Support" / "Enkerli" / "Library";
+#else
+    const std::string xdg = env("XDG_DATA_HOME");
+    if (! xdg.empty() && fs::path(xdg).is_absolute())
+        return fs::path(xdg) / "enkerli" / "library";
+    const std::string home = env("HOME");
+    return home.empty() ? fs::path() : fs::path(home) / ".local" / "share" / "enkerli" / "library";
+#endif
+}
+
+inline fs::path itemsDir() { const fs::path d = libraryDir(); return d.empty() ? d : d / "items"; }
+
+/** A plain file name the page may use: letters, digits, '.', '-', '_', ending in .json, no leading dot. */
+inline bool safeFileName(const std::string& name)
+{
+    if (name.size() < 6 || name.size() > 120 || name[0] == '.')
+        return false;
+    if (name.compare(name.size() - 5, 5, ".json") != 0)
+        return false;
+    for (char c : name)
+        if (! ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' || c == '-' || c == '_'))
+            return false;
+    return name.find("..") == std::string::npos;
+}
+
+/** The .json files in items/, sorted by name. Empty when the folder isn't there. */
+inline std::vector<std::string> listItemFiles()
+{
+    std::vector<std::string> out;
+    const fs::path dir = itemsDir();
+    std::error_code ec;
+    if (dir.empty() || ! fs::is_directory(dir, ec))
+        return out;
+    for (fs::directory_iterator it(dir, ec), end; ! ec && it != end; it.increment(ec))
+    {
+        const std::string name = it->path().filename().string();
+        if (safeFileName(name) && it->is_regular_file(ec))
+            out.push_back(name);
+    }
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
+inline bool readItem(const std::string& name, std::string& text, std::string& error)
+{
+    if (! safeFileName(name)) { error = "not a library file name"; return false; }
+    const fs::path path = itemsDir() / name;
+    std::FILE* f = std::fopen(path.string().c_str(), "rb");
+    if (f == nullptr) { error = "couldn't open " + path.string(); return false; }
+    text.clear();
+    char buf[16384];
+    size_t n;
+    while ((n = std::fread(buf, 1, sizeof buf, f)) > 0)
+        text.append(buf, n);
+    const bool ok = ! std::ferror(f);
+    std::fclose(f);
+    if (! ok) error = "couldn't read " + path.string();
+    return ok;
+}
+
+/** Writes a new item file. Never replaces one: an existing name is an error. */
+inline bool writeNewItem(const std::string& name, const std::string& text, std::string& error)
+{
+    if (! safeFileName(name)) { error = "not a library file name"; return false; }
+    const fs::path dir = itemsDir();
+    if (dir.empty()) { error = "no home folder to keep the library in"; return false; }
+    std::error_code ec;
+    fs::create_directories(dir, ec);
+    if (! fs::is_directory(dir, ec)) { error = "couldn't make " + dir.string(); return false; }
+    const fs::path path = dir / name;
+    if (fs::exists(path, ec)) { error = "the library already has " + name; return false; }
+    std::FILE* f = std::fopen(path.string().c_str(), "wbx"); // x: fail if it appeared meanwhile
+    if (f == nullptr) { error = "couldn't write " + path.string(); return false; }
+    const bool ok = std::fwrite(text.data(), 1, text.size(), f) == text.size();
+    const bool closed = std::fclose(f) == 0;
+    if (! ok || ! closed)
+    {
+        fs::remove(path, ec);
+        error = "couldn't write " + path.string();
+        return false;
+    }
+    return true;
+}
+
+} // namespace suitelib
+} // namespace enkerli
+
+#endif

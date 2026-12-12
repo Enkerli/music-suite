@@ -29,6 +29,7 @@
 
 #include "../../consort-dpf/core/ClipScheduler.hpp"
 #include "../../consort-dpf/core/Json.hpp"
+#include "SuiteLibrary.hpp"
 
 #include <algorithm>
 #include <array>
@@ -155,7 +156,68 @@ public:
             return true;
         }
         if (id == "enkerliOpenFile") { shell.openFile(p.text("patterns", "*")); return true; }
+        if (id == "learnerLibraryList") { shell.emit("learnerLibrary", libraryListing()); return true; }
+        if (id == "learnerLibraryLoad")
+        {
+            const std::string file = p.text("file");
+            std::string text, error;
+            Json o = Json::object();
+            o.set("file", Json::string(file));
+            if (enkerli::suitelib::readItem(file, text, error)) o.set("text", Json::string(text));
+            else o.set("error", Json::string(error));
+            shell.emit("learnerLibraryItem", o.dump());
+            return true;
+        }
+        if (id == "learnerLibrarySave")
+        {
+            const std::string file = p.text("file");
+            std::string error;
+            const bool ok = enkerli::suitelib::writeNewItem(file, p.text("text"), error);
+            Json o = Json::object();
+            o.set("file", Json::string(file));
+            o.set("ok", Json::boolean(ok));
+            if (! ok) o.set("error", Json::string(error));
+            shell.emit("learnerLibrarySaved", o.dump());
+            shell.emit("learnerLibrary", libraryListing());
+            return true;
+        }
         return false;
+    }
+
+    /**
+     * The Learner models in the suite library folder, newest first: each
+     * item's file, id, title, savedAt and facets, without its payload.
+     */
+    static std::string libraryListing()
+    {
+        struct Entry { std::string savedAt; Json summary; };
+        std::vector<Entry> entries;
+        for (const std::string& file : enkerli::suitelib::listItemFiles())
+        {
+            std::string text, error;
+            if (! enkerli::suitelib::readItem(file, text, error))
+                continue;
+            bool ok = false;
+            const Json item = Json::parse(text.data(), text.size(), &ok);
+            if (! ok || item.text("envelope") != "enkerli-library-item"
+                || item.text("kind") != "style-model" || item.text("format") != "enkerli.learner")
+                continue;
+            Json e = Json::object();
+            e.set("file", Json::string(file));
+            e.set("id", Json::string(item.text("id")));
+            e.set("title", Json::string(item.text("title", file)));
+            e.set("savedAt", Json::string(item.text("savedAt")));
+            e.set("facets", item.get("facets"));
+            entries.push_back({ item.text("savedAt"), std::move(e) });
+        }
+        std::stable_sort(entries.begin(), entries.end(), [](const Entry& a, const Entry& b) { return a.savedAt > b.savedAt; });
+        Json list = Json::array();
+        for (Entry& e : entries)
+            list.push(std::move(e.summary));
+        Json o = Json::object();
+        o.set("dir", Json::string(enkerli::suitelib::libraryDir().string()));
+        o.set("items", std::move(list));
+        return o.dump();
     }
 
     /** "enkerli {"id":…, "payload":…}", as the page's DPF backend posts it. */

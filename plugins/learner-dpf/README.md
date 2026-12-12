@@ -52,10 +52,32 @@ MIDI FX; in Bitwig and other CLAP hosts, use the CLAP.
 6. **Pass input through** decides whether you hear what goes in. The chord
    channel never goes through, so a chord track can steer without sounding.
 
-Open a `.mid` (learned as the current mode) or a model saved by the CLI
-(`msuite-learner learn … -o model.json`); save the take as `.mid`, or the
-model as `.json`. Everything stays on your computer: the models are in the
-host's session and in files you save, nowhere else.
+### Naming and keeping models
+
+Each mode's model has a name, shown in **Model name**. A new model gets one
+from the mode and the time ("Comping 2026-12-12 08:54"); type your own, or
+press **New name** for a fresh dated one.
+
+**Save to library** keeps the model in the suite library, a folder shared by
+the suite's desktop plugins (see `docs/LIBRARY_SPEC.md` §3):
+
+- macOS: `~/Library/Application Support/Enkerli/Library/items/`
+- Linux: `$XDG_DATA_HOME/enkerli/library/items/` (else `~/.local/share/…`)
+- Windows: `%APPDATA%\Enkerli\Library\items\`
+
+(`ENKERLI_LIBRARY_DIR` points it elsewhere.) Saving never replaces anything:
+a name already in the library becomes "… 2", "… 3", and each model is its own
+file. The **Library** list shows the Learner models there, newest first;
+**Load** puts one back into its mode. To remove one, delete its file.
+
+Each model is a library item of kind `style-model`, the Learner model inside
+it as is. **Export model (.json)** writes the same item anywhere you choose.
+Other apps don't read the folder yet.
+
+Open a `.mid` (learned as the current mode), an exported model, or a bare
+model saved by the CLI (`msuite-learner learn … -o model.json`); save the take
+as `.mid`. Everything stays on your computer: the models are in the host's
+session, the library folder and files you save, nowhere else.
 
 ## How it's built
 
@@ -85,6 +107,10 @@ host MIDI ──► core (C++)                         page (TypeScript, web vie
   `main.ts` (the controls). `make page` (or `node WebUI/build.mjs`) builds the
   packages, then bundles the page into one `WebUI/index.html` as a classic
   script, which the bundles carry and which is committed, like Consort's.
+- `core/SuiteLibrary.hpp`: the suite library folder. The page asks the core
+  to list, load and save items (`learnerLibraryList`, `learnerLibraryLoad`,
+  `learnerLibrarySave`); the core writes a new file each time, refusing a
+  name that exists or one that could leave `items/`.
 - One state key, `session`:
   `{"v":1,"settings":…,"ui":…,"live":{mode,models},"pending":[bars],"clip":…}`.
 

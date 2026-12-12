@@ -6,6 +6,7 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <thread>
 
 using namespace learner;
@@ -226,6 +227,66 @@ int main()
         h2.run(again, 4.5, { on(0.0, 1, 62), off(1.0, 1, 62) });
         const auto bars = again.pendingBars();
         CHECK(bars.size() == 2 && bars[1].serial > bars[0].serial);
+    }
+
+    // The suite library folder: list, save (never over an existing file), load.
+    {
+        namespace fs = std::filesystem;
+        const fs::path dir = fs::temp_directory_path() / ("learner-lib-test-" + std::to_string((long) std::rand()));
+        fs::remove_all(dir);
+        setenv("ENKERLI_LIBRARY_DIR", dir.string().c_str(), 1);
+        LearnerCore core;
+        NullShell shell;
+        CHECK(core.handle("learnerLibraryList", Json::object(), shell));
+        CHECK(shell.sent.size() == 1 && shell.sent[0].first == "learnerLibrary");
+        CHECK(shell.sent[0].second.find("\"items\":[]") != std::string::npos);   // no folder yet: an empty list
+
+        const std::string item = R"({"envelope":"enkerli-library-item","envelopeVersion":1,"id":"abc12345-x","kind":"style-model",)"
+                                 R"("format":"enkerli.learner","formatVersion":1,"title":"Comping 2026-12-12 08:54","app":"learner",)"
+                                 R"("savedAt":"2026-12-12T13:54:00Z","provenance":{"license":"NOASSERTION"},"facets":{"mode":"comping"},"payload":{"kind":"enkerli.learner"}})";
+        Json save = Json::object();
+        save.set("file", Json::string("comping-2026-12-12-08-54-abc12345.json"));
+        save.set("text", Json::string(item));
+        shell.sent.clear();
+        core.handle("learnerLibrarySave", save, shell);
+        CHECK(shell.sent.size() == 2 && shell.sent[0].first == "learnerLibrarySaved" && shell.sent[1].first == "learnerLibrary");
+        CHECK(shell.sent[0].second.find("\"ok\":true") != std::string::npos);
+        CHECK(shell.sent[1].second.find("\"title\":\"Comping 2026-12-12 08:54\"") != std::string::npos);
+        CHECK(shell.sent[1].second.find("\"payload\"") == std::string::npos);    // the listing leaves the model out
+        CHECK(fs::exists(dir / "items" / "comping-2026-12-12-08-54-abc12345.json"));
+
+        // The same file again is refused, and the first one is untouched.
+        shell.sent.clear();
+        save.set("text", Json::string("{}"));
+        core.handle("learnerLibrarySave", save, shell);
+        CHECK(shell.sent[0].second.find("\"ok\":false") != std::string::npos);
+        // A path out of the folder is refused too.
+        shell.sent.clear();
+        save.set("file", Json::string("../escape.json"));
+        core.handle("learnerLibrarySave", save, shell);
+        CHECK(shell.sent[0].second.find("\"ok\":false") != std::string::npos);
+        CHECK(! fs::exists(dir / "escape.json"));
+
+        // Other kinds in the folder aren't listed as Learner models.
+        { std::FILE* f = std::fopen((dir / "items" / "a-clip.json").string().c_str(), "wb");
+          std::fputs(R"({"envelope":"enkerli-library-item","kind":"clip","format":"midicurator-clip","title":"x","savedAt":"2027-01-01T00:00:00Z"})", f);
+          std::fclose(f); }
+
+        shell.sent.clear();
+        Json load = Json::object();
+        load.set("file", Json::string("comping-2026-12-12-08-54-abc12345.json"));
+        core.handle("learnerLibraryLoad", load, shell);
+        CHECK(shell.sent.size() == 1 && shell.sent[0].first == "learnerLibraryItem");
+        bool ok = false;
+        const Json got = Json::parse(shell.sent[0].second.data(), shell.sent[0].second.size(), &ok);
+        CHECK(ok && got.text("text") == item);
+
+        shell.sent.clear();
+        core.handle("learnerLibraryList", Json::object(), shell);
+        CHECK(shell.sent[0].second.find("a-clip") == std::string::npos);
+        CHECK(shell.sent[0].second.find("abc12345") != std::string::npos);
+        fs::remove_all(dir);
+        unsetenv("ENKERLI_LIBRARY_DIR");
     }
 
     if (failures == 0)

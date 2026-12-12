@@ -71,11 +71,25 @@
   <div class="row muted" id="take"></div>
 </section>
 
+<section id="model">
+  <div class="row">
+    <label for="modelName">Model name</label>
+    <input type="text" id="modelName" spellcheck="false" />
+    <button type="button" id="newName" title="A new name from the mode and the time, so the next save doesn't touch the last one">New name</button>
+  </div>
+  <div class="row">
+    <button type="button" id="saveLibrary" title="Keep this model in the suite library, under its name">Save to library</button>
+    <label>Library <select id="library"></select></label>
+    <button type="button" id="loadLibrary">Load</button>
+  </div>
+  <div class="row muted" id="libraryDir"></div>
+</section>
+
 <section>
   <div class="row">
     <button type="button" id="open">Open .mid or model…</button>
     <button type="button" id="saveTake">Save take (.mid)</button>
-    <button type="button" id="saveModel">Save model</button>
+    <button type="button" id="saveModel">Export model (.json)</button>
     <button type="button" id="forget">Forget this mode</button>
   </div>
   <pre id="summary"></pre>
