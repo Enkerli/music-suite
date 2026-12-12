@@ -90,7 +90,31 @@ $("forget").onclick = () => {
 };
 
 /** Don't overwrite a field the user is typing in. */
-const set = (el: HTMLInputElement | HTMLSelectElement, v: string) => { if (document.activeElement !== el) el.value = v; };
+/*
+ * A control in use keeps what you're doing with it. The page redraws many
+ * times a second while the host plays (each transport message), and WebKit
+ * on the Mac doesn't focus a slider or a menu you're dragging or opening, so
+ * a focus check alone let the redraw put the slider back under your mouse.
+ * A control counts as in use from the moment you press or type in it until
+ * its change lands (or you let go and nothing changed).
+ */
+const inUse = new Set<Element>();
+for (const el of document.querySelectorAll("input, select")) {
+  el.addEventListener("pointerdown", () => inUse.add(el));
+  el.addEventListener("mousedown", () => inUse.add(el));
+  el.addEventListener("input", () => inUse.add(el));
+  el.addEventListener("change", () => inUse.delete(el));
+  el.addEventListener("blur", () => inUse.delete(el));
+}
+const letGo = () => setTimeout(() => {
+  for (const el of [...inUse]) if (document.activeElement !== el && !(el instanceof HTMLSelectElement)) inUse.delete(el);
+}, 0);
+window.addEventListener("pointerup", letGo);
+window.addEventListener("mouseup", letGo);
+
+const set = (el: HTMLInputElement | HTMLSelectElement, v: string) => {
+  if (document.activeElement !== el && !inUse.has(el)) el.value = v;
+};
 
 function draw() {
   const mode = c.session.mode;

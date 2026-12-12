@@ -223,6 +223,23 @@ describe.skipIf(!existsSync(WEBUI))("the built page", () => {
     expect((doc.getElementById("bars") as HTMLSelectElement).value).toBe("8");
     (doc.querySelector('#modes button[data-mode="drums"]') as HTMLButtonElement).click();
     expect((doc.getElementById("harmony") as HTMLElement).hidden).toBe(true);
+
+    // Dragging a slider while the host plays: redraws (one per transport
+    // message) leave it where the hand is, and the change sticks.
+    const variation = doc.getElementById("variation") as HTMLInputElement;
+    const receive = (dom.window as any).__ENKERLI__.receive;
+    variation.dispatchEvent(new dom.window.Event("mousedown"));
+    variation.value = "0.8";
+    variation.dispatchEvent(new dom.window.Event("input"));
+    receive("transport", { playing: true, bar: 3, bpm: 100 });
+    expect(variation.value).toBe("0.8");
+    variation.dispatchEvent(new dom.window.Event("change"));
+    dom.window.dispatchEvent(new dom.window.Event("mouseup"));
+    await new Promise((r) => setTimeout(r, 5));
+    receive("transport", { playing: true, bar: 4, bpm: 100 });
+    expect(variation.value).toBe("0.8");
+    const ui = posted.map((s) => JSON.parse(s.slice("enkerli ".length))).filter((m) => m.id === "learnerUi").pop();
+    expect(ui.payload.variation).toBe(0.8);
     dom.window.close();
   });
 });
