@@ -92,6 +92,8 @@ export interface ReplayOptions {
   pocket?: number;
   /** 0..1, how much of the variety re-rolls on each pass. */
   morph?: number;
+  /** Times round the progression in one loop, each the next pass (1–16). Default 1. */
+  rounds?: number;
   /** Output channel 1–16. Default: 10 for drums, 1 otherwise. */
   channel?: number;
 }
@@ -140,21 +142,31 @@ export function replay(heard: HeardPhrase, mode: Mode, opts: ReplayOptions = {})
   let low = Math.min(...pitches) - 2;
   let high = Math.max(...pitches) + 2;
   if (high - low < 14) { const mid = Math.round((low + high) / 2); low = mid - 7; high = mid + 7; }
-  const out = groove(source, {
-    progression: opts.progression,
-    ...(opts.bars !== undefined ? { bars: opts.bars } : {}),
-    seed: opts.seed ?? 1,
-    pass: opts.pass ?? 0,
-    range: { low: Math.max(0, low), high: Math.min(127, high) },
-    ...(opts.variety !== undefined ? { variety: opts.variety } : {}),
-    ...(opts.pocket !== undefined ? { pocket: opts.pocket } : {}),
-    ...(opts.morph !== undefined ? { morph: opts.morph } : {}),
-    traceLevel: "summary",
-  });
-  const totalTicks = out.frames[out.frames.length - 1]!.end;
-  const bars = Math.max(1, Math.round(totalTicks / barTicks(tpb, meter)));
-  const notes: Note[] = out.phrase.events
-    .filter((e) => e.note !== undefined && e.onset < totalTicks)
-    .map((e) => ({ pitch: e.note!, start: e.onset, dur: Math.max(1, Math.min(e.duration, totalTicks - e.onset)), vel: e.velocity }));
-  return { loop: toLoop(notes, bars), notes, bars, meter, ticksPerBeat: tpb, notices: out.notices };
+  // Each round is GloriArp's next pass over the same source, laid end to end.
+  const rounds = Math.max(1, Math.min(16, Math.round(opts.rounds ?? 1)));
+  const notes: Note[] = [];
+  const notices = new Set<string>();
+  let offset = 0, bars = 0;
+  for (let r = 0; r < rounds; r++) {
+    const out = groove(source, {
+      progression: opts.progression,
+      ...(opts.bars !== undefined ? { bars: opts.bars } : {}),
+      seed: opts.seed ?? 1,
+      pass: (opts.pass ?? 0) + r,
+      range: { low: Math.max(0, low), high: Math.min(127, high) },
+      ...(opts.variety !== undefined ? { variety: opts.variety } : {}),
+      ...(opts.pocket !== undefined ? { pocket: opts.pocket } : {}),
+      ...(opts.morph !== undefined ? { morph: opts.morph } : {}),
+      traceLevel: "summary",
+    });
+    const totalTicks = out.frames[out.frames.length - 1]!.end;
+    for (const e of out.phrase.events) {
+      if (e.note === undefined || e.onset >= totalTicks) continue;
+      notes.push({ pitch: e.note, start: offset + e.onset, dur: Math.max(1, Math.min(e.duration, totalTicks - e.onset)), vel: e.velocity });
+    }
+    out.notices.forEach((n) => notices.add(n));
+    offset += totalTicks;
+    bars += Math.max(1, Math.round(totalTicks / barTicks(tpb, meter)));
+  }
+  return { loop: toLoop(notes, bars), notes, bars, meter, ticksPerBeat: tpb, notices: [...notices] };
 }

@@ -7,8 +7,13 @@
  *            [--grid 2|3|4|6] [--meter 4/4] [--id name]
  *   generate <model.json> --progression "Dm7 | G7 | Cmaj7 | A7" -o take.mid
  *            [--bars N] [--seed N] [--pass N] [--morph 0..1] [--variation 0..1]
- *            [--no-anticipate] [--bpm N] [--trace]
+ *            [--wander 0..1] [--no-anticipate] [--bpm N] [--trace]
  *   inspect  <model.json> [--cells N]
+ *   gloriarp <model.json> -o style-model.json [--chord "C7"] [--id name]
+ *            a GloriArp style model, for MIDIcurator or `msuite accompany`
+ *
+ * A model file is what `learn` writes or what the plugin saves (a suite
+ * library item holding the model); either works everywhere.
  *
  * A corpus is just a folder of .mid files. A manifest (JSON) can name the
  * chord each file was played against, which beats detection every time:
@@ -19,7 +24,10 @@
 import { readFileSync, writeFileSync, readdirSync, statSync, existsSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
 import { clipFromSmf } from "./ingest.js";
-import { Learner, parseModel, serializeModel } from "./model.js";
+import { Learner, serializeModel } from "./model.js";
+import { readModelText, slugify } from "./library.js";
+import { toStyleModel } from "./gloriarp.js";
+import { serializeModel as serializeStyleModel } from "@enkerli/accompaniment";
 import { detectGrid, type Grid } from "./cells.js";
 import { generate } from "./generate.js";
 import { takeToSmf } from "./smf.js";
@@ -119,7 +127,7 @@ function cmdLearn(a: Args): void {
 function cmdGenerate(a: Args): void {
   const path = a._[0];
   if (!path) throw new Error("generate: which model? msuite-learner generate model.json …");
-  const model = parseModel(readFileSync(path, "utf8"));
+  const model = readModelText(readFileSync(path, "utf8")).model;
   const out = str(a, "o") ?? "take.mid";
   const seed = num(a, "seed") ?? 1, pass = num(a, "pass") ?? 0;
   const take = generate(model, {
@@ -128,6 +136,7 @@ function cmdGenerate(a: Args): void {
     seed, pass,
     ...(num(a, "morph") !== undefined ? { morph: num(a, "morph")! } : {}),
     ...(num(a, "variation") !== undefined ? { variation: num(a, "variation")! } : {}),
+    ...(num(a, "wander") !== undefined ? { wander: num(a, "wander")! } : {}),
     anticipate: a.anticipate !== false,
   });
   const provenance = `enkerli.learner take: model ${model.id} (${model.mode}) seed ${seed} pass ${pass}`
@@ -140,7 +149,19 @@ function cmdGenerate(a: Args): void {
 function cmdInspect(a: Args): void {
   const path = a._[0];
   if (!path) throw new Error("inspect: which model?");
-  console.log(describeModel(parseModel(readFileSync(path, "utf8")), { cells: num(a, "cells") ?? 8 }));
+  console.log(describeModel(readModelText(readFileSync(path, "utf8")).model, { cells: num(a, "cells") ?? 8 }));
+}
+
+function cmdGloriarp(a: Args): void {
+  const path = a._[0];
+  if (!path) throw new Error("gloriarp: which model? msuite-learner gloriarp model.json -o style-model.json");
+  const { model, name } = readModelText(readFileSync(path, "utf8"));
+  const id = str(a, "id") ?? slugify(name);
+  const out = str(a, "o") ?? `${id}.style-model.json`;
+  const style = toStyleModel(model, { id, note: `Learner model "${name}"`, ...(str(a, "chord") ? { chord: str(a, "chord")! } : {}) });
+  writeFileSync(out, serializeStyleModel(style));
+  console.log(`wrote ${out}: ${style.takes} bar(s) heard over ${style.frame.symbol}, ${style.slots.length} slots, role ${style.role}`);
+  console.log(`next: msuite accompany --source ${out} --progression "Dm7 | G7 | Cmaj7 | A7" --pass 0`);
 }
 
 function main(argv: string[]): void {
@@ -150,6 +171,7 @@ function main(argv: string[]): void {
     case "learn": return cmdLearn(a);
     case "generate": return cmdGenerate(a);
     case "inspect": return cmdInspect(a);
+    case "gloriarp": return cmdGloriarp(a);
     default: console.log(USAGE);
   }
 }

@@ -131,6 +131,27 @@ export function followedProgression(bars: CapturedBar[]): { frames: ChordSpan[];
   return { frames, text: text.join(" | ") };
 }
 
+/**
+ * Passes of one take, one after the other: a take `rounds` times as long,
+ * its frames and trace carried along (the trace marks where each round starts).
+ */
+export function chainPasses(passes: GenerateResult[], model: LearnerModel): GenerateResult {
+  if (passes.length === 1) return passes[0]!;
+  const beatsPerBar = (model.meter.numerator * 4) / model.meter.denominator;
+  const notes: GenerateResult["notes"] = [];
+  const frames: GenerateResult["frames"] = [];
+  const trace: string[] = [];
+  let offset = 0, bars = 0;
+  passes.forEach((p, i) => {
+    for (const n of p.notes) notes.push({ ...n, start: n.start + offset });
+    for (const f of p.frames) frames.push({ ...f, start: f.start + offset, end: f.end + offset });
+    trace.push(`round ${i + 1}`, ...p.trace.map((t) => `  ${t}`));
+    offset += Math.round(p.bars * beatsPerBar * p.ticksPerBeat);
+    bars += p.bars;
+  });
+  return { notes, frames, ticksPerBeat: passes[0]!.ticksPerBeat, bars, trace };
+}
+
 /** A take, converted for the host: quarter notes, channel 1–16 (drums keep 10 unless told). */
 export function takeToLoop(take: GenerateResult, model: LearnerModel, channel?: number): LoopClip {
   const q = 4 / (model.meter.denominator * take.ticksPerBeat);
@@ -154,6 +175,14 @@ export interface TakeOptions {
   pass?: number;
   variation?: number;
   morph?: number;
+  /** How often to leave the learned bar order (0…1). */
+  wander?: number;
+  /**
+   * Times round the progression in one loop (1–16). Each round is the next
+   * pass of the same take, so the loop drifts and only repeats after this
+   * many rounds; the host keeps looping it with the window closed. Default 1.
+   */
+  rounds?: number;
   /** Output channel 1–16. Default: 10 for drums, 1 otherwise. */
   channel?: number;
 }
@@ -230,13 +259,20 @@ export class LiveSession {
   take(opts: TakeOptions = {}): { loop: LoopClip; take: GenerateResult } | null {
     const model = this.model();
     if (!model) return null;
-    const take = generate(model, {
-      ...(opts.frames?.length ? { frames: opts.frames } : opts.progression ? { progression: opts.progression } : {}),
-      ...(opts.bars ? { bars: opts.bars } : {}),
-      seed: opts.seed ?? 1, pass: opts.pass ?? 0,
-      ...(opts.variation !== undefined ? { variation: opts.variation } : {}),
-      ...(opts.morph !== undefined ? { morph: opts.morph } : {}),
-    });
+    const rounds = Math.max(1, Math.min(16, Math.round(opts.rounds ?? 1)));
+    const first = opts.pass ?? 0;
+    const passes: GenerateResult[] = [];
+    for (let r = 0; r < rounds; r++) {
+      passes.push(generate(model, {
+        ...(opts.frames?.length ? { frames: opts.frames } : opts.progression ? { progression: opts.progression } : {}),
+        ...(opts.bars ? { bars: opts.bars } : {}),
+        seed: opts.seed ?? 1, pass: first + r,
+        ...(opts.variation !== undefined ? { variation: opts.variation } : {}),
+        ...(opts.morph !== undefined ? { morph: opts.morph } : {}),
+        ...(opts.wander !== undefined ? { wander: opts.wander } : {}),
+      }));
+    }
+    const take = chainPasses(passes, model);
     return { loop: takeToLoop(take, model, opts.channel), take };
   }
 

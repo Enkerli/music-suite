@@ -18,8 +18,14 @@ $L generate funkastic.json --progression "Dm7 | G7 | Cmaj7 | A7" --seed 1 -o tak
 
 `--seed` picks a take, `--pass` moves to the next take of the same seed,
 `--morph` (0–1) says how far a pass may stray from the previous one,
-`--variation` (0–1) how much each bar may drop, borrow or nudge hits, and
+`--variation` (0–1) how much each bar may drop, borrow or nudge hits,
+`--wander` (0–1) how often it leaves the order the bars were heard in, and
 `--no-anticipate` keeps a pushed last-sixteenth hit on the current chord.
+
+A take learned from one long performance has almost one successor per bar,
+so at `--wander 0` it plays the performance back nearly in order; the
+default (0.25) leaves that order a bar in four, and the plugin's default
+(0.5) every other bar.
 
 ## How it thinks
 
@@ -80,6 +86,23 @@ Drums skip all of this.
 plug-in, on Consort's DPF. The native side captures incoming MIDI bar by bar
 under the host's transport and loops the current take; the page runs
 `LiveSession` to learn the bars and make the takes. See its README.
+
+## In GloriArp
+
+`gloriarp.ts` turns a comping, bass or melody model into a GloriArp style
+model (`@enkerli/accompaniment`'s StyleModel): every bar it heard becomes a
+one-bar take, folded into per-slot statistics against the chord it heard
+most (bars over other chords are moved onto it, function by function).
+GloriArp then samples a fresh bar from those statistics on each pass, so
+the feel stays and the bars recombine. MIDIcurator imports Learner files
+this way, and the CLI writes the file:
+
+```sh
+$L gloriarp funkastic.json -o funkastic.style-model.json
+msuite accompany --source funkastic.style-model.json --progression "Dm7 | G7 | Cmaj7 | A7" --pass 1
+```
+
+Drum models stay in Learner: GloriArp plays pitched parts.
 
 ## In the suite library
 
