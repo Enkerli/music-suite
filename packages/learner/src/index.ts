@@ -25,3 +25,11 @@ export {
 } from "./library.js";
 export { toStyleModel, mostHeardChord, type StyleExportOptions } from "./gloriarp.js";
 export { playStyle, sampledSource, STYLE_SOURCE_BARS, type StyleTakeOptions } from "./style.js";
+export {
+  DIMENSIONS, SIGNALS, SIGNAL_STRENGTH, CHOICE_LOG_FORMAT, CHOICE_LOG_V,
+  emptyLog, choiceStrength, checkChoice,
+  fromProgGenieTransition, fromProgGenieRating, fromVersionPick, fromTap, fromSlider, fromLibraryItem,
+  contextSimilarity, profile, stability, wrapChoiceLog, unwrapChoiceLog,
+  type Dimension, type Signal, type ChoiceOption, type ChoiceContext, type Choice, type ChoiceLog,
+  type ProfileOptions, type OptionScore, type WrapChoiceLogOptions,
+} from "./choice.js";
