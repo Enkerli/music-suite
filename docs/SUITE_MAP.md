@@ -63,7 +63,11 @@ playing styles, and the shared library is what links the two (§6).
 **Done 12-12:** renamed on this branch (plug-in ids, files, page, docs); its
 icon is `packages/ui/icons/gloriarp.svg` (a chord unfolding into a moving
 pattern that lands on one bright note), with the iPad's sizes in
-`plugins/gloriarp-dpf/apple/Assets.xcassets`, ready for an iPad build.
+`plugins/gloriarp-dpf/apple/Assets.xcassets`. The iPad build followed the
+same day: an AUv3 (`aumi GlAr Enke`) in an app that is also a standalone
+GloriArp, as Consort's is (`apple/build.sh --ios`), compiled by GitHub's
+`gloriarp-dpf` check. On the iPad the app and its AUv3 each keep their own
+library folder until an App Group lets them share one.
 
 ## 3. What moves between pieces
 
