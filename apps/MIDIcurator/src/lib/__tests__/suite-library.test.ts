@@ -11,7 +11,7 @@ import {
 import { importStyleFromJson, allStyleNames } from '../gloriarp-clip';
 import { parseLeadsheet } from '../leadsheet-parser';
 
-// ── Items the way Learner writes them ─────────────────────────────────────
+// ── Items the way the GloriArp plugin writes them ─────────────────────────────────────
 
 const four = { numerator: 4, denominator: 4 };
 const notes = [0, 1, 2, 3].flatMap((k) => [
@@ -35,7 +35,7 @@ const takeText = serializeItem(wrapLearnerTake({
 const otherText = JSON.stringify({ envelope: 'enkerli-library-item', id: 'x', kind: 'preset', format: 'consort', title: 'A sound', savedAt: '2026-12-12T12:00:00Z' });
 
 describe('summarize and suiteUse', () => {
-  it('reads what Learner writes and knows what each item is for', () => {
+  it('reads what the GloriArp plugin writes and knows what each item is for', () => {
     const s = summarize('vamp-style.json', styleText)!;
     expect(s).toMatchObject({ file: 'vamp-style.json', kind: 'style-model', format: 'gloriarp-style-model', title: 'Vamp style' });
     expect(suiteUse(s)).toBe('style');
@@ -56,7 +56,7 @@ describe('summarize and suiteUse', () => {
     const take = items[2]!;
     expect(describeItem(take)).toContain('take');
     expect(describeItem(take)).toContain('4 bars');
-    expect(describeItem(items[1]!)).toContain('Learner model');
+    expect(describeItem(items[1]!)).toContain('GloriArp model');
   });
 });
 
@@ -71,7 +71,7 @@ describe('takes', () => {
   });
 
   it('refuses what is not a take, or a take with no MIDI file', () => {
-    expect(() => takeFromText(styleText)).toThrow(/not a Learner take/);
+    expect(() => takeFromText(styleText)).toThrow(/not a GloriArp take/);
     const bare = JSON.parse(takeText);
     delete bare.payload.smf;
     expect(() => takeFromText(JSON.stringify(bare))).toThrow(/no MIDI file/);
@@ -87,12 +87,12 @@ describe('takes', () => {
 
   it('makes a safe clip name', () => {
     expect(takeFileName('Vamp: take/1')).toBe('Vamp- take-1.mid');
-    expect(takeFileName('  ')).toBe('Learner take.mid');
+    expect(takeFileName('  ')).toBe('GloriArp take.mid');
   });
 });
 
 describe('styles from the library join the GloriArp list', () => {
-  it('imports a GloriArp style item and a Learner model item by their titles', () => {
+  it('imports a GloriArp style item and a GloriArp model item by their titles', () => {
     const store = new Map<string, string>();
     const s = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); } };
     importStyleFromJson(styleText, 'Vamp style', s as never);

@@ -1,7 +1,7 @@
 /**
  * Suite library: what the suite's plugins keep in their shared folder
- * (lib/suite-library.ts). GloriArp styles and Learner models go to the
- * GloriArp panel's style list; Learner takes come in as clips.
+ * (lib/suite-library.ts). GloriArp styles and models go to the
+ * GloriArp panel's style list; GloriArp takes come in as clips.
  *
  * In the plugin the folder is read for you. In a browser that can open a
  * folder (Chromium), you pick it once per visit; elsewhere the panel says
@@ -116,7 +116,7 @@ export function SuiteLibraryPanel({ onAddTake }: SuiteLibraryPanelProps) {
         </p>
       )}
       {items && items.length === 0 && (
-        <p className="mc-groove-gen__msg">Nothing to use here yet. Learner's Save as style and its takes appear here.</p>
+        <p className="mc-groove-gen__msg">Nothing to use here yet. Styles and takes the GloriArp plugin saves appear here.</p>
       )}
       {styles.length > 0 && (
         <>

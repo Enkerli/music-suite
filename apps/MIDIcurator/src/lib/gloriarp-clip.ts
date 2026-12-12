@@ -158,10 +158,10 @@ export function importStyleFromJson(text: string, name: string, kv?: KV): 'phras
     // A Learner model (bare, or as the suite library item the plugin saves):
     // every bar it heard folded into a style model (packages/learner gloriarp.ts).
     const { model, name: title } = readModelText(text);
-    saveUserModel(name, toStyleModel(model, { id: name, note: `Learner model "${title}"` }), kv);
+    saveUserModel(name, toStyleModel(model, { id: name, note: `GloriArp model "${title}"` }), kv);
     return 'model';
   }
-  if (!validatePhrase(parsed).ok) throw new Error('neither a valid phrase.json, a style-model.json nor a Learner model');
+  if (!validatePhrase(parsed).ok) throw new Error('neither a valid phrase.json, a style-model.json nor a GloriArp model');
   saveUserStyle(name, parsed as AccompanimentPhrase, kv);
   return 'phrase';
 }

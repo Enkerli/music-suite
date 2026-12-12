@@ -1,12 +1,13 @@
 /**
  * The suite library folder, read from MIDIcurator (docs/LIBRARY_SPEC.md §3,
  * docs/SUITE_MAP.md §6). Every desktop plugin of the suite keeps its saves in
- * one folder, one envelope file per item in `items/`. Learner writes models,
+ * one folder, one envelope file per item in `items/`. The GloriArp plugin
+ * (formerly Learner) writes models,
  * GloriArp styles and takes there; MIDIcurator now reads them:
  *
- *  - a GloriArp style, or a Learner model (folded into one), goes to the
+ *  - a GloriArp style, or a GloriArp model (folded into one), goes to the
  *    GloriArp panel's style list;
- *  - a Learner take goes into the clip library, as the MIDI file it carries,
+ *  - a GloriArp take goes into the clip library, as the MIDI file it carries,
  *    with its chords as the leadsheet.
  *
  * Reading only: nothing here writes to the folder, so the folder stays the
@@ -81,24 +82,24 @@ export function usableItems(items: SuiteItemSummary[]): SuiteItemSummary[] {
 export function describeItem(e: SuiteItemSummary): string {
   const f = e.facets ?? {};
   const what = e.kind === 'clip' ? 'take'
-    : e.format === 'enkerli.learner' ? 'Learner model' : 'GloriArp style';
+    : e.format === 'enkerli.learner' ? 'GloriArp model' : 'GloriArp style';
   const role = typeof f.mode === 'string' ? f.mode : typeof f.role === 'string' ? f.role : '';
   const bars = typeof f.bars === 'number' ? `${f.bars} bar${f.bars === 1 ? '' : 's'}` : '';
   const chords = typeof f.chords === 'string' && f.chords ? `over ${f.chords}` : '';
   return [what, role, bars, chords].filter(Boolean).join(', ');
 }
 
-/** A Learner take's MIDI file, chords and bars, from its item's text. */
+/** A GloriArp take's MIDI file, chords and bars, from its item's text. */
 export function takeFromText(text: string): { title: string; smf: Uint8Array; chords: string; bars: number; mode: string } {
   let o: { title?: unknown; kind?: unknown; format?: unknown; payload?: Record<string, unknown> };
   try { o = JSON.parse(text); } catch { throw new Error('not JSON'); }
-  if (o?.kind !== 'clip' || o?.format !== 'learner-take' || !o.payload) throw new Error('not a Learner take');
+  if (o?.kind !== 'clip' || o?.format !== 'learner-take' || !o.payload) throw new Error('not a GloriArp take');
   const p = o.payload;
   if (typeof p.smf !== 'string' || !p.smf) throw new Error('this take carries no MIDI file');
   const smf = b64ToBytes(p.smf);
   if (String.fromCharCode(...smf.slice(0, 4)) !== 'MThd') throw new Error('its MIDI file is unreadable');
   return {
-    title: typeof o.title === 'string' && o.title ? o.title : 'Learner take',
+    title: typeof o.title === 'string' && o.title ? o.title : 'GloriArp take',
     smf,
     chords: typeof p.chords === 'string' ? p.chords : '',
     bars: typeof p.bars === 'number' ? p.bars : 0,
@@ -108,7 +109,7 @@ export function takeFromText(text: string): { title: string; smf: Uint8Array; ch
 
 /** A file name that is safe to use as a clip's name: the title, plainly. */
 export function takeFileName(title: string): string {
-  return `${title.replace(/[\\/:*?"<>|]+/g, '-').trim() || 'Learner take'}.mid`;
+  return `${title.replace(/[\\/:*?"<>|]+/g, '-').trim() || 'GloriArp take'}.mid`;
 }
 
 // ── The plugin: the C++ reads the folder ───────────────────────────────────
