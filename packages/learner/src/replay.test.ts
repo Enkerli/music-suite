@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { heardPhrase, replay } from "./replay.js";
+import { heardPhrase, reorderBars, replay } from "./replay.js";
 import { MODEL_TPB } from "./cells.js";
 import type { CapturedBar, CapturedNote } from "./live.js";
 
@@ -63,5 +63,45 @@ describe("a replay over new chords", () => {
     const drums = [bar(3, [n(0, 36, 0.25, 10), n(1, 38, 0.25, 10)])];
     const r = replay(heardPhrase(drums, "drums")!, "drums", { bars: 2 });
     expect(r.loop.notes.map((x) => [x.start, x.pitch, x.ch])).toEqual([[0, 36, 10], [1, 38, 10], [4, 36, 10], [5, 38, 10]]);
+  });
+
+  it("plays drums for as many rounds as asked", () => {
+    const drums = [bar(3, [n(0, 36, 0.25, 10), n(1, 38, 0.25, 10)])];
+    const r = replay(heardPhrase(drums, "drums")!, "drums", { bars: 1, rounds: 2 });
+    expect(r.bars).toBe(2);
+    expect(r.loop.notes.map((x) => x.start)).toEqual([0, 1, 4, 5]);
+  });
+});
+
+describe("Variation and Wander on a replay", () => {
+  const four = [0, 1, 2, 3].map((i) => bar(i, [n(0, 36 + i), n(2, 43 + i)], i % 2 ? F7 : C7));
+
+  it("Wander plays the heard bars in another order, even in one round", () => {
+    const h = heardPhrase(four, "bass")!;
+    const firsts = (w: number, seed: number) =>
+      replay(h, "bass", { progression: "C7 | F7 | C7 | F7", seed, wander: w }).loop.notes.filter((x) => x.start % 4 === 0).map((x) => x.pitch);
+    expect(firsts(0, 3)).toEqual(firsts(0, 9));
+    const moved = [1, 2, 3, 4, 5, 6].some((seed) => JSON.stringify(firsts(1, seed)) !== JSON.stringify(firsts(0, seed)));
+    expect(moved).toBe(true);
+  });
+
+  it("reorders the chords with the bars, and leaves one bar alone", () => {
+    const h = heardPhrase(four, "bass")!;
+    let i = 0;
+    const draws = [0, 0.99, 0.9, 0, 0.9, 0, 0.9, 0]; // bar 0 → bar 3, the rest stay
+    const r = reorderBars(h, 1, () => draws[i++ % draws.length]!);
+    expect(r.notes.slice(0, 2).map((x) => x.pitch)).toEqual([39, 46]);
+    expect(r.frames[0]!.chord.rootPc).toBe(5);
+    expect(reorderBars(heardPhrase([four[0]!], "bass")!, 1, Math.random).notes).toEqual(heardPhrase([four[0]!], "bass")!.notes);
+  });
+
+  it("Variation loosens a drum replay, and the same seed gives the same take", () => {
+    const hits = [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5].map((t, k) => ({ ...n(t, k % 2 ? 42 : 36, 0.1, 10), vel: k % 2 ? 60 : 100 }));
+    const h = heardPhrase([bar(0, hits)], "drums")!;
+    const plain = replay(h, "drums", { bars: 4, seed: 2 });
+    const loose = replay(h, "drums", { bars: 4, seed: 2, variety: 1 });
+    expect(loose.loop).not.toEqual(plain.loop);
+    expect(replay(h, "drums", { bars: 4, seed: 2, variety: 1 }).loop).toEqual(loose.loop);
+    expect(loose.notes.length).toBeLessThanOrEqual(plain.notes.length);
   });
 });

@@ -13,6 +13,7 @@
  * from the notes. Drums have no harmony, so a drum replay is the bars as heard.
  */
 import { extractPhrase, groove, type HarmonicFrame } from "@enkerli/accompaniment";
+import { morpher } from "@enkerli/upi";
 import { barTicks, MODEL_TPB } from "./cells.js";
 import { barToClip, type CapturedBar, type LiveOptions, type LoopClip } from "./live.js";
 import type { ChordSpan, Meter, Mode, Note } from "./types.js";
@@ -86,11 +87,21 @@ export interface ReplayOptions {
   seed?: number;
   /** Loop pass, for morph. */
   pass?: number;
-  /** 0..1, GloriArp's variety: octave moves, other chord tones, passing tones. */
+  /**
+   * 0..1, GloriArp's variety: octave moves, other chord tones, passing tones.
+   * In drum mode: weak hits dropped, velocity and timing loosened.
+   */
   variety?: number;
   /** 0..1, GloriArp's pocket: push and pull in time, with dynamics. */
   pocket?: number;
-  /** 0..1, how much of the variety re-rolls on each pass. */
+  /**
+   * 0..1, how far it leaves the order the bars were heard in: each bar of a
+   * round may be any heard bar instead of the next one. It also sets how much
+   * each round re-rolls, unless `morph` is given. Learner's Wander, the same
+   * slider that leaves the learned order in a take from the model.
+   */
+  wander?: number;
+  /** 0..1, how much of the variety and the order re-rolls on each pass. Default: `wander`. */
   morph?: number;
   /** Times round the progression in one loop, each the next pass (1–16). Default 1. */
   rounds?: number;
@@ -119,44 +130,58 @@ export function replay(heard: HeardPhrase, mode: Mode, opts: ReplayOptions = {})
     notes: notes.map((n) => ({ start: n.start * q, len: Math.max(1 / 64, n.dur * q), pitch: n.pitch, vel: n.vel, ch })),
   });
 
+  const seed = opts.seed ?? 1;
+  const wander = clamp01(opts.wander ?? 0);
+  const morph = clamp01(opts.morph ?? wander);
+  const rounds = Math.max(1, Math.min(16, Math.round(opts.rounds ?? 1)));
+  const notes: Note[] = [];
+  const notices = new Set<string>();
+  let offset = 0, bars = 0;
+
   if (mode === "drums" || !opts.progression?.trim()) {
-    // No harmony to move to: the bars as heard, tiled out to the bars asked for.
-    const bars = Math.max(1, opts.bars ?? heard.bars);
-    const notes: Note[] = [];
-    const total = bars * (heard.lengthTicks / heard.bars);
-    for (let off = 0; off < total; off += heard.lengthTicks)
-      for (const n of heard.notes) if (n.start + off < total) notes.push({ ...n, start: n.start + off });
+    // No harmony to move to: the bars as heard (in another order as it
+    // wanders), tiled out to the bars asked for, loosened by the variety.
+    const perRound = Math.max(1, opts.bars ?? heard.bars);
+    const total = perRound * (heard.lengthTicks / heard.bars);
+    const variety = clamp01(opts.variety ?? 0);
+    for (let r = 0; r < rounds; r++) {
+      const R = morpher(seed, (opts.pass ?? 0) + r, morph);
+      const src = reorderBars(heard, wander, R);
+      for (let off = 0; off < total; off += src.lengthTicks)
+        for (const n of src.notes) if (n.start + off < total) notes.push(...loosen({ ...n, start: offset + n.start + off }, variety, tpb, R));
+      offset += total;
+      bars += perRound;
+    }
+    notes.sort((a, b) => a.start - b.start || a.pitch - b.pitch);
     return { loop: toLoop(notes, bars), notes, bars, meter, ticksPerBeat: tpb, notices: [] };
   }
 
-  const source = extractPhrase(
-    heard.notes.map((n) => ({ pitch: n.pitch, startTick: n.start, durationTicks: n.dur, velocity: n.vel })),
-    {
-      id: "heard", role: mode === "bass" ? "bass" : mode === "comping" ? "comping" : "melodic-fill",
-      meter, ticksPerBeat: tpb, lengthTicks: heard.lengthTicks,
-      frames: heard.frames as HarmonicFrame[],
-    },
-  );
   // Keep to the register it was played in, with a little room.
   const pitches = heard.notes.map((n) => n.pitch);
   let low = Math.min(...pitches) - 2;
   let high = Math.max(...pitches) + 2;
   if (high - low < 14) { const mid = Math.round((low + high) / 2); low = mid - 7; high = mid + 7; }
   // Each round is GloriArp's next pass over the same source, laid end to end.
-  const rounds = Math.max(1, Math.min(16, Math.round(opts.rounds ?? 1)));
-  const notes: Note[] = [];
-  const notices = new Set<string>();
-  let offset = 0, bars = 0;
   for (let r = 0; r < rounds; r++) {
+    const pass = (opts.pass ?? 0) + r;
+    const src = reorderBars(heard, wander, morpher(seed, pass, morph));
+    const source = extractPhrase(
+      src.notes.map((n) => ({ pitch: n.pitch, startTick: n.start, durationTicks: n.dur, velocity: n.vel })),
+      {
+        id: "heard", role: mode === "bass" ? "bass" : mode === "comping" ? "comping" : "melodic-fill",
+        meter, ticksPerBeat: tpb, lengthTicks: src.lengthTicks,
+        frames: src.frames as HarmonicFrame[],
+      },
+    );
     const out = groove(source, {
       progression: opts.progression,
       ...(opts.bars !== undefined ? { bars: opts.bars } : {}),
-      seed: opts.seed ?? 1,
-      pass: (opts.pass ?? 0) + r,
+      seed,
+      pass,
       range: { low: Math.max(0, low), high: Math.min(127, high) },
       ...(opts.variety !== undefined ? { variety: opts.variety } : {}),
       ...(opts.pocket !== undefined ? { pocket: opts.pocket } : {}),
-      ...(opts.morph !== undefined ? { morph: opts.morph } : {}),
+      morph,
       traceLevel: "summary",
     });
     const totalTicks = out.frames[out.frames.length - 1]!.end;
@@ -169,4 +194,48 @@ export function replay(heard: HeardPhrase, mode: Mode, opts: ReplayOptions = {})
     bars += Math.max(1, Math.round(totalTicks / barTicks(tpb, meter)));
   }
   return { loop: toLoop(notes, bars), notes, bars, meter, ticksPerBeat: tpb, notices: [...notices] };
+}
+
+const clamp01 = (x: number): number => (Number.isFinite(x) ? Math.max(0, Math.min(1, x)) : 0);
+
+/**
+ * The heard bars in a new order: each bar of the phrase stays where it was,
+ * or (as often as `wander`) is replaced by any heard bar, with the chords it
+ * was heard over. One bar heard, or no wander, is the phrase as heard. Two
+ * draws per bar whatever happens, so morpher's passes drift bar by bar.
+ */
+export function reorderBars(heard: HeardPhrase, wander: number, R: () => number): HeardPhrase {
+  const n = heard.bars;
+  const order: number[] = [];
+  for (let k = 0; k < n; k++) {
+    const leave = R(), pick = R();
+    order.push(n > 1 && leave < wander ? Math.min(n - 1, Math.floor(pick * n)) : k);
+  }
+  if (order.every((b, k) => b === k)) return heard;
+  const len = heard.lengthTicks / n;
+  const notes: Note[] = [];
+  const frames: ChordSpan[] = [];
+  order.forEach((from, k) => {
+    const shift = (k - from) * len;
+    for (const x of heard.notes) if (x.start >= from * len && x.start < (from + 1) * len) notes.push({ ...x, start: x.start + shift });
+    for (const f of heard.frames) {
+      const start = Math.max(f.start, from * len), end = Math.min(f.end, (from + 1) * len);
+      if (end > start) frames.push({ ...f, start: start + shift, end: end + shift });
+    }
+  });
+  return { ...heard, notes, frames };
+}
+
+/**
+ * One drum hit, loosened by `variety` the way a take from the model is: the
+ * softer hits drop now and then, velocity and timing move a little. Three
+ * draws per hit whatever happens.
+ */
+function loosen(n: Note, variety: number, tpb: number, R: () => number): Note[] {
+  const rDrop = R(), rVel = R(), rTime = R();
+  if (variety <= 0) return [n];
+  if (n.vel < 80 && rDrop < variety * 0.3) return [];
+  const vel = Math.max(1, Math.min(127, Math.round(n.vel * (1 + (rVel - 0.5) * variety * 0.4))));
+  const start = Math.max(0, Math.round(n.start + (rTime - 0.5) * variety * (tpb / 12)));
+  return [{ ...n, vel, start }];
 }
