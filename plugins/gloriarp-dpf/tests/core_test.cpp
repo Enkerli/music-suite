@@ -362,6 +362,15 @@ int main()
         bool sentTaps = false;
         for (auto& m : shell.sent) sentTaps |= m.first == std::string("gloriarpTaps") && m.second.find("\"slot\":0") != std::string::npos;
         CHECK(sentTaps);
+        // A tap after the page was sent four stays when the page says it kept four.
+        core.handle("gloriarpTap", [] { Json j = Json::object(); j.set("slot", Json::number(2)); return j; }(), shell);
+        core.handle("gloriarpTapsKept", [] { Json j = Json::object(); j.set("count", Json::number(4)); return j; }(), shell);
+        CHECK(core.taps().size() == 1 && core.taps()[0].slot == 2);
+        shell.sent.clear();
+        core.idle(shell);
+        bool sentLate = false;
+        for (auto& m : shell.sent) sentLate |= m.first == std::string("gloriarpTaps") && m.second.find("\"slot\":2") != std::string::npos;
+        CHECK(sentLate);
         core.handle("gloriarpTapsKept", Json::object(), shell);
         CHECK(core.taps().empty());
 

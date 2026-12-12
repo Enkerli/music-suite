@@ -195,7 +195,17 @@ public:
         if (id == "gloriarpLearned") { acknowledge((uint64_t) p.number("upTo", 0.0)); return true; }
         if (id == "gloriarpSetClip") { setClip(p); return true; }
         if (id == "gloriarpTap") { tapFromPage((int) p.number("slot", -1.0)); return true; }
-        if (id == "gloriarpTapsKept") { const std::lock_guard<std::mutex> lock(fMutex); fTaps.clear(); fTapsSent = 0; return true; }
+        if (id == "gloriarpTapsKept")
+        {
+            // The page has the first `count` taps (all of them when it gives no count);
+            // taps that came in since it was sent stay, to be sent next.
+            const std::lock_guard<std::mutex> lock(fMutex);
+            const double n = p.number("count", (double) fTaps.size());
+            const size_t kept = std::min(fTaps.size(), (size_t) std::max(0.0, n));
+            fTaps.erase(fTaps.begin(), fTaps.begin() + (std::ptrdiff_t) kept);
+            fTapsSent = fTapsSent > kept ? fTapsSent - kept : 0;
+            return true;
+        }
         if (id == "gloriarpForgetPending") { const std::lock_guard<std::mutex> lock(fMutex); fPending.clear(); return true; }
         if (id == "enkerliSaveFile")
         {
