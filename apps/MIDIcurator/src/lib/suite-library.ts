@@ -16,8 +16,9 @@
  * Two ways in, behind one small interface:
  *  - the plugin answers `suiteLibraryList` / `suiteLibraryLoad` over the
  *    bridge (its C++ reads the folder);
- *  - a browser with the File System Access API (Chromium) reads a folder
- *    the musicker picks: the library folder, or its `items/`.
+ *  - in a browser, the musicker picks the folder (the library folder, or
+ *    its `items/`) with a folder input (filesSuiteLibrary). A directory
+ *    handle also works (folderSuiteLibrary), for a page that has one.
  */
 import { b64ToBytes } from './juce-bridge';
 
@@ -156,7 +157,7 @@ export function bridgeSuiteLibrary(bridge: BridgeLike, timeoutMs = 4000): SuiteL
 
 // ── The browser: a folder the musicker picks ──────────────────────────────
 
-/** The few File System Access calls used here (Chromium has them; Safari and Firefox don't). */
+/** The few File System Access calls folderSuiteLibrary uses (Chromium has them; Safari and Firefox don't). */
 export interface DirHandle {
   name: string;
   values(): AsyncIterable<{ kind: string; name: string }>;
@@ -164,15 +165,58 @@ export interface DirHandle {
   getFileHandle(name: string): Promise<{ getFile(): Promise<{ text(): Promise<string> }> }>;
 }
 
-/** Whether this browser can open a folder at all. */
-export function canPickFolder(): boolean {
-  return typeof (globalThis as { showDirectoryPicker?: unknown }).showDirectoryPicker === 'function';
+/**
+ * Whether this browser can take a whole folder through a file input. Every desktop browser can; iPad and
+ * iPhone browsers have the attribute but can't pick a folder, so they are left out.
+ */
+export function canOpenFolder(): boolean {
+  if (typeof document === 'undefined' || typeof navigator === 'undefined') return false;
+  const ua = navigator.userAgent;
+  const touchMac = /Macintosh/.test(ua) && (navigator.maxTouchPoints ?? 0) > 1;   // an iPad asking for the desktop site
+  if (/iPad|iPhone|iPod/.test(ua) || touchMac) return false;
+  return 'webkitdirectory' in document.createElement('input');
 }
 
-/** Asks for the folder (the library folder, or its items/). */
-export async function pickSuiteFolder(): Promise<SuiteLibrary> {
-  const pick = (globalThis as unknown as { showDirectoryPicker: (o?: unknown) => Promise<DirHandle> }).showDirectoryPicker;
-  return folderSuiteLibrary(await pick({ id: 'enkerli-library', mode: 'read' }));
+/** A file as a folder input gives it: its name, its path inside the folder picked, and its text. */
+export interface PickedFile {
+  name: string;
+  webkitRelativePath?: string;
+  text(): Promise<string>;
+}
+
+/**
+ * The folder through a folder input (`<input type="file" webkitdirectory>`): the library folder, or its
+ * `items/`. This is the way in for every desktop browser. Chromium's own folder picker
+ * (showDirectoryPicker) refuses anything under ~/Library on macOS and %APPDATA% on Windows, calling them
+ * system folders, and that is exactly where the library lives; a plain file input has no such rule.
+ * The input reads the folder as it was when picked, so seeing new items means picking it again.
+ */
+export function filesSuiteLibrary(files: ArrayLike<PickedFile>): SuiteLibrary {
+  const all = Array.from(files);
+  const parts = (f: PickedFile) => (f.webkitRelativePath || f.name).split('/').filter(Boolean);
+  const isJson = (f: PickedFile) => /\.json$/i.test(f.name) && !f.name.startsWith('.');
+  // The items are the .json files in items/ when the folder has one, else those right in the folder picked
+  // (when that was items/ itself).
+  const inItems = all.filter((f) => { const p = parts(f); return isJson(f) && p.length >= 3 && p[p.length - 2] === 'items'; });
+  const chosen = inItems.length ? inItems : all.filter((f) => isJson(f) && parts(f).length <= 2);
+  const byName = new Map(chosen.map((f) => [f.name, f]));
+  const root = all.length ? parts(all[0])[0] ?? '' : '';
+  const read = async (file: string) => {
+    const f = byName.get(file);
+    if (!f) throw new Error(`${file} isn't in the folder you picked`);
+    return f.text();
+  };
+  return {
+    read,
+    async list() {
+      const out: SuiteItemSummary[] = [];
+      for (const f of chosen) {
+        const s = summarize(f.name, await f.text());
+        if (s) out.push(s);
+      }
+      return { dir: inItems.length ? `${root}/items` : root, items: out };
+    },
+  };
 }
 
 /** The folder through a directory handle: `items/` inside it, or the folder itself. */

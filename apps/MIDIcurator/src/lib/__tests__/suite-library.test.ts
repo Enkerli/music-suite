@@ -6,7 +6,7 @@ import {
 import { createSMF } from '@enkerli/midi';
 import {
   summarize, suiteUse, usableItems, describeItem, takeFromText, takeFileName, loopChords,
-  bridgeSuiteLibrary, folderSuiteLibrary, type DirHandle,
+  bridgeSuiteLibrary, folderSuiteLibrary, filesSuiteLibrary, type DirHandle, type PickedFile,
 } from '../suite-library';
 import { importStyleFromJson, allStyleNames } from '../gloriarp-clip';
 import { parseLeadsheet } from '../leadsheet-parser';
@@ -196,3 +196,33 @@ describe('folderSuiteLibrary', () => {
     expect(listing.items).toHaveLength(1);
   });
 });
+
+// A file as a folder input gives it (<input webkitdirectory>): its path inside the folder picked.
+const picked = (path: string, text: string): PickedFile => ({ name: path.split('/').pop()!, webkitRelativePath: path, text: async () => text });
+
+describe('filesSuiteLibrary (a folder input, the way in for every desktop browser)', () => {
+  it('reads items/ inside the library folder and skips what is not an item', async () => {
+    const lib = filesSuiteLibrary([
+      picked('Library/items/t.json', takeText), picked('Library/items/o.json', otherText),
+      picked('Library/items/notes.txt', 'hi'), picked('Library/items/.tmp.json', '{}'),
+      picked('Library/settings.json', '{}'),   // beside items/, not an item
+    ]);
+    const listing = await lib.list();
+    expect(listing.dir).toBe('Library/items');
+    expect(listing.items.map((e) => e.file)).toEqual(['t.json', 'o.json']);
+    expect(await lib.read('t.json')).toBe(takeText);
+    await expect(lib.read('gone.json')).rejects.toThrow(/isn't in the folder you picked/);
+  });
+
+  it('reads the folder itself when it is items/', async () => {
+    const listing = await filesSuiteLibrary([picked('items/s.json', styleText)]).list();
+    expect(listing.dir).toBe('items');
+    expect(listing.items).toHaveLength(1);
+  });
+
+  it('lists nothing for an empty or unrelated folder', async () => {
+    expect((await filesSuiteLibrary([]).list()).items).toEqual([]);
+    expect((await filesSuiteLibrary([picked('Music/song.json', '{"a":1}')]).list()).items).toEqual([]);
+  });
+});
+
