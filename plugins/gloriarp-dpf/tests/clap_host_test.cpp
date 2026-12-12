@@ -219,9 +219,16 @@ int main(int argc, char** argv)
     CHECK(st != nullptr, "state extension");
 
     // The Mac's window (apple/GloriArpGlue.cpp adds the GUI to DPF's CLAP): checked
-    // when this is the Mac code path built on Linux (`make glue`), whose page is
-    // a stand-in, so a made-up parent view is safe. DPF's own Linux UI is X11: skipped.
+    // only when this is the Mac code path built on Linux (`make glue`, which
+    // defines GLORIARP_TEST_STUB_PAGE), whose page is a stand-in, so a made-up
+    // parent view is safe. The real Mac CLAP would put WKWebView in that made-up
+    // view, so it is skipped there; DPF's own Linux UI is X11: skipped too.
     auto* gui = (const clap_plugin_gui_t*) s.p->get_extension(s.p, CLAP_EXT_GUI);
+#ifndef GLORIARP_TEST_STUB_PAGE
+    if (gui && gui->is_api_supported(s.p, CLAP_WINDOW_API_COCOA, false))
+        std::puts("the Mac window: not opened (a real page needs a real view)");
+    gui = nullptr;
+#endif
     if (gui && gui->is_api_supported(s.p, CLAP_WINDOW_API_COCOA, false))
     {
         std::puts("the Mac window: created, sized, shown, closed");

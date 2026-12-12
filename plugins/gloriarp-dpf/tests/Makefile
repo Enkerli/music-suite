@@ -37,5 +37,5 @@ glue: clap_host_test.cpp ../apple/*.cpp ../plugins/GloriArp/* ../core/*.hpp | $(
 	$(CXX) $(GLUE_FLAGS) -c ../apple/GloriArpGlue.cpp -o $(OUT)/glue/glue.o
 	$(CXX) $(GLUE_FLAGS) -c ../apple/GloriArpEntry.cpp -o $(OUT)/glue/entry.o
 	$(CXX) -shared -o $(OUT)/glue/GloriArp.clap $(OUT)/glue/*.o -lpthread -ldl
-	$(CXX) $(FLAGS) -O1 -g clap_host_test.cpp -o $(OUT)/clap_host_test -ldl -lpthread && $(OUT)/clap_host_test $(OUT)/glue/GloriArp.clap
+	$(CXX) $(FLAGS) -O1 -g -DGLORIARP_TEST_STUB_PAGE=1 clap_host_test.cpp -o $(OUT)/glue/clap_host_test -ldl -lpthread && $(OUT)/glue/clap_host_test $(OUT)/glue/GloriArp.clap
 .PHONY: glue
