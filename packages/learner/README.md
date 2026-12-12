@@ -82,7 +82,7 @@ Drums skip all of this.
 
 ## The plugin (DPF)
 
-[`plugins/learner-dpf`](../../plugins/learner-dpf) is this engine as a MIDI
+[`plugins/gloriarp-dpf`](../../plugins/gloriarp-dpf) (the GloriArp plugin, called Learner until 2026-12-12) is this engine as a MIDI
 plug-in, on Consort's DPF. The native side captures incoming MIDI bar by bar
 under the host's transport and loops the current take; the page runs
 `LiveSession` to learn the bars and make the takes. See its README.
@@ -102,7 +102,7 @@ $L gloriarp funkastic.json -o funkastic.style-model.json
 msuite accompany --source funkastic.style-model.json --progression "Dm7 | G7 | Cmaj7 | A7" --pass 1
 ```
 
-Drum models stay in Learner: GloriArp plays pitched parts.
+Drum models stay models: GloriArp styles are for pitched parts.
 
 ## In the suite library
 
@@ -120,7 +120,7 @@ Drum models stay in Learner: GloriArp plays pitched parts.
 
 A style or take can point back to its model (`fromModel` → `provenance.derivedFrom`).
 `readModelText` reads a model item or a bare model; `learnerSaveKind` says which
-of the three an item is. Learner's role in the suite is in `docs/LEARNER.md`.
+of the three an item is. The plugin's role in the suite is in `docs/GLORIARP.md`.
 
 ## Privacy
 
