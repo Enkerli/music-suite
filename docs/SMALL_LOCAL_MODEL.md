@@ -209,12 +209,15 @@ A first draft of that record is in [`packages/learner/src/choice.ts`](../package
 - **The suite library as a feed:** the information architecture work makes the suite library a way to feed the model. But the library also holds many things you keep without enjoying them much, so a saved item counts as the weakest signal, and its tags and facets act as context rather than as a vote.
 - **ProgGenie and Consort are part of it:** ProgGenie's likes, cuts and ratings and Consort's version picks write the same choice record as tap-to-play.
 - **A backdrop for Vane takes:** the Coral Flower approach in mvane-yard is interesting in itself, and there are saved takes. Coral Flower chords with GloriArp playing and some expression could make a backdrop for Vane takes through a wind controller, with a good sound (some of the firmware sounds work for you). Each Vane take over it is another take on one idea, which is what the model needs to tell what stays put from what is free.
+- **Takes in Consort:** takes from Vane soloing and from mvane-yard chording could come into Consort. A take holds more than its MIDI notes. With takes in the suite library and Consort reading the library, Consort could also reach abc tunes, SynthV projects, MusicXML scores and the like.
+- **Taste in context:** the library can keep taste in context. You might like stabs at the end of one phrase and held voices through another passage. The sound used for a lead line changes how you like the line itself. Much of a groove depends on context. The choice record now keeps the passage and the sound with each choice.
 
 ### Next steps
 
 1. Define the choice record, in the learner package or the protocol package. (Drafted, see above; it now also keeps the passage and the sound with each choice.)
 2. Prototype tap-to-play: up to eight chords on pads or keys, sounded with GloriArp's rhythm, with holds and skips written as choice records. (Built in GloriArp as Tap to play, see [GLORIARP.md](GLORIARP.md); not yet tried in a DAW.)
 3. Play three takes on the Dio Smoothie idea and compare the profiles they leave.
+4. Let Consort read takes and other material (abc, SynthV, MusicXML) from the suite library.
 
 ## Open questions
 
