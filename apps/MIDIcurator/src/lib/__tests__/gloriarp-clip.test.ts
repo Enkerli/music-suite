@@ -9,6 +9,9 @@ import {
   clipHasProgression, learnStyleModelFromProgressionClips, learnStyleModelFromProgressionFamily,
 } from '../gloriarp-clip';
 import type { Clip, DetectedChord } from '../../types/clip';
+import {
+  learn as learnerLearn, serializeModel as learnerSerialize, spansFromBars, wrapLearnerModel, serializeItem,
+} from '@enkerli/learner';
 import adaptedVector from '../../../../../packages/accompaniment/vectors/adapted-dm7-g7-cmaj7-a7-seed42.json';
 
 const CANON = { progression: 'Dm7 | G7 | Cmaj7 | A7', style: 'walking-bass' as const, seed: 42, bpm: 120 };
@@ -270,6 +273,29 @@ describe('polyphonic MIDI (EP comping) and style models', () => {
     const s = kv();
     expect(() => importStyleFromJson('not even json', 'x', s)).toThrow(/not JSON/);
     expect(() => importStyleFromJson('{"nope":1}', 'x', s)).toThrow(/neither a valid phrase/);
+  });
+
+  it('imports a Learner model, bare or as a library item, as a style model', () => {
+    const s = kv();
+    const bar = (k: number) => [
+      { pitch: 46, start: 0, dur: 1900, vel: 96 },
+      { pitch: 56 + (k % 3), start: (2 + (k % 4)) * 120, dur: 120, vel: 80 },
+      { pitch: 62, start: (6 + (k % 5)) * 120, dur: 120, vel: 75 },
+    ];
+    const notes = [0, 1, 2, 3].flatMap((k) => bar(k).map((x) => ({ ...x, start: x.start + k * 1920 })));
+    const four = { numerator: 4, denominator: 4 };
+    const model = learnerLearn([{
+      source: 'perf', notes, lengthTicks: 4 * 1920,
+      context: { ticksPerBeat: 480, meter: four, chords: spansFromBars('B♭7', 480, four, 4), chordSource: 'given' },
+    }], { id: 'live-comping', mode: 'comping' });
+    expect(importStyleFromJson(learnerSerialize(model), 'learner-bare', s)).toBe('model');
+    const item = serializeItem(wrapLearnerModel(model, { name: 'Funk vamp' }));
+    expect(importStyleFromJson(item, 'learner-item', s)).toBe('model');
+    expect(allStyleNames(s)).toEqual(expect.arrayContaining(['learner-bare', 'learner-item']));
+    const a = generateGrooveClip({ ...CANON, style: 'learner-item' as never, pass: 0 }, s);
+    const b = generateGrooveClip({ ...CANON, style: 'learner-item' as never, pass: 1 }, s);
+    expect(a.notes.length).toBeGreaterThan(0);
+    expect(JSON.stringify(a.notes)).not.toBe(JSON.stringify(b.notes));
   });
 
   it('export round-trips a learned style back to JSON', () => {

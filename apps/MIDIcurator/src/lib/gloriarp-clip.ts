@@ -36,6 +36,7 @@ import {
   groove, extractPhrase, validatePhrase, learnStyleModel, samplePhrase,
   looksLikeModel, parseModel, serializeModel, validateModel, serializePhrase,
 } from '@enkerli/accompaniment';
+import { readModelText, toStyleModel } from '@enkerli/learner';
 import type {
   AccompanimentPhrase, AccompanimentRole, FrameChord, HarmonicFrame, InputNote, StyleModel,
 } from '@enkerli/accompaniment';
@@ -147,9 +148,23 @@ export function importStyleFromJson(text: string, name: string, kv?: KV): 'phras
     saveUserModel(name, parseModel(text), kv);
     return 'model';
   }
-  if (!validatePhrase(parsed).ok) throw new Error('neither a valid phrase.json nor a style-model.json');
+  if (isLearnerFile(parsed)) {
+    // A Learner model (bare, or as the suite library item the plugin saves):
+    // every bar it heard folded into a style model (packages/learner gloriarp.ts).
+    const { model, name: title } = readModelText(text);
+    saveUserModel(name, toStyleModel(model, { id: name, note: `Learner model "${title}"` }), kv);
+    return 'model';
+  }
+  if (!validatePhrase(parsed).ok) throw new Error('neither a valid phrase.json, a style-model.json nor a Learner model');
   saveUserStyle(name, parsed as AccompanimentPhrase, kv);
   return 'phrase';
+}
+
+/** A Learner model file: a bare model, or a library item holding one. */
+function isLearnerFile(x: unknown): boolean {
+  const o = x as { kind?: unknown; format?: unknown; envelope?: unknown } | null;
+  if (!o || typeof o !== 'object') return false;
+  return o.kind === 'enkerli.learner' || (o.envelope === 'enkerli-library-item' && o.format === 'enkerli.learner');
 }
 
 /** The reverse of import: hand a learned/imported style back out as JSON
