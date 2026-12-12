@@ -148,6 +148,12 @@ export function importStyleFromJson(text: string, name: string, kv?: KV): 'phras
     saveUserModel(name, parseModel(text), kv);
     return 'model';
   }
+  if (isStyleItem(parsed)) {
+    // A GloriArp style as a suite library item (what Learner keeps in the
+    // library when it exports one): the style model rides verbatim inside.
+    saveUserModel(name, parseModel(JSON.stringify((parsed as { payload: unknown }).payload)), kv);
+    return 'model';
+  }
   if (isLearnerFile(parsed)) {
     // A Learner model (bare, or as the suite library item the plugin saves):
     // every bar it heard folded into a style model (packages/learner gloriarp.ts).
@@ -158,6 +164,13 @@ export function importStyleFromJson(text: string, name: string, kv?: KV): 'phras
   if (!validatePhrase(parsed).ok) throw new Error('neither a valid phrase.json, a style-model.json nor a Learner model');
   saveUserStyle(name, parsed as AccompanimentPhrase, kv);
   return 'phrase';
+}
+
+/** A suite library item holding a GloriArp style model. */
+function isStyleItem(x: unknown): boolean {
+  const o = x as { envelope?: unknown; kind?: unknown; format?: unknown; payload?: unknown } | null;
+  return !!o && typeof o === 'object' && o.envelope === 'enkerli-library-item'
+    && o.kind === 'style-model' && o.format === 'gloriarp-style-model' && looksLikeModel(o.payload);
 }
 
 /** A Learner model file: a bare model, or a library item holding one. */

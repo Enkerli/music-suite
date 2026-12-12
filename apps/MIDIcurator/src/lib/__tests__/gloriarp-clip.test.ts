@@ -11,6 +11,7 @@ import {
 import type { Clip, DetectedChord } from '../../types/clip';
 import {
   learn as learnerLearn, serializeModel as learnerSerialize, spansFromBars, wrapLearnerModel, serializeItem,
+  toStyleModel, wrapGloriArpStyle,
 } from '@enkerli/learner';
 import adaptedVector from '../../../../../packages/accompaniment/vectors/adapted-dm7-g7-cmaj7-a7-seed42.json';
 
@@ -291,7 +292,10 @@ describe('polyphonic MIDI (EP comping) and style models', () => {
     expect(importStyleFromJson(learnerSerialize(model), 'learner-bare', s)).toBe('model');
     const item = serializeItem(wrapLearnerModel(model, { name: 'Funk vamp' }));
     expect(importStyleFromJson(item, 'learner-item', s)).toBe('model');
-    expect(allStyleNames(s)).toEqual(expect.arrayContaining(['learner-bare', 'learner-item']));
+    // The GloriArp style Learner keeps in the suite library when it exports one.
+    const styleItem = serializeItem(wrapGloriArpStyle(toStyleModel(model, { id: 'funk-vamp' }), { name: 'Funk vamp' }));
+    expect(importStyleFromJson(styleItem, 'learner-style-item', s)).toBe('model');
+    expect(allStyleNames(s)).toEqual(expect.arrayContaining(['learner-bare', 'learner-item', 'learner-style-item']));
     const a = generateGrooveClip({ ...CANON, style: 'learner-item' as never, pass: 0 }, s);
     const b = generateGrooveClip({ ...CANON, style: 'learner-item' as never, pass: 1 }, s);
     expect(a.notes.length).toBeGreaterThan(0);
