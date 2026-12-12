@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createPcsRing, maskToPcs, pcsToMask } from "./pcs-ring.js";
 import { createPitchGrid, layoutCells } from "./pitch-grid.js";
 import { describeLanes } from "./rhythm-views.js";
-import { layoutNotes } from "./piano-roll.js";
+import { createPianoRoll, describeNotes, layoutNotes } from "./piano-roll.js";
 import { createSection } from "./section.js";
 import { createRangeSlider, midiName } from "./range-slider.js";
 import { createKnob } from "./knob.js";
@@ -48,6 +48,18 @@ describe("pcs ring", () => {
     const ring = createPcsRing(el, { pcs: [] });
     ring.update({ pcs: [5], colorByPc: true });
     expect(el.querySelector('path[data-pc="5"]').getAttribute("fill")).toBe("var(--es-pc-5)");
+  });
+
+  it("keeps keyboard focus on the same segment after a toggle re-renders", () => {
+    const el = document.createElement("div");
+    document.body.appendChild(el);
+    let ring;
+    ring = createPcsRing(el, { pcs: [], onToggle: (pc, on) => ring.update({ pcs: on ? [pc] : [] }) });
+    el.querySelector('path[data-pc="4"]').focus();
+    el.querySelector('path[data-pc="4"]').dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    expect(document.activeElement?.getAttribute("data-pc")).toBe("4");
+    expect(document.activeElement?.getAttribute("aria-pressed")).toBe("true");
+    el.remove();
   });
 });
 
@@ -111,6 +123,40 @@ describe("pitch grid", () => {
     expect(el.querySelector('rect[data-midi="50"]').getAttribute("fill")).toBe("var(--es-pc-pad-2)");
     expect(el.querySelector("text").getAttribute("fill")).toBe("var(--es-pc-pad-ink-0)");
   });
+
+  it("tappable cells have a spoken name and an on/off state", () => {
+    const el = document.createElement("div");
+    createPitchGrid(el, { layout: "square", rows: 1, cols: 2, baseMidi: 60, colStep: 1, highlight: [0], onTap: () => {} });
+    const c4 = el.querySelector('rect[data-midi="60"]');
+    expect(c4.getAttribute("aria-label")).toBe("C4");
+    expect(c4.getAttribute("aria-pressed")).toBe("true");
+    expect(el.querySelector('rect[data-midi="61"]').getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("read-only cells stay out of the tab order", () => {
+    const el = document.createElement("div");
+    createPitchGrid(el, { layout: "square", rows: 1, cols: 2 });
+    expect(el.querySelector("rect").getAttribute("tabindex")).toBeNull();
+    expect(el.querySelector("rect").getAttribute("aria-pressed")).toBeNull();
+  });
+
+  it("keeps keyboard focus on the same cell after a tap re-renders", () => {
+    const el = document.createElement("div");
+    document.body.appendChild(el);
+    let grid;
+    grid = createPitchGrid(el, {
+      layout: "square", rows: 2, cols: 3, baseMidi: 48, rowStep: 1, colStep: 1,
+      onTap: (cell) => grid.update({ highlight: [cell.pc] }),
+    });
+    // MIDI 49 sits on two cells here (row 1 col 1, row 0 col 0); focus must
+    // come back to the one that was pressed, not the first match.
+    const pressed = el.querySelector('rect[data-cell="0,0"]');
+    pressed.focus();
+    pressed.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }));
+    expect(document.activeElement?.getAttribute("data-cell")).toBe("0,0");
+    expect(document.activeElement?.getAttribute("aria-pressed")).toBe("true");
+    el.remove();
+  });
 });
 
 describe("canonical pitch-class colours (Exquis Chromeful)", () => {
@@ -148,6 +194,46 @@ describe("piano roll layout (pure)", () => {
 
   it("handles empty input", () => {
     expect(layoutNotes([], { width: 100, height: 100 }).rects).toEqual([]);
+  });
+});
+
+describe("piano roll note list (the canvas as text)", () => {
+  it("groups notes by onset, in time order, with bar and beat", () => {
+    expect(describeNotes([
+      { startBeat: 4.5, lengthBeats: 1, pitch: 67 },
+      { startBeat: 0, lengthBeats: 2, pitch: 64 },
+      { startBeat: 0, lengthBeats: 2, pitch: 60 },
+      { startBeat: 4.5, lengthBeats: 0.5, pitch: 71 },
+    ])).toEqual([
+      "Bar 1, beat 1: C4 E4, 2 beats",
+      "Bar 2, beat 1.5: G4 1 beat, B4 0.5 beats",
+    ]);
+  });
+
+  it("follows the bar length", () => {
+    expect(describeNotes([{ startBeat: 3, lengthBeats: 1, pitch: 60 }], { beatsPerBar: 3 }))
+      .toEqual(["Bar 2, beat 1: C4, 1 beat"]);
+  });
+
+  it("puts the list under a Notes disclosure, and counts the notes in the picture's name", () => {
+    const el = document.createElement("div");
+    const roll = createPianoRoll(el, { notes: [{ startBeat: 0, lengthBeats: 1, pitch: 60 }] });
+    expect(el.querySelector("summary").textContent).toBe("Notes (1)");
+    expect(el.querySelectorAll("li").length).toBe(1);
+    expect(el.querySelector("canvas").getAttribute("aria-label")).toBe("Piano roll, 1 note");
+    roll.update({ notes: [{ startBeat: 0, lengthBeats: 1, pitch: 60 }, { startBeat: 1, lengthBeats: 1, pitch: 62 }] });
+    expect(el.querySelectorAll("li").length).toBe(2);
+    expect(el.querySelector("summary").textContent).toBe("Notes (2)");
+  });
+
+  it("can keep the list for screen readers only, or leave it out", () => {
+    const hidden = document.createElement("div");
+    createPianoRoll(hidden, { notes: [{ startBeat: 0, lengthBeats: 1, pitch: 60 }], noteList: "hidden" });
+    expect(hidden.querySelector("details")).toBeNull();
+    expect(hidden.querySelector("ol li").textContent).toBe("Bar 1, beat 1: C4, 1 beat");
+    const none = document.createElement("div");
+    createPianoRoll(none, { notes: [{ startBeat: 0, lengthBeats: 1, pitch: 60 }], noteList: "none" });
+    expect(none.querySelector("ol")).toBeNull();
   });
 });
 

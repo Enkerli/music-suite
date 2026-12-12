@@ -18,6 +18,7 @@ import {
 
 const NOTE_NAMES_FIFTHS = ["C", "G", "D", "A", "E", "B", "F#", "C#", "Ab", "Eb", "Bb", "F"];
 const BROWSER_RINGS = [8, 7, 6, 5, 4, 3];
+const RING_NAMES = { triads: "triad", sus: "suspended chord", sevenths: "seventh chord" };
 
 // ── The shared frame ────────────────────────────────────────────────────
 // Saved scale sets — plain JSON in localStorage (the app has no other
@@ -149,12 +150,54 @@ function getInnerRingConfig(k, triads, sus, sevenths) {
   ];
 }
 
+function noteName(pc) {
+  return NOTE_NAMES_FIFTHS[chromaticToFifthsIndex(pc)];
+}
+
+// Keyboard access for the wheel's wedges. Each ring is one tab stop (roving
+// tabindex): arrows move around the ring, Home/End jump to its ends, and
+// Enter or Space does what a click does.
+function wedgeKeys(e, activate) {
+  const ring = e.currentTarget.closest("[data-ring]");
+  const wedges = ring ? Array.from(ring.querySelectorAll("[data-wedge]")) : [];
+  const i = wedges.indexOf(e.currentTarget);
+  let next = -1;
+  switch (e.key) {
+    case "Enter":
+    case " ":
+      e.preventDefault();
+      activate();
+      return;
+    case "ArrowRight":
+    case "ArrowDown":
+      next = (i + 1) % wedges.length;
+      break;
+    case "ArrowLeft":
+    case "ArrowUp":
+      next = (i - 1 + wedges.length) % wedges.length;
+      break;
+    case "Home":
+      next = 0;
+      break;
+    case "End":
+      next = wedges.length - 1;
+      break;
+    default:
+      return;
+  }
+  e.preventDefault();
+  wedges.forEach((w, j) => w.setAttribute("tabindex", j === next ? "0" : "-1"));
+  wedges[next]?.focus();
+}
+
 function Dot({ x, y, active }) {
   return <circle cx={x} cy={y} r={active ? 7 : 0} fill="var(--es-fg)" opacity={active ? 0.9 : 0} />;
 }
 
 export default function App() {
   const [mode, setMode] = useState("browse");
+  const wheelRef = useRef(null);
+  const refocusWheel = useRef(false);
   const [selectedK, setSelectedK] = useState(7);
   const [selectedRootPc, setSelectedRootPc] = useState(0);
   const [selectedRingKey, setSelectedRingKey] = useState(null);
@@ -206,6 +249,26 @@ export default function App() {
   const browseRings = BROWSER_RINGS.map((k, idx) => ({ k, outer: 338 - idx * 34, inner: 312 - idx * 34 }));
   const outerExtra = pulse ? 12 : 0;
   const outerSystem = { outer: 346 + outerExtra, inner: 304 + outerExtra };
+
+  // A keyboard press that changes the wheel's mode replaces the wedge that
+  // had focus; put focus back on the new view's first tab stop.
+  useEffect(() => {
+    if (!refocusWheel.current) return;
+    refocusWheel.current = false;
+    wheelRef.current?.querySelector('[data-wedge][tabindex="0"]')?.focus();
+  });
+
+  function wedge(ring, index, current, label, pressed, activate) {
+    return {
+      "data-wedge": index,
+      role: "button",
+      tabIndex: index === current ? 0 : -1,
+      "aria-label": label,
+      "aria-pressed": pressed,
+      onClick: activate,
+      onKeyDown: (e) => wedgeKeys(e, () => { refocusWheel.current = true; activate(); }),
+    };
+  }
 
   function enterSystem(k, rootPc) {
     setPulse(true);
@@ -337,13 +400,14 @@ export default function App() {
           </div>
         )}
         <div style={{ borderRadius: 24, overflow: "hidden", background: "radial-gradient(circle at center, var(--es-bg-raised), var(--es-bg-sunken))" }}>
-          <svg viewBox="0 0 840 840" style={{ width: "100%", height: "auto", display: "block" }}>
+          <svg ref={wheelRef} viewBox="0 0 840 840" role="group" aria-label="Pitch-class set wheel" style={{ width: "100%", height: "auto", display: "block" }}>
+            <style>{"[data-wedge]:focus{outline:none}[data-wedge]:focus-visible{stroke:var(--es-accent,#2563eb);stroke-width:4px;stroke-dasharray:8 4}"}</style>
             <circle cx={cx} cy={cy} r={376} fill="none" stroke="rgba(148,163,184,0.25)" strokeWidth="1.5" />
 
             {mode === "browse" && (
               <>
                 {browseRings.map(({ k, outer, inner }) => (
-                  <g key={`browse-${k}`}>
+                  <g key={`browse-${k}`} data-ring={`browse-${k}`} role="group" aria-label={`${k}-note sets`}>
                     {Array.from({ length: 12 }).map((_, fi) => {
                       const pc = fifthsIndexToChromatic(fi);
                       const start = -Math.PI / 2 + (fi * Math.PI * 2) / 12;
@@ -356,7 +420,7 @@ export default function App() {
                           stroke={k === 7 || k === 5 ? "rgba(15,23,42,0.58)" : "rgba(15,23,42,0.24)"}
                           strokeWidth={k === 7 || k === 5 ? 2.4 : 1.2}
                           style={{ cursor: "pointer", transition: "opacity 0.15s ease" }}
-                          onClick={() => enterSystem(k, pc)}
+                          {...wedge(`browse-${k}`, fi, 0, `${k}-note set on ${noteName(pc)}`, false, () => enterSystem(k, pc))}
                         />
                       );
                     })}
@@ -367,6 +431,7 @@ export default function App() {
 
             {mode === "system" && selectedK >= 5 && (
               <>
+                <g data-ring="outer" role="group" aria-label="Root">
                 {outerSystemSlices.map(({ fi, pc, included, subset }) => {
                   const start = -Math.PI / 2 + (fi * Math.PI * 2) / 12;
                   const end = -Math.PI / 2 + ((fi + 1) * Math.PI * 2) / 12;
@@ -379,19 +444,25 @@ export default function App() {
                         stroke={pc === selectedRootPc ? "rgba(15,23,42,0.92)" : "rgba(15,23,42,0.28)"}
                         strokeWidth={pc === selectedRootPc ? 3 : 1.1}
                         style={{ cursor: "pointer" }}
-                        onClick={() => handleOuterClick(pc)}
+                        {...wedge("outer", fi, chromaticToFifthsIndex(selectedRootPc),
+                          pc === selectedRootPc
+                            ? `${noteName(pc)}, the root. Press to go back to browsing`
+                            : `${noteName(pc)}${included ? ", in the scale" : ""}${subset ? ", in the chord" : ""}`,
+                          pc === selectedRootPc,
+                          () => handleOuterClick(pc))}
                       />
                       <Dot x={dotPoint.x} y={dotPoint.y} active={subset} />
                     </g>
                   );
                 })}
+                </g>
 
                 {innerRings.map((ring, ringIndex) => {
                   const outer = 286 - ringIndex * 56;
                   const inner = outer - 38;
                   const count = ring.data.length;
                   return (
-                    <g key={`ring-${ring.key}`}>
+                    <g key={`ring-${ring.key}`} data-ring={ring.key} role="group" aria-label={RING_NAMES[ring.key] || ring.key}>
                       {ring.data.map((item, i) => {
                         const start = -Math.PI / 2 + (i * Math.PI * 2) / count;
                         const end = -Math.PI / 2 + ((i + 1) * Math.PI * 2) / count;
@@ -404,10 +475,13 @@ export default function App() {
                             stroke={active ? rootColor(selectedRootPc) : "rgba(100,116,139,0.45)"}
                             strokeWidth={active ? 2.5 : 1}
                             style={{ cursor: "pointer" }}
-                            onClick={() => {
-                              setSelectedRingKey(ring.key);
-                              setSelectedDegree(i);
-                            }}
+                            {...wedge(ring.key, i, ring.key === selectedRingKey && selectedDegree !== null ? selectedDegree : 0,
+                              `${item.numeral ?? ""} ${noteName(item.rootPc)} ${RING_NAMES[ring.key] || ""}`.replace(/\s+/g, " ").trim(),
+                              active,
+                              () => {
+                                setSelectedRingKey(ring.key);
+                                setSelectedDegree(i);
+                              })}
                           />
                         );
                       })}
@@ -423,7 +497,7 @@ export default function App() {
                   const outer = ringIndex === 0 ? 250 : 190;
                   const inner = outer - 52;
                   return (
-                    <g key={`small-${ring.key}`}>
+                    <g key={`small-${ring.key}`} data-ring={`small-${ring.key}`} role="group" aria-label={`${ring.key}-note sets`}>
                       {ring.data.map((item, i) => {
                         const start = -Math.PI / 2 + (i * Math.PI * 2) / 12;
                         const end = -Math.PI / 2 + ((i + 1) * Math.PI * 2) / 12;
@@ -438,7 +512,10 @@ export default function App() {
                             stroke={active ? "rgba(15,23,42,0.92)" : "rgba(15,23,42,0.28)"}
                             strokeWidth={active ? 3 : 1.1}
                             style={{ cursor: "pointer" }}
-                            onClick={() => handleSmallSystemClick(ring.key, pc, i)}
+                            {...wedge(`small-${ring.key}`, i, selectedK === targetK ? chromaticToFifthsIndex(selectedRootPc) : 0,
+                              active ? `${ring.key}-note set on ${noteName(pc)}, chosen. Press to go back to browsing` : `${ring.key}-note set on ${noteName(pc)}`,
+                              active,
+                              () => handleSmallSystemClick(ring.key, pc, i))}
                           />
                         );
                       })}

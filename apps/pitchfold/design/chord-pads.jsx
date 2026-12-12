@@ -23,11 +23,46 @@ function recognizeName(mask) {
 
 // ── Single pad ────────────────────────────────────────────────────────────────
 
-function Pad({ pad, selected, onSelect, onEdit, paper = window.PAPER }) {
+// Keyboard: the 4×4 grid is one tab stop. Arrows move between pads,
+// Home/End jump to the first and last, Enter or Space selects (or
+// deselects) a pad, and E or F2 opens its editor, as a long-press does.
+const PAD_COLUMNS = 4;
+
+function padKeys(e, index, count, onToggle, onEdit) {
+  let next = -1;
+  switch (e.key) {
+    case 'Enter':
+    case ' ':
+      e.preventDefault();
+      onToggle();
+      return;
+    case 'e':
+    case 'E':
+    case 'F2':
+      e.preventDefault();
+      onEdit();
+      return;
+    case 'ArrowRight': next = Math.min(count - 1, index + 1); break;
+    case 'ArrowLeft':  next = Math.max(0, index - 1); break;
+    case 'ArrowDown':  next = index + PAD_COLUMNS < count ? index + PAD_COLUMNS : index; break;
+    case 'ArrowUp':    next = index - PAD_COLUMNS >= 0 ? index - PAD_COLUMNS : index; break;
+    case 'Home':       next = 0; break;
+    case 'End':        next = count - 1; break;
+    default: return;
+  }
+  e.preventDefault();
+  const grid = e.currentTarget.parentElement;
+  const pads = grid ? Array.from(grid.querySelectorAll('[data-pad-index]')) : [];
+  pads.forEach((p, j) => p.setAttribute('tabindex', j === next ? '0' : '-1'));
+  pads[next]?.focus();
+}
+
+function Pad({ pad, selected, onSelect, onEdit, tabStop, count, paper = window.PAPER }) {
   const { index, mask = 0xAB5, root = 0, label = '' } = pad;
   const isActive = selected === index;
 
   const [pressTimer, setPressTimer] = React.useState(null);
+  const [keyFocus, setKeyFocus] = React.useState(false);
 
   const handleDown = () => {
     const t = setTimeout(() => {
@@ -48,8 +83,18 @@ function Pad({ pad, selected, onSelect, onEdit, paper = window.PAPER }) {
   const name = label || recognizeName(mask);
   const root_name = rootName(root);
 
+  const notes = maskNotesCount(mask);
   return (
     <div
+      data-pad-index={index}
+      role="button"
+      tabIndex={tabStop ? 0 : -1}
+      aria-pressed={isActive}
+      aria-label={`Pad ${index + 1}: ${root_name} ${name}, ${notes} notes`}
+      aria-keyshortcuts="E"
+      onKeyDown={(e) => padKeys(e, index, count, () => onSelect(isActive ? -1 : index), () => onEdit?.(index))}
+      onFocus={(e) => setKeyFocus(e.currentTarget.matches?.(':focus-visible') ?? true)}
+      onBlur={() => setKeyFocus(false)}
       onPointerDown={handleDown}
       onPointerUp={handleUp}
       onPointerLeave={() => { if (pressTimer !== null) { clearTimeout(pressTimer); setPressTimer(null); } }}
@@ -61,6 +106,8 @@ function Pad({ pad, selected, onSelect, onEdit, paper = window.PAPER }) {
           ? (paper?.bgDeep || '#EDE6D8')
           : (paper?.card || '#FAF8F4'),
         boxShadow: isActive ? `0 0 0 3px ${(paper?.amber || '#C4873A')}44` : 'none',
+        outline: keyFocus ? `2px dashed ${paper?.ink || '#2D2620'}` : 'none',
+        outlineOffset: 3,
         cursor: 'pointer',
         display: 'flex', flexDirection: 'column',
         alignItems: 'center', justifyContent: 'center',
@@ -81,7 +128,7 @@ function Pad({ pad, selected, onSelect, onEdit, paper = window.PAPER }) {
         fontSize: 9, color: paper?.ink50 || '#6B5E55',
         fontFamily: 'InterTight, system-ui',
       }}>
-        {maskNotesCount(mask)} notes
+        {notes} notes
       </div>
       <div style={{
         fontSize: 8, color: paper?.ink30 || '#B3A99E',
@@ -102,15 +149,28 @@ export function ChordPads({ state, sendSelectPad, sendPadData, paper = window.PA
   const [editing, setEditing] = React.useState(null);  // pad index being edited
 
   const handleEdit = (index) => setEditing(index);
+  const tabStop = selected >= 0 ? selected : 0;
+
+  // When the editor closes, give keyboard focus back to the pad it edited.
+  const gridRef = React.useRef(null);
+  const lastEdited = React.useRef(null);
+  React.useEffect(() => {
+    if (editing !== null) { lastEdited.current = editing; return; }
+    if (lastEdited.current === null) return;
+    const i = lastEdited.current;
+    lastEdited.current = null;
+    gridRef.current?.querySelector(`[data-pad-index="${i}"]`)?.focus();
+  }, [editing]);
 
   return (
     <div>
       {/* 4×4 grid */}
-      <div style={{
+      <div ref={gridRef} role="group" aria-label="Chord pads. Arrows move, Enter selects, E edits" style={{
         display: 'grid', gridTemplateColumns: 'repeat(4, 80px)', gap: 6,
       }}>
         {pads.map(pad => (
           <Pad key={pad.index} pad={pad} selected={selected}
+            tabStop={pad.index === tabStop} count={pads.length}
             onSelect={i => sendSelectPad(i)} onEdit={handleEdit} paper={paper} />
         ))}
       </div>
@@ -140,7 +200,9 @@ function PadEditor({ pad, mainMask, mainRoot, paper, onSave, onClose }) {
   const [label, setLabel] = React.useState(pad?.label ?? '');
 
   return (
-    <div style={{
+    <div role="dialog" aria-label={`Edit pad ${(pad?.index ?? 0) + 1}`}
+      onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}
+      style={{
       marginTop: 10, padding: 12,
       background: paper?.card || '#FAF8F4',
       border: `1px solid ${paper?.rule || '#D4CAB8'}`,
@@ -151,7 +213,7 @@ function PadEditor({ pad, mainMask, mainRoot, paper, onSave, onClose }) {
           color: paper?.ink || '#2D2620' }}>
           Edit Pad {(pad?.index ?? 0) + 1}
         </span>
-        <button onClick={onClose} style={{
+        <button onClick={onClose} aria-label="Close the pad editor" style={{
           background: 'none', border: 'none', cursor: 'pointer', fontSize: 14,
           color: paper?.ink50 || '#6B5E55',
         }}>✕</button>
@@ -164,7 +226,7 @@ function PadEditor({ pad, mainMask, mainRoot, paper, onSave, onClose }) {
           fontFamily: 'InterTight, system-ui' }}>Label</div>
         <input
           value={label} onChange={e => setLabel(e.target.value)}
-          placeholder={recognizeName(mask)} aria-label="Pad label"
+          placeholder={recognizeName(mask)} aria-label="Pad label" autoFocus
           style={{
             width: '100%', padding: '4px 8px', fontSize: 11, borderRadius: 4,
             border: `1px solid ${paper?.rule || '#D4CAB8'}`,
@@ -178,7 +240,7 @@ function PadEditor({ pad, mainMask, mainRoot, paper, onSave, onClose }) {
       {/* Root buttons */}
       <div style={{ marginBottom: 8, display: 'flex', flexWrap: 'wrap', gap: 3 }}>
         {NOTE_NAMES_S.map((n, i) => (
-          <button key={i} onClick={() => setRoot(i)} style={{
+          <button key={i} onClick={() => setRoot(i)} aria-pressed={i === root} aria-label={`Root ${n}`} style={{
             width: 28, height: 22, fontSize: 9, borderRadius: 4, cursor: 'pointer',
             border: `1px solid ${i === root ? (paper?.amber || '#C4873A') : (paper?.rule || '#D4CAB8')}`,
             background: i === root ? (paper?.amber || '#C4873A') : (paper?.card || '#FAF8F4'),

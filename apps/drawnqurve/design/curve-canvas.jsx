@@ -29,6 +29,75 @@ function CurveCanvas({
 
   const focusLane = lanes.find(l => l.id === focus);
 
+  // ── Keyboard drawing ─────────────────────────────────────────────────────
+  // A curve can be shaped without a pointer. The canvas holds one point per
+  // vertical grid line (gridX + 1 of them); each is a vertical slider. Tab
+  // lands on the point you were last on, Left/Right (Home/End) move between
+  // points, Up/Down nudge the point a quarter of a grid row, Shift or Page
+  // Up/Down move it a whole row. The curve between points is straight, so
+  // the points sit exactly on what you hear. The points show only while one
+  // has keyboard focus, so drawing by hand looks as it always has.
+  const kbN = Math.max(2, gridX + 1);
+  const kbValues = React.useRef(null);   // number[kbN]
+  const kbSource = React.useRef(null);   // the curve those values describe
+  const kbRefs = React.useRef([]);
+  const [kbIndex, setKbIndex] = React.useState(0);
+  const [kbFocused, setKbFocused] = React.useState(false);
+  const hintId = (React.useId ? React.useId() : 'dq-curve') + '-hint';
+  const kbCurve = focusLane
+    ? ((focusLane.curves && focusLane.curves[activeQurve]) || focusLane.curve || null)
+    : null;
+  if (kbSource.current !== kbCurve || !kbValues.current || kbValues.current.length !== kbN) {
+    // Resample from the curve as it stands (drawn, loaded, or edited here).
+    kbValues.current = Array.from({ length: kbN }, (_, i) =>
+      kbCurve ? sampleCurve(kbCurve, i / (kbN - 1)) : 0.5);
+    kbSource.current = kbCurve;
+  }
+  const kbIdx = Math.min(kbIndex, kbN - 1);
+  const kbStep = 1 / (Math.max(1, gridY) * 4);
+  const kbSpoken = (v) => {
+    if (focusLane?.target === 'Note') {
+      const lo = focusLane.rangeMin ?? 0, hi = focusLane.rangeMax ?? 1;
+      const midi = Math.round((lo + v * (hi - lo)) * 127);
+      return window.pitchName(((midi % 12) + 12) % 12, useFlats) + (Math.floor(midi / 12) - 1);
+    }
+    return `${Math.round(v * 100)}%`;
+  };
+  const kbCommit = (values) => {
+    // Straight lines between the points, at the engine's table size.
+    const n = 256, out = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const t = (i / (n - 1)) * (kbN - 1);
+      const a = Math.floor(t), b = Math.min(kbN - 1, a + 1), f = t - a;
+      out[i] = values[a] + (values[b] - values[a]) * f;
+    }
+    kbValues.current = values;
+    kbSource.current = out;
+    setCurve(focus, out);
+  };
+  const kbMove = (i) => { setKbIndex(i); kbRefs.current[i]?.focus(); };
+  const onPointKey = (e, i) => {
+    let v = null;
+    const val = kbValues.current[i];
+    const big = 1 / Math.max(1, gridY);
+    switch (e.key) {
+      case 'ArrowLeft':  e.preventDefault(); kbMove(Math.max(0, i - 1)); return;
+      case 'ArrowRight': e.preventDefault(); kbMove(Math.min(kbN - 1, i + 1)); return;
+      case 'Home': e.preventDefault(); kbMove(0); return;
+      case 'End':  e.preventDefault(); kbMove(kbN - 1); return;
+      case 'ArrowUp':   v = val + (e.shiftKey ? big : kbStep); break;
+      case 'ArrowDown': v = val - (e.shiftKey ? big : kbStep); break;
+      case 'PageUp':   v = val + big; break;
+      case 'PageDown': v = val - big; break;
+      default: return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    const next = kbValues.current.slice();
+    next[i] = Math.max(0, Math.min(1, v));
+    kbCommit(next);
+  };
+
   const toCanvasXY = (e) => {
     const r = ref.current.getBoundingClientRect();
     let x = (e.clientX - r.left) / r.width;
@@ -108,6 +177,9 @@ function CurveCanvas({
   return (
     <div
       ref={ref}
+      role="group"
+      aria-label={`Curve${focusLane ? ` for lane ${focusLane.name}` : ''}`}
+      aria-describedby={hintId}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
@@ -351,6 +423,46 @@ function CurveCanvas({
           </div>
         );
       })()}
+
+      {/* Keyboard points (see "Keyboard drawing" above). Invisible until one
+          has focus; pointer events pass through them to the canvas. */}
+      <span id={hintId} className="es-sr-only">
+        Left and Right pick a point in time, Up and Down move it, Shift moves it a whole grid row.
+      </span>
+      {focusLane && kbValues.current.map((v, i) => {
+        const off = (focusLane.phaseOffset || 0) / 100;
+        const sx = (((i / (kbN - 1)) - off) % 1 + 1) % 1;
+        const x = (off ? sx : i / (kbN - 1)) * width;
+        const y = (1 - v) * height;
+        const here = kbFocused && i === kbIdx;
+        return (
+          <div key={'kb' + i}
+            ref={(el) => { kbRefs.current[i] = el; }}
+            role="slider"
+            aria-orientation="vertical"
+            tabIndex={i === kbIdx ? 0 : -1}
+            aria-label={`Point ${i + 1} of ${kbN}`}
+            aria-valuemin={0} aria-valuemax={100}
+            aria-valuenow={Math.round(v * 100)}
+            aria-valuetext={kbSpoken(v)}
+            onKeyDown={(e) => onPointKey(e, i)}
+            onFocus={() => { setKbIndex(i); setKbFocused(true); }}
+            onBlur={() => setKbFocused(false)}
+            style={{
+              position: 'absolute',
+              left: x - (here ? 9 : 6), top: y - (here ? 9 : 6),
+              width: here ? 18 : 12, height: here ? 18 : 12,
+              borderRadius: '50%',
+              background: here ? (focusLane.color || paper.ink) : paper.card,
+              border: `2px solid ${focusLane.color || paper.ink}`,
+              boxShadow: here ? `0 0 0 2px ${paper.card}, 0 0 0 4px ${paper.ink}` : 'none',
+              opacity: kbFocused ? 1 : 0,
+              outline: 'none',
+              pointerEvents: 'none',
+            }}
+          />
+        );
+      })}
 
       {/* Empty hint */}
       {!focusLane?.curve && !liveStroke && (

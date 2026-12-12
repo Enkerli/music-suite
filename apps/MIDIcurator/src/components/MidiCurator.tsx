@@ -35,6 +35,7 @@ import { readEmbeddedProgression, leadsheetTextFromProgression } from '../lib/pr
 import { Sidebar } from './Sidebar';
 import type { ClusterMidi } from './SharedFrame';
 import { ClipDetail } from './ClipDetail';
+import { singleKeyShortcutAllowed, usesArrowKeys, usesOwnKeys } from '@enkerli/ui/keyboard';
 import { KeyboardShortcutsBar } from './KeyboardShortcutsBar';
 
 /**
@@ -1411,8 +1412,8 @@ export function MidiCurator() {
   // Enter key sets chord segment (when selection exists with detected chord)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Don't trigger in input fields
-      if (e.target instanceof HTMLElement && e.target.matches('input, textarea')) return;
+      // Don't trigger in fields, or on a control that Enter presses.
+      if (usesOwnKeys(e.target)) return;
 
       if (e.key === 'Enter' && selectionRange && rangeChordInfo?.chord) {
         e.preventDefault();
@@ -1426,8 +1427,8 @@ export function MidiCurator() {
   // S key toggles scissors mode
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLElement && e.target.matches('input, textarea')) return;
-      if (e.key === 's' && !e.ctrlKey && !e.metaKey && !e.altKey && selectedClip) {
+      // A single-key shortcut: follows the suite's on/off switch (WCAG 2.1.4).
+      if (e.key === 's' && singleKeyShortcutAllowed(e) && selectedClip) {
         e.preventDefault();
         setScissorsMode(prev => !prev);
       }
@@ -1439,7 +1440,8 @@ export function MidiCurator() {
   // Arrow key navigation: Up/Down for clips, Left/Right for segments
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLElement && e.target.matches('input, textarea')) return;
+      // Fields, sliders, lists and menus use the arrows themselves.
+      if (usesArrowKeys(e.target)) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
 
       const isUpDown = e.key === 'ArrowUp' || e.key === 'ArrowDown';
