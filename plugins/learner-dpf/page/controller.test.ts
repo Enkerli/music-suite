@@ -364,6 +364,15 @@ describe.skipIf(!existsSync(WEBUI))("the built page", () => {
     expect((doc.getElementById("bars") as HTMLSelectElement).value).toBe("8");
     (doc.querySelector('#modes button[data-mode="drums"]') as HTMLButtonElement).click();
     expect((doc.getElementById("harmony") as HTMLElement).hidden).toBe(true);
+    expect((doc.getElementById("sourceStyle") as HTMLInputElement).disabled).toBe(true);   // drums play no style
+
+    // Light by default, the suite's tokens, and the theme toggle; dark sticks.
+    expect(doc.documentElement.getAttribute("data-theme")).toBe("light");
+    expect(readFileSync(WEBUI, "utf8")).toContain("--es-bg-raised");
+    (doc.getElementById("theme-toggle") as HTMLButtonElement).click();
+    expect(doc.documentElement.getAttribute("data-theme")).toBe("dark");
+    const lastUi = () => posted.map((s) => JSON.parse(s.slice("enkerli ".length))).filter((m) => m.id === "learnerUi").pop();
+    expect(lastUi().payload.theme).toBe("dark");
 
     // Dragging a slider while the host plays: redraws (one per transport
     // message) leave it where the hand is, and the change sticks.

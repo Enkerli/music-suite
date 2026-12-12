@@ -3,6 +3,8 @@
  * the take's few knobs. Everything it does goes through controller.ts.
  */
 import { MODES, type Mode } from "@enkerli/learner";
+import { createGlobalCluster } from "@enkerli/ui/global-cluster";
+import { resolvedTheme, setTheme as applyTheme } from "@enkerli/ui/theme";
 import { Controller, type Source } from "./controller";
 
 declare global {
@@ -20,6 +22,11 @@ const c = new Controller({
 bridge.receive = (id, payload) => c.receive(id, payload);
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+
+// The suite's global cluster: the theme toggle. Light unless the musicker
+// chose dark; the choice lives in the plugin's saved state, not the WebView's.
+applyTheme(c.ui.theme);
+const cluster = createGlobalCluster($("cluster"), { onThemeChange: (next: "light" | "dark") => c.setTheme(next) });
 const LABEL: Record<Mode, string> = { comping: "Comping", bass: "Bass", melody: "Melody", drums: "Drums" };
 
 // Mode switch
@@ -48,6 +55,8 @@ const rounds = $<HTMLSelectElement>("rounds");
 const patternCh = $<HTMLSelectElement>("patternCh");
 const chordCh = $<HTMLSelectElement>("chordCh");
 const outCh = $<HTMLSelectElement>("outCh");
+const keepTakes = $<HTMLInputElement>("keepTakes");
+const style = $<HTMLSelectElement>("style");
 
 function channels(sel: HTMLSelectElement, zero: string) {
   sel.add(new Option(zero, "0"));
@@ -77,7 +86,12 @@ $("newTake").onclick = () => c.newTake();
 $("open").onclick = () => c.openDialog();
 $("saveTake").onclick = () => c.saveTake();
 $("saveModel").onclick = () => c.saveModel();
-$("exportGloriArp").onclick = () => c.exportGloriArp();
+$("saveStyle").onclick = () => c.saveStyle();
+$("exportStyle").onclick = () => c.exportStyle();
+$("keepTake").onclick = () => c.keepTake();
+keepTakes.onchange = () => c.setUi({ keepTakes: keepTakes.checked }, { retake: false });
+style.onchange = () => { if (!style.value.startsWith("\u0000")) c.chooseStyle(style.value); };
+style.onfocus = () => c.refreshLibrary();
 const takeName = $<HTMLInputElement>("takeName");
 takeName.onchange = () => c.setTakeName(takeName.value);
 const modelName = $<HTMLInputElement>("modelName");
@@ -118,8 +132,26 @@ const set = (el: HTMLInputElement | HTMLSelectElement, v: string) => {
   if (document.activeElement !== el && !inUse.has(el)) el.value = v;
 };
 
+/** What each slider does, in the source now playing (docs/SUITE_MAP.md §7). */
+const SLIDERS: Record<Source, { variation: string; wander: string }> = {
+  learned: {
+    variation: "How far a take strays from what it learned: drops, borrows and loosens hits",
+    wander: "How far it leaves the order the bars were learned in, and how much each time round changes",
+  },
+  replay: {
+    variation: "How loosely it plays the bars heard: GloriArp's variety and pocket",
+    wander: "How often it plays the heard bars in another order, and how much each time round changes",
+  },
+  style: {
+    variation: "How loosely it plays the style: GloriArp's variety and pocket",
+    wander: "How much each time round changes what it takes from the style",
+  },
+};
+const TAKE_WORD: Record<Source, string> = { learned: "Take", replay: "Replay", style: "Style take" };
+
 function draw() {
   const mode = c.session.mode;
+  if (resolvedTheme() !== c.ui.theme) { applyTheme(c.ui.theme); cluster.update(); }
   for (const b of modes.querySelectorAll<HTMLButtonElement>("button")) {
     const on = b.dataset.mode === mode;
     b.classList.toggle("on", on);
@@ -132,6 +164,7 @@ function draw() {
   set(patternCh, String(c.settings.patternChannel));
   set(chordCh, String(c.settings.chordChannel));
   for (const r of sources) r.checked = r.value === c.ui.source;
+  keepTakes.checked = c.ui.keepTakes;
   follow.checked = c.ui.follow;
   evolve.checked = c.ui.evolve;
   set(progression, c.ui.progression);
@@ -143,6 +176,11 @@ function draw() {
   set(outCh, String(c.ui.outChannel));
 
   const drums = mode === "drums";
+  const source = c.ui.source;
+  ($("sourceStyle") as HTMLInputElement).disabled = drums;
+  $("styleRow").hidden = source !== "style";
+  $("variationLabel").title = SLIDERS[source].variation;
+  $("wanderLabel").title = SLIDERS[source].wander;
   $("harmony").hidden = drums;
   progression.disabled = c.ui.follow;
   $("over").textContent = drums ? "" : `Playing over: ${c.playingOver()}`;
@@ -150,15 +188,17 @@ function draw() {
   for (const id of ["saveTake", "newTake"]) ($(id) as HTMLButtonElement).disabled = !c.take;
   const hasModel = !!c.session.model();
   for (const id of ["saveModel", "saveLibrary"]) ($(id) as HTMLButtonElement).disabled = !hasModel;
-  ($("exportGloriArp") as HTMLButtonElement).disabled = !hasModel || drums;
+  for (const id of ["saveStyle", "exportStyle"]) ($(id) as HTMLButtonElement).disabled = !hasModel || drums;
+  ($("keepTake") as HTMLButtonElement).disabled = !c.take;
   set(modelName, c.ui.names[mode] ?? (hasModel ? c.modelName() : ""));
   modelName.placeholder = "named from the mode and the time when you save";
   set(takeName, c.ui.takeName);
-  takeName.placeholder = c.take ? c.takeName() : "named after the model when you save";
+  takeName.placeholder = c.take ? c.takeName() : source === "style" ? "named after the style" : "named after the model";
   takeName.disabled = !c.take;
   drawLibrary();
+  drawStyles();
   $("take").textContent = c.take
-    ? `${c.ui.source === "replay" ? "Replay" : "Take"} ${c.ui.seed}: ${c.take.notes.length} notes over ${c.take.bars} bars`
+    ? `${TAKE_WORD[source]} ${c.ui.seed}: ${c.take.notes.length} notes over ${c.take.bars} bars`
       + (c.ui.rounds > 1 ? `, changing each time round and repeating after ${c.ui.rounds}.` : ".")
     : "No take yet.";
 
@@ -168,6 +208,26 @@ function draw() {
     ? `Bar ${t.bar + 1} · ${Math.round(t.bpm)} bpm${hearing ? " · hearing notes" : ""}`
     : "The host is stopped.";
   $("message").textContent = c.message;
+}
+
+/** The styles to play: the library's GloriArp styles, and one opened from a file. */
+function drawStyles() {
+  const styles = c.libraryStyles();
+  const chosen = c.ui.style;
+  const fromFile = chosen && !chosen.file ? chosen.title : "";
+  const keys = styles.map((e) => e.file).join("\n") + "\n" + fromFile;
+  if (style.dataset.keys !== keys) {
+    style.replaceChildren(new Option(styles.length || fromFile ? "(choose a style)" : "(no styles in the library yet)", ""));
+    if (fromFile) style.add(new Option(`${fromFile} (from a file)`, "\u0000file"));
+    for (const e of styles) {
+      const f = e.facets ?? {};
+      const extra = [f.role ?? f.mode, f.bars !== undefined ? `${f.bars} bars` : ""].filter(Boolean).join(", ");
+      style.add(new Option(extra ? `${e.title} (${extra})` : e.title, e.file));
+    }
+    style.dataset.keys = keys;
+  }
+  set(style, chosen ? (chosen.file ?? "\u0000file") : "");
+  $("styleNote").textContent = styles.length ? "" : "Save as style makes one from a model; MIDIcurator's GloriArp styles show up here too.";
 }
 
 /** The library's models: newest first, "title (mode, bars)". Keeps the choice across redraws. */

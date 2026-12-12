@@ -1,35 +1,45 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Learner</title>
+<!-- suite tokens -->
 <style>
-  :root { color-scheme: dark; --bg:#17181b; --panel:#212328; --line:#33363d; --fg:#e8e8ea; --muted:#9a9ca3; --accent:#e0a84a; }
+  /* Suite tokens only (packages/ui/tokens): light paper by default, warm dark on the toggle. */
   * { box-sizing: border-box; }
-  body { margin:0; padding:12px 14px; background:var(--bg); color:var(--fg);
-         font:13px/1.4 -apple-system, "Segoe UI", system-ui, sans-serif; }
-  h1 { font-size:15px; margin:0 0 10px; font-weight:600; letter-spacing:.02em; }
+  body { margin:0; padding:12px 14px; background:var(--es-bg); color:var(--es-fg);
+         font:var(--es-text-sm)/1.4 var(--es-font-sans); }
+  header { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:0 0 10px; }
+  h1 { font-size:15px; margin:0; font-weight:600; letter-spacing:.02em; }
   #modes { display:flex; gap:4px; margin-bottom:10px; }
-  #modes button { flex:1; padding:8px 0; font:inherit; font-weight:600; color:var(--fg);
-                  background:var(--panel); border:1px solid var(--line); border-radius:6px; cursor:pointer; }
-  #modes button.on { background:var(--accent); color:#1b1408; border-color:var(--accent); }
-  section { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:8px 10px; margin-bottom:8px; }
+  #modes button { flex:1; padding:8px 0; font:inherit; font-weight:600; color:var(--es-fg);
+                  background:var(--es-bg-raised); border:1px solid var(--es-border-strong); border-radius:var(--es-radius-sm); cursor:pointer; }
+  #modes button.on { background:var(--es-accent); color:var(--es-accent-fg); border-color:var(--es-accent); }
+  section { background:var(--es-bg-raised); border:1px solid var(--es-border); border-radius:var(--es-radius-sm); padding:8px 10px; margin-bottom:8px; }
+  h2 { font-size:var(--es-text-xs); text-transform:uppercase; letter-spacing:.06em; color:var(--es-fg-muted); margin:0 0 4px; font-weight:600; }
   .row { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin:3px 0; }
   label { display:inline-flex; align-items:center; gap:5px; }
-  input[type=text] { flex:1; min-width:160px; background:#15161a; color:var(--fg); border:1px solid var(--line);
-                     border-radius:4px; padding:4px 6px; font:inherit; }
-  select, button { font:inherit; color:var(--fg); background:#2b2e34; border:1px solid var(--line); border-radius:4px; padding:3px 8px; }
-  button:disabled { opacity:.45; }
-  .muted { color:var(--muted); }
-  pre#summary { margin:4px 0 0; font:11px/1.35 ui-monospace, Menlo, monospace; color:var(--muted); white-space:pre-wrap; max-height:84px; overflow:auto; }
+  input[type=text] { flex:1; min-width:160px; background:var(--es-bg-sunken); color:var(--es-fg); border:1px solid var(--es-border-strong);
+                     border-radius:6px; padding:4px 6px; font:inherit; }
+  select, button { font:inherit; color:var(--es-fg); background:var(--es-bg-raised); border:1px solid var(--es-border-strong); border-radius:6px; padding:3px 8px; }
+  button { cursor:pointer; }
+  button:hover:not(:disabled) { background:var(--es-bg-sunken); }
+  button:disabled, select:disabled, input:disabled { color:var(--es-fg-faint); cursor:default; }
+  input[type=checkbox], input[type=radio], input[type=range] { accent-color:var(--es-accent); }
+  :focus-visible { outline:var(--es-focus-ring); outline-offset:var(--es-focus-offset); }
+  .muted { color:var(--es-fg-muted); }
+  pre#summary { margin:4px 0 0; font:11px/1.35 var(--es-font-mono); color:var(--es-fg-muted); white-space:pre-wrap; max-height:84px; overflow:auto; }
   #message:empty { display:none; }
-  #message { color:var(--accent); }
+  #message { color:var(--es-accent); }
   .big label { font-weight:600; }
 </style>
 </head>
 <body>
-<h1>Learner</h1>
+<header>
+  <h1>Learner</h1>
+  <div id="cluster"></div>
+</header>
 <div id="modes" role="radiogroup" aria-label="Mode"></div>
 
 <section>
@@ -49,8 +59,13 @@
 <section>
   <div class="row" id="source" role="radiogroup" aria-label="Take from">
     <span class="muted">Take from</span>
-    <label><input type="radio" name="source" value="learned" /> What it learned</label>
+    <label title="What Learner learned in this mode, played over the chords"><input type="radio" name="source" value="learned" /> What it learned</label>
     <label title="The last bars heard, played again over the chords, GloriArp's way"><input type="radio" name="source" value="replay" /> The bars just heard</label>
+    <label title="A GloriArp style from the suite library or a file, played over the chords"><input type="radio" name="source" value="style" id="sourceStyle" /> A GloriArp style</label>
+  </div>
+  <div class="row" id="styleRow">
+    <label>Style <select id="style"></select></label>
+    <span class="muted" id="styleNote"></span>
   </div>
 </section>
 
@@ -62,29 +77,38 @@
 </section>
 
 <section>
+  <h2>Take</h2>
   <div class="row">
     <label>Bars <select id="bars"><option>1</option><option>2</option><option>4</option><option>8</option><option>16</option></select></label>
-    <label>Variation <input type="range" id="variation" min="0" max="1" step="0.05" /></label>
-    <label title="How often Play leaves the order the bars were learned in, and how much each time round changes">Wander <input type="range" id="wander" min="0" max="1" step="0.05" /></label>
+    <label id="variationLabel">Variation <input type="range" id="variation" min="0" max="1" step="0.05" /></label>
+    <label id="wanderLabel">Wander <input type="range" id="wander" min="0" max="1" step="0.05" /></label>
     <label title="The loop changes each time round the progression, and repeats after this many">Changes over <select id="rounds"><option value="1">1 time round</option><option value="2">2 times round</option><option value="4">4 times round</option><option value="8">8 times round</option></select></label>
+  </div>
+  <div class="row">
     <button type="button" id="newTake">New take</button>
     <label title="A new take each time a loop's worth of new bars comes in"><input type="checkbox" id="evolve" /> Keep learning into new takes</label>
   </div>
   <div class="row">
     <label for="takeName">Take name</label>
     <input type="text" id="takeName" spellcheck="false" />
+    <button type="button" id="keepTake" title="Keep the take now playing in the suite library, under its name">Keep take</button>
   </div>
+  <div class="row"><label><input type="checkbox" id="keepTakes" /> Keep every new take in the library</label></div>
   <div class="row muted" id="take"></div>
 </section>
 
 <section id="model">
+  <h2>Model</h2>
   <div class="row">
     <label for="modelName">Model name</label>
     <input type="text" id="modelName" spellcheck="false" />
     <button type="button" id="newName" title="A new name from the mode and the time, so the next save doesn't touch the last one">New name</button>
   </div>
   <div class="row">
-    <button type="button" id="saveLibrary" title="Keep this model in the suite library, under its name">Save model</button>
+    <button type="button" id="saveLibrary" title="Keep this model in the suite library, under its name: Learner's own format, to learn more into later">Save model</button>
+    <button type="button" id="saveStyle" title="Fold this model into a GloriArp style and keep it in the suite library: the format the rest of the suite plays">Save as style</button>
+  </div>
+  <div class="row">
     <label>Library models <select id="library"></select></label>
     <button type="button" id="loadLibrary">Load</button>
   </div>
@@ -92,16 +116,17 @@
 </section>
 
 <section>
+  <h2>Files</h2>
   <div class="row">
-    <button type="button" id="open">Open .mid or model…</button>
-    <button type="button" id="saveTake" title="A .mid file, and the take in the suite library under its name">Save take (.mid)</button>
-    <button type="button" id="saveModel" title="A .json file, and the model in the suite library under its name">Export model (.json)</button>
-    <button type="button" id="exportGloriArp" title="A GloriArp style (for MIDIcurator's GloriArp or msuite accompany), also kept in the suite library">Export for GloriArp (.json)</button>
+    <button type="button" id="open">Open .mid, model or style…</button>
+    <button type="button" id="saveTake" title="The take as a .mid file (and kept in the suite library)">Export take (.mid)</button>
+    <button type="button" id="saveModel" title="The model as a .json file (and saved in the suite library)">Export model (.json)</button>
+    <button type="button" id="exportStyle" title="The model as a GloriArp style file (and saved in the suite library)">Export style (.json)</button>
     <button type="button" id="forget">Forget this mode</button>
   </div>
-  <p class="muted">Every save also goes to the suite library, where the rest of the suite can find it.</p>
+  <p class="muted">Save and Keep put things in the suite library, where the rest of the suite finds them. Export also writes a file where you choose.</p>
   <pre id="summary"></pre>
-  <div class="row" id="message"></div>
+  <div class="row" id="message" role="status" aria-live="polite"></div>
 </section>
 </body>
 </html>

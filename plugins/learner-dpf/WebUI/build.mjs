@@ -6,6 +6,7 @@
 //  * an error overlay, so a blank page is never silent;
 //  * a smoke render in headless Chromium when Playwright is installed.
 //
+// The page inlines @enkerli/ui's tokens and components at <!-- suite tokens -->.
 // The page imports @enkerli/learner's built dist/, so the packages are built
 // first (tsc -b is incremental: a no-op when current).
 //
@@ -54,6 +55,12 @@ window.addEventListener("error", function (e) {
 <\/script>`;
 
 let html = readFileSync(join(pageDir, "index.html"), "utf8");
+// The suite's design tokens and components (light paper, warm dark), inlined
+// where the page marks them: the page's own styles come after and use them.
+const uiDir = join(monorepo, "packages/ui/tokens");
+const suiteCss = ["tokens.css", "components.css"].map((f) => readFileSync(join(uiDir, f), "utf8")).join("\n");
+if (!html.includes("<!-- suite tokens -->")) throw new Error("page/index.html has no <!-- suite tokens --> marker");
+html = html.replace("<!-- suite tokens -->", () => `<style>\n${suiteCss.replaceAll("</style", "<\\/style")}\n</style>`);
 const stamp = new Date().toISOString().slice(0, 16).replace("T", " ") + " UTC";
 html = html.replace("<head>", () => "<head>" + prelude);
 html = html.replace("</body>", () => `<div id="build" style="position:fixed;right:6px;bottom:3px;font:10px ui-monospace,monospace;opacity:.45;pointer-events:none">UI ${stamp}</div>\n<script>${js}</script>\n</body>`);
