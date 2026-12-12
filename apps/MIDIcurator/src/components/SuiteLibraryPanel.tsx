@@ -3,15 +3,17 @@
  * (lib/suite-library.ts). GloriArp styles and models go to the
  * GloriArp panel's style list; GloriArp takes come in as clips.
  *
- * In the plugin the folder is read for you. In a browser that can open a
- * folder (Chromium), you pick it once per visit; elsewhere the panel says
- * the browser can't, and the GloriArp panel's file import still works.
+ * In the plugin the folder is read for you. In a desktop browser you pick
+ * it once per visit with a folder input (Chromium's own folder picker won't
+ * open it on a Mac or in Windows, see filesSuiteLibrary). On an iPad or a
+ * phone the panel says the browser can't, and the GloriArp panel's file
+ * import still works.
  */
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { importStyleFromJson } from '../lib/gloriarp-clip';
 import { bridge, IN_PLUGIN } from '../lib/juce-bridge';
 import {
-  bridgeSuiteLibrary, canPickFolder, loopChords, STYLES_CHANGED, describeItem, pickSuiteFolder, suiteUse, takeFileName, takeFromText,
+  bridgeSuiteLibrary, canOpenFolder, filesSuiteLibrary, loopChords, STYLES_CHANGED, describeItem, suiteUse, takeFileName, takeFromText,
   usableItems, type SuiteItemSummary, type SuiteLibrary,
 } from '../lib/suite-library';
 
@@ -27,6 +29,8 @@ export function SuiteLibraryPanel({ onAddTake }: SuiteLibraryPanelProps) {
   const [dir, setDir] = useState('');
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
+  const folderInput = useRef<HTMLInputElement>(null);
+  const canOpen = !IN_PLUGIN && canOpenFolder();
 
   const refresh = async (from: SuiteLibrary | null = lib) => {
     if (!from) return;
@@ -44,14 +48,13 @@ export function SuiteLibraryPanel({ onAddTake }: SuiteLibraryPanelProps) {
     }
   };
 
-  const pickFolder = async () => {
-    try {
-      const picked = await pickSuiteFolder();
-      setLib(picked);
-      await refresh(picked);
-    } catch (e) {
-      if ((e as { name?: string })?.name !== 'AbortError') setMsg(`✗ ${e instanceof Error ? e.message : e}`);
-    }
+  // The folder input hands over the folder's files; an empty pick (cancelled) changes nothing.
+  const folderPicked = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    const picked = filesSuiteLibrary(files);
+    setLib(picked);
+    await refresh(picked);
+    if (folderInput.current) folderInput.current.value = '';   // picking the same folder again re-reads it
   };
 
   const use = async (e: SuiteItemSummary) => {
@@ -101,17 +104,30 @@ export function SuiteLibraryPanel({ onAddTake }: SuiteLibraryPanelProps) {
     <section className="mc-progression-gen mc-suite-lib" aria-label="Suite library">
       <div className="mc-progression-gen__row">
         <button className="mc-btn--gen-toggle" onClick={() => setExpanded(false)} aria-expanded="true">− Suite library</button>
-        {lib && <button className="mc-groove-gen__from-clip" disabled={busy} onClick={() => void refresh()}>Refresh</button>}
-        {!IN_PLUGIN && canPickFolder() && (
-          <button className="mc-groove-gen__from-clip" disabled={busy} onClick={() => void pickFolder()}
-            title="The suite library folder: ~/Library/Application Support/Enkerli/Library on a Mac, ~/.local/share/enkerli/library on Linux">
-            {lib ? 'Another folder…' : 'Open the library folder…'}
-          </button>
+        {lib && IN_PLUGIN && <button className="mc-groove-gen__from-clip" disabled={busy} onClick={() => void refresh()}>Refresh</button>}
+        {canOpen && (
+          <>
+            <button className="mc-groove-gen__from-clip" disabled={busy} onClick={() => folderInput.current?.click()}
+              aria-describedby={lib ? undefined : 'mc-suite-lib-where'}>
+              {lib ? 'Open the folder again…' : 'Open the library folder…'}
+            </button>
+            {/* webkitdirectory: React passes it through as written. */}
+            <input ref={folderInput} type="file" hidden multiple
+              {...{ webkitdirectory: '', directory: '' }}
+              onChange={(e) => void folderPicked(e.currentTarget.files)} />
+          </>
         )}
       </div>
-      {!lib && !IN_PLUGIN && !canPickFolder() && (
+      {canOpen && !lib && (
+        <p className="mc-groove-gen__msg" id="mc-suite-lib-where">
+          The library folder is ~/Library/Application Support/Enkerli/Library on a Mac (press Cmd+Shift+G in the
+          dialog and paste it), %APPDATA%\Enkerli\Library in Windows, and ~/.local/share/enkerli/library on Linux.
+          Nothing is uploaded, even if the browser's dialog says so.
+        </p>
+      )}
+      {!lib && !IN_PLUGIN && !canOpen && (
         <p className="mc-groove-gen__msg">
-          This browser can't open the suite library folder. The plugin reads it, and so does a Chromium browser;
+          This browser can't open the suite library folder. The plugin reads it, and so does a desktop browser;
           a style file still imports in the GloriArp panel.
         </p>
       )}
