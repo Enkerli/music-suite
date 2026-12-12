@@ -1137,6 +1137,8 @@ export default function App() {
       id: newId(), kind: "document", title, composer: (docMeta.composer || "").trim(),
       source: docMeta.source || "edited", savedAt: new Date().toISOString(),
       key: `${tonic} ${mode}`, bars: docBarCount, prog: clone(effectiveProg),
+      // Made here, not typed or imported: say so, so the library can show where it came from.
+      ...(docMeta.source === "generated" && { style: "jazz standards", engine: "proggenie", seed }),
     };
     setLibrary((list) => [entry, ...list]);
     setDocMeta((m) => ({ ...m, title, source: "saved" }));

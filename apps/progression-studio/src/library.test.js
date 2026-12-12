@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from "vitest";
+import { parseLeadsheet } from "@enkerli/theory";
 import { loadLibrary, newId, saveLibrary } from "./library.js";
 
 const KEY = "proggenie.library.v1";
@@ -39,6 +40,15 @@ describe("progression library store", () => {
     expect(raw[0].facets).toEqual({ key: "E♭ major", bars: 8 });
     // the canonical Progression travels verbatim in the payload
     expect(raw[0].payload.prog).toEqual(entry().prog);
+  });
+
+  it("stores the chords and numerals, so a search can find them", () => {
+    const prog = parseLeadsheet("IIm7 | V7 | Imaj7 | %", { tonic: "E♭", mode: "major" });
+    saveLibrary([entry({ prog, style: "jazz standards", engine: "proggenie", seed: 7 })]);
+    const raw = JSON.parse(globalThis.localStorage.getItem(KEY));
+    expect(raw[0].facets).toEqual({ key: "E♭ major", bars: 8, chords: "Fm7 | B♭7 | E♭maj7 | E♭maj7",
+      numerals: "IIm7 | V7 | Imaj7 | Imaj7", style: "jazz standards", engine: "proggenie", seed: 7 });
+    expect(loadLibrary()[0]).toMatchObject({ kind: "document", chords: "Fm7 | B♭7 | E♭maj7 | E♭maj7", seed: 7 });
   });
 
   it("upgrades legacy (pre-envelope) entries on load + next save", () => {

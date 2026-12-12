@@ -158,13 +158,28 @@ A library on disk is: `library-index.json` (array of envelopes with
   Written on `clip` items by MIDIcurator (`apps/MIDIcurator/src/lib/clip-facets.ts`),
   and read back by its clip browser, so what you filter by is what is stored:
   `chord` (overall symbol), `root` (spelled root), `quality` (theory quality key),
-  `pcs` (pitch classes as a mask, leftmost = LSB), `bars`, `progression`
-  (per-bar symbols joined `" | "`, leadsheet over detection, `NC` for none),
+  `pcs` (pitch classes as a mask, leftmost = LSB), `bars`, `chords`
+  (per-bar symbols joined `" | "`, leadsheet over detection, `NC` for none,
+  in the stored spelling below; called `progression` before 2026-12-12),
   `chordCount` (distinct chords), `leadsheet` (has one), `key` (from Apple
   Loops metadata, e.g. `"A minor"`, only when the loop states one).
   Open question: facet values are scalars, so a chord list travels as one
   string; allowing arrays would let other apps filter by any chord in a clip.
   These names become an authority once a second app reads them.
+- **Chords on progressions, and one stored spelling (2026-12-12).** A
+  `progression` item carries the same `chords` facet as a clip, so one search
+  finds a ProgGenie progression and a clip that plays it; beside it,
+  `numerals` (the same as Roman numerals, only when it was written that way),
+  `style` (the range it came from: `jazz standards`, `modal`, `functional`,
+  `contemporary`, …), `engine` (what made it) and `seed` (what makes it
+  again). `wrapProgression` writes them; ProgGenie's web library fills
+  `chords` and `numerals` from the progression itself
+  (`progressionChordText`, `progressionNumeralText` in `@enkerli/theory`).
+  Every app stores chords in one spelling, `canonicalChordSymbol`: the root
+  as spelled, the dictionary's display suffix, Unicode accidentals, so
+  `D-7`, `Dmin7` and `Dm7` all store as `Dm7` and `C∆` as `Cmaj7`. An app
+  may show chords its own way; it stores them this way. `query`'s text
+  search covers `chords` and `numerals`, with ♭ and ♯ matching b and #.
 
 ## 5. Mapping — every existing content kind (verified at source)
 

@@ -35,11 +35,11 @@ describe('clipFacets', () => {
     expect(clipFacets(clip())).toEqual({
       chord: 'G7', root: 'G', quality: '7',
       pcs: (1 << 2) | (1 << 5) | (1 << 7) | (1 << 11),
-      bars: 2, progression: 'D-7 | G7', chordCount: 2, leadsheet: false,
+      bars: 2, chords: 'Dm7 | G7', chordCount: 2, leadsheet: false,
     });
   });
 
-  it('a leadsheet chord overrides the detected one in the progression', () => {
+  it('a leadsheet chord overrides the detected one in the chords', () => {
     const f = clipFacets(clip({
       leadsheet: {
         inputText: 'Dm7 | G7alt',
@@ -49,7 +49,7 @@ describe('clipFacets', () => {
         ],
       },
     }));
-    expect(f.progression).toBe('D-7 | G7alt');
+    expect(f.chords).toBe('Dm7 | G7alt');
     expect(f.leadsheet).toBe(true);
   });
 
