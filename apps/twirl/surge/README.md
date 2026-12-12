@@ -56,7 +56,8 @@ cp apps/twirl/surge/patches/*.fxp ~/Documents/"Surge XT"/Patches/Twirl/
 They then show in Surge XT's patch browser under *Twirl* (or open one with
 its menu → *Load patch…*). In a host: one Surge XT per channel, each
 listening to its channel only, with a pack's Pluck, Bell or Blip. For the
-drums, a drum machine (Bitwig's Drum Machine: pads from C1 = 36) with a
+drums, a drum machine (Bitwig's Drum Machine: pads from MIDI 36, which
+Bitwig labels C1 and the suite calls C2) with a
 Surge XT on pads 36, 38, 42 and the shaker's note, with Kick, Snare, Hat and the shaker. Paper's
 and Mallets' kicks, and the tone in Paper's snare, follow the note (another
 pad, another pitch); the rest sound the same on any note.

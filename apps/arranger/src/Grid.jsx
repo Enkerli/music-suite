@@ -26,12 +26,13 @@
 import React, { useEffect, useRef, useSyncExternalStore } from "react";
 import { playhead } from "./playhead.js";
 import { NCT_SHORT, NCT_WORDS, lineDirection, moveShort, moveWords, spellOver } from "@enkerli/arrange";
+import { octaveOf } from "@enkerli/theory";
 
 export const PART_COLORS = [
   "var(--es-dim-breath)", "var(--es-dim-expr)", "var(--es-dim-pressure)", "var(--es-dim-slide)", "var(--es-dim-bend)",
 ];
 const NAMES = ["C", "D♭", "D", "E♭", "E", "F", "G♭", "G", "A♭", "A", "B♭", "B"];
-export const noteName = (n) => `${NAMES[((n % 12) + 12) % 12]}${Math.floor(n / 12) - 1}`;
+export const noteName = (n) => `${NAMES[((n % 12) + 12) % 12]}${octaveOf(n)}`;
 
 /**
  * @param {{ parts: { name: string, notes: {pitch,startTick,durationTicks}[] }[],

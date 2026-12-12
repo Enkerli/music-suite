@@ -17,11 +17,13 @@
  *    End), with role="slider" + aria-value* on each thumb.
  */
 
+import { octaveOf } from "@enkerli/theory";
+
 const SHARP = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
 
-/** MIDI note number → name, e.g. 60 → "C4" (handy default formatter). */
+/** MIDI note number → name, e.g. 60 → "C4" (middle C is C4; see CONVENTIONS.md). */
 export function midiName(m) {
-  return SHARP[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1);
+  return SHARP[((m % 12) + 12) % 12] + octaveOf(m);
 }
 
 /**

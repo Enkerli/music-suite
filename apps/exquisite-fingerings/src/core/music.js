@@ -1,4 +1,4 @@
-import { pcsToDecimal, spellChordTones, spellScale } from "@enkerli/theory";
+import { octaveOf, pcsToDecimal, spellChordTones, spellScale } from "@enkerli/theory";
 
 /**
  * Music Theory Core Module
@@ -172,9 +172,8 @@ export function parseCustomPitchClasses(pcString) {
  */
 export function midiToNoteName(midiNote, useFlats = false) {
   const pc = ((midiNote % 12) + 12) % 12;
-  const octave = Math.floor(midiNote / 12) - 1;
   const noteName = useFlats ? PC_TO_NOTE_FLAT[pc] : PC_TO_NOTE_SHARP[pc];
-  return `${noteName}${octave}`;
+  return `${noteName}${octaveOf(midiNote)}`; // C4 = 60, the suite rule
 }
 
 /**

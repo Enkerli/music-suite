@@ -54,6 +54,40 @@ The suffix is the dictionary key's canonical shorthand
 machine-round-trippable, never just decoration. Unknown corpus suffixes
 pass through as written (and are audited).
 
+## Middle C — MIDI 60 is C4, everywhere
+
+**The suite names octaves in scientific pitch notation: MIDI note 60 is C4
+(middle C), 69 is A4 (440 Hz), 0 is C-1, 127 is G9.** This is the convention of
+music theory and education, MusicXML, MTILT, General MIDI's documentation and
+most notation software. Yamaha instruments and a few DAWs (Ableton Live, FL
+Studio, Bitwig) call MIDI 60 "C3" instead; when the suite quotes one of their
+labels it says so ("Bitwig's pad C1, which is C2 here, MIDI 36") and always
+gives the MIDI number beside it.
+
+The rule lives in one place, `@enkerli/theory` (`pitch.ts`):
+
+| Helper | Does |
+|---|---|
+| `MIDDLE_C` | 60 |
+| `octaveOf(midi)` | `Math.floor(midi / 12) - 1`: 60 → 4, 59 → 3, 0 → -1 |
+| `midiToNoteName(midi, "flat" \| "sharp")` | 60 → `C4`, 61 → `Db4` / `C#4` |
+| `noteNameToMidi(name)` | `C4`, `F#1`, `Bb3`, `C♯-1`, `D♭5` → MIDI number, or `undefined` |
+
+Code that names a note with an octave, or reads one back, calls these
+(`octaveOf` when it keeps its own spelling table, as the ♯/♭ display tables do).
+Spelled pitches whose letter crosses the octave line (B♯3, C♭4) are the job of
+structural spelling (`@enkerli/musicxml`'s `spell.ts`, `@enkerli/arrange`'s
+`labels.ts`), which put the octave on the written letter.
+
+### Compliance status (2026-12-11)
+
+| Where | Status |
+|---|---|
+| `@enkerli/ui` (range slider `midiName`, leadsheet editor), `@enkerli/cli`, `@enkerli/arrange` labels, Arranger, Progression Studio, Workspace, MIDIcurator piano roll, Exquisite Fingerings | ✅ through the theory helpers |
+| Serpe's MIDI note menu | ✅ through `@enkerli/ui`'s `midiName` (was the one outlier: it said C1 for 36 and C3 for 60) |
+| `@enkerli/musicxml` (read, spell), `@enkerli/abc` read | ✅ C4 = 60 on their own, tied to the file formats' own octave rules |
+| Single-file pages that can't import (`apps/vane`, `apps/twirl`, breath router) and code outside TypeScript (Vane and DrawnQurve C++, mvane-yard C, Python tools) | ✅ compute C4 = 60 themselves; keep them that way |
+
 ## Bit ordering (binary / decimal / hex) — leftmost = LSB, everywhere
 
 **The first element of any bit-encoded sequence is bit 0 (the LEAST significant

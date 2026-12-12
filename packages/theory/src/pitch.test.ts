@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { directedInterval, intervalClass, mod12, nameToPc, pcSet, pcToName } from "./pitch.js";
+import { MIDDLE_C, directedInterval, intervalClass, midiToNoteName, mod12, nameToPc, noteNameToMidi, octaveOf, pcSet, pcToName } from "./pitch.js";
 
 describe("pitch fundamentals", () => {
   it("mod12 normalizes negatives", () => {
@@ -41,5 +41,38 @@ describe("pitch fundamentals", () => {
 
   it("pcSet sorts, dedupes, and normalizes", () => {
     expect(pcSet([7, 0, 4, 12, -5])).toEqual([0, 4, 7]);
+  });
+});
+
+describe("middle C is C4 (MIDI 60)", () => {
+  it("names octaves in scientific pitch notation", () => {
+    expect(MIDDLE_C).toBe(60);
+    expect(midiToNoteName(60)).toBe("C4");
+    expect(midiToNoteName(69)).toBe("A4");
+    expect(midiToNoteName(59)).toBe("B3");
+    expect(midiToNoteName(61)).toBe("Db4");
+    expect(midiToNoteName(61, "sharp")).toBe("C#4");
+    expect(midiToNoteName(0)).toBe("C-1");
+    expect(midiToNoteName(127)).toBe("G9");
+    expect(midiToNoteName(36)).toBe("C2");
+  });
+
+  it("octaveOf floors below zero", () => {
+    expect(octaveOf(60)).toBe(4);
+    expect(octaveOf(11)).toBe(-1);
+    expect(octaveOf(-1)).toBe(-2);
+  });
+
+  it("parses names back, round trip", () => {
+    expect(noteNameToMidi("C4")).toBe(60);
+    expect(noteNameToMidi("F#1")).toBe(30);
+    expect(noteNameToMidi("F♯1")).toBe(30);
+    expect(noteNameToMidi("Bb3")).toBe(58);
+    expect(noteNameToMidi("D♭5")).toBe(73);
+    expect(noteNameToMidi("C-1")).toBe(0);
+    expect(noteNameToMidi("e4")).toBe(64);
+    expect(noteNameToMidi("C")).toBeUndefined();
+    expect(noteNameToMidi("H4")).toBeUndefined();
+    for (let m = 0; m < 128; m++) expect(noteNameToMidi(midiToNoteName(m, m % 2 ? "sharp" : "flat"))).toBe(m);
   });
 });

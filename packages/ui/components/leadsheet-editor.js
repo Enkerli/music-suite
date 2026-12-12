@@ -21,7 +21,7 @@
  * Visual style lives in components.css (.es-ls*); this module is behavior.
  */
 
-import { assertDegree, consonance, formatLeadsheet, parseLeadsheet, realizeChord } from "@enkerli/theory";
+import { assertDegree, consonance, formatLeadsheet, octaveOf, parseLeadsheet, realizeChord } from "@enkerli/theory";
 import { createPitchGrid } from "./pitch-grid.js";
 
 const ROOTS = ["C", "G", "D", "A", "E", "B", "F♯", "C♯", "F", "B♭", "E♭", "A♭", "D♭", "G♭", "C♭"];
@@ -297,7 +297,7 @@ export function createLeadsheetEditor(el, opts = {}) {
 
   // ── small DOM builders (inspector) ────────────────────────────────────
   const SHARP = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
-  const midiName = (m) => SHARP[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1);
+  const midiName = (m) => SHARP[((m % 12) + 12) % 12] + octaveOf(m);
   const span = (text, cls) => { const s = document.createElement("span"); if (cls) s.className = cls; s.textContent = text; return s; };
   const label = (text) => span(text, "es-ls-insp-label");
   const irow = () => { const d = document.createElement("div"); d.className = "es-ls-insp-row"; return d; };

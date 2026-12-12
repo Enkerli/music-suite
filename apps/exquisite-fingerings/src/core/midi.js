@@ -5,6 +5,7 @@
 
 import { debugLog, errorLog, warnLog } from '../utils/debug.js';
 import { ExquisDevMode } from './exquis-devmode.js';
+import { noteNameToMidi as theoryNoteNameToMidi } from '@enkerli/theory';
 
 /**
  * MIDI Manager class
@@ -417,22 +418,8 @@ export const midiManager = new MIDIManager();
  * @returns {number} MIDI note number
  */
 export function noteNameToMidi(noteName) {
-  const noteMap = {
-    'C': 0, 'C#': 1, 'Db': 1,
-    'D': 2, 'D#': 3, 'Eb': 3,
-    'E': 4,
-    'F': 5, 'F#': 6, 'Gb': 6,
-    'G': 7, 'G#': 8, 'Ab': 8,
-    'A': 9, 'A#': 10, 'Bb': 10,
-    'B': 11
-  };
-
-  const match = noteName.match(/^([A-G][b#]?)(-?\d+)$/);
-  if (!match) throw new Error(`Invalid note name: ${noteName}`);
-
-  const [, note, octave] = match;
-  const pc = noteMap[note];
-  if (pc === undefined) throw new Error(`Invalid note: ${note}`);
-
-  return (parseInt(octave) + 1) * 12 + pc;
+  // C4 = 60, through the theory core's shared parser.
+  const midi = theoryNoteNameToMidi(noteName);
+  if (midi === undefined) throw new Error(`Invalid note name: ${noteName}`);
+  return midi;
 }

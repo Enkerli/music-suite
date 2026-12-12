@@ -27,6 +27,7 @@ import {
   patternToHex, patternFromHex,
   patternToOctal, patternFromOctal,
   parseLeadsheet, realizeLeadsheet, type Progression,
+  noteNameToMidi as theoryNoteNameToMidi,
 } from "@enkerli/theory";
 import { progressionToSMF, progressionFromSMF, readSmfNotes } from "@enkerli/midi";
 import { parseUPI, analyse, parsePolyUPI, splitLanes, type PolyResult } from "@enkerli/upi";
@@ -443,13 +444,11 @@ export function learnStyle(opts: LearnStyleOptions): LearnStyleResult {
   return { model, modelJson: serializeModel(model), takes };
 }
 
-/** "C2", "F♯1", "Bb3" → MIDI note number (C4 = 60). */
+/** "C2", "F♯1", "Bb3" → MIDI note number (C4 = 60, the theory core's rule). */
 export function noteNameToMidi(name: string): number {
-  const m = /^([A-Ga-g])([#♯b♭]?)(-?\d+)$/.exec(name.trim());
-  if (!m) throw new Error(`bad note name "${name}" (try C2, F#1, Bb3)`);
-  const base = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 }[m[1]!.toLowerCase() as "c"]!;
-  const acc = m[2] === "#" || m[2] === "♯" ? 1 : m[2] === "b" || m[2] === "♭" ? -1 : 0;
-  return 12 * (Number(m[3]) + 1) + base + acc;
+  const midi = theoryNoteNameToMidi(name);
+  if (midi === undefined) throw new Error(`bad note name "${name}" (try C2, F#1, Bb3)`);
+  return midi;
 }
 
 export interface AccompanyOptions {

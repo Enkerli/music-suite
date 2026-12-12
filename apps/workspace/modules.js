@@ -18,7 +18,7 @@ import { VOICES, KIT, resolveDrum, drumForLabel,
 import { DRUM_STYLES } from "./drum-styles.js";
 import { midiSupported, midiActive, startWebMidi, selectMidiInput, selectMidiOutput,
   sendNoteOut, sendAllOff } from "./webmidi-bridge.js";
-import { parseLeadsheet, detectChord, rootName, realizeLeadsheet } from "@enkerli/theory";
+import { parseLeadsheet, detectChord, rootName, realizeLeadsheet, octaveOf } from "@enkerli/theory";
 import {
   applyMessage as rndApplyMessage, decodeSysex as rndDecodeSysex, emptyStatus as rndEmptyStatus,
   encodeSeed as rndEncodeSeed, encodeUnlockAndDump as rndEncodeUnlockAndDump,
@@ -1484,7 +1484,7 @@ export function chordNamerModule(ctx, bodyEl) {
     else if (m.type === "chord" && Array.isArray(m.body?.notes)) pitches = m.body.notes;
     if (!pitches || !pitches.length) return;
     const match = detectChord(pitches);
-    const names = pitches.map((p) => `${rootName(((p % 12) + 12) % 12)}${Math.floor(p / 12) - 1}`).join(" ");
+    const names = pitches.map((p) => `${rootName(((p % 12) + 12) % 12)}${octaveOf(p)}`).join(" ");
     out.textContent = match ? match.symbol : (pitches.length === 1 ? names : "?");
     info.textContent = names;
   });
