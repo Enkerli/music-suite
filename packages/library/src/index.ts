@@ -23,7 +23,7 @@
 export const KINDS = [
   "progression", "curation-profile", "patch", "clip", "preset",
   "wavetable", "controller-profile", "qurve", "derived-table", "collection",
-  "phrase", "pattern", "control-map", "style-model",
+  "phrase", "pattern", "control-map", "style-model", "choice-log",
 ] as const;
 export type Kind = (typeof KINDS)[number];
 

@@ -136,7 +136,13 @@ A library on disk is: `library-index.json` (array of envelopes with
   cells and transitions, and `gloriarp-style-model`, GloriArp's per-slot
   `StyleModel`. These
   models are kept locally and not published, so their license is
-  `NOASSERTION` and they carry the facet `localOnly: true`)
+  `NOASSERTION` and they carry the facet `localOnly: true`) ·
+  `choice-log` (what a musicker chose, wherever in the suite: each
+  choice says when, which app, which dimension, its context, what was
+  offered, what was kept and how the keep was shown. Format
+  `enkerli-choice-log`, from `@enkerli/learner`'s `choice.ts`; the feed
+  for the small local model, see SMALL_LOCAL_MODEL.md. Kept locally:
+  `NOASSERTION`, `localOnly: true`)
 - `app`: `proggenie` · `midicurator` · `serpe` · `vane` · `drawnqurve` ·
   `pitchfold` · `exquisite-fingerings` · `pickpcs` · `chord-dictionary` ·
   `drums` · `rnd-companion` · `learner` · `consort` · `gloriarp` ·

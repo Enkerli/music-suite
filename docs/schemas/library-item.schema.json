@@ -44,7 +44,8 @@
         "phrase",
         "pattern",
         "control-map",
-        "style-model"
+        "style-model",
+        "choice-log"
       ]
     },
     "format": {
