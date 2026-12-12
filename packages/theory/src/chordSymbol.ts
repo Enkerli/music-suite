@@ -219,3 +219,19 @@ const DISPLAY_SUFFIXES: Record<string, string> = {
 export function displaySuffix(qualityKey: string): string {
   return DISPLAY_SUFFIXES[qualityKey] ?? qualityKey;
 }
+
+/**
+ * Chord text as the suite shows it: ASCII accidentals turned into ♭, ♯, 𝄫
+ * and 𝄪, whatever was typed. Works on one symbol or on bar notation
+ * ("Bb7 | Ebm7b5 | F#maj7#11" → "B♭7 | E♭m7♭5 | F♯maj7♯11"). A "b" is an
+ * accidental only right after a root or bass letter, or right before a
+ * degree, so "sus", "dim" and "add" are left alone. Text already in Unicode
+ * passes through unchanged.
+ */
+export function prettyChordText(text: string): string {
+  const acc = (a: string) => ({ "##": "𝄪", bb: "𝄫", "#": "♯", b: "♭" })[a] ?? a;
+  return text
+    .replace(/([A-G])(##|bb|#|b)/g, (_, letter: string, a: string) => letter + acc(a))
+    .replace(/(##|bb|#|b)(?=\d)/g, (a: string) => acc(a))
+    .replace(/#/g, "♯");
+}
