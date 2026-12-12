@@ -46,6 +46,14 @@
   </div>
 </section>
 
+<section>
+  <div class="row" id="source" role="radiogroup" aria-label="Take from">
+    <span class="muted">Take from</span>
+    <label><input type="radio" name="source" value="learned" /> What it learned</label>
+    <label title="The last bars heard, played again over the chords, GloriArp's way"><input type="radio" name="source" value="replay" /> The bars just heard</label>
+  </div>
+</section>
+
 <section id="harmony">
   <div class="row"><label for="progression">Play over</label><input type="text" id="progression" spellcheck="false" /></div>
   <div class="row"><label><input type="checkbox" id="follow" /> Follow the chord channel instead</label></div>
@@ -58,7 +66,7 @@
     <label>Bars <select id="bars"><option>1</option><option>2</option><option>4</option><option>8</option><option>16</option></select></label>
     <label>Variation <input type="range" id="variation" min="0" max="1" step="0.05" /></label>
     <button type="button" id="newTake">New take</button>
-    <label title="A new take each time a loop's worth of new bars is learned"><input type="checkbox" id="evolve" /> Keep learning into new takes</label>
+    <label title="A new take each time a loop's worth of new bars comes in"><input type="checkbox" id="evolve" /> Keep learning into new takes</label>
   </div>
   <div class="row muted" id="take"></div>
 </section>

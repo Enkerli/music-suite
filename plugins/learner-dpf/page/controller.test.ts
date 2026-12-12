@@ -123,3 +123,45 @@ describe.skipIf(!existsSync(WEBUI))("the built page", () => {
     dom.window.close();
   });
 });
+
+describe("the second source: the bars just heard, played again over the chords", () => {
+  const n = (start: number, pitch: number): CapturedNote => ({ start, len: 0.9, pitch, vel: 90, ch: 1 });
+  const C7 = chordTones([48, 52, 55, 58]);
+  const F7 = chordTones([53, 57, 60, 63]);
+  const heard = [
+    { serial: 1, index: 0, num: 4, den: 4, notes: [n(0, 36), n(1, 43), n(2, 36), n(3, 43)], chordNotes: C7 },
+    { serial: 2, index: 1, num: 4, den: 4, notes: [n(0, 41), n(1, 48), n(2, 41), n(3, 48)], chordNotes: F7 },
+  ];
+
+  it("replays the heard bass line over the typed chords, keeping its rhythm", () => {
+    const h = fakeHost();
+    const c = new Controller(h);
+    c.receive("learnerSession", { settings: {}, ui: { source: "replay", progression: "D7 | G7", bars: 2 }, live: null, pending: [], clip: null });
+    c.setMode("bass");
+    c.receive("learnerBars", { bars: heard });
+    const loop = h.last("learnerSetClip");
+    expect(loop.lengthQ).toBe(8);
+    expect(loop.notes.map((x: CapturedNote) => x.start)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    expect(loop.notes.slice(0, 4).map((x: CapturedNote) => x.pitch % 12)).toEqual([2, 9, 2, 9]);
+    expect(c.summary()).toMatch(/last 2 bar/);
+  });
+
+  it("switches between the two sources, and keeps the heard bars in the saved session", () => {
+    const h = fakeHost();
+    const c = new Controller(h);
+    c.setMode("bass");
+    c.receive("learnerBars", { bars: heard });
+    const learned = h.last("learnerSetClip");
+    c.setUi({ source: "replay", progression: "D7 | G7", bars: 2 });
+    const replayed = h.last("learnerSetClip");
+    expect(replayed).not.toEqual(learned);
+    expect(h.last("learnerLive").heard).toHaveLength(2);
+
+    const h2 = fakeHost();
+    const c2 = new Controller(h2);
+    c2.receive("learnerSession", { settings: {}, ui: h.last("learnerUi"), live: h.last("learnerLive"), pending: [], clip: replayed });
+    expect(c2.heard).toHaveLength(2);
+    expect(c2.take?.bars).toBe(2);
+    expect(h2.sent.some((m) => m.id === "learnerSetClip")).toBe(false);   // the plugin already plays it
+  });
+});

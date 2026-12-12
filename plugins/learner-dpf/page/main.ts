@@ -3,7 +3,7 @@
  * the take's few knobs. Everything it does goes through controller.ts.
  */
 import { MODES, type Mode } from "@enkerli/learner";
-import { Controller } from "./controller";
+import { Controller, type Source } from "./controller";
 
 declare global {
   interface Window {
@@ -67,6 +67,8 @@ learnOver.onchange = () => c.setUi({ learnOver: learnOver.value }, { retake: fal
 bars.onchange = () => c.setUi({ bars: Number(bars.value) });
 variation.onchange = () => c.setUi({ variation: Number(variation.value) });
 outCh.onchange = () => c.setUi({ outChannel: Number(outCh.value) });
+const sources = [...document.querySelectorAll<HTMLInputElement>('input[name="source"]')];
+for (const r of sources) r.onchange = () => { if (r.checked) c.setUi({ source: r.value as Source }); };
 $("newTake").onclick = () => c.newTake();
 $("open").onclick = () => c.openDialog();
 $("saveTake").onclick = () => c.saveTake();
@@ -91,6 +93,7 @@ function draw() {
   thru.checked = c.settings.thru;
   set(patternCh, String(c.settings.patternChannel));
   set(chordCh, String(c.settings.chordChannel));
+  for (const r of sources) r.checked = r.value === c.ui.source;
   follow.checked = c.ui.follow;
   evolve.checked = c.ui.evolve;
   set(progression, c.ui.progression);
@@ -104,9 +107,11 @@ function draw() {
   progression.disabled = c.ui.follow;
   $("over").textContent = drums ? "" : `Playing over: ${c.playingOver()}`;
   $("summary").textContent = c.summary();
-  $("take").textContent = c.take ? `Take ${c.ui.seed}: ${c.take.notes.length} notes over ${c.take.bars} bars.` : "No take yet.";
   for (const id of ["saveTake", "newTake"]) ($(id) as HTMLButtonElement).disabled = !c.take;
   ($("saveModel") as HTMLButtonElement).disabled = !c.session.model();
+  $("take").textContent = c.take
+    ? `${c.ui.source === "replay" ? "Replay" : "Take"} ${c.ui.seed}: ${c.take.notes.length} notes over ${c.take.bars} bars.`
+    : "No take yet.";
 
   const t = c.transport;
   const hearing = c.settings.listening && t.hearing > 0;
