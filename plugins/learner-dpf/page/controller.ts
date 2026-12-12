@@ -100,6 +100,9 @@ export const DEFAULT_UI: UiState = {
 };
 
 /** Something Learner saved in the suite library, as the plugin lists it (no payload). */
+/** General MIDI's drum channel: where drum takes play when the channel is Auto. */
+export const DRUM_CHANNEL = 10;
+
 export interface LibraryEntry {
   file: string;
   id: string;
@@ -668,7 +671,7 @@ export class Controller {
         ...(frames ? { frames } : pitched ? { progression: this.ui.progression } : {}),
         bars: this.ui.bars, seed: this.ui.seed, variation: this.ui.variation,
         wander: this.ui.wander, morph: this.ui.wander, rounds: this.ui.rounds,
-        ...(this.ui.outChannel ? { channel: this.ui.outChannel } : {}),
+        ...this.outChannel(),
       });
       if (!out) return;
       this.take = this.learned = out.take;
@@ -702,13 +705,22 @@ export class Controller {
         // far it leaves the order heard and how much each round changes.
         bars: this.ui.bars, seed: this.ui.seed, variety: this.ui.variation, pocket: this.ui.variation / 2,
         wander: this.ui.wander, rounds: this.ui.rounds,
-        ...(this.ui.outChannel ? { channel: this.ui.outChannel } : {}),
+        ...this.outChannel(),
       });
       this.take = this.replayed = r;
       if (opts.send !== false) this.host.send("learnerSetClip", r.loop);
     } catch (e) {
       this.message = `No replay: ${(e as Error).message}`;
     }
+  }
+
+  /**
+   * The channel a take plays on: the one chosen, else (Auto) drums on 10, the
+   * General MIDI drum channel, and other parts on the channels they came in on.
+   */
+  private outChannel(): { channel?: number } {
+    if (this.ui.outChannel) return { channel: this.ui.outChannel };
+    return this.session.mode === "drums" ? { channel: DRUM_CHANNEL } : {};
   }
 
   /** A GloriArp style from the library, played over the chords the take is played over. */
@@ -731,7 +743,7 @@ export class Controller {
       const r = playStyle(st.model, {
         progression, bars: this.ui.bars, seed: this.ui.seed,
         variation: this.ui.variation, wander: this.ui.wander, rounds: this.ui.rounds,
-        ...(this.ui.outChannel ? { channel: this.ui.outChannel } : {}),
+        ...this.outChannel(),
       }, this.session.mode);
       this.take = this.styled = r;
       if (opts.send !== false) this.host.send("learnerSetClip", r.loop);

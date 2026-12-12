@@ -336,6 +336,17 @@ describe.skipIf(!existsSync(FUNKA))("the Learner page", () => {
     expect(d.session.model()).toBeNull();                 // a style isn't learned from: it's played
   });
 
+  it("plays drums on channel 10 unless told otherwise", () => {
+    const h = fakeHost();
+    const c = new Controller(h);
+    c.setMode("drums");
+    c.receive("learnerBars", { bars: bars.slice(0, 2).map((b) => ({ ...b, notes: b.notes.map((n) => ({ ...n, pitch: 36 + (n.pitch % 12), ch: 1 })) })) });
+    const chans = () => new Set(h.last("learnerSetClip").notes.map((n: CapturedNote) => n.ch));
+    expect([...chans()]).toEqual([10]);
+    c.setUi({ outChannel: 3 });
+    expect([...chans()]).toEqual([3]);
+  });
+
   it("starts light, and keeps the chosen theme", () => {
     const h = fakeHost();
     const c = new Controller(h);

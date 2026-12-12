@@ -64,7 +64,7 @@ function channels(sel: HTMLSelectElement, zero: string) {
 }
 channels(patternCh, "Any");
 channels(chordCh, "None");
-channels(outCh, "Auto");
+channels(outCh, "Auto (drums on 10)");
 
 listen.onchange = () => c.setSettings({ listening: listen.checked });
 play.onchange = () => c.setSettings({ playing: play.checked });
