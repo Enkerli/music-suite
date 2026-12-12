@@ -115,6 +115,7 @@ Rules:
 | Browser | localStorage / IndexedDB, one index + items | ProgGenie's `proggenie.library.v1` is the seed |
 | Plugin WebView | **file-backed over the bridge** (C++-owned JSON) | `juce://` opaque origin breaks IndexedDB — MIDIcurator's `library.json` already does this correctly |
 | Desktop standalone | app-data directory (`userApplicationDataDirectory/<App>/`) | where Vane/Serpe presets live today |
+| Desktop plugins (DPF) | **the suite library folder**, shared by every plugin: `~/Library/Application Support/Enkerli/Library` (macOS), `$XDG_DATA_HOME/enkerli/library`, else `~/.local/share/enkerli/library` (Linux), `%APPDATA%\Enkerli\Library` (Windows). One envelope file per item in `items/`, so two plugins saving at once never overwrite each other; an index can always be rebuilt by reading the folder | Learner is the first writer (2026-12) |
 | iPadOS shared | App Group container `group.com.enkerli.suite` | **pending Apple-account provisioning** (plan doc §6 backlog); until then each sandbox is an island |
 | Interchange | explicit export: JSON file, or SMF with `MCURATOR:v1 PROG` text-meta | export is a user act; nothing syncs silently |
 
@@ -128,13 +129,19 @@ A library on disk is: `library-index.json` (array of envelopes with
   `derived-table` · `collection` · `phrase` (an
   `@enkerli/accompaniment` AccompanimentPhrase — a curated or generated
   accompaniment fragment with chord-relative annotations; generated takes
-  carry provenance to their source phrase, seed, and engine version)
+  carry provenance to their source phrase, seed, and engine version) ·
+  `pattern` · `control-map` · `style-model` (what a learner keeps of a
+  style: statistics about the playing, never the source clips. Two
+  formats so far: `enkerli.learner`, the Learner plugin's model of bar
+  cells and transitions, and GloriArp's per-slot `StyleModel`. These
+  models are kept locally and not published, so their license is
+  `NOASSERTION` and they carry the facet `localOnly: true`)
 - `app`: `proggenie` · `midicurator` · `serpe` · `vane` · `drawnqurve` ·
   `pitchfold` · `exquisite-fingerings` · `pickpcs` · `chord-dictionary` ·
-  `drums` · `rnd-companion` · `external`
+  `drums` · `rnd-companion` · `learner` · `external`
   (`drums` is the synthesised kit, not a windowed app; `rnd-companion` is the
   Cymaforma RND hardware companion, which saves captured seeds as `patch`
-  items)
+  items; `learner` is the Learner plugin, which saves `style-model` items)
 - `facets.status`: `stub` · `draft` · `complete` · `verified`
   (adopted from manifold's schema, which already uses exactly this)
 - `provenance.sources[].licenseStatus`: `verified` ·
@@ -168,6 +175,7 @@ A library on disk is: `library-index.json` (array of envelopes with
 | vane-wavetable-library | repo: `metadata/sources.json` + `tables.schema.json` + WAV banks | richest metadata in the suite (license evidence, curationStatus, family, morphIntent, analysis) | `kind: wavetable`, `payloadRef` to WAV; its fields map ~1:1 (it inspired §1–§4) | none; it's the model citizen |
 | manifold controller profiles | repo: YAML per controller, `schema_version: 0.2`, `meta.slug/category/status` | capability database | `kind: controller-profile`; slug = the authority key other items reference | YAML stays canonical in its repo; envelopes reference, not copy |
 | Corpus-derived tables | monorepo `packages/proggen/src/data/transitions.json`, `…/trigrams.json` (+ private `regenerated/`) | derived statistics | `kind: derived-table`; provenance chain: Bunks corpus + Impro-Visor imaginary book (attribute both), extractor version | provenance currently in prose (REGENERATION.md) — envelope makes it structured |
+| Learner style models | the suite library folder (one envelope file per model, `items/`), written by the Learner plugin | `enkerli.learner` model (cells, transitions, step statistics) | `kind: style-model`, inline payload, `title` = the name given in the plugin; facets `mode`, `bars`, `meter`, `chords`, `localOnly` | first writer of the shared folder; other apps don't read it yet |
 | SMF interchange files | user-chosen locations; `MCURATOR:v1 PROG` text-meta | format-0 SMF carrying a `Progression` | already self-carrying; an envelope with `payloadRef` describes exported copies in a library | none |
 
 ## 6. What implementation looks like (staged MVP)

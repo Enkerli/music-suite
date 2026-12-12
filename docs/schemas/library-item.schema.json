@@ -43,7 +43,8 @@
         "collection",
         "phrase",
         "pattern",
-        "control-map"
+        "control-map",
+        "style-model"
       ]
     },
     "format": {
@@ -75,6 +76,7 @@
         "chord-dictionary",
         "drums",
         "rnd-companion",
+        "learner",
         "external"
       ]
     },

@@ -23,7 +23,7 @@
 export const KINDS = [
   "progression", "curation-profile", "patch", "clip", "preset",
   "wavetable", "controller-profile", "qurve", "derived-table", "collection",
-  "phrase", "pattern", "control-map",
+  "phrase", "pattern", "control-map", "style-model",
 ] as const;
 export type Kind = (typeof KINDS)[number];
 
@@ -41,7 +41,7 @@ export type Kind = (typeof KINDS)[number];
 export const APPS = [
   "proggenie", "midicurator", "serpe", "vane", "drawnqurve",
   "pitchfold", "exquisite-fingerings", "pickpcs", "chord-dictionary",
-  "drums", "rnd-companion", "external",
+  "drums", "rnd-companion", "learner", "external",
 ] as const;
 export type AppId = (typeof APPS)[number];
 
