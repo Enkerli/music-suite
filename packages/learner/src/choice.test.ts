@@ -73,6 +73,19 @@ describe("choice record", () => {
     expect(s.free).toEqual(["Bbmaj7#11", "Cm7", "Fm7"]);
   });
 
+  it("tells passages and sounds apart: stabs at a phrase end, held voices elsewhere", () => {
+    const end = { idea: "Dio", section: "last phrase", phrase: 0.95 };
+    const mid = { idea: "Dio", section: "B", phrase: 0.4 };
+    const cs = [
+      fromVersionPick("consort", "rhythm", [{ id: "stabs" }, { id: "held" }], "stabs", end, at(3)),
+      fromVersionPick("consort", "rhythm", [{ id: "stabs" }, { id: "held" }], "held", mid, at(2)),
+    ];
+    expect(profile(cs, "rhythm", end, { now: NOW })[0]!.id).toBe("stabs");
+    expect(profile(cs, "rhythm", mid, { now: NOW })[0]!.id).toBe("held");
+    expect(contextSimilarity({ sound: "reed" }, { sound: "reed" })).toBe(1);
+    expect(contextSimilarity({ sound: "reed" }, { sound: "brass" })).toBe(0);
+  });
+
   it("similarity counts only what both contexts have", () => {
     expect(contextSimilarity({}, {})).toBe(0.5);
     expect(contextSimilarity({ idea: "a" }, { idea: "a" })).toBe(1);

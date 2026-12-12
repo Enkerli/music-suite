@@ -97,6 +97,16 @@ export interface ChoiceContext {
   take?: string;
   /** A mood or label the musicker gave ("late night", "busy"). */
   mood?: string;
+  /**
+   * The passage within the idea ("A", "the turnaround", "last phrase"). Taste
+   * is local: stabs may suit the end of one phrase and held voices another.
+   */
+  section?: string;
+  /**
+   * The sound in play (a preset or patch id, "vane:breathy-reed"). The sound
+   * of a lead line changes how its line, and what goes with it, is liked.
+   */
+  sound?: string;
   /** Key as pitch class 0–11 and mode, when known. */
   key?: { tonic: number; mode: "major" | "minor" | string };
   meter?: string;
@@ -261,7 +271,7 @@ export interface ProfileOptions {
 /**
  * How close two contexts are, 0 to 1. Only fields both have are compared;
  * with nothing to compare the answer is 0.5 (neither close nor far). The same
- * idea counts most, then mood, key and where in the phrase.
+ * idea counts most, then mood and passage, then key, sound and where in the phrase.
  */
 export function contextSimilarity(a: ChoiceContext, b: ChoiceContext): number {
   let num = 0;
@@ -269,6 +279,8 @@ export function contextSimilarity(a: ChoiceContext, b: ChoiceContext): number {
   const add = (w: number, s: number): void => { num += w * s; den += w; };
   if (a.idea && b.idea) add(3, a.idea === b.idea ? 1 : 0);
   if (a.mood && b.mood) add(1.5, a.mood === b.mood ? 1 : 0);
+  if (a.section && b.section) add(1.5, a.section === b.section ? 1 : 0);
+  if (a.sound && b.sound) add(1, a.sound === b.sound ? 1 : 0);
   if (a.key && b.key) add(1, a.key.tonic === b.key.tonic && a.key.mode === b.key.mode ? 1 : a.key.mode === b.key.mode ? 0.4 : 0.2);
   if (a.meter && b.meter) add(0.5, a.meter === b.meter ? 1 : 0);
   if (a.phrase != null && b.phrase != null) add(1, 1 - Math.min(1, Math.abs(a.phrase - b.phrase) * 2));
