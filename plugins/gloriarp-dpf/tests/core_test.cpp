@@ -297,6 +297,88 @@ int main()
         unsetenv("ENKERLI_LIBRARY_DIR");
     }
 
+    // 7. Tap to play: notes on the tap channel choose a memorized chord at once, a rest
+    //    silences, taps are never learned or passed through, and the page gets each tap.
+    {
+        GloriArpCore core;
+        NullShell shell;
+        core.handle("uiReady", Json(), shell);
+        bool ok = false;
+        // Two groups on one rhythm: group 0 is C (60), group 1 is D (62), each held 3.5 quarters from 0.
+        const Json clip = Json::parse(R"({"lengthQ":4,"notes":[{"start":0,"len":3.5,"pitch":60,"vel":90,"ch":1,"group":0},{"start":0,"len":3.5,"pitch":62,"vel":90,"ch":1,"group":1}]})", &ok);
+        CHECK(ok);
+        core.handle("gloriarpSetClip", clip, shell);
+        Json s = Json::object();
+        s.set("playing", Json::boolean(true));
+        s.set("tapping", Json::boolean(true));
+        core.handle("gloriarpSettings", s, shell);
+        CHECK(core.tapping() && core.tapChannel() == 15 && core.tapBase() == 36);
+        CHECK(core.slot() == GloriArpCore::kRestSlot);   // nothing until the first tap
+
+        const uint8_t tapNote[3] = { 0x9E, 36, 100 };
+        CHECK(! core.passes(tapNote, 3));
+
+        Host host;
+        host.run(core, 1.0);
+        int before = 0;
+        for (auto& e : host.heard) before += (e.data[0] & 0xF0) == 0x90 && e.data[2] > 0;
+        CHECK(before == 0);
+
+        // Tap pad 2 (note 37) at quarter 1: D sounds within the block, mid-note.
+        host.heard.clear();
+        host.run(core, 2.0, { on(1.0, 15, 37), off(1.1, 15, 37) });
+        bool d = false, c = false;
+        for (auto& e : host.heard) { const bool isOn = (e.data[0] & 0xF0) == 0x90 && e.data[2] > 0; d |= isOn && e.data[1] == 62; c |= isOn && e.data[1] == 60; }
+        CHECK(d && ! c);
+        CHECK(core.slot() == 1);
+
+        // Pad 1 at quarter 2: D ends, C starts.
+        host.heard.clear();
+        host.run(core, 3.0, { on(2.0, 15, 36) });
+        bool dOff = false; c = false;
+        for (auto& e : host.heard) { dOff |= (e.data[0] & 0xF0) == 0x80 && e.data[1] == 62; c |= (e.data[0] & 0xF0) == 0x90 && e.data[1] == 60 && e.data[2] > 0; }
+        CHECK(dOff && c);
+
+        // The rest note (36 + 8): silence, even at the loop's next hit.
+        host.heard.clear();
+        host.run(core, 9.0, { on(3.0, 15, 44) });
+        int later = 0;
+        for (auto& e : host.heard) later += (e.data[0] & 0xF0) == 0x90 && e.data[2] > 0;
+        CHECK(later == 0);
+
+        // A tap from the page.
+        core.handle("gloriarpTap", [] { Json j = Json::object(); j.set("slot", Json::number(1)); return j; }(), shell);
+        CHECK(core.slot() == 1);
+
+        // Every tap is kept for the page, in order, and none was learned as a bar note.
+        const auto taps = core.taps();
+        CHECK(taps.size() == 4);
+        CHECK(taps.size() == 4 && taps[0].slot == 1 && taps[1].slot == 0 && taps[2].slot == GloriArpCore::kRestSlot && taps[3].slot == 1);
+        NEAR(taps[0].q, 1.0);
+        NEAR(taps[1].q, 2.0);
+        for (const Bar& b : core.pendingBars()) CHECK(b.notes.empty());
+        shell.sent.clear();
+        core.idle(shell);
+        bool sentTaps = false;
+        for (auto& m : shell.sent) sentTaps |= m.first == std::string("gloriarpTaps") && m.second.find("\"slot\":0") != std::string::npos;
+        CHECK(sentTaps);
+        core.handle("gloriarpTapsKept", Json::object(), shell);
+        CHECK(core.taps().empty());
+
+        // Tap to play off: every note plays again, and the tap channel is ordinary input.
+        s.set("tapping", Json::boolean(false));
+        core.handle("gloriarpSettings", s, shell);
+        CHECK(core.passes(tapNote, 3));
+        host.heard.clear();
+        host.q = 12.0;
+        host.run(core, 13.0);
+        c = d = false;
+        for (auto& e : host.heard) { const bool isOn = (e.data[0] & 0xF0) == 0x90 && e.data[2] > 0; d |= isOn && e.data[1] == 62; c |= isOn && e.data[1] == 60; }
+        CHECK(c && d);
+        // The settings travel in the session.
+        CHECK(core.sessionState().find("\"tapChannel\":15") != std::string::npos);
+    }
+
     if (failures == 0)
         std::printf("gloriarp core: all checks passed\n");
     return failures == 0 ? 0 : 1;

@@ -16,6 +16,14 @@
  *   - PLAY: the page's latest take loops with the host's transport
  *     (Consort's ClipScheduler), window open or not, and is kept in the
  *     session so it plays as soon as a project opens.
+ *   - TAP: with Tap to play on, notes on the tap channel (15 by default)
+ *     choose a memorized chord at once: from the tap base note (36, a pad
+ *     controller's first pad) up, eight chords, and the ninth note a rest.
+ *     The page renders one loop per chord, all on one rhythm, as groups of
+ *     one clip (ClipScheduler's groups); a tap switches the group, so the
+ *     new chord sounds in the same groove without waiting for the page.
+ *     Each tap is kept, with when it came, for the page's choice records.
+ *     Tap notes are never learned and never pass through.
  *   - the session: { "v": 1, "settings": …, "ui": …, "live": …, "pending": […], "clip": … }.
  *
  * Threads: process() is the audio thread's and never locks, allocates or
@@ -92,10 +100,20 @@ struct Bar
     std::vector<BarNote> notes, chordNotes;
 };
 
+/** One tap: which memorized chord (0-7, or kRestSlot), and when, in host quarters. */
+struct Tap
+{
+    int slot;
+    double q;
+};
+
 class GloriArpCore
 {
 public:
     static constexpr size_t kMaxPending = 512;   // bars kept for the page: about 17 minutes of 4/4 at 120
+    static constexpr int kSlots = 8;             // memorized chords
+    static constexpr int kRestSlot = 8;          // the ninth tap note: play nothing
+    static constexpr size_t kMaxTaps = 4096;     // taps kept for the page
 
     // ── Settings (any thread; the audio thread reads them) ─────────────────
 
@@ -103,6 +121,13 @@ public:
     void setPatternChannel(int ch) noexcept { fPatternChannel.store(std::clamp(ch, 0, 16), std::memory_order_relaxed); }
     void setChordChannel(int ch) noexcept { fChordChannel.store(std::clamp(ch, 0, 16), std::memory_order_relaxed); }
     void setThru(bool on) noexcept { fThru.store(on, std::memory_order_relaxed); }
+    void setTapping(bool on)
+    {
+        fTapping.store(on, std::memory_order_relaxed);
+        updateGroup();
+    }
+    void setTapChannel(int ch) noexcept { fTapChannel.store(std::clamp(ch, 1, 16), std::memory_order_relaxed); }
+    void setTapBase(int note) noexcept { fTapBase.store(std::clamp(note, 0, 127 - kSlots), std::memory_order_relaxed); }
     void setPlaying(bool on)
     {
         fPlaying.store(on, std::memory_order_relaxed);
@@ -115,6 +140,30 @@ public:
     int patternChannel() const noexcept { return fPatternChannel.load(std::memory_order_relaxed); }
     int chordChannel() const noexcept { return fChordChannel.load(std::memory_order_relaxed); }
     bool thru() const noexcept { return fThru.load(std::memory_order_relaxed); }
+    bool tapping() const noexcept { return fTapping.load(std::memory_order_relaxed); }
+    int tapChannel() const noexcept { return fTapChannel.load(std::memory_order_relaxed); }
+    int tapBase() const noexcept { return fTapBase.load(std::memory_order_relaxed); }
+    /** The memorized chord playing now (0-7), kRestSlot for a rest. */
+    int slot() const noexcept { return fSlot.load(std::memory_order_relaxed); }
+
+    /** Which slot a note on the tap channel chooses, or -1 for none. */
+    int tapSlotFor(int pitch) const noexcept
+    {
+        const int i = pitch - tapBase();
+        return i >= 0 && i <= kRestSlot ? i : -1;
+    }
+
+    /** Choose a memorized chord (0-7) or a rest from the page; kept as a tap like a played one. */
+    void tapFromPage(int s)
+    {
+        if (s < 0 || s > kRestSlot)
+            return;
+        choose(s);
+        const std::lock_guard<std::mutex> lock(fMutex);
+        keepTap(Tap { s, fLastPpq.load(std::memory_order_relaxed) });
+    }
+
+    std::vector<Tap> taps() const { const std::lock_guard<std::mutex> lock(fMutex); return { fTaps.begin(), fTaps.end() }; }
 
     /** Should an incoming event pass through to the output? The chord channel never does: it steers. */
     bool passes(const uint8_t* data, uint32_t size) const noexcept
@@ -124,6 +173,8 @@ public:
         const int status = data[0] & 0xF0;
         const bool channelMsg = data[0] < 0xF0;
         if (channelMsg && (status == 0x80 || status == 0x90) && (data[0] & 0x0F) + 1 == chordChannel())
+            return false;
+        if (channelMsg && (status == 0x80 || status == 0x90) && tapping() && (data[0] & 0x0F) + 1 == tapChannel())
             return false;
         return thru() || ! channelMsg;
     }
@@ -143,6 +194,8 @@ public:
         if (id == "gloriarpLive") { const std::lock_guard<std::mutex> lock(fMutex); fLive = p; return true; }
         if (id == "gloriarpLearned") { acknowledge((uint64_t) p.number("upTo", 0.0)); return true; }
         if (id == "gloriarpSetClip") { setClip(p); return true; }
+        if (id == "gloriarpTap") { tapFromPage((int) p.number("slot", -1.0)); return true; }
+        if (id == "gloriarpTapsKept") { const std::lock_guard<std::mutex> lock(fMutex); fTaps.clear(); fTapsSent = 0; return true; }
         if (id == "gloriarpForgetPending") { const std::lock_guard<std::mutex> lock(fMutex); fPending.clear(); return true; }
         if (id == "enkerliSaveFile")
         {
@@ -262,12 +315,16 @@ public:
         std::string bars;
         if (unsentBars(bars))
             shell.emit("gloriarpBars", bars);
+        std::string taps;
+        if (unsentTaps(taps))
+            shell.emit("gloriarpTaps", taps);
         Json t = Json::object();
         t.set("playing", Json::boolean(fHostPlaying.load(std::memory_order_relaxed)));
         t.set("bar", Json::number(fHostBar.load(std::memory_order_relaxed)));
         t.set("bpm", Json::number(fScheduler.runningBpm()));
         t.set("beat", Json::number(fScheduler.clipBeat()));
         t.set("hearing", Json::number(fHeard.load(std::memory_order_relaxed)));
+        t.set("slot", Json::number(slot()));
         shell.emit("transport", t.dump());
     }
 
@@ -317,12 +374,20 @@ public:
     {
         Event e;
         std::vector<Bar> finished;
+        std::vector<Tap> taps;
         while (pop(e))
-            consume(e, finished);
+        {
+            if (e.kind == kTap)
+                taps.push_back(Tap { e.pitch, e.q });
+            else
+                consume(e, finished);
+        }
         fScheduler.reclaim();
-        if (finished.empty())
+        if (finished.empty() && taps.empty())
             return;
         const std::lock_guard<std::mutex> lock(fMutex);
+        for (const Tap& t : taps)
+            keepTap(t);
         for (Bar& b : finished)
         {
             b.serial = ++fSerial;
@@ -343,6 +408,8 @@ public:
     {
         const bool hostPlaying = t.valid && t.playing;
         fHostPlaying.store(hostPlaying, std::memory_order_relaxed);
+        fLastPpq.store(t.ppq, std::memory_order_relaxed);
+        readTaps(t, sampleRate, in, inCount);
         capture(t, hb, sampleRate, in, inCount, hostPlaying);
         fScheduler.process(t, sampleRate, frames, out);
         out.sort();
@@ -353,7 +420,7 @@ public:
 private:
     // ── The ring: audio thread → service() ─────────────────────────────────
 
-    enum Kind : uint8_t { kOn, kOff, kBar, kStop };
+    enum Kind : uint8_t { kOn, kOff, kBar, kStop, kTap };
 
     struct Event
     {
@@ -390,6 +457,31 @@ private:
         return true;
     }
 
+    /** Taps in this block: each chooses its chord at once (the last one wins) and goes to the ring for the page. */
+    void readTaps(const enkerli::Transport& t, double sampleRate, const InEvent* in, uint32_t inCount) noexcept
+    {
+        if (! tapping())
+            return;
+        const int ch = tapChannel();
+        const double bpm = t.bpm > 0.0 ? t.bpm : 120.0;
+        const double qPerFrame = sampleRate > 0.0 ? bpm / 60.0 / sampleRate : 0.0;
+        for (uint32_t i = 0; i < inCount; ++i)
+        {
+            const InEvent& m = in[i];
+            if (m.size < 3 || (m.data[0] & 0xF0) != 0x90 || m.data[2] == 0 || (m.data[0] & 0x0F) + 1 != ch)
+                continue;
+            const int s = tapSlotFor(m.data[1]);
+            if (s < 0)
+                continue;
+            choose(s);
+            Event e {};
+            e.kind = kTap;
+            e.pitch = (uint8_t) s;
+            e.q = t.ppq + m.frame * qPerFrame;
+            push(e);
+        }
+    }
+
     void capture(const enkerli::Transport& t, const HostBar& hb, double sampleRate,
                  const InEvent* in, uint32_t inCount, bool hostPlaying) noexcept
     {
@@ -423,6 +515,8 @@ private:
             if (status != 0x80 && status != 0x90)
                 continue;
             const int ch = (m.data[0] & 0x0F) + 1;
+            if (tapping() && ch == tapChannel())
+                continue; // taps choose chords; they are not playing to learn
             const bool isChord = chords != 0 && ch == chords;
             if (! isChord && pattern != 0 && ch != pattern)
                 continue;
@@ -525,6 +619,8 @@ private:
     {
         switch (e.kind)
         {
+        case kTap:
+            return; // service() takes taps before they get here
         case kStop:
             // The host stopped (or listening did): a bar cut short is not a bar to learn.
             fOpen.clear();
@@ -634,6 +730,9 @@ private:
         s.set("patternChannel", Json::number(patternChannel()));
         s.set("chordChannel", Json::number(chordChannel()));
         s.set("thru", Json::boolean(thru()));
+        s.set("tapping", Json::boolean(tapping()));
+        s.set("tapChannel", Json::number(tapChannel()));
+        s.set("tapBase", Json::number(tapBase()));
         return s;
     }
 
@@ -645,6 +744,9 @@ private:
         setPatternChannel((int) s.number("patternChannel", patternChannel()));
         setChordChannel((int) s.number("chordChannel", chordChannel()));
         setThru(s.flag("thru", thru()));
+        setTapChannel((int) s.number("tapChannel", tapChannel()));
+        setTapBase((int) s.number("tapBase", tapBase()));
+        setTapping(s.flag("tapping", tapping()));
         setPlaying(s.flag("playing", playing()));
     }
 
@@ -680,6 +782,57 @@ private:
         return true;
     }
 
+    bool unsentTaps(std::string& payload)
+    {
+        const std::lock_guard<std::mutex> lock(fMutex);
+        if (fTapsSent >= fTaps.size())
+            return false;
+        Json a = Json::array();
+        for (size_t i = fTapsSent; i < fTaps.size(); ++i)
+        {
+            Json o = Json::object();
+            o.set("slot", Json::number(fTaps[i].slot));
+            o.set("q", Json::number(std::round(fTaps[i].q * 1e4) / 1e4));
+            a.push(std::move(o));
+        }
+        fTapsSent = fTaps.size();
+        Json o = Json::object();
+        o.set("taps", std::move(a));
+        payload = o.dump();
+        return true;
+    }
+
+    /** Under fMutex. */
+    void keepTap(const Tap& t)
+    {
+        fTaps.push_back(t);
+        while (fTaps.size() > kMaxTaps)
+        {
+            fTaps.pop_front();
+            if (fTapsSent > 0)
+                --fTapsSent;
+        }
+    }
+
+    /** A tap's choice: which group of the clip plays (any thread). */
+    void choose(int s) noexcept
+    {
+        fSlot.store(s, std::memory_order_relaxed);
+        updateGroup();
+    }
+
+    /** With Tap to play on, the chosen slot's group (or a rest); otherwise every note. */
+    void updateGroup() noexcept
+    {
+        if (! tapping())
+        {
+            fScheduler.selectGroup(enkerli::ClipScheduler::kAllGroups);
+            return;
+        }
+        const int s = slot();
+        fScheduler.selectGroup(s >= 0 && s < kSlots ? s : enkerli::ClipScheduler::kSilentGroup);
+    }
+
     void acknowledge(uint64_t upTo)
     {
         const std::lock_guard<std::mutex> lock(fMutex);
@@ -706,9 +859,13 @@ private:
         clip.lengthBeats = fClip.number("lengthQ", 0.0);
         clip.loop = true;
         for (const Json& n : fClip.get("notes").items())
-            clip.notes.push_back(enkerli::ClipNote::fromPage(n.number("start", 0.0), n.number("len", 0.25),
-                                                             (int) n.number("pitch", 60), (int) n.number("vel", 96),
-                                                             (int) n.number("ch", 1)));
+        {
+            enkerli::ClipNote cn = enkerli::ClipNote::fromPage(n.number("start", 0.0), n.number("len", 0.25),
+                                                               (int) n.number("pitch", 60), (int) n.number("vel", 96),
+                                                               (int) n.number("ch", 1));
+            cn.group = (uint8_t) std::clamp((int) n.number("group", 0.0), 0, kSlots - 1);
+            clip.notes.push_back(cn);
+        }
         fScheduler.setClip(std::move(clip));
     }
 
@@ -717,11 +874,15 @@ private:
     mutable std::mutex fMutex;
     Json fUi, fLive, fClip;
     std::deque<Bar> fPending;
+    std::deque<Tap> fTaps;
+    size_t fTapsSent = 0;
     uint64_t fSerial = 0, fSentUpTo = 0;
     bool fPageReady = false;
 
-    std::atomic<bool> fListening { true }, fPlaying { false }, fThru { true };
-    std::atomic<int> fPatternChannel { 0 }, fChordChannel { 16 };
+    std::atomic<bool> fListening { true }, fPlaying { false }, fThru { true }, fTapping { false };
+    std::atomic<int> fPatternChannel { 0 }, fChordChannel { 16 }, fTapChannel { 15 }, fTapBase { 36 };
+    std::atomic<int> fSlot { kRestSlot };     // nothing until the first tap
+    std::atomic<double> fLastPpq { 0.0 };
 
     // Audio thread only.
     bool fWasCapturing = false;
