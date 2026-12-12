@@ -1,0 +1,83 @@
+# GloriArp on DPF (plugins/gloriarp-dpf), as consort-dpf.yml does for Consort.
+# Linux: DPF's JACK, LV2, CLAP and VST3, the core tests (plain, ASan/UBSan,
+# TSan), the built CLAP through a minimal host, and the Mac glue against a stub.
+# macOS: DPF's CLAP wrapped by clap-wrapper (CLAP, VST3, AUv2 aumi), and the
+# same host test on that CLAP. iPadOS: the app with its AUv3, compiled without
+# signing (signing needs Alex's team; apple/build.sh --ios does that on a Mac).
+# DPF is Consort's submodule, so Consort's folder is watched too.
+name: gloriarp-dpf
+on:
+  push:
+    paths: [ "plugins/gloriarp-dpf/**", "plugins/consort-dpf/dpf", "plugins/consort-dpf/patches/**",
+             "plugins/consort-dpf/plugins/Consort/ConsortPageApple.hpp", "packages/learner/**",
+             ".github/workflows/gloriarp-dpf.yml" ]
+  pull_request:
+    paths: [ "plugins/gloriarp-dpf/**", "plugins/consort-dpf/dpf", "plugins/consort-dpf/patches/**",
+             "plugins/consort-dpf/plugins/Consort/ConsortPageApple.hpp", "packages/learner/**",
+             ".github/workflows/gloriarp-dpf.yml" ]
+  workflow_dispatch:
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: plugins/gloriarp-dpf
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Packages
+        run: sudo apt-get update && sudo apt-get install -y libx11-dev libxext-dev libxrandr-dev libxcursor-dev libgl1-mesa-dev libdbus-1-dev pkg-config
+      - name: Build
+        run: make -j4
+      - name: Test
+        run: |
+          make test
+          make -C tests glue
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gloriarp-linux
+          path: plugins/gloriarp-dpf/bin/
+
+  macos:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: plugins/gloriarp-dpf
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Build
+        run: |
+          make -C ../consort-dpf patch
+          cmake -S apple -B build-mac -DCMAKE_BUILD_TYPE=Release -DGLORIARP_INSTALL=OFF
+          cmake --build build-mac --config Release -j4
+      - name: Test
+        run: |
+          make -C tests core
+          make -C tests clap CLAP="../build-mac/GloriArp.clap/Contents/MacOS/GloriArp"
+
+  ipados:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: plugins/gloriarp-dpf
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Build (unsigned)
+        run: |
+          make -C ../consort-dpf patch
+          cmake -S apple -B build-ios -G Xcode -DCMAKE_SYSTEM_NAME=iOS
+          xcodebuild -project build-ios/GloriArp.xcodeproj -target gloriarp_ios_host -configuration Release \
+                     -sdk iphoneos CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+                     -quiet
+      - name: Check the app holds its AUv3
+        run: |
+          APP=build-ios/Release-iphoneos/GloriArp.app
+          test -d "$APP/PlugIns/GloriArp.appex"
+          plutil -p "$APP/PlugIns/GloriArp.appex/Info.plist" | grep -E '"(type|subtype|manufacturer)"'
+          ls "$APP"
