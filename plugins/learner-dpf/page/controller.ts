@@ -23,12 +23,13 @@
 
 import {
   LiveSession, followedProgression, clipFromSmf, takeToSmf, describeModel,
-  heardPhrase, replay, MODES, defaultModelName, uniqueName, wrapLearnerModel, itemFileName, serializeItem, readModelText,
+  heardPhrase, replay, playStyle, MODES, defaultModelName, uniqueName, wrapLearnerModel, itemFileName, serializeItem, readModelText,
   slugify, toStyleModel, wrapGloriArpStyle, wrapLearnerTake, nextTakeName, learnerSaveKind, serializeModel,
   type LearnerTake, type CapturedBar, type LearnerModel, type GenerateResult, type LiveState, type Mode, type ReplayResult,
 } from "@enkerli/learner";
 import { createSMF } from "@enkerli/midi";
-import { serializeModel as serializeStyleModel } from "@enkerli/accompaniment";
+import { serializeModel as serializeStyleModel, looksLikeModel, validateModel, type StyleModel } from "@enkerli/accompaniment";
+import { prettyChordText } from "@enkerli/theory";
 
 export interface Settings {
   listening: boolean;
@@ -42,9 +43,20 @@ export interface Settings {
 
 /**
  * Where a take comes from: a new phrase from what the mode's model learned,
- * or the bars just heard, played again over the chords (GloriArp's way).
+ * the bars just heard, played again over the chords (GloriArp's way), or a
+ * GloriArp style from the suite library.
  */
-export type Source = "learned" | "replay";
+export type Source = "learned" | "replay" | "style";
+
+/** The GloriArp style the style source plays, kept whole in the session. */
+export interface ChosenStyle {
+  title: string;
+  /** Its library file, when it came from the library. */
+  file?: string;
+  model: StyleModel;
+}
+
+export type Theme = "light" | "dark";
 
 export interface UiState {
   source: Source;
@@ -69,6 +81,12 @@ export interface UiState {
   names: Partial<Record<Mode, string>>;
   /** The take's own name; blank for one made from the model's name ("… take 3"). */
   takeName: string;
+  /** The style the style source plays. */
+  style: ChosenStyle | null;
+  /** Each new take goes to the suite library under its own name. */
+  keepTakes: boolean;
+  /** The page's look; light is the suite's default. */
+  theme: Theme;
 }
 
 /** The loop lengths offered, in times round the progression. */
@@ -78,6 +96,7 @@ export const DEFAULT_SETTINGS: Settings = { listening: true, playing: false, pat
 export const DEFAULT_UI: UiState = {
   source: "learned", progression: "Dm7 | G7 | Cmaj7 | A7", follow: false, learnOver: "",
   bars: 4, seed: 1, variation: 0.25, wander: 0.5, rounds: 4, outChannel: 0, evolve: true, names: {}, takeName: "",
+  style: null, keepTakes: true, theme: "light",
 };
 
 /** Something Learner saved in the suite library, as the plugin lists it (no payload). */
@@ -116,6 +135,13 @@ export class Controller {
   take: TakeView | null = null;
   private learned: GenerateResult | null = null;
   private replayed: ReplayResult | null = null;
+  private styled: ReplayResult | null = null;
+  /** The library file asked for as the style source, until it arrives. */
+  private pendingStyle = "";
+  /** The take last kept in the library, so keeping it again unchanged writes nothing new. */
+  private keptTake: { sig: string; id: string; title: string; base: string } | null = null;
+  /** Each mode's style as last saved, like savedModel. */
+  private savedStyle: Partial<Record<Mode, { sig: string; title: string }>> = {};
   /** The last bars heard, newest last, for a replay. */
   heard: CapturedBar[] = [];
   /** Bars with chord-channel notes, most recent last, for following. */
@@ -164,6 +190,13 @@ export class Controller {
     if (!(this.ui.wander >= 0 && this.ui.wander <= 1)) this.ui.wander = DEFAULT_UI.wander;
     if (!ROUNDS.includes(this.ui.rounds)) this.ui.rounds = DEFAULT_UI.rounds;
     if (typeof this.ui.takeName !== "string") this.ui.takeName = "";
+    if (!["learned", "replay", "style"].includes(this.ui.source)) this.ui.source = "learned";
+    const st = this.ui.style;
+    if (st && !(typeof st === "object" && typeof st.title === "string" && looksLikeModel(st.model) && validateModel(st.model).ok)) this.ui.style = null;
+    if (typeof this.ui.keepTakes !== "boolean") this.ui.keepTakes = DEFAULT_UI.keepTakes;
+    if (this.ui.theme !== "light" && this.ui.theme !== "dark") this.ui.theme = DEFAULT_UI.theme;
+    this.ui.progression = prettyChordText(String(this.ui.progression ?? DEFAULT_UI.progression));
+    this.ui.learnOver = prettyChordText(String(this.ui.learnOver ?? ""));
     const live = p?.live && typeof p.live === "object" ? p.live as Partial<LiveState> : undefined;
     try { this.session = new LiveSession(live); }
     catch { this.session = new LiveSession(); this.message = "The saved models couldn't be read; starting fresh."; }
@@ -172,7 +205,7 @@ export class Controller {
     const pending: WireBar[] = p?.pending ?? [];
     if (pending.length) this.learnBars(pending, { quiet: true });
     // A session with nothing new keeps its take as it was saved (the plugin already plays it).
-    else if (p?.clip && (this.ui.source === "replay" ? this.heard.length : this.session.model())) this.retake({ send: false });
+    else if (p?.clip && (this.ui.source === "replay" ? this.heard.length : this.ui.source === "style" ? this.ui.style : this.session.model())) this.retake({ send: false });
   }
 
   private learnBars(bars: WireBar[], opts: { quiet?: boolean } = {}): void {
@@ -190,14 +223,16 @@ export class Controller {
     this.heard = this.heard.slice(-HEARD_BARS);
     this.host.send("learnerLearned", { upTo: Math.max(...bars.map((b) => b.serial)) });
     if (learned || played) this.saveLive();
-    // A replay changes with every bar played; a learned take, with every bar learned.
-    const fresh = this.ui.source === "replay" ? played : learned;
+    // A replay changes with every bar played; a learned take, with every bar
+    // learned; a style, with neither (only the chords it follows).
+    const fresh = this.ui.source === "replay" ? played : this.ui.source === "learned" ? learned : 0;
     this.sinceTake += fresh;
 
     const followChanged = this.ui.follow && this.followedText() !== this.followed;
     const grown = fresh > 0 && this.ui.evolve && this.sinceTake >= this.ui.bars;
     const first = fresh > 0 && !this.take;
-    if (followChanged || grown || first) this.retake();
+    if (grown || first) this.retake({ isNew: true });
+    else if (followChanged) this.retake();
     if (!opts.quiet && learned) this.message = "";
   }
 
@@ -205,7 +240,14 @@ export class Controller {
     const bytes = fromBase64(b64);
     try {
       if (/\.json$/i.test(name)) {
-        const r = readModelText(new TextDecoder().decode(bytes));
+        const text = new TextDecoder().decode(bytes);
+        const style = readStyleText(text);
+        if (style) {
+          this.adoptStyle({ title: style.title || name.replace(/(\.style-model)?\.json$/i, ""), model: style.model });
+          this.message = `Playing the GloriArp style “${this.ui.style!.title}” from ${name}.`;
+          return;
+        }
+        const r = readModelText(text);
         this.adoptNamed(r.model, r.item ? r.name : name.replace(/\.json$/i, ""));
         this.message = `Loaded the ${r.model.mode} model “${this.modelName()}” from ${name}.`;
       } else {
@@ -215,7 +257,7 @@ export class Controller {
         this.message = `Learned ${name}.`;
       }
       this.saveLive();
-      this.retake();
+      this.retake({ isNew: true });
     } catch (e) {
       this.message = `Couldn't learn ${name}: ${(e as Error).message}`;
     }
@@ -227,7 +269,7 @@ export class Controller {
     if (!MODES.includes(mode) || mode === this.session.mode) return;
     this.session.mode = mode;
     this.saveLive();
-    this.retake();
+    this.retake({ isNew: true });
     this.onChange();
   }
 
@@ -237,22 +279,36 @@ export class Controller {
     this.onChange();
   }
 
-  setUi(patch: Partial<UiState>, opts: { retake?: boolean } = { retake: true }): void {
-    this.ui = { ...this.ui, ...patch };
+  /**
+   * Changes what the page shows and how takes are made. A change to the take
+   * remakes it (the same take, tweaked); `isNew` says it is a new take, which
+   * the library keeps when Keep every new take is on. Chords are kept with
+   * ♭ and ♯, however they were typed.
+   */
+  setUi(patch: Partial<UiState>, opts: { retake?: boolean; isNew?: boolean } = {}): void {
+    const p = { ...patch };
+    if (typeof p.progression === "string") p.progression = prettyChordText(p.progression);
+    if (typeof p.learnOver === "string") p.learnOver = prettyChordText(p.learnOver);
+    if (p.source !== undefined && p.source !== this.ui.source) opts = { ...opts, isNew: true };
+    this.ui = { ...this.ui, ...p };
     this.host.send("learnerUi", this.ui);
-    if (opts.retake) this.retake();
+    if (opts.retake !== false) this.retake({ isNew: !!opts.isNew });
     this.onChange();
   }
 
   /** A new take is a new thing, so it takes a name of its own again (blank: from the model's). */
   newTake(): void {
-    this.setUi({ seed: (this.ui.seed % 9999) + 1, takeName: "" });
+    this.setUi({ seed: (this.ui.seed % 9999) + 1, takeName: "" }, { isNew: true });
+  }
+
+  setTheme(theme: Theme): void {
+    this.setUi({ theme }, { retake: false });
   }
 
   forget(): void {
     this.session.forget();
     this.heard = [];
-    this.take = this.learned = this.replayed = null;
+    this.take = this.learned = this.replayed = this.styled = null;
     this.saveLive();
     this.host.send("learnerSetClip", null);
     this.newName();
@@ -264,29 +320,87 @@ export class Controller {
     this.host.send("enkerliOpenFile", { patterns: "*.mid *.midi *.json" });
   }
 
+  // ── The style source ─────────────────────────────────────────────────────
+
+  /** The GloriArp styles in the suite library, from Learner or anyone else, for the style source. */
+  libraryStyles(): LibraryEntry[] {
+    return this.library.filter((e) => entryKind(e) === "style");
+  }
+
+  /** Plays a style from the library: asks the plugin for it, and takes from it once it arrives. */
+  chooseStyle(file: string): void {
+    if (!file) return;
+    this.pendingStyle = file;
+    this.host.send("learnerLibraryLoad", { file });
+  }
+
+  private adoptStyle(style: ChosenStyle): void {
+    this.setUi({ source: "style", style, takeName: "" }, { isNew: true });
+  }
+
   /**
-   * Saves the take as a .mid file of your choosing, and to the suite library
-   * under its name (a `clip` item with the notes, the chords and what made it).
+   * Keeps the take in the suite library under its name (a `clip` item with
+   * the notes, the chords and what made it), without a file. Kept already,
+   * unchanged and under the same name: nothing new is written.
+   */
+  keepTake(opts: { quiet?: boolean } = {}): ReturnType<typeof wrapLearnerTake> | null {
+    const t = this.currentTake();
+    if (!t) return null;
+    const kept = this.keptTitle(t);
+    if (kept) {
+      if (!opts.quiet) this.message = `“${kept}” is already in the suite library.`;
+      return null;
+    }
+    const name = this.takeName();
+    const sig = signature(JSON.stringify(t.notes));
+    const smf = toBase64(this.takeBytes(t, name));
+    const fromModel = t.source === "learned" ? this.savedModelId() : undefined;
+    const item = wrapLearnerTake({ ...t, smf }, { name, ...(fromModel ? { fromModel } : {}) });
+    item.facets = { ...item.facets, model: this.takeBase() };
+    this.toLibrary(item);
+    this.keptTake = { sig, id: item.id, title: name, base: this.takeBase() };
+    // A typed name has been used; the next take gets a number.
+    if (this.ui.takeName) this.setUi({ takeName: "" }, { retake: false });
+    return item;
+  }
+
+  /**
+   * Exports the take as a .mid file of your choosing, and keeps it in the
+   * suite library (once: a take kept already keeps its name for the file).
    */
   saveTake(): void {
     const t = this.currentTake();
     if (!t) return;
-    const name = this.takeName();
-    // A learned take keeps its chord markers (and channels) in the file; a replay has the notes only.
-    const bytes = t.source === "learned" && this.learned
+    const kept = this.keptTitle(t);
+    const name = kept ?? this.takeName();
+    if (!kept) this.keepTake({ quiet: true });
+    this.host.send("enkerliSaveFile", { name: `${slugify(name)}.mid`, b64: toBase64(this.takeBytes(t, name)) });
+  }
+
+  /**
+   * The name the take was kept under, when it is the take last kept: the same
+   * notes, under the name typed now or (none typed) after the same model or style.
+   */
+  private keptTitle(t: LearnerTake): string | null {
+    const k = this.keptTake;
+    if (!k || k.sig !== signature(JSON.stringify(t.notes))) return null;
+    const typed = this.ui.takeName.trim();
+    return (typed ? typed === k.title : k.base === this.takeBase()) ? k.title : null;
+  }
+
+  /** The take as a standard MIDI file. */
+  private takeBytes(t: LearnerTake, name: string): Uint8Array {
+    // A learned take keeps its chord markers (and channels) in the file; the others have the notes only.
+    return t.source === "learned" && this.learned
       ? takeToSmf(this.learned, { bpm: t.bpm, trackName: name })
       : createSMF(t.notes.map((n) => ({ pitch: n.pitch, startTick: n.start, durationTicks: n.dur, velocity: n.vel })),
         { bpm: t.bpm, ticksPerBeat: t.ticksPerBeat, trackName: name });
-    const smf = toBase64(bytes);
-    const fromModel = this.savedModelId();
-    const item = wrapLearnerTake({ ...t, smf }, { name, ...(fromModel ? { fromModel } : {}) });
-    item.facets = { ...item.facets, model: this.modelName() };
-    this.toLibrary(item);
-    this.host.send("enkerliSaveFile", { name: `${slugify(name)}.mid`, b64: smf });
-    // A typed name has been used; the next save of this take gets a number.
-    if (this.ui.takeName) this.setUi({ takeName: "" }, { retake: false });
   }
 
+  /** What a take is named after: the model, or the style it plays. */
+  private takeBase(): string {
+    return this.ui.source === "style" && this.ui.style ? this.ui.style.title : this.modelName();
+  }
   /** The take now playing, in the shape the library keeps. */
   private currentTake(): LearnerTake | null {
     const bpm = this.transport.bpm || 120;
@@ -297,10 +411,10 @@ export class Controller {
     };
     const notes = (ns: Array<{ pitch: number; start: number; dur: number; vel: number }>) =>
       ns.map(({ pitch, start, dur, vel }) => ({ pitch, start, dur, vel }));
-    if (this.ui.source === "replay") {
-      const r = this.replayed;
+    if (this.ui.source !== "learned") {
+      const r = this.ui.source === "replay" ? this.replayed : this.styled;
       if (!r) return null;
-      return { ...common, source: "replay", notes: notes(r.notes), ticksPerBeat: r.ticksPerBeat, bars: r.bars, meter: r.meter };
+      return { ...common, source: this.ui.source, notes: notes(r.notes), ticksPerBeat: r.ticksPerBeat, bars: r.bars, meter: r.meter };
     }
     const m = this.session.model();
     if (!this.learned || !m) return null;
@@ -311,7 +425,7 @@ export class Controller {
   takeName(): string {
     const takes = this.libraryTitles("take");
     const typed = this.ui.takeName.trim();
-    return typed ? uniqueName(typed, takes) : nextTakeName(this.modelName(), takes, this.ui.source);
+    return typed ? uniqueName(typed, takes) : nextTakeName(this.takeBase(), takes, this.ui.source);
   }
 
   setTakeName(name: string): void {
@@ -359,30 +473,50 @@ export class Controller {
   }
 
   /**
-   * The model as a GloriArp style model (`name.style-model.json`), for
-   * MIDIcurator's GloriArp or `msuite accompany --source`; also saved to the
-   * suite library as a style, linked to the model when that is saved.
+   * Saves the model as a GloriArp style in the suite library: the model
+   * folded into one bar of statistics over the chord it heard most, the
+   * format every player in the suite reads (MIDIcurator's GloriArp,
+   * Workspace, `msuite accompany`, and Learner's own style source). Linked
+   * to the model when that is saved. Unchanged since it was saved: nothing
+   * new is written.
    */
-  exportGloriArp(): void {
+  saveStyle(): { name: string; style: StyleModel } | null {
     const m = this.session.model();
-    if (!m) return;
+    if (!m) return null;
+    const mode = this.session.mode;
     const modelName = this.modelName();
-    const name = uniqueName(modelName, this.libraryTitles("style"));
+    const sig = signature(serializeModel(m));
+    const last = this.savedStyle[mode];
     try {
+      if (last && last.sig === sig) {
+        this.message = `“${last.title}” is already in the suite library as a style, unchanged.`;
+        return { name: last.title, style: toStyleModel(m, { id: slugify(last.title), note: `Learner model "${modelName}"` }) };
+      }
+      const name = uniqueName(modelName, this.libraryTitles("style"));
       const style = toStyleModel(m, { id: slugify(name), note: `Learner model "${modelName}"` });
       const fromModel = this.savedModelId();
       const item = wrapGloriArpStyle(style, { name, ...(fromModel ? { fromModel } : {}) });
       item.facets = { ...item.facets, model: modelName };
       this.toLibrary(item);
-      this.host.send("enkerliSaveFile", {
-        name: `${slugify(name)}.style-model.json`,
-        b64: toBase64(new TextEncoder().encode(serializeStyleModel(style))),
-      });
-      this.message = `“${name}” as a GloriArp style: ${style.takes} bars folded into one, over ${style.frame.symbol}.`;
+      this.savedStyle[mode] = { sig, title: name };
+      this.message = `Saved “${name}” as a GloriArp style: ${style.takes} bars folded into one, over ${prettyChordText(style.frame.symbol)}.`;
+      return { name, style };
     } catch (e) {
       this.message = `No GloriArp style: ${(e as Error).message}.`;
+      return null;
+    } finally {
+      this.onChange();
     }
-    this.onChange();
+  }
+
+  /** Saves the style (as Save as style does) and exports it as a file of your choosing (`name.style-model.json`). */
+  exportStyle(): void {
+    const r = this.saveStyle();
+    if (!r) return;
+    this.host.send("enkerliSaveFile", {
+      name: `${slugify(r.name)}.style-model.json`,
+      b64: toBase64(new TextEncoder().encode(serializeStyleModel(r.style))),
+    });
   }
 
   /**
@@ -456,12 +590,20 @@ export class Controller {
 
   private libraryItem(file: string, text: unknown, error: unknown): void {
     if (typeof text !== "string") { this.message = `Couldn't open ${file}: ${String(error ?? "no text")}`; return; }
+    if (file === this.pendingStyle) {
+      this.pendingStyle = "";
+      const style = readStyleText(text);
+      if (!style) { this.message = `${this.titleOf(file)} isn't a GloriArp style.`; return; }
+      this.adoptStyle({ title: style.title || this.titleOf(file), file, model: style.model });
+      this.message = `Playing the GloriArp style “${this.ui.style!.title}”.`;
+      return;
+    }
     try {
       const r = readModelText(text);
       this.adoptNamed(r.model, r.name);
       this.message = `Loaded “${r.name}” (${r.model.mode}) from the suite library.`;
       this.saveLive();
-      this.retake();
+      this.retake({ isNew: true });
     } catch (e) {
       this.message = `Couldn't load ${this.titleOf(file)}: ${(e as Error).message}`;
     }
@@ -480,7 +622,7 @@ export class Controller {
   /** The chords a take is played over now, in bar notation. */
   playingOver(): string {
     if (this.session.mode === "drums") return "";
-    return this.ui.follow ? (this.followedText() || "(waiting for chords on the chord channel)") : this.ui.progression;
+    return prettyChordText(this.ui.follow ? (this.followedText() || "(waiting for chords on the chord channel)") : this.ui.progression);
   }
 
   /** A few lines about the current mode's model. */
@@ -490,16 +632,28 @@ export class Controller {
       const h = heardPhrase(this.heard, this.session.mode, { maxBars: this.ui.bars });
       return h ? `Replaying the last ${h.bars} bar(s) heard (${h.notes.length} notes).` : "Nothing heard yet. Play a few bars with Listen on, and they come back over the chords.";
     }
+    if (this.ui.source === "style") {
+      const st = this.ui.style;
+      if (!st) return "No style chosen yet. Pick one from the library (Save as style makes one from a model; MIDIcurator's GloriArp styles appear there too).";
+      return `Playing the GloriArp style “${st.title}”: ${st.model.role}, ${st.model.takes} bar(s) learned over ${prettyChordText(st.model.frame.symbol)}.`;
+    }
     if (!m) return `Nothing learned as ${this.session.mode} yet. Play a clip into the plugin with Listen on.`;
     return describeModel(m, { cells: 0 }).split("\n").filter((l) => l.trim()).slice(0, 6).join("\n");
   }
 
   // ── Takes ────────────────────────────────────────────────────────────────
 
-  retake(opts: { send?: boolean } = {}): void {
+  /**
+   * Makes the take again from the current source and settings, and sends it
+   * to the plugin. A new take (`isNew`) is also kept in the library when Keep
+   * every new take is on; a tweak of the same take is not.
+   */
+  retake(opts: { send?: boolean; isNew?: boolean } = {}): void {
     this.sinceTake = 0;
-    if (this.ui.source === "replay") { this.replayTake(opts); return; }
-    this.replayed = null;
+    const keep = () => { if (opts.isNew && this.ui.keepTakes && this.take) this.keepTake({ quiet: true }); };
+    if (this.ui.source === "replay") { this.replayTake(opts); keep(); return; }
+    if (this.ui.source === "style") { this.styleTake(opts); keep(); return; }
+    this.replayed = this.styled = null;
     if (!this.session.model()) { this.take = this.learned = null; return; }
     const pitched = this.session.mode !== "drums";
     let frames;
@@ -519,6 +673,7 @@ export class Controller {
       if (!out) return;
       this.take = this.learned = out.take;
       if (opts.send !== false) this.host.send("learnerSetClip", out.loop);
+      keep();
     } catch (e) {
       this.message = `No take: ${(e as Error).message}`;
     }
@@ -526,7 +681,7 @@ export class Controller {
 
   /** The bars just heard, played again over the chords the take is played over. */
   private replayTake(opts: { send?: boolean }): void {
-    this.learned = null;
+    this.learned = this.styled = null;
     const mode = this.session.mode;
     const lo = this.ui.learnOver.trim();
     const heard = heardPhrase(this.heard, mode, { maxBars: this.ui.bars, ...(lo ? { learnOver: lo } : {}) });
@@ -542,14 +697,47 @@ export class Controller {
     try {
       const r = replay(heard, mode, {
         ...(progression ? { progression } : {}),
-        bars: this.ui.bars, seed: this.ui.seed, variety: this.ui.variation,
-        morph: this.ui.wander, rounds: this.ui.rounds,
+        // The same two sliders as a take from the model: Variation is how far
+        // it strays (GloriArp's variety, with half as much pocket), Wander how
+        // far it leaves the order heard and how much each round changes.
+        bars: this.ui.bars, seed: this.ui.seed, variety: this.ui.variation, pocket: this.ui.variation / 2,
+        wander: this.ui.wander, rounds: this.ui.rounds,
         ...(this.ui.outChannel ? { channel: this.ui.outChannel } : {}),
       });
       this.take = this.replayed = r;
       if (opts.send !== false) this.host.send("learnerSetClip", r.loop);
     } catch (e) {
       this.message = `No replay: ${(e as Error).message}`;
+    }
+  }
+
+  /** A GloriArp style from the library, played over the chords the take is played over. */
+  private styleTake(opts: { send?: boolean }): void {
+    this.learned = this.replayed = null;
+    const st = this.ui.style;
+    if (!st) { this.take = this.styled = null; return; }
+    if (this.session.mode === "drums") {
+      this.take = this.styled = null;
+      this.message = "A style plays over chords: choose comping, bass or melody to play it.";
+      return;
+    }
+    let progression = this.ui.progression;
+    if (this.ui.follow) {
+      this.followed = this.followedText();
+      if (!this.followed) { this.message = "Waiting for chords on the chord channel."; return; }
+      progression = this.followed;
+    }
+    try {
+      const r = playStyle(st.model, {
+        progression, bars: this.ui.bars, seed: this.ui.seed,
+        variation: this.ui.variation, wander: this.ui.wander, rounds: this.ui.rounds,
+        ...(this.ui.outChannel ? { channel: this.ui.outChannel } : {}),
+      }, this.session.mode);
+      this.take = this.styled = r;
+      if (opts.send !== false) this.host.send("learnerSetClip", r.loop);
+    } catch (e) {
+      this.take = this.styled = null;
+      this.message = `No take from the style: ${(e as Error).message}`;
     }
   }
 
@@ -585,4 +773,18 @@ function signature(text: string): string {
   let h = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193); }
   return `${text.length}:${(h >>> 0).toString(16)}`;
+}
+
+/**
+ * A GloriArp style from a file's or a library item's text: a library item
+ * (`kind: style-model`, GloriArp's format) or a bare StyleModel. Null for
+ * anything else, a Learner model included.
+ */
+export function readStyleText(text: string): { title: string; model: StyleModel } | null {
+  let x: any;
+  try { x = JSON.parse(text); } catch { return null; }
+  const item = x && typeof x === "object" && x.envelope === "enkerli-library-item";
+  const model = item ? x.payload : x;
+  if (!looksLikeModel(model) || !validateModel(model).ok) return null;
+  return { title: item && typeof x.title === "string" ? x.title : "", model: model as StyleModel };
 }

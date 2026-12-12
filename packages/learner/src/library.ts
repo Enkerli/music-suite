@@ -200,8 +200,8 @@ export function wrapGloriArpStyle(style: StyleModel, opts: WrapStyleOptions): Li
 
 // ── Takes ───────────────────────────────────────────────────────────────────
 
-/** Where a take's notes came from: a model, or the bars just heard. */
-export type TakeSource = "learned" | "replay";
+/** Where a take came from: the model, the bars just heard, or a GloriArp style. */
+export type TakeSource = "learned" | "replay" | "style";
 
 /** A take as the plugin keeps it: notes in ticks, and how it was made. */
 export interface LearnerTake {
@@ -222,7 +222,7 @@ export interface LearnerTake {
   smf?: string;
 }
 
-const SOURCE_WORD: Record<TakeSource, string> = { learned: "take", replay: "replay" };
+const SOURCE_WORD: Record<TakeSource, string> = { learned: "take", replay: "replay", style: "take" };
 
 /**
  * A name for a take that no take in `taken` has: the model's name, then

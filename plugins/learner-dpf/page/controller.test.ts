@@ -120,7 +120,7 @@ describe.skipIf(!existsSync(FUNKA))("the Learner page", () => {
     const c = new Controller(h);
     c.receive("learnerBars", { bars });
     c.setName("Funk vamp");
-    c.exportGloriArp();
+    c.exportStyle();
     const f = h.last("enkerliSaveFile");
     expect(f.name).toBe("funk-vamp.style-model.json");
     const style = JSON.parse(new TextDecoder().decode(fromBase64(f.b64)));
@@ -130,7 +130,7 @@ describe.skipIf(!existsSync(FUNKA))("the Learner page", () => {
     expect(c.message).toMatch(/GloriArp style/);
     c.setMode("drums");
     c.receive("learnerBars", { bars: [{ ...bars[0]!, serial: 99, index: 50 }] });
-    c.exportGloriArp();
+    c.exportStyle();
     expect(c.message).toMatch(/drum model stays in Learner/);
   });
 
@@ -189,7 +189,10 @@ describe.skipIf(!existsSync(FUNKA))("the Learner page", () => {
     const c = new Controller(h);
     c.receive("learnerBars", { bars });
     c.setName("Funk vamp");
-    const saves = () => h.sent.filter((m) => m.id === "learnerLibrarySave").map((m) => JSON.parse(m.payload.text));
+    const all = () => h.sent.filter((m) => m.id === "learnerLibrarySave").map((m) => JSON.parse(m.payload.text));
+    const saves = () => all().filter((s) => s.kind !== "clip");
+    const takes = () => all().filter((s) => s.kind === "clip");
+    expect(takes()).toHaveLength(1);                      // the first take was kept as it came
     c.saveToLibrary();
     c.saveModel();                                        // unchanged: the file, but no second library item
     expect(saves()).toHaveLength(1);
@@ -198,13 +201,14 @@ describe.skipIf(!existsSync(FUNKA))("the Learner page", () => {
     expect(file.id).toBe(model.id);                       // the file and the library item are one item
     expect(c.libraryModels().map((e) => e.title)).toEqual(["Funk vamp"]);
 
-    c.exportGloriArp();
+    c.exportStyle();
     const style = saves()[1];
     expect([style.kind, style.format, style.title]).toEqual(["style-model", "gloriarp-style-model", "Funk vamp"]);
     expect(style.provenance.derivedFrom).toEqual([{ id: model.id, role: "model" }]);
     expect(looksLikeModel(style.payload)).toBe(true);
     c.saveTake();
-    expect(saves()[2].provenance.derivedFrom).toEqual([{ id: model.id, role: "model" }]);
+    expect(takes().at(-1).title).toBe("Funk vamp take 1");
+    expect(takes().at(-1).provenance.derivedFrom).toEqual([{ id: model.id, role: "model" }]);
 
     // Once it has learned more, saving writes it again, under a new name.
     c.receive("learnerBars", { bars: bars.slice(0, 2).map((b, i) => ({ ...b, serial: 500 + i, index: 500 + i })) });
@@ -228,7 +232,7 @@ describe.skipIf(!existsSync(FUNKA))("the Learner page", () => {
     const again = new Controller(h2);
     again.receive("learnerSession", { settings: h.last("learnerSettings") ?? {}, ui: h.last("learnerUi"), live: h.last("learnerLive"), pending: [], clip: h.last("learnerSetClip") });
     expect(again.session.bars()).toBe(9);
-    expect(again.ui.progression).toBe("E7#9 | A9");
+    expect(again.ui.progression).toBe("E7♯9 | A9");
     expect(again.take).not.toBeNull();
     expect(h2.sent.some((m) => m.id === "learnerSetClip")).toBe(false);   // the plugin already plays it
   });
@@ -262,6 +266,84 @@ describe.skipIf(!existsSync(FUNKA))("the Learner page", () => {
     const saved = JSON.parse(new TextDecoder().decode(fromBase64(model.b64)));
     expect(saved.kind).toBe("style-model");          // a library item, the model inside
     expect(saved.payload.mode).toBe("comping");
+  });
+
+  it("keeps each new take in the library as it comes, once, and only while asked", () => {
+    const h = fakeHost();
+    const c = new Controller(h);
+    const kept = () => h.sent.filter((m) => m.id === "learnerLibrarySave").map((m) => JSON.parse(m.payload.text)).filter((s) => s.kind === "clip");
+    c.receive("learnerBars", { bars: bars.slice(0, 1) });
+    expect(kept()).toHaveLength(1);
+    c.keepTake();                                          // kept already: nothing new
+    expect(kept()).toHaveLength(1);
+    expect(c.message).toMatch(/already in the suite library/);
+    c.setTakeName("Groove");                               // a new name: kept again, under it
+    c.keepTake();
+    expect(kept().at(-1).title).toBe("Groove");
+    c.receive("learnerBars", { bars: bars.slice(1, 5) });  // a loop's worth more: a new take, kept
+    expect(kept()).toHaveLength(3);
+    expect(new Set(kept().map((t) => t.title)).size).toBe(3);
+    c.setUi({ keepTakes: false });
+    c.receive("learnerBars", { bars: bars.slice(5, 9).map((b, i) => ({ ...b, serial: 300 + i, index: 300 + i })) });
+    expect(kept()).toHaveLength(3);
+  });
+
+  it("writes chords with ♭ and ♯, however they are typed", () => {
+    const c = new Controller(fakeHost());
+    c.setUi({ progression: "Bb7 | F#m7b5 | C#maj7", learnOver: "Eb7" });
+    expect(c.ui.progression).toBe("B♭7 | F♯m7♭5 | C♯maj7");
+    expect(c.ui.learnOver).toBe("E♭7");
+  });
+
+  it("plays a GloriArp style from the library over the typed chords", () => {
+    const h = fakeHost();
+    const c = new Controller(h);
+    c.receive("learnerBars", { bars });
+    c.setName("Funk vamp");
+    c.saveStyle();
+    const item = JSON.parse(h.last("learnerLibrarySave").text);
+    c.saveStyle();                                         // unchanged: no second style
+    expect(h.sent.filter((m) => m.id === "learnerLibrarySave" && JSON.parse(m.payload.text).kind === "style-model" && JSON.parse(m.payload.text).format === "gloriarp-style-model")).toHaveLength(1);
+
+    const h2 = fakeHost();
+    const d = new Controller(h2);
+    d.receive("learnerLibrary", { dir: "/lib", items: [{ file: "funk.json", id: item.id, kind: item.kind, format: item.format, title: item.title, savedAt: "" }] });
+    expect(d.libraryStyles().map((e) => e.title)).toEqual(["Funk vamp"]);
+    d.chooseStyle("funk.json");
+    expect(h2.last("learnerLibraryLoad")).toEqual({ file: "funk.json" });
+    d.receive("learnerLibraryItem", { file: "funk.json", text: JSON.stringify(item) });
+    expect(d.ui.source).toBe("style");
+    expect(d.ui.style?.title).toBe("Funk vamp");
+    const loop = h2.last("learnerSetClip");
+    expect(loop.notes.length).toBeGreaterThan(10);
+    const take = JSON.parse(h2.last("learnerLibrarySave").text);   // the style's first take, kept as it came
+    expect([take.kind, take.title, take.facets.source]).toEqual(["clip", "Funk vamp take 1", "style"]);
+    expect(d.takeName()).toBe("Funk vamp take 2");
+    expect(d.summary()).toMatch(/Funk vamp/);
+    expect(d.message).toMatch(/Playing the GloriArp style/);
+  });
+
+  it("opens a style file as the style to play", () => {
+    const h = fakeHost();
+    const c = new Controller(h);
+    c.receive("learnerBars", { bars });
+    c.setName("Funk vamp");
+    c.exportStyle();
+    const d = new Controller(fakeHost());
+    d.receive("fileOpened", { name: "funk-vamp.style-model.json", b64: h.last("enkerliSaveFile").b64 });
+    expect(d.ui.source).toBe("style");
+    expect(d.take).not.toBeNull();
+    expect(d.session.model()).toBeNull();                 // a style isn't learned from: it's played
+  });
+
+  it("starts light, and keeps the chosen theme", () => {
+    const h = fakeHost();
+    const c = new Controller(h);
+    expect(c.ui.theme).toBe("light");
+    c.setTheme("dark");
+    const again = new Controller(fakeHost());
+    again.receive("learnerSession", { settings: {}, ui: h.last("learnerUi"), live: null, pending: [], clip: null });
+    expect(again.ui.theme).toBe("dark");
   });
 });
 
@@ -315,7 +397,7 @@ describe("the second source: the bars just heard, played again over the chords",
   it("replays the heard bass line over the typed chords, keeping its rhythm", () => {
     const h = fakeHost();
     const c = new Controller(h);
-    c.receive("learnerSession", { settings: {}, ui: { source: "replay", progression: "D7 | G7", bars: 2, rounds: 1 }, live: null, pending: [], clip: null });
+    c.receive("learnerSession", { settings: {}, ui: { source: "replay", progression: "D7 | G7", bars: 2, rounds: 1, variation: 0 }, live: null, pending: [], clip: null });
     c.setMode("bass");
     c.receive("learnerBars", { bars: heard });
     const loop = h.last("learnerSetClip");
