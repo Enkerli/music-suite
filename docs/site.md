@@ -200,6 +200,10 @@ Four public-domain tunes arranged for saxes, a barbershop quartet and a choir, a
 Chords for a Melody
 A melody in, chords suggested under it in versions, contemporary (colour, Lydian) or functional, each chord with its reasons; the one you pick goes to the arranger.
 
+<!-- doclink small-local-model page=small-local-model -->
+A Small Local Model for the Suite
+Research and a plan for small learners that answer your playing: one per musical dimension, taught by keeping or skipping what they propose, running on a Mac, an iPad or a Pi.
+
 <!-- doclink history page=history -->
 History & Roadmap
 How it got here, and where it's going.
@@ -1418,6 +1422,9 @@ The plugin runs a **validation ladder** on every change (from the plugin repo):
 
 <!-- page harmonize src=HARMONIZE.md -->
 (This page's body is docs/HARMONIZE.md, read by build-site: edit that file, not this block.)
+
+<!-- page small-local-model src=SMALL_LOCAL_MODEL.md -->
+(This page's body is docs/SMALL_LOCAL_MODEL.md, read by build-site: edit that file, not this block.)
 
 <!-- page history -->
 
