@@ -2,8 +2,9 @@
 # Linux: DPF's JACK, LV2, CLAP and VST3, the core tests (plain, ASan/UBSan,
 # TSan), the built CLAP through a minimal host, and the Mac glue against a stub.
 # macOS: DPF's CLAP wrapped by clap-wrapper (CLAP, VST3, AUv2 aumi), and the
-# same host test on that CLAP. iPadOS: the app with its AUv3, compiled without
-# signing (signing needs Alex's team; apple/build.sh --ios does that on a Mac).
+# same host test on that CLAP. iPadOS: the app with its AUv3, compiled for the
+# simulator, which needs no signing (clap-wrapper's embedding step wants a
+# signing identity for a device build; apple/build.sh --ios signs one on a Mac).
 # DPF is Consort's submodule, so Consort's folder is watched too.
 name: gloriarp-dpf
 on:
@@ -68,16 +69,16 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
-      - name: Build (unsigned)
+      - name: Build (simulator, unsigned)
         run: |
           make -C ../consort-dpf patch
           cmake -S apple -B build-ios -G Xcode -DCMAKE_SYSTEM_NAME=iOS
           xcodebuild -project build-ios/GloriArp.xcodeproj -target gloriarp_ios_host -configuration Release \
-                     -sdk iphoneos CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+                     -sdk iphonesimulator CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
                      -quiet
       - name: Check the app holds its AUv3
         run: |
-          APP=build-ios/Release-iphoneos/GloriArp.app
+          APP=build-ios/Release-iphonesimulator/GloriArp.app
           test -d "$APP/PlugIns/GloriArp.appex"
           plutil -p "$APP/PlugIns/GloriArp.appex/Info.plist" | grep -E '"(type|subtype|manufacturer)"'
           ls "$APP"
