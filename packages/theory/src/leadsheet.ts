@@ -14,7 +14,7 @@
  */
 
 import { findQualityByKey } from "./chords.js";
-import { parseChordSymbol, qualityKeyForSuffix } from "./chordSymbol.js";
+import { canonicalChordSymbol, parseChordSymbol, qualityKeyForSuffix } from "./chordSymbol.js";
 import type { KeyContext } from "./analysis.js";
 import { resolveDegree } from "./analysis.js";
 import { mod12 } from "./pitch.js";
@@ -196,6 +196,37 @@ export function formatLeadsheet(prog: Progression): string {
   return bars
     .map((bar) => (bar.repeat ? "%" : bar.chords.map(formatChord).join(" ")))
     .join(" | ");
+}
+
+/**
+ * The chords of a progression as the library stores and searches them (the
+ * `chords` facet): each bar realized in its key, in the stored spelling
+ * (canonicalChordSymbol), bars joined by " | ". A repeated bar is written out,
+ * so the text reads as heard: "Dm7 | G7 | Cmaj7 | Cmaj7".
+ */
+export function progressionChordText(prog: Progression): string {
+  return realizeLeadsheet(prog)
+    .map((bar) => bar.map((c) => canonicalChordSymbol(c.symbol)).join(" "))
+    .join(" | ");
+}
+
+/**
+ * The same progression as Roman numerals ("IIm7 | V7 | Imaj7 | Imaj7"), the
+ * `numerals` facet: the form that is the same in every key. Only when every
+ * chord was written as a degree, since a numeral for an absolute chord would be
+ * an analysis, not what was written; otherwise undefined.
+ */
+export function progressionNumeralText(prog: Progression): string | undefined {
+  const bars = prog.sections.flatMap((s) => s.bars);
+  let prev = "";
+  const out: string[] = [];
+  for (const bar of bars) {
+    if (bar.repeat) { out.push(prev); continue; }
+    if (!bar.chords.every((c) => c.source === "degree" && c.degree)) return undefined;
+    prev = bar.chords.map(formatChord).join(" ");
+    out.push(prev);
+  }
+  return out.length ? out.join(" | ") : undefined;
 }
 
 // ── Realization ─────────────────────────────────────────────────────────

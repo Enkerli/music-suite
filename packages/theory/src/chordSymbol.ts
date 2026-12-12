@@ -235,3 +235,35 @@ export function prettyChordText(text: string): string {
     .replace(/(##|bb|#|b)(?=\d)/g, (a: string) => acc(a))
     .replace(/#/g, "♯");
 }
+
+/**
+ * One chord symbol in the spelling the suite stores (the library's `chords`
+ * facet): the root as spelled, the quality's display suffix, any slash bass,
+ * accidentals in Unicode. "D-7", "Dmin7" and "Dm7" all store as "Dm7"; "C∆",
+ * "CΔ7" and "Cmaj7" as "Cmaj7"; "Bb7" as "B♭7". The root keeps its spelling
+ * (A♯7 stays A♯7). A symbol whose quality the dictionary doesn't know keeps its
+ * suffix as written; a no-chord marker stores as "NC"; anything else that
+ * doesn't parse is returned trimmed, so nothing is lost.
+ */
+export function canonicalChordSymbol(symbol: string): string {
+  const s = symbol.trim();
+  if (!s) return s;
+  if (isNoChord(s)) return "NC";
+  const p = parseChordSymbol(s);
+  if (!p) return prettyChordText(s);
+  const suffix = p.qualityKey ? displaySuffix(p.qualityKey) : p.suffix;
+  return prettyChordText(p.rootName + suffix + (p.bassName ? "/" + p.bassName : ""));
+}
+
+/**
+ * Bar notation in the stored spelling: every chord through
+ * canonicalChordSymbol, bars joined by " | ", chords in a bar by one space.
+ * "%" (repeat the bar) passes through.
+ */
+export function canonicalChordText(text: string): string {
+  return text
+    .split("|")
+    .map((bar) => bar.trim().split(/\s+/).filter(Boolean)
+      .map((c) => (c === "%" ? c : canonicalChordSymbol(c))).join(" "))
+    .join(" | ");
+}
