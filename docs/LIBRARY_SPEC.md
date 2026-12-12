@@ -139,7 +139,8 @@ A library on disk is: `library-index.json` (array of envelopes with
   `NOASSERTION` and they carry the facet `localOnly: true`)
 - `app`: `proggenie` · `midicurator` · `serpe` · `vane` · `drawnqurve` ·
   `pitchfold` · `exquisite-fingerings` · `pickpcs` · `chord-dictionary` ·
-  `drums` · `rnd-companion` · `learner` · `external`
+  `drums` · `rnd-companion` · `learner` · `consort` · `gloriarp` ·
+  `workspace` · `external`
   (`drums` is the synthesised kit, not a windowed app; `rnd-companion` is the
   Cymaforma RND hardware companion, which saves captured seeds as `patch`
   items; `learner` is the Learner plugin, which saves `style-model` items,
@@ -179,7 +180,7 @@ A library on disk is: `library-index.json` (array of envelopes with
 | vane-wavetable-library | repo: `metadata/sources.json` + `tables.schema.json` + WAV banks | richest metadata in the suite (license evidence, curationStatus, family, morphIntent, analysis) | `kind: wavetable`, `payloadRef` to WAV; its fields map ~1:1 (it inspired §1–§4) | none; it's the model citizen |
 | manifold controller profiles | repo: YAML per controller, `schema_version: 0.2`, `meta.slug/category/status` | capability database | `kind: controller-profile`; slug = the authority key other items reference | YAML stays canonical in its repo; envelopes reference, not copy |
 | Corpus-derived tables | monorepo `packages/proggen/src/data/transitions.json`, `…/trigrams.json` (+ private `regenerated/`) | derived statistics | `kind: derived-table`; provenance chain: Bunks corpus + Impro-Visor imaginary book (attribute both), extractor version | provenance currently in prose (REGENERATION.md) — envelope makes it structured |
-| Learner models, GloriArp styles and takes | the suite library folder (one envelope file per item, `items/`), written by the Learner plugin on every save | `enkerli.learner` model (cells, transitions, step statistics); GloriArp `StyleModel`; `learner-take` (notes, SMF, chords, seed) | models and styles `kind: style-model`, takes `kind: clip`; inline payloads; `title` = the name given in the plugin; facets `mode`/`role`, `bars`, `meter`, `chords`, `model`, `localOnly` | first writer of the shared folder; other apps don't read the folder yet (MIDIcurator imports the files) |
+| Learner models, GloriArp styles and takes | the suite library folder (one envelope file per item, `items/`), written by the Learner plugin on every save | `enkerli.learner` model (cells, transitions, step statistics); GloriArp `StyleModel`; `learner-take` (notes, SMF, chords, seed) | models and styles `kind: style-model`, takes `kind: clip`; inline payloads; `title` = the name given in the plugin; facets `mode`/`role`, `bars`, `meter`, `chords`, `model`, `localOnly` | first writer of the shared folder; Learner also reads GloriArp styles from it (its style source); other apps don't read the folder yet (MIDIcurator imports the files) |
 | SMF interchange files | user-chosen locations; `MCURATOR:v1 PROG` text-meta | format-0 SMF carrying a `Progression` | already self-carrying; an envelope with `payloadRef` describes exported copies in a library | none |
 
 ## 6. What implementation looks like (staged MVP)
