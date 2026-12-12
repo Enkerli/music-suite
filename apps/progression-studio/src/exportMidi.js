@@ -26,6 +26,9 @@ export function progressionFromVoicings(voicings, key, meta) {
   return prog;
 }
 
+/** The suite's chord channel (docs/SUITE_MAP.md §4). */
+export const CHORD_CHANNEL = 16;
+
 /**
  * Beat-positioned clip from voiced chords — shared by SMF export and the
  * plugin bridge (enkerli MidiClipScheduler takes the same shape).
@@ -35,17 +38,22 @@ export function progressionFromVoicings(voicings, key, meta) {
  *   "single"   — everything on ch 1 (default)
  *   "split"    — bass on ch 1, chord voices on ch 2
  *   "perVoice" — bass on ch 1, voice i on ch 2+i (capped at 16)
+ *   "chordChannel" — everything on ch 16, the suite's chord channel
  */
 export function voicingsToClip(voicings, channelMode = "single") {
   const notes = [];
   let startBeat = 0;
   for (const v of voicings) {
     const len = v.dur ?? BEATS_PER_CHORD; // per-chord duration (harmonic rhythm)
-    notes.push({ startBeat, lengthBeats: len, pitch: v.bass, velocity: 88, channel: 1 });
+    // "chordChannel": the whole chord, bass included, on 16, the suite's chord
+    // channel (Consort sends its chords there; Learner follows them there).
+    const bassChannel = channelMode === "chordChannel" ? CHORD_CHANNEL : 1;
+    notes.push({ startBeat, lengthBeats: len, pitch: v.bass, velocity: 88, channel: bassChannel });
     v.notes.forEach((pitch, vi) => {
       const channel =
         channelMode === "perVoice" ? Math.min(16, 2 + vi)
         : channelMode === "split" ? 2
+        : channelMode === "chordChannel" ? CHORD_CHANNEL
         : 1;
       notes.push({ startBeat, lengthBeats: len, pitch, velocity: 72, channel });
     });
