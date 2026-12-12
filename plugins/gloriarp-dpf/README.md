@@ -21,7 +21,8 @@ Built on [DPF](https://github.com/DISTRHO/DPF) exactly as
   the page in WKWebView, as Consort does. `apple/build.sh` builds them and
   installs them in `~/Library/Audio/Plug-Ins`.
 - **Linux:** JACK, LV2, CLAP and VST3 (`make`, then `make install`).
-- **iPad:** not yet; Consort's `apple/` shows the way (an app holding the AUv3).
+- **iPad:** an AUv3 (`aumi`), in an app that is also a standalone GloriArp,
+  as Consort's is. `apple/build.sh --ios` builds, signs and installs it.
 
 ### On the Mac
 
@@ -34,6 +35,19 @@ It needs Xcode's command-line tools and CMake 3.21 or later; clap-wrapper is
 fetched on the first build (or taken from a checkout beside music-suite).
 Logs are in `plugins/gloriarp-dpf/build-mac/`. In Logic, GloriArp is under
 MIDI FX; in Bitwig and other CLAP hosts, use the CLAP.
+
+### On the iPad
+
+```
+IOS_TEAM=XXXXXXXXXX IPAD="My iPad" plugins/gloriarp-dpf/apple/build.sh --ios
+```
+
+It needs Xcode, an Apple team to sign with (`IOS_TEAM`) and the iPad's name or
+UDID (`xcrun devicectl list devices`); without `IPAD` the app is only built,
+in `plugins/gloriarp-dpf/build-ios/Release-iphoneos/`. In AUM or Loopy Pro,
+GloriArp is a MIDI processor. The app and its AUv3 each keep their own suite
+library for now (each has its own sandbox), until an App Group lets them share
+one. GitHub's `gloriarp-dpf` check compiles the app unsigned on every push.
 
 ## Using it
 
@@ -154,7 +168,7 @@ host MIDI ──► core (C++)                         page (TypeScript, web vie
   notes carry into the next bar, a jump or a stop drops the unfinished bar.
   Bars wait (up to 512) until the page acknowledges them. Playback is
   Consort's `ClipScheduler`.
-- `plugins/GloriArp/`: the DPF shell. On the Mac, `apple/GloriArpGlue.cpp` adds
+- `plugins/GloriArp/`: the DPF shell. On the Mac and the iPad, `apple/GloriArpGlue.cpp` adds
   the window to DPF's CLAP and `GloriArpPageApple.mm` shows the page in it:
   Consort's files, with the names that would clash when both are loaded in
   one host changed (Objective-C classes, the page's origin), and DPF built
@@ -200,11 +214,11 @@ opens. Running the engine headless (QuickJS, as Consort's
 | CLAP id | `com.enkerli.gloriarp` |
 | LV2 URI | `https://enkerli.com/plugins/GloriArp` |
 | AU | `aumi` `GlAr` `Enke` |
-| Bundle id (Mac) | `com.enkerli.gloriarp` |
+| Bundle id (Mac, iPad app) | `com.enkerli.gloriarp` |
 
 The icon is the suite's family grammar (`packages/ui/tools/make-icons.mjs`,
 `gloriarp`): a chord unfolding into a pattern that moves and lands on one
 bright note. `Resources/icon.png` is the 1024 px render, and
-`apple/Assets.xcassets` holds the iPad and iPhone sizes for when the iPad build
-comes (Consort's `apple/` shows the way); the Mac build doesn't use them yet.
+`apple/Assets.xcassets` holds the iPad and iPhone sizes, which the iPad app and
+its AUv3 show (in AUM and other hosts); the Mac build doesn't use them.
 Re-render after a change with `python3 packages/ui/tools/render-icon.py`.

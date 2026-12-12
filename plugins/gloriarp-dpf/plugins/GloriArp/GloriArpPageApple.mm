@@ -1,5 +1,5 @@
 /*
- * GloriArp's page on WKWebView (macOS; iPadOS later), behind Consort's
+ * GloriArp's page on WKWebView (macOS and iPadOS), behind Consort's
  * ConsortPage class (ConsortPageApple.hpp), which GloriArpPlugin.cpp uses on
  * every platform. Built with ARC.
  *

@@ -1,39 +1,66 @@
 #!/bin/bash
-# GloriArp on the Mac, in one go (apple/CMakeLists.txt does the work).
+# GloriArp on Apple platforms, in one go (apple/CMakeLists.txt does the work).
 #
-#   apple/build.sh                CLAP, VST3, AUv2, installed in ~/Library/Audio/Plug-Ins
-#   apple/build.sh --no-install   built only (build-mac/)
+#   apple/build.sh                macOS: CLAP, VST3, AUv2, installed in ~/Library/Audio/Plug-Ins
+#   apple/build.sh --no-install   macOS, built only (build-mac/)
+#   apple/build.sh --ios          iPadOS: the app with its AUv3, signed, installed on the iPad
 #
-# Needs Xcode's command-line tools and CMake 3.21 or later. The page
-# (WebUI/index.html) is committed; rebuild it with node WebUI/build.mjs after
-# changing page/ or packages/learner.
+# For --ios: IOS_TEAM (or GLORIARP_IOS_TEAM), the Apple team that signs it, and
+# IPAD, the iPad's name or UDID (xcrun devicectl list devices); without IPAD,
+# or with --no-install, the app is built only (build-ios/Release-iphoneos).
+# Needs Xcode and CMake 3.21 or later. The page (WebUI/index.html) is
+# committed; rebuild it with node WebUI/build.mjs after changing page/ or
+# packages/learner. Consort's apple/build.sh, with GloriArp's names.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SUITE="$(cd "$ROOT/../.." && pwd)"
-INSTALL=1
+INSTALL=1; IOS=0
 for a in "$@"; do
   case "$a" in
     --no-install) INSTALL=0 ;;
-    -h|--help) sed -n '2,9p' "$0"; exit 0 ;;
+    --ios) IOS=1 ;;
+    -h|--help) sed -n '2,13p' "$0"; exit 0 ;;
     *) echo "unknown option: $a" >&2; exit 2 ;;
   esac
 done
 die() { echo "FAIL: $*" >&2; exit 1; }
 
-[ "$(uname)" = Darwin ] || die "this builds the Mac plug-ins; on Linux, run make in plugins/gloriarp-dpf"
+[ "$(uname)" = Darwin ] || die "this builds for the Mac and the iPad; on Linux, run make in plugins/gloriarp-dpf"
 [ -f "$SUITE/plugins/consort-dpf/dpf/distrho/DistrhoPluginMain.cpp" ] \
   || git -C "$SUITE" submodule update --init --recursive plugins/consort-dpf/dpf
 
-B="$ROOT/build-mac"; mkdir -p "$B"
-echo "== GloriArp for macOS"
-cmake -S "$ROOT/apple" -B "$B" -DCMAKE_BUILD_TYPE=Release -DGLORIARP_INSTALL=$([ $INSTALL = 1 ] && echo ON || echo OFF) \
+if [ $IOS = 0 ]; then
+  B="$ROOT/build-mac"; mkdir -p "$B"
+  echo "== GloriArp for macOS"
+  cmake -S "$ROOT/apple" -B "$B" -DCMAKE_BUILD_TYPE=Release -DGLORIARP_INSTALL=$([ $INSTALL = 1 ] && echo ON || echo OFF) \
+        > "$B/configure.log" 2>&1 || die "configure failed (see $B/configure.log)"
+  cmake --build "$B" --config Release -j "$(sysctl -n hw.ncpu)" > "$B/build.log" 2>&1 || die "build failed (see $B/build.log)"
+  if [ $INSTALL = 1 ]; then
+    # The AUv2 just changed: have macOS look at it again.
+    killall -9 AudioComponentRegistrar 2>/dev/null || true
+    echo "  installed GloriArp.clap, GloriArp.vst3, GloriArp.component in ~/Library/Audio/Plug-Ins"
+  else
+    echo "  built in $B"
+  fi
+  exit 0
+fi
+
+TEAM="${IOS_TEAM:-${GLORIARP_IOS_TEAM:-}}"
+[ -n "$TEAM" ] || die "--ios needs IOS_TEAM (the Apple team that signs the app)"
+B="$ROOT/build-ios"; mkdir -p "$B"
+echo "== GloriArp for iPadOS (team $TEAM)"
+cmake -S "$ROOT/apple" -B "$B" -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DGLORIARP_IOS_TEAM="$TEAM" \
       > "$B/configure.log" 2>&1 || die "configure failed (see $B/configure.log)"
-cmake --build "$B" --config Release -j "$(sysctl -n hw.ncpu)" > "$B/build.log" 2>&1 || die "build failed (see $B/build.log)"
-if [ $INSTALL = 1 ]; then
-  # The AUv2 just changed: have macOS look at it again.
-  killall -9 AudioComponentRegistrar 2>/dev/null || true
-  echo "  installed GloriArp.clap, GloriArp.vst3, GloriArp.component in ~/Library/Audio/Plug-Ins"
+xcodebuild -project "$B/GloriArp.xcodeproj" -target gloriarp_ios_host -configuration Release -sdk iphoneos \
+           -allowProvisioningUpdates DEVELOPMENT_TEAM="$TEAM" > "$B/build.log" 2>&1 || die "xcodebuild failed (see $B/build.log)"
+APP="$B/Release-iphoneos/GloriArp.app"
+[ -d "$APP/PlugIns/GloriArp.appex" ] || die "no GloriArp.app with its AUv3 in $B/Release-iphoneos"
+if [ $INSTALL = 1 ] && [ -n "${IPAD:-}" ]; then
+  echo "  installing GloriArp.app on $IPAD"
+  xcrun devicectl device install app --device "$IPAD" "$APP" 2>&1 | grep -E "App installed|rejecting|ERROR" || true
+  xcrun devicectl device info apps --device "$IPAD" --bundle-id com.enkerli.gloriarp 2>/dev/null | grep -q com.enkerli.gloriarp \
+    || die "GloriArp.app is not on $IPAD (an install signed by another team is the usual cause)"
 else
-  echo "  built in $B"
+  echo "  built: $APP"
 fi

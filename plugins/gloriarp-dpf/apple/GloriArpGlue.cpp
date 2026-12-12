@@ -1,14 +1,15 @@
 /*
- * GloriArp on the Mac, through clap-wrapper: DPF's CLAP, with a window.
+ * GloriArp on Apple platforms, through clap-wrapper: DPF's CLAP, with a window.
  * Consort's apple/ConsortGlue.cpp (itself Twirl's), renamed, without the
  * JUCE sessions Consort has to read (GloriArp never had a JUCE build).
  *
  * DPF makes the CLAP (the MIDI, the state): built here without DPF's UI
  * (GLORIARP_APPLE), its entry renamed gloriarp_dpf_clap_entry. This wraps it:
  * the same factory and plugins, with the CLAP GUI extension added, which
- * shows the page (plugins/GloriArp/GloriArpPageApple.mm) in the host's NSView
- * ("cocoa"). clap-wrapper then makes the CLAP, VST3 and AUv2 out of this one
- * CLAP (apple/CMakeLists.txt).
+ * shows the page (plugins/GloriArp/GloriArpPageApple.mm) in the host's view:
+ * an NSView on macOS ("cocoa"), a UIView on the iPad ("uikit", which
+ * clap-wrapper's AUv3 asks for). clap-wrapper then makes the CLAP, VST3, AUv2
+ * and AUv3 out of this one CLAP (apple/CMakeLists.txt).
  *
  * Each CLAP plugin is DPF's own struct with two functions swapped in place
  * (get_extension, to add the GUI; destroy, to forget it), so DPF sees its own
