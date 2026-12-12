@@ -57,7 +57,7 @@ describe("a Learner model as a GloriArp style model", () => {
     const bass = learn([clip([n(34, 0), n(41, 8)], "B♭7")], { id: "b", mode: "bass" });
     expect(toStyleModel(bass).role).toBe("bass");
     const drums = learn([{ source: "d", notes: [n(36, 0), n(38, 4)], context: { ticksPerBeat: MODEL_TPB, meter: FOUR } }], { id: "d", mode: "drums" });
-    expect(() => toStyleModel(drums)).toThrow(/drum model stays in Learner/);
+    expect(() => toStyleModel(drums)).toThrow(/drum model stays a model/);
   });
 
   it("learns against another chord when asked", () => {

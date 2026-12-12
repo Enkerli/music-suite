@@ -91,11 +91,11 @@ export function wrapLearnerModel(model: LearnerModel, opts: WrapModelOptions): L
     format: MODEL_FORMAT,
     formatVersion: MODEL_V,
     title: name,
-    app: "learner",
+    app: "gloriarp",
     savedAt: opts.savedAt ?? nowIso(),
     provenance: {
       license: "NOASSERTION",
-      generator: { app: "learner", ...(opts.generatorVersion ? { version: opts.generatorVersion } : {}) },
+      generator: { app: "gloriarp", ...(opts.generatorVersion ? { version: opts.generatorVersion } : {}) },
     },
     facets: {
       mode: model.mode,
@@ -126,9 +126,9 @@ export function unwrapLearnerModel(x: unknown): ReadModel {
     if (!v.ok) throw new Error(`not a valid library item: ${v.errors[0]}`);
     const item = x as LibraryItem;
     if (item.kind !== "style-model" || item.format !== MODEL_FORMAT) {
-      throw new Error(`this library item is a ${item.kind} (${item.format}), not a Learner model`);
+      throw new Error(`this library item is a ${item.kind} (${item.format}), not a GloriArp model`);
     }
-    if (!item.payload) throw new Error("this library item keeps its model in another file, which Learner can't follow yet");
+    if (!item.payload) throw new Error("this library item keeps its model in another file, which GloriArp can't follow yet");
     return { model: parseModel(JSON.stringify(item.payload)), name: item.title, item };
   }
   const model = parseModel(JSON.stringify(x));
@@ -179,11 +179,11 @@ export function wrapGloriArpStyle(style: StyleModel, opts: WrapStyleOptions): Li
     format: STYLE_FORMAT,
     formatVersion: style.v,
     title: opts.name.trim() || "Style",
-    app: "learner",
+    app: "gloriarp",
     savedAt: opts.savedAt ?? nowIso(),
     provenance: {
       license: "NOASSERTION",
-      generator: { app: "learner", ...(opts.generatorVersion ? { version: opts.generatorVersion } : {}) },
+      generator: { app: "gloriarp", ...(opts.generatorVersion ? { version: opts.generatorVersion } : {}) },
       ...(opts.fromModel ? { derivedFrom: [{ id: opts.fromModel, role: "model" }] } : {}),
     },
     facets: {
@@ -230,7 +230,7 @@ const SOURCE_WORD: Record<TakeSource, string> = { learned: "take", replay: "repl
  * number: "Funkastic take 1", "Funkastic take 2"…
  */
 export function nextTakeName(modelName: string, taken: Iterable<string>, source: TakeSource = "learned"): string {
-  const base = `${modelName.trim() || "Learner"} ${SOURCE_WORD[source]}`;
+  const base = `${modelName.trim() || "GloriArp"} ${SOURCE_WORD[source]}`;
   const used = new Set([...taken].map((t) => t.trim().toLowerCase()));
   for (let i = 1; ; i++) {
     const n = `${base} ${i}`;
@@ -258,11 +258,11 @@ export function wrapLearnerTake(take: LearnerTake, opts: WrapTakeOptions): Libra
     format: TAKE_FORMAT,
     formatVersion: TAKE_V,
     title: name,
-    app: "learner",
+    app: "gloriarp",
     savedAt: opts.savedAt ?? nowIso(),
     provenance: {
       license: "NOASSERTION",
-      generator: { app: "learner", ...(opts.generatorVersion ? { version: opts.generatorVersion } : {}) },
+      generator: { app: "gloriarp", ...(opts.generatorVersion ? { version: opts.generatorVersion } : {}) },
       ...(opts.fromModel ? { derivedFrom: [{ id: opts.fromModel, role: "model" }] } : {}),
     },
     facets: {

@@ -45,7 +45,7 @@ describe("Learner models in the suite library", () => {
     const m = model();
     const item = wrapLearnerModel(m, { name: "Funk vamp", id: "11112222-3333", savedAt: "2026-12-12T13:54:00Z" });
     expect(validateEnvelope(item)).toEqual({ ok: true, errors: [] });
-    expect(item).toMatchObject({ kind: "style-model", format: "enkerli.learner", app: "learner", title: "Funk vamp" });
+    expect(item).toMatchObject({ kind: "style-model", format: "enkerli.learner", app: "gloriarp", title: "Funk vamp" });
     expect(item.provenance.license).toBe("NOASSERTION");
     expect(item.facets).toMatchObject({ mode: "comping", meter: "4/4", localOnly: true });
     expect((item.payload as { id: string }).id).toBe("funk-vamp");
@@ -67,7 +67,7 @@ describe("Learner models in the suite library", () => {
 
   it("refuses other kinds of item and other files", () => {
     const clipItem = { ...wrapLearnerModel(model(), { name: "x" }), kind: "clip", format: "midicurator-clip" };
-    expect(() => unwrapLearnerModel(clipItem)).toThrow(/not a Learner model/);
+    expect(() => unwrapLearnerModel(clipItem)).toThrow(/not a GloriArp model/);
     expect(() => readModelText("{nope")).toThrow(/not JSON/);
     expect(() => readModelText("{}")).toThrow(/not a learner model/);
   });
@@ -78,7 +78,7 @@ describe("GloriArp styles and takes in the suite library", () => {
     const style = toStyleModel(model(), { id: "funk-vamp" });
     const item = wrapGloriArpStyle(style, { name: "Funk vamp", fromModel: "model-id-1234" });
     expect(validateEnvelope(item).ok).toBe(true);
-    expect([item.kind, item.format, item.app]).toEqual(["style-model", "gloriarp-style-model", "learner"]);
+    expect([item.kind, item.format, item.app]).toEqual(["style-model", "gloriarp-style-model", "gloriarp"]);
     expect(item.payload).toEqual({ ...style });              // verbatim: GloriArp reads it as is
     expect(item.provenance.derivedFrom).toEqual([{ id: "model-id-1234", role: "model" }]);
     expect(item.facets).toMatchObject({ role: "comping", chord: style.frame.symbol, localOnly: true });
@@ -90,7 +90,7 @@ describe("GloriArp styles and takes in the suite library", () => {
     expect(nextTakeName("Funk vamp", [])).toBe("Funk vamp take 1");
     expect(nextTakeName("Funk vamp", ["funk vamp take 1", "Funk vamp take 3"])).toBe("Funk vamp take 2");
     expect(nextTakeName("Funk vamp", ["Funk vamp take 1"], "replay")).toBe("Funk vamp replay 1");
-    expect(nextTakeName("  ", [])).toBe("Learner take 1");
+    expect(nextTakeName("  ", [])).toBe("GloriArp take 1");
   });
 
   it("keeps a take as a clip item, with what made it", () => {

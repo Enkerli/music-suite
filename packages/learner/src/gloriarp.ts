@@ -15,7 +15,7 @@
  * model heard most; a bar heard over another chord is moved onto it first,
  * each tone kept as the same chord function, near where it was played.
  *
- * Drums stay in Learner: GloriArp plays pitched parts.
+ * Drums stay models: GloriArp styles are for pitched parts.
  */
 import {
   addTake, createStyleModel, extractPhrase,
@@ -54,7 +54,7 @@ export function mostHeardChord(model: LearnerModel): string | null {
 /** A Learner model (comping, bass or melody) as a one-bar GloriArp StyleModel. */
 export function toStyleModel(model: LearnerModel, opts: StyleExportOptions = {}): StyleModel {
   const role = ROLE[model.mode];
-  if (!role) throw new Error("GloriArp plays pitched parts; a drum model stays in Learner");
+  if (!role) throw new Error("styles are for pitched parts, so a drum model stays a model");
   const symbol = opts.chord ?? mostHeardChord(model);
   if (!symbol) throw new Error("this model heard no chords, so there is nothing to relate its notes to");
   const chord: FrameChord = chordFromSymbol(symbol);
