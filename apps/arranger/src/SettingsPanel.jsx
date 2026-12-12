@@ -15,6 +15,7 @@ import {
 import { noteName, PART_COLORS } from "./Grid.jsx";
 import { TECHNIQUE_CHOICES, FORM_CHOICES, RHYTHM_CHOICES, SWING_PRESETS, DEFAULT_SETTINGS, LANGUAGES, SPELLINGS } from "./settings.js";
 import { AMOUNT_WORDS } from "./layers.js";
+import { LAYER_ORDER, LAYER_TITLES, listWords } from "./profile-words.js";
 import { TUNINGS } from "./audio.js";
 
 const pct = (x) => `${Math.round(x * 100)}%`;
@@ -654,7 +655,15 @@ export function MelodySettings({ settings, edit, inPlugin }) {
 
 // ── The profile menu (§4.2), in the header ──
 
-export function ProfileMenu({ profiles, current, changed, onChoose, onSave, onDelete, onExport, onImport, onRevertAll, onDefaults, FileButton }) {
+/**
+ * The profile picker and its actions (§4; Consort experience review, rank 2). The picker shows each profile with
+ * what it is and what choosing it would change here, in plain words, before anything changes: `describe(p)` gives
+ * that line, against the settings now. Choosing applies at once, like every other control (the rule of time),
+ * and the status line says what is now on; Undo takes the whole profile back in one step.
+ *
+ * `pickerRef` lets the page's start strip open the picker ("Start from a profile").
+ */
+export function ProfileMenu({ profiles, current, changed, onChoose, onSave, onDelete, onExport, onImport, onRevertAll, onDefaults, FileButton, describe, pickerRef }) {
   const [name, setName] = useState("");
   const [layers, setLayers] = useState({ harmony: true, section: true, texture: true, feel: true });
   const cur = profiles.find((p) => p.id === current);
@@ -662,22 +671,50 @@ export function ProfileMenu({ profiles, current, changed, onChoose, onSave, onDe
   const yours = profiles.filter((p) => p.source !== "built in");
   const own = cur && cur.source !== "built in";
   const chosen = Object.keys(layers).filter((k) => layers[k]);
+  /** Layers by their titles (Harmony, Section…), in the page's order: words, not ids. */
+  const titles = (ids) => listWords(LAYER_ORDER.filter((k) => ids.includes(k)).map((k) => LAYER_TITLES[k]));
+  const ownRef = useRef(null);
+  const picker = pickerRef ?? ownRef;
+  const choose = (id) => { if (picker.current) picker.current.open = false; onChoose(id); };
+  /** One row of the picker: the name, a "first guess" tag on the built-ins, what it is, and what it would change. */
+  const row = (p) => (
+    <li key={p.id}>
+      <button type="button" className="ar-pick-row" aria-pressed={p.id === current} onClick={() => choose(p.id)}>
+        <span className="ar-pick-name">{p.name}</span>
+        {p.source === "built in" && <span className="ar-pick-tag" title="The built-ins' values are first guesses, to be tuned by ear">first guess</span>}
+        {p.about && <span className="ar-pick-about">{p.about}</span>}
+        {describe && <span className="ar-pick-changes">{p.id === current && !changed.length ? "In use now." : describe(p)}</span>}
+      </button>
+    </li>
+  );
   return (
     <div className="ar-profile">
-      <label className="ar-field"><span>Profile</span>
-        <select className="es-control" value={cur ? cur.id : ""} onChange={(e) => onChoose(e.target.value)}
-          title={cur?.about}>
-          <option value="">{cur ? "None" : "None (your own settings)"}</option>
-          <optgroup label="Built in">{builtIn.map((p) => <option key={p.id} value={p.id} title={p.about}>{p.name}</option>)}</optgroup>
-          {yours.length > 0 && <optgroup label="Yours">{yours.map((p) => <option key={p.id} value={p.id} title={p.about}>{p.name}</option>)}</optgroup>}
-        </select>
-      </label>
-      {changed.length > 0 && <span className="ar-changed" title={`Changed since: ${changed.join(", ")}`}><span aria-hidden="true">●</span> changed</span>}
+      <details className="ar-menu ar-profile-pick" ref={picker}>
+        <summary className="es-btn ar-profile-summary" title={changed.length ? `Changed since you chose it: ${titles(changed)}` : cur?.about}>
+          <span className="ar-profile-label">Profile</span>
+          <span className="ar-profile-current">{cur ? `${cur.name}${changed.length ? ", changed" : ""}` : "Your own settings"}</span>
+          <span aria-hidden="true">▾</span>
+        </summary>
+        <div className="ar-menu-panel ar-pick-panel">
+          <p className="ar-note">A profile sets several layers at once: who plays, the chords, the texture, the feel. Each line says what it would change here. It applies when you choose it; Undo takes it back.</p>
+          <ul className="ar-pick-list" aria-label="Profiles">
+            <li>
+              <button type="button" className="ar-pick-row" aria-pressed={!cur} onClick={() => choose("")}>
+                <span className="ar-pick-name">Your own settings</span>
+                <span className="ar-pick-about">No profile: the layers stay as they are, yours to set.</span>
+              </button>
+            </li>
+          </ul>
+          <h3 className="es-eyebrow">Built in</h3>
+          <ul className="ar-pick-list" aria-label="Built-in profiles">{builtIn.map(row)}</ul>
+          {yours.length > 0 && <><h3 className="es-eyebrow">Yours</h3><ul className="ar-pick-list" aria-label="Your profiles">{yours.map(row)}</ul></>}
+        </div>
+      </details>
       <details className="ar-menu">
         <summary className="es-btn es-small ar-dots" aria-label="Profile actions"><span className="ar-dots-word">Profile </span>⋯</summary>
         <div className="ar-menu-panel">
-          {cur && <p className="ar-note"><strong>{cur.name}</strong>{cur.about ? `: ${cur.about}` : ""} Sets {Object.keys(cur.layers).join(", ")}.</p>}
-          {changed.length > 0 && <button type="button" className="es-btn es-small" onClick={onRevertAll}>Set {changed.join(", ")} back to {cur.name}</button>}
+          {cur && <p className="ar-note"><strong>{cur.name}</strong>{cur.about ? `: ${cur.about}` : ""} Sets {titles(Object.keys(cur.layers))}.</p>}
+          {changed.length > 0 && <button type="button" className="es-btn es-small" onClick={onRevertAll}>Set {titles(changed)} back to {cur.name}</button>}
           <fieldset className="ar-fieldset">
             <legend>Save as a profile</legend>
             <label className="ar-field"><span>Name</span>
@@ -685,7 +722,7 @@ export function ProfileMenu({ profiles, current, changed, onChoose, onSave, onDe
             </label>
             <div className="ar-row" role="group" aria-label="Layers to include">
               {Object.keys(layers).map((k) => (
-                <label key={k} className="ar-check"><input type="checkbox" checked={layers[k]} onChange={(e) => setLayers({ ...layers, [k]: e.target.checked })} /> {k}</label>
+                <label key={k} className="ar-check"><input type="checkbox" checked={layers[k]} onChange={(e) => setLayers({ ...layers, [k]: e.target.checked })} /> {LAYER_TITLES[k]}</label>
               ))}
             </div>
             <div className="ar-row">

@@ -251,7 +251,7 @@ span.ar-part-role { grid-column: 3 / 5; text-align: end; }
 
 /* Narrow: the tab bar and the sheet it opens */
 .ar-w-narrow .ar-layers { display: none; }
-.ar-w-narrow .ar-layers.ar-sheet-open { display: grid; position: fixed; left: 0; right: 0; bottom: var(--es-touch-target); z-index: 30; max-height: 45vh; overflow-y: auto;
+.ar-w-narrow .ar-layers.ar-sheet-open { display: grid; position: fixed; left: 0; right: 0; bottom: var(--es-touch-target); z-index: 30; max-height: 55vh; overflow-y: auto;
   background: var(--es-bg); border-top: 1px solid var(--es-border); box-shadow: var(--es-shadow); padding: var(--es-space-2) 12px; }
 .ar-w-narrow .ar-layers.ar-sheet-open .ar-layer:not(.ar-layer-open) { display: none; }
 .ar-sheet-close { justify-self: end; }
@@ -267,7 +267,8 @@ span.ar-part-role { grid-column: 3 / 5; text-align: end; }
 .ar-w-narrow .ar-head { gap: var(--es-space-2); }
 .ar-w-narrow .ar-brand { font-size: var(--es-text-md); }
 .ar-w-narrow .ar-profile .ar-field > span:first-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-.ar-w-narrow .ar-profile select { max-width: 11rem; }
+.ar-w-narrow .ar-profile-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.ar-w-narrow .ar-profile-current { max-width: 10rem; }
 .ar-w-narrow .ar-transport .ar-played { display: none; }
 .ar-w-narrow .ar-transport select { max-width: 9rem; }
 .ar-layer-body > * { min-width: 0; }
@@ -320,3 +321,49 @@ summary.es-btn::-webkit-details-marker { display: none; }
 .ar-w-wide .ar-dots-word { display: inline; white-space: pre; }
 .ar-part-row .ar-plays { min-height: var(--es-touch-target, 32px); padding-inline: var(--es-space-1); cursor: pointer; }
 .ar-part-row .ar-plays input { width: 16px; height: 16px; }
+
+/* ── Newcomer clarity (experience review, Dec 2026) ── */
+
+/* Play with nothing to play: looks disabled, stays focusable, and a press says why. */
+.es-btn[aria-disabled="true"] { opacity: 0.45; cursor: not-allowed; }
+.es-btn[aria-disabled="true"]:hover { background: var(--es-bg-raised); }
+
+/* 1. The start strip: three ways in, side by side when there's room, stacked when there isn't. */
+.ar-start { display: grid; gap: var(--es-space-2); }
+.ar-start-head { display: flex; align-items: center; justify-content: space-between; gap: var(--es-space-2); }
+.ar-start-ways { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--es-space-2); grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); counter-reset: way; }
+.ar-start-way { counter-increment: way; display: grid; gap: var(--es-space-1); align-content: start; padding: var(--es-space-2) var(--es-space-3);
+  border: 1px solid var(--es-border); border-radius: var(--es-radius-md); background: var(--es-bg-raised); }
+.ar-start-way h3 { margin: 0; font-size: var(--es-text-sm); color: var(--es-fg); }
+.ar-start-way h3::before { content: counter(way) ". "; color: var(--es-fg-2); }
+.ar-start-way .ar-note { margin: 0; }
+.ar-start-then { margin: 0; }
+.ar-layers-intro { margin: 0; }
+
+/* 2. The profile picker: what's on now in the summary; each profile with what it would change. */
+.ar-profile-summary { display: inline-flex; align-items: center; gap: var(--es-space-1); max-width: 100%; }
+.ar-profile-label { color: var(--es-fg-2); }
+.ar-profile-current { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 16rem; }
+.ar-pick-panel { width: min(32rem, calc(100vw - 24px)); }
+.ar-pick-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--es-space-1); }
+.ar-pick-row { display: grid; gap: 2px; width: 100%; text-align: left; font: inherit; color: var(--es-fg-2); cursor: pointer;
+  padding: var(--es-space-2); border: 1px solid transparent; border-radius: var(--es-radius-md); background: transparent; }
+.ar-pick-row:hover { border-color: var(--es-border); background: var(--es-bg); }
+.ar-pick-row:focus-visible { outline: 2px solid var(--es-focus-ring); outline-offset: 0; }
+.ar-pick-row[aria-pressed="true"] { border-color: var(--es-accent); }
+.ar-pick-row[aria-pressed="true"] .ar-pick-name::before { content: "✓ "; }
+.ar-pick-name { color: var(--es-fg); font-weight: 600; }
+.ar-pick-tag { margin-left: var(--es-space-1); font-size: var(--es-text-xs); font-weight: normal; color: var(--es-fg-2);
+  border: 1px solid var(--es-border); border-radius: 999px; padding: 0 6px; white-space: nowrap; }
+.ar-pick-about, .ar-pick-changes { font-size: var(--es-text-sm); }
+.ar-pick-changes { color: var(--es-fg); }
+
+/* 3. The version in view while a layer covers the stage: it stays at the top of the open layer. */
+.ar-inview { position: sticky; top: 0; z-index: 2; display: grid; gap: var(--es-space-1); padding: var(--es-space-2);
+  background: var(--es-bg-raised); border: 1px solid var(--es-accent); border-radius: var(--es-radius-md); box-shadow: var(--es-shadow); }
+.ar-inview-head { display: flex; align-items: center; gap: var(--es-space-2); flex-wrap: wrap; }
+.ar-inview-head .ar-headline { flex: 1 1 10rem; min-width: 0; }
+.ar-inview-tools { display: inline-flex; align-items: center; gap: var(--es-space-1); margin-left: auto; }
+.ar-inview .ar-meters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ar-w-narrow .ar-sheet-open .ar-inview { top: calc(-1 * var(--es-space-2)); box-shadow: none; }
+.ar-w-narrow .ar-inview .ar-meters { font-size: var(--es-text-xs); }
