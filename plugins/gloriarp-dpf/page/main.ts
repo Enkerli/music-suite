@@ -5,6 +5,7 @@
 import { MODES, type Mode } from "@enkerli/learner";
 import { createGlobalCluster } from "@enkerli/ui/global-cluster";
 import { resolvedTheme, setTheme as applyTheme } from "@enkerli/ui/theme";
+import { octaveOf } from "@enkerli/theory";
 import { Controller, REST_SLOT, SLOTS, type Source } from "./controller";
 
 declare global {
@@ -94,9 +95,9 @@ for (let i = 0; i <= REST_SLOT; i++) {
   pads.appendChild(b);
 }
 
-/** A MIDI note's name, with 60 as C3 (the naming most DAWs use). */
+/** A MIDI note's name, middle C (60) as C4, the suite's convention (CONVENTIONS.md). */
 const NOTE_NAMES = ["C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B"];
-const noteName = (n: number) => `${NOTE_NAMES[n % 12]}${Math.floor(n / 12) - 2}`;
+const noteName = (n: number) => `${NOTE_NAMES[n % 12]}${octaveOf(n)}`;
 
 listen.onchange = () => c.setSettings({ listening: listen.checked });
 play.onchange = () => c.setSettings({ playing: play.checked });
