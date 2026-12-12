@@ -59,6 +59,27 @@ jobs:
         run: |
           make -C tests core
           make -C tests clap CLAP="../build-mac/GloriArp.clap/Contents/MacOS/GloriArp"
+      # upload-artifact strips executable bits, so each bundle is zipped with
+      # ditto first (keeps modes, symlinks and the ad-hoc signature) and the
+      # zips unpack straight into ~/Library/Audio/Plug-Ins on a Mac.
+      - name: Zip Mac bundles
+        run: |
+          set -euo pipefail
+          mkdir -p mac-bundles
+          find build-mac -maxdepth 2 -not -path '*/CMakeFiles/*' \
+            \( -name '*.component' -o -name '*.vst3' -o -name '*.clap' \) -prune -print |
+            while IFS= read -r b; do
+              echo "== $b"
+              ditto -c -k --keepParent "$b" "mac-bundles/$(basename "$b").zip"
+            done
+          ls -l mac-bundles
+          test -n "$(ls mac-bundles)"
+      - name: Upload Mac bundles
+        uses: actions/upload-artifact@v4
+        with:
+          name: gloriarp-macos
+          retention-days: 14
+          path: plugins/gloriarp-dpf/mac-bundles/*.zip
 
   ipados:
     runs-on: macos-latest
