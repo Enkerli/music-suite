@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { readSmfNotes } from "@enkerli/midi";
+import { looksLikeModel, validateModel } from "@enkerli/accompaniment";
 import type { CapturedBar, CapturedNote } from "@enkerli/learner";
 import { Controller, fromBase64, toBase64 } from "./controller";
 
@@ -36,7 +37,7 @@ describe.skipIf(!existsSync(FUNKA))("the Learner page", () => {
     c.receive("learnerBars", { bars: bars.slice(0, 2) });
     expect(h.last("learnerLearned")).toEqual({ upTo: 2 });
     const loop = h.last("learnerSetClip");
-    expect(loop.lengthQ).toBe(16);                       // 4 bars of 4/4 over Dm7 | G7 | Cmaj7 | A7
+    expect(loop.lengthQ).toBe(64);                       // 4 bars of 4/4 over Dm7 | G7 | Cmaj7 | A7, 4 times round
     expect(loop.notes.length).toBeGreaterThan(10);
     expect(h.last("learnerLive").models.comping.cells.length).toBeGreaterThan(0);
   });
@@ -96,6 +97,43 @@ describe.skipIf(!existsSync(FUNKA))("the Learner page", () => {
     expect(d.message).toContain("Loaded");
   });
 
+  it("changes the loop each time round, repeating only after the rounds asked for", () => {
+    const h = fakeHost();
+    const c = new Controller(h);
+    c.receive("learnerBars", { bars });
+    const round = (loop: any, r: number) => JSON.stringify(loop.notes.filter((x: CapturedNote) => x.start >= r * 16 && x.start < (r + 1) * 16).map((x: CapturedNote) => [x.pitch, x.start - r * 16]));
+    const four = h.last("learnerSetClip");
+    expect(four.lengthQ).toBe(64);
+    expect(round(four, 1)).not.toBe(round(four, 0));
+    c.setUi({ rounds: 1 });
+    expect(h.last("learnerSetClip").lengthQ).toBe(16);
+    c.setUi({ rounds: 8, wander: 0.9 });
+    expect(h.last("learnerSetClip").lengthQ).toBe(128);
+    // An old session without these settings gets the defaults.
+    const d = new Controller(fakeHost());
+    d.receive("learnerSession", { settings: {}, ui: { bars: 4, rounds: 3, wander: 7 }, live: null, pending: [], clip: null });
+    expect([d.ui.rounds, d.ui.wander]).toEqual([4, 0.5]);
+  });
+
+  it("exports a model GloriArp can play, named after it", () => {
+    const h = fakeHost();
+    const c = new Controller(h);
+    c.receive("learnerBars", { bars });
+    c.setName("Funk vamp");
+    c.exportGloriArp();
+    const f = h.last("enkerliSaveFile");
+    expect(f.name).toBe("funk-vamp.style-model.json");
+    const style = JSON.parse(new TextDecoder().decode(fromBase64(f.b64)));
+    expect(looksLikeModel(style)).toBe(true);
+    expect(validateModel(style).ok).toBe(true);
+    expect(style).toMatchObject({ id: "funk-vamp", role: "comping", frame: { symbol: "E♭7" } });
+    expect(c.message).toMatch(/GloriArp style/);
+    c.setMode("drums");
+    c.receive("learnerBars", { bars: [{ ...bars[0]!, serial: 99, index: 50 }] });
+    c.exportGloriArp();
+    expect(c.message).toMatch(/drum model stays in Learner/);
+  });
+
   it("exports a model as a named library item, and opens both kinds of file", () => {
     const h = fakeHost();
     const c = new Controller(h);
@@ -125,7 +163,7 @@ describe.skipIf(!existsSync(FUNKA))("the Learner page", () => {
     expect(c.summary()).toMatch(/Nothing learned as bass/);
     c.setMode("comping");
     c.setUi({ progression: "E7#9 | A9", bars: 2 });
-    expect(h.last("learnerSetClip").lengthQ).toBe(8);
+    expect(h.last("learnerSetClip").lengthQ).toBe(32);   // 2 bars, 4 times round
 
     const h2 = fakeHost();
     const again = new Controller(h2);
@@ -145,7 +183,7 @@ describe.skipIf(!existsSync(FUNKA))("the Learner page", () => {
     const chordsOnly = [[50, 53, 57, 60], [55, 59, 62, 65]].map((p, i) => ({ serial: 100 + i, index: 50 + i, num: 4, den: 4, notes: [], chordNotes: chordTones(p) }));
     c.receive("learnerBars", { bars: chordsOnly });
     expect(c.playingOver()).toMatch(/^D.*\| G/);
-    expect(h.last("learnerSetClip").lengthQ).toBe(8);
+    expect(h.last("learnerSetClip").lengthQ).toBe(32);   // 2 bars, 4 times round
   });
 
   it("learns a .mid opened from disk, and saves takes and models as files", () => {
@@ -201,7 +239,7 @@ describe("the second source: the bars just heard, played again over the chords",
   it("replays the heard bass line over the typed chords, keeping its rhythm", () => {
     const h = fakeHost();
     const c = new Controller(h);
-    c.receive("learnerSession", { settings: {}, ui: { source: "replay", progression: "D7 | G7", bars: 2 }, live: null, pending: [], clip: null });
+    c.receive("learnerSession", { settings: {}, ui: { source: "replay", progression: "D7 | G7", bars: 2, rounds: 1 }, live: null, pending: [], clip: null });
     c.setMode("bass");
     c.receive("learnerBars", { bars: heard });
     const loop = h.last("learnerSetClip");
@@ -226,7 +264,7 @@ describe("the second source: the bars just heard, played again over the chords",
     const c2 = new Controller(h2);
     c2.receive("learnerSession", { settings: {}, ui: h.last("learnerUi"), live: h.last("learnerLive"), pending: [], clip: replayed });
     expect(c2.heard).toHaveLength(2);
-    expect(c2.take?.bars).toBe(2);
+    expect(c2.take?.bars).toBe(8);   // 2 bars, 4 times round
     expect(h2.sent.some((m) => m.id === "learnerSetClip")).toBe(false);   // the plugin already plays it
   });
 });

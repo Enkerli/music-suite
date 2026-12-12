@@ -65,6 +65,8 @@
   <div class="row">
     <label>Bars <select id="bars"><option>1</option><option>2</option><option>4</option><option>8</option><option>16</option></select></label>
     <label>Variation <input type="range" id="variation" min="0" max="1" step="0.05" /></label>
+    <label title="How often Play leaves the order the bars were learned in, and how much each time round changes">Wander <input type="range" id="wander" min="0" max="1" step="0.05" /></label>
+    <label title="The loop changes each time round the progression, and repeats after this many">Changes over <select id="rounds"><option value="1">1 time round</option><option value="2">2 times round</option><option value="4">4 times round</option><option value="8">8 times round</option></select></label>
     <button type="button" id="newTake">New take</button>
     <label title="A new take each time a loop's worth of new bars comes in"><input type="checkbox" id="evolve" /> Keep learning into new takes</label>
   </div>
@@ -90,6 +92,7 @@
     <button type="button" id="open">Open .mid or model…</button>
     <button type="button" id="saveTake">Save take (.mid)</button>
     <button type="button" id="saveModel">Export model (.json)</button>
+    <button type="button" id="exportGloriArp" title="A GloriArp style model, for MIDIcurator's GloriArp or msuite accompany">Export for GloriArp (.json)</button>
     <button type="button" id="forget">Forget this mode</button>
   </div>
   <pre id="summary"></pre>

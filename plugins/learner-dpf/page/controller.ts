@@ -24,9 +24,10 @@
 import {
   LiveSession, followedProgression, clipFromSmf, takeToSmf, describeModel,
   heardPhrase, replay, MODES, defaultModelName, uniqueName, wrapLearnerModel, itemFileName, serializeItem, readModelText,
-  slugify, type CapturedBar, type LearnerModel, type GenerateResult, type LiveState, type Mode, type ReplayResult,
+  slugify, toStyleModel, type CapturedBar, type LearnerModel, type GenerateResult, type LiveState, type Mode, type ReplayResult,
 } from "@enkerli/learner";
 import { createSMF } from "@enkerli/midi";
+import { serializeModel as serializeStyleModel } from "@enkerli/accompaniment";
 
 export interface Settings {
   listening: boolean;
@@ -55,6 +56,10 @@ export interface UiState {
   bars: number;
   seed: number;
   variation: number;
+  /** How often Play leaves the learned bar order, and how much each round re-rolls (0…1). */
+  wander: number;
+  /** Times round the progression in one loop: the loop drifts round to round and repeats after this many. */
+  rounds: number;
   /** 0: the mode's own (10 for drums, 1 otherwise). */
   outChannel: number;
   /** A new take each time a loop's worth of new bars has been learned. */
@@ -63,10 +68,13 @@ export interface UiState {
   names: Partial<Record<Mode, string>>;
 }
 
+/** The loop lengths offered, in times round the progression. */
+export const ROUNDS = [1, 2, 4, 8];
+
 export const DEFAULT_SETTINGS: Settings = { listening: true, playing: false, patternChannel: 0, chordChannel: 16, thru: true };
 export const DEFAULT_UI: UiState = {
   source: "learned", progression: "Dm7 | G7 | Cmaj7 | A7", follow: false, learnOver: "",
-  bars: 4, seed: 1, variation: 0.25, outChannel: 0, evolve: true, names: {},
+  bars: 4, seed: 1, variation: 0.25, wander: 0.5, rounds: 4, outChannel: 0, evolve: true, names: {},
 };
 
 /** A Learner model in the suite library, as the plugin lists it (no payload). */
@@ -145,6 +153,8 @@ export class Controller {
     this.settings = { ...DEFAULT_SETTINGS, ...(p?.settings ?? {}) };
     this.ui = { ...DEFAULT_UI, ...(p?.ui && typeof p.ui === "object" ? p.ui : {}) };
     if (!this.ui.names || typeof this.ui.names !== "object") this.ui.names = {};
+    if (!(this.ui.wander >= 0 && this.ui.wander <= 1)) this.ui.wander = DEFAULT_UI.wander;
+    if (!ROUNDS.includes(this.ui.rounds)) this.ui.rounds = DEFAULT_UI.rounds;
     const live = p?.live && typeof p.live === "object" ? p.live as Partial<LiveState> : undefined;
     try { this.session = new LiveSession(live); }
     catch { this.session = new LiveSession(); this.message = "The saved models couldn't be read; starting fresh."; }
@@ -306,6 +316,27 @@ export class Controller {
     this.host.send("enkerliSaveFile", { name: `${slugify(name)}.json`, b64: toBase64(new TextEncoder().encode(serializeItem(item))) });
   }
 
+  /**
+   * The model as a GloriArp style model (`name.style-model.json`), for
+   * MIDIcurator's GloriArp or `msuite accompany --source`.
+   */
+  exportGloriArp(): void {
+    const m = this.session.model();
+    if (!m) return;
+    const name = this.modelName();
+    try {
+      const style = toStyleModel(m, { id: slugify(name), note: `Learner model "${name}"` });
+      this.host.send("enkerliSaveFile", {
+        name: `${slugify(name)}.style-model.json`,
+        b64: toBase64(new TextEncoder().encode(serializeStyleModel(style))),
+      });
+      this.message = `“${name}” as a GloriArp style: ${style.takes} bars folded into one, over ${style.frame.symbol}.`;
+    } catch (e) {
+      this.message = `No GloriArp style: ${(e as Error).message}.`;
+    }
+    this.onChange();
+  }
+
   loadFromLibrary(file: string): void {
     if (file) this.host.send("learnerLibraryLoad", { file });
   }
@@ -377,6 +408,7 @@ export class Controller {
       const out = this.session.take({
         ...(frames ? { frames } : pitched ? { progression: this.ui.progression } : {}),
         bars: this.ui.bars, seed: this.ui.seed, variation: this.ui.variation,
+        wander: this.ui.wander, morph: this.ui.wander, rounds: this.ui.rounds,
         ...(this.ui.outChannel ? { channel: this.ui.outChannel } : {}),
       });
       if (!out) return;
@@ -406,6 +438,7 @@ export class Controller {
       const r = replay(heard, mode, {
         ...(progression ? { progression } : {}),
         bars: this.ui.bars, seed: this.ui.seed, variety: this.ui.variation,
+        morph: this.ui.wander, rounds: this.ui.rounds,
         ...(this.ui.outChannel ? { channel: this.ui.outChannel } : {}),
       });
       this.take = this.replayed = r;

@@ -43,6 +43,8 @@ const progression = $<HTMLInputElement>("progression");
 const learnOver = $<HTMLInputElement>("learnOver");
 const bars = $<HTMLSelectElement>("bars");
 const variation = $<HTMLInputElement>("variation");
+const wander = $<HTMLInputElement>("wander");
+const rounds = $<HTMLSelectElement>("rounds");
 const patternCh = $<HTMLSelectElement>("patternCh");
 const chordCh = $<HTMLSelectElement>("chordCh");
 const outCh = $<HTMLSelectElement>("outCh");
@@ -66,6 +68,8 @@ progression.onchange = () => c.setUi({ progression: progression.value });
 learnOver.onchange = () => c.setUi({ learnOver: learnOver.value }, { retake: false });
 bars.onchange = () => c.setUi({ bars: Number(bars.value) });
 variation.onchange = () => c.setUi({ variation: Number(variation.value) });
+wander.onchange = () => c.setUi({ wander: Number(wander.value) });
+rounds.onchange = () => c.setUi({ rounds: Number(rounds.value) });
 outCh.onchange = () => c.setUi({ outChannel: Number(outCh.value) });
 const sources = [...document.querySelectorAll<HTMLInputElement>('input[name="source"]')];
 for (const r of sources) r.onchange = () => { if (r.checked) c.setUi({ source: r.value as Source }); };
@@ -73,6 +77,7 @@ $("newTake").onclick = () => c.newTake();
 $("open").onclick = () => c.openDialog();
 $("saveTake").onclick = () => c.saveTake();
 $("saveModel").onclick = () => c.saveModel();
+$("exportGloriArp").onclick = () => c.exportGloriArp();
 const modelName = $<HTMLInputElement>("modelName");
 const library = $<HTMLSelectElement>("library");
 modelName.onchange = () => c.setName(modelName.value);
@@ -107,6 +112,8 @@ function draw() {
   set(learnOver, c.ui.learnOver);
   set(bars, String(c.ui.bars));
   set(variation, String(c.ui.variation));
+  set(wander, String(c.ui.wander));
+  set(rounds, String(c.ui.rounds));
   set(outCh, String(c.ui.outChannel));
 
   const drums = mode === "drums";
@@ -117,11 +124,13 @@ function draw() {
   for (const id of ["saveTake", "newTake"]) ($(id) as HTMLButtonElement).disabled = !c.take;
   const hasModel = !!c.session.model();
   for (const id of ["saveModel", "saveLibrary"]) ($(id) as HTMLButtonElement).disabled = !hasModel;
+  ($("exportGloriArp") as HTMLButtonElement).disabled = !hasModel || drums;
   set(modelName, c.ui.names[mode] ?? (hasModel ? c.modelName() : ""));
   modelName.placeholder = "named from the mode and the time when you save";
   drawLibrary();
   $("take").textContent = c.take
-    ? `${c.ui.source === "replay" ? "Replay" : "Take"} ${c.ui.seed}: ${c.take.notes.length} notes over ${c.take.bars} bars.`
+    ? `${c.ui.source === "replay" ? "Replay" : "Take"} ${c.ui.seed}: ${c.take.notes.length} notes over ${c.take.bars} bars`
+      + (c.ui.rounds > 1 ? `, changing each time round and repeating after ${c.ui.rounds}.` : ".")
     : "No take yet.";
 
   const t = c.transport;

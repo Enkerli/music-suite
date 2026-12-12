@@ -43,6 +43,12 @@ MIDI FX; in Bitwig and other CLAP hosts, use the CLAP.
    the last bars of chords that came in. **New take** changes the seed;
    **Keep learning into new takes** makes a new take each time a loop's worth
    of new bars has been learned.
+   **Wander** is how often the take leaves the order the bars were learned
+   in (a long performance otherwise comes back nearly in order), and how
+   much changes each time round. **Changes over** makes the loop 1, 2, 4 or
+   8 times round the progression, each round a new pass of the take, so it
+   repeats only after that many; the host loops it even with the window
+   closed.
 5. **Take from** picks where the take comes from. *What it learned* makes a
    new phrase from the mode's model. *The bars just heard* keeps the last bars
    played (as many as the loop is long) and plays them again over the chords,
@@ -73,6 +79,13 @@ file. The **Library** list shows the Learner models there, newest first;
 Each model is a library item of kind `style-model`, the Learner model inside
 it as is. **Export model (.json)** writes the same item anywhere you choose.
 Other apps don't read the folder yet.
+
+**Export for GloriArp (.json)** writes the model as a GloriArp style model
+(`name.style-model.json`): every bar it heard folded into one bar of
+statistics, which GloriArp samples afresh each pass. Import it in
+MIDIcurator's GloriArp panel, or play it with `msuite accompany --source`.
+MIDIcurator also imports Learner's own model files directly. Drum models
+stay in Learner.
 
 Open a `.mid` (learned as the current mode), an exported model, or a bare
 model saved by the CLI (`msuite-learner learn … -o model.json`); save the take
