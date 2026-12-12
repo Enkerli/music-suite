@@ -13,6 +13,21 @@
 .lab-files label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--ink2); background: var(--raised); border: 1px solid var(--border); border-radius: 10px; padding: 10px; }
 .lab-files b { color: var(--ink); }
 .lab input[type=file] { font-size: 12px; color: var(--muted); max-width: 100%; }
+.lab h2 { font-family: var(--sans); font-size: 19px; margin: 18px 0 4px; }
+.lab-lib { background: var(--raised); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; margin: 14px 0; }
+.lab-lib .row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin: 8px 0; }
+.lab button { font: 600 14px var(--sans); border-radius: 999px; padding: 8px 16px; border: 1px solid var(--border-strong); background: var(--bg); color: var(--ink); cursor: pointer; min-height: 40px; }
+.lab button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.lab input[type=search] { font: inherit; min-height: 36px; padding: 4px 10px; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--bg); color: var(--ink); min-width: 220px; }
+.lab-takes { list-style: none; margin: 6px 0 0; padding: 0; max-height: 320px; overflow: auto; border-top: 1px solid var(--border); }
+.lab-takes li { border-bottom: 1px solid var(--border); }
+.lab-takes button { all: unset; box-sizing: border-box; display: block; width: 100%; padding: 8px 6px; cursor: pointer; border-radius: 6px; }
+.lab-takes button:hover, .lab-takes button[aria-current="true"] { background: var(--sunken); }
+.lab-takes b { display: block; color: var(--ink); font-weight: 600; }
+.lab-takes span { color: var(--muted); font-size: 13px; }
+.lab-hint { font-size: 13px; color: var(--muted); }
+.lab-hint code { font-family: var(--mono); font-size: 12px; }
+.lab [hidden] { display: none !important; }
 .lab :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 </style>
 </head>
@@ -22,6 +37,29 @@
   <h1>Try the player with your own files</h1>
   <p>Nothing is uploaded: the files stay in this browser tab. A MIDI file alone plays through a plain sketch synth; add the bounced audio, a screen capture, or the audio input that drove the sound for a before/after. Several MIDI files (or one with a track per voice) become parts, each in its own colour.</p>
   <p>If the notes and the sound drift apart, open <b>Line up the MIDI with the sound</b> under the player: <b>Guess from the sound</b> finds the offset and the tempo, and you can nudge them by ear. Under <b>Details</b>, name the take, then download it, settings included, as one HTML file, a folder for any web host, or a video of the player.</p>
+  <section class="lab-lib" aria-labelledby="lib-h">
+    <h2 id="lib-h">Your takes in the suite library</h2>
+    <p>When you keep a take, Vane (Frankensax included) and GloriArp add it to the suite library folder on your computer. Open that folder here to find a take and play it. Nothing leaves this tab, even if your browser's dialog says "upload".</p>
+    <details class="lab-hint"><summary>Where the library folder is</summary>
+      <p>macOS: <code>~/Library/Application Support/Enkerli/Library</code>. In the dialog, press Cmd+Shift+G and paste that path.<br>
+      Windows: <code>%APPDATA%\Enkerli\Library</code>, which you can paste into the dialog's address bar.<br>
+      Linux: <code>~/.local/share/enkerli/library</code>. Press Ctrl+H in the dialog to show hidden folders.</p>
+    </details>
+    <div class="row">
+      <button type="button" class="primary" id="lib-open">Open the library folder…</button>
+      <input id="lib-input" type="file" webkitdirectory multiple hidden>
+      <label class="lab-hint" id="lib-search-wrap" hidden>Find <input id="lib-q" type="search" placeholder="Sound, chords, date…" aria-describedby="lib-status"></label>
+    </div>
+    <p class="lab-hint" id="lib-status" role="status"></p>
+    <ul class="lab-takes" id="lib-list" aria-label="Takes in the library" hidden></ul>
+    <div id="takes-need" class="row" hidden>
+      <p class="lab-hint" id="takes-why"></p>
+      <button type="button" id="takes-open">Open the takes folder…</button>
+      <button type="button" id="takes-reopen" hidden>Use the takes folder from last time</button>
+      <input id="takes-input" type="file" webkitdirectory multiple hidden>
+    </div>
+  </section>
+  <h2>Or load files</h2>
   <div class="lab-files">
     <label><b>MIDI</b> (required; several for parts)<input id="midi" type="file" multiple accept=".mid,.midi,audio/midi"></label>
     <label><b>Bounced audio</b> (optional)<input id="audio" type="file" accept="audio/*,.wav,.m4a,.mp3"></label>
@@ -31,6 +69,7 @@
 </div>
 <main class="vp" id="player" aria-live="polite"></main>
 <script src="player.js"></script>
+<script type="module" src="lab-library.mjs"></script>
 <script>
 const pick = (id) => document.getElementById(id).files[0];
 const all = (id) => [...document.getElementById(id).files];
