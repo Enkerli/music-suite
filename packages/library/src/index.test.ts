@@ -183,6 +183,21 @@ describe("wrapProgression", () => {
     const item = wrapProgression(PROG_ENTRY);
     expect(item.payload?.prog).toEqual(PROG_ENTRY.prog);
   });
+  it("chords, numerals, style, engine and seed become facets, and come back", () => {
+    const entry = { ...PROG_ENTRY, chords: "E♭maj7 | Cm7 | Fm7 | B♭7", numerals: "Imaj7 | VIm7 | IIm7 | V7",
+      style: "jazz standards", engine: "proggenie", seed: 4182 };
+    const item = wrapProgression(entry);
+    expect(validateEnvelope(item).ok).toBe(true);
+    expect(item.facets).toMatchObject({ chords: entry.chords, numerals: entry.numerals,
+      style: "jazz standards", engine: "proggenie", seed: 4182 });
+    expect(unwrapProgression(item)).toEqual(entry);
+  });
+  it("a search finds a progression by its chords, flats typed either way", () => {
+    const item = wrapProgression({ ...PROG_ENTRY, chords: "E♭maj7 | Cm7 | Fm7 | B♭7" });
+    expect(query([item], { text: "Bb7" })).toHaveLength(1);
+    expect(query([item], { text: "cm7 | fm7" })).toHaveLength(1);
+    expect(query([item], { text: "G7" })).toHaveLength(0);
+  });
   it("supplies id/savedAt when the entry lacks them", () => {
     const item = wrapProgression({ title: "Sketch", prog: { chords: [] } });
     expect(validateEnvelope(item).ok).toBe(true);

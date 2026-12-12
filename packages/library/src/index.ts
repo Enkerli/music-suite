@@ -294,8 +294,21 @@ export interface ProgressionEntry {
   savedAt?: string;
   key?: string;
   bars?: number;
+  /** The chords in the suite's stored spelling, bars split by " | "
+   *  (theory's progressionChordText): what a list shows and a search matches. */
+  chords?: string;
+  /** The same as Roman numerals, when it was written that way (progressionNumeralText). */
+  numerals?: string;
+  /** The stylistic range it came from: "jazz standards", "modal", "functional", … */
+  style?: string;
+  /** What made it, with its version: "proggenie", "harmonize 0.1.0". */
+  engine?: string;
+  /** The seed that makes it again, with the same engine and settings. */
+  seed?: number;
   prog: Record<string, unknown>;
 }
+
+const PROGRESSION_FACETS = ["chords", "numerals", "style", "engine"] as const;
 
 /**
  * Wrap a ProgGenie progression document. Per the §5 mapping: id/title/savedAt
@@ -318,6 +331,10 @@ export function wrapProgression(entry: ProgressionEntry, opts?: WrapOptions): Li
     facets: {
       ...(entry.key !== undefined && { key: entry.key }),
       ...(entry.bars !== undefined && { bars: entry.bars }),
+      ...Object.fromEntries(PROGRESSION_FACETS
+        .filter((k) => typeof entry[k] === "string" && entry[k] !== "")
+        .map((k) => [k, entry[k] as string])),
+      ...(typeof entry.seed === "number" && Number.isFinite(entry.seed) && { seed: entry.seed }),
     },
     ...(opts?.tags !== undefined && { tags: opts.tags }),
     payload: {
@@ -341,6 +358,10 @@ export function unwrapProgression(item: LibraryItem): ProgressionEntry {
     ...(typeof p.source === "string" && { source: p.source }),
     ...(typeof item.facets?.key === "string" && { key: item.facets.key }),
     ...(typeof item.facets?.bars === "number" && { bars: item.facets.bars }),
+    ...Object.fromEntries(PROGRESSION_FACETS
+      .filter((k) => typeof item.facets?.[k] === "string")
+      .map((k) => [k, item.facets![k] as string])),
+    ...(typeof item.facets?.seed === "number" && { seed: item.facets.seed }),
     prog: p.prog as Record<string, unknown>,
   };
 }
@@ -496,7 +517,9 @@ export function collectionMembers(item: LibraryItem): CollectionMember[] {
 
 /** Case/diacritic-insensitive normalization for matching (not for storage). */
 function norm(s: string): string {
-  return s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  // ♭ and ♯ fold to b and #, so "Bb7" finds "B♭7" and the other way round.
+  return s.normalize("NFD").replace(/[̀-ͯ]/g, "")
+    .replace(/♭/g, "b").replace(/♯/g, "#").toLowerCase();
 }
 
 export interface FacetCount { value: FacetValue; count: number }
@@ -571,7 +594,8 @@ export interface Query {
   facets?: Record<string, FacetValue>;
   /** All given tags must be present (case/diacritic-insensitive). */
   tags?: string[];
-  /** Substring over title + tags (case/diacritic-insensitive). */
+  /** Substring over title, tags and the `chords` and `numerals` facets
+   *  (case/diacritic-insensitive; ♭ and ♯ match b and #). */
   text?: string;
 }
 
@@ -589,7 +613,8 @@ export function query(items: LibraryItem[], q: Query): LibraryItem[] {
       if (!wantTags.every((t) => have.includes(t))) return false;
     }
     if (text !== undefined) {
-      const hay = norm(it.title) + " " + (it.tags ?? []).map(norm).join(" ");
+      const said = [it.facets?.chords, it.facets?.numerals].filter((v): v is string => typeof v === "string");
+      const hay = [it.title, ...(it.tags ?? []), ...said].map(norm).join(" ");
       if (!hay.includes(text)) return false;
     }
     return true;
