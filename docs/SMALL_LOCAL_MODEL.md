@@ -203,10 +203,17 @@ The dimensions share one context: where you are in the phrase, your register, ho
 
 A first draft of that record is in [`packages/learner/src/choice.ts`](../packages/learner/src/choice.ts): adapters for ProgGenie likes and cuts, Consort version picks, tap-to-play holds, skips and returns, steering sliders and saved library items; `profile()` weighs each past choice by how close its context is to the one at hand, so the model adapts instead of averaging one taste; `stability()` says what stays put across takes of one idea. Saved library items count least, since a library also holds things kept without being enjoyed. Choice logs are library items of kind `choice-log`, kept local.
 
+### Your notes after the chooser
+
+- **Adapting, not one taste:** the goal isn't to learn a single taste. The model should adapt to the idea, the take and the mood at hand. The choice record does this by keeping context with every choice and weighing past choices by how close their context is.
+- **The suite library as a feed:** the information architecture work makes the suite library a way to feed the model. But the library also holds many things you keep without enjoying them much, so a saved item counts as the weakest signal, and its tags and facets act as context rather than as a vote.
+- **ProgGenie and Consort are part of it:** ProgGenie's likes, cuts and ratings and Consort's version picks write the same choice record as tap-to-play.
+- **A backdrop for Vane takes:** the Coral Flower approach in mvane-yard is interesting in itself, and there are saved takes. Coral Flower chords with GloriArp playing and some expression could make a backdrop for Vane takes through a wind controller, with a good sound (some of the firmware sounds work for you). Each Vane take over it is another take on one idea, which is what the model needs to tell what stays put from what is free.
+
 ### Next steps
 
-1. Define the choice record, in the learner package or the protocol package. (Drafted, see above.)
-2. Prototype tap-to-play: up to eight chords on pads or keys, sounded with GloriArp's rhythm, with holds and skips written as choice records.
+1. Define the choice record, in the learner package or the protocol package. (Drafted, see above; it now also keeps the passage and the sound with each choice.)
+2. Prototype tap-to-play: up to eight chords on pads or keys, sounded with GloriArp's rhythm, with holds and skips written as choice records. (Built in GloriArp as Tap to play, see [GLORIARP.md](GLORIARP.md); not yet tried in a DAW.)
 3. Play three takes on the Dio Smoothie idea and compare the profiles they leave.
 
 ## Open questions
