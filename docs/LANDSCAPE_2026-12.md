@@ -464,7 +464,7 @@ device or an ear, though several end in something to try.
 
 **For the suite's health:**
 
-8. **Extract `enkerli-dpf`** from the three copies (§9). Days. Overdue.
+8. **Extract `enkerli-dpf`** from the three copies (§9). Days. *Started 12-13* (`plugins/enkerli-dpf`: glue, entry, scene delegate, patches).
 9. **A single status ledger** (this document's §5, as a file that scripts can check against the code where
    possible), and the stale lines fixed: SUITE_MAP's codes, MIDIcurator's roadmap marked historical
    (INVENTORY's Twirl row is fixed with this document). Small.
@@ -587,6 +587,9 @@ findings into the per-plugin table PLAN_2027 §7.4 asked for.
 0. **Extract `enkerli-dpf` from Twirl, Consort and GloriArp** (days). One CMake function with the identity
    in one place, one glue, one scene delegate, one patch set, the icon set, the App Group, and a bridge
    backend so a page does not know its framework. All three must build as before.
+   *Started 12-13:* [`plugins/enkerli-dpf`](../plugins/enkerli-dpf) has the one glue, entry, scene
+   delegate and patch set, with all three plugins on it; the CMake function, the page on Apple, icons,
+   App Group and bridge backend are still to come (its README, "Not here yet").
 1. **Flue on DPF beside Flue on JUCE**, under a test identity, on macOS, Linux, the iPad and a Pi.
 2. **Progression Studio on DPF**, adding the shell pieces.
 3. **The decision point**: validators, the hosts on the ladder, a Windows build, old sessions per format,

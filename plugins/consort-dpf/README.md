@@ -170,12 +170,14 @@ only that part's channel. (Not yet tried in Bitwig.)
 | `plugins/Consort/` | The DPF plugin: `ConsortPlugin.cpp` (a thin shell around the core), the page (`ConsortPage.hpp` on Linux, `ConsortPageApple.mm` on Apple), the Linux UI |
 | `WebUI/` | The page: `build.mjs` builds `apps/arranger` into one file, `index.html`, committed |
 | `Resources/` | The icon |
-| `apple/` | CMake for macOS and the iPad (clap-wrapper), Twirl's glue renamed, and what reads JUCE sessions |
-| `patches/` | Twirl's four DPF fixes, applied by `make patch` until they're upstream |
+| `apple/` | CMake for macOS and the iPad (clap-wrapper), the glue's settings (`ConsortGlue.cpp`, on [enkerli-dpf](../enkerli-dpf)'s shared glue), and what reads JUCE sessions |
 | `tests/` | Core tests, and a minimal CLAP host that loads the built plugin |
 | `docs/` | `AUDIT.md` (what the G0 audit read and found), `RISKS.md` |
 
-DPF is a submodule at Twirl's pin (`1fb9d035`).
+DPF is a submodule at Twirl's pin (`1fb9d035`). The fixes it needs until
+they're upstream, the Apple glue, the CLAP entry and the iPad's scene delegate
+are shared with Twirl and GloriArp in [`../enkerli-dpf`](../enkerli-dpf);
+`make patch` applies the fixes.
 
 ## Build and test
 

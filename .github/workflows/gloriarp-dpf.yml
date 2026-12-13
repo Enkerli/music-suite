@@ -5,15 +5,16 @@
 # same host test on that CLAP. iPadOS: the app with its AUv3, compiled for the
 # simulator, which needs no signing (clap-wrapper's embedding step wants a
 # signing identity for a device build; apple/build.sh --ios signs one on a Mac).
-# DPF is Consort's submodule, so Consort's folder is watched too.
+# DPF is Consort's submodule, so Consort's folder is watched too, and the glue,
+# entry, scene delegate and DPF fixes are enkerli-dpf's (plugins/enkerli-dpf).
 name: gloriarp-dpf
 on:
   push:
-    paths: [ "plugins/gloriarp-dpf/**", "plugins/consort-dpf/dpf", "plugins/consort-dpf/patches/**",
+    paths: [ "plugins/gloriarp-dpf/**", "plugins/consort-dpf/dpf", "plugins/enkerli-dpf/**",
              "plugins/consort-dpf/plugins/Consort/ConsortPageApple.hpp", "packages/learner/**",
              ".github/workflows/gloriarp-dpf.yml" ]
   pull_request:
-    paths: [ "plugins/gloriarp-dpf/**", "plugins/consort-dpf/dpf", "plugins/consort-dpf/patches/**",
+    paths: [ "plugins/gloriarp-dpf/**", "plugins/consort-dpf/dpf", "plugins/enkerli-dpf/**",
              "plugins/consort-dpf/plugins/Consort/ConsortPageApple.hpp", "packages/learner/**",
              ".github/workflows/gloriarp-dpf.yml" ]
   workflow_dispatch:
@@ -102,4 +103,5 @@ jobs:
           APP=build-ios/Release-iphonesimulator/GloriArp.app
           test -d "$APP/PlugIns/GloriArp.appex"
           plutil -p "$APP/PlugIns/GloriArp.appex/Info.plist" | grep -E '"(type|subtype|manufacturer)"'
+          plutil -p "$APP/Info.plist" | grep '"UISceneDelegateClassName" => "GloriArpSceneDelegate"'
           ls "$APP"

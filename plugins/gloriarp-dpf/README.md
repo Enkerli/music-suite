@@ -14,7 +14,8 @@ that had Learner, its old bundles can go: `Learner.clap`, `Learner.vst3` and
 `Learner.component` in `~/Library/Audio/Plug-Ins`.
 
 Built on [DPF](https://github.com/DISTRHO/DPF) exactly as
-[Consort](../consort-dpf) is: the same submodule, patches and web view.
+[Consort](../consort-dpf) is: the same submodule and web view, and the
+shared glue and DPF fixes in [enkerli-dpf](../enkerli-dpf).
 
 - **macOS:** CLAP, VST3 and AUv2 (a MIDI processor, `aumi`): DPF's CLAP,
   wrapped by [clap-wrapper](https://github.com/free-audio/clap-wrapper), with
@@ -183,7 +184,7 @@ host MIDI ──► core (C++)                         page (TypeScript, web vie
   Bars wait (up to 512) until the page acknowledges them. Playback is
   Consort's `ClipScheduler`.
 - `plugins/GloriArp/`: the DPF shell. On the Mac and the iPad, `apple/GloriArpGlue.cpp` adds
-  the window to DPF's CLAP and `GloriArpPageApple.mm` shows the page in it:
+  the window to DPF's CLAP (enkerli-dpf's shared glue, with GloriArp's page and size) and `GloriArpPageApple.mm` shows the page in it:
   Consort's files, with the names that would clash when both are loaded in
   one host changed (Objective-C classes, the page's origin), and DPF built
   under a namespace of GloriArp's own. Host position comes from DPF's
