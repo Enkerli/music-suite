@@ -14,15 +14,12 @@
  * first. A save writes one new file and never replaces one that is there.
  *
  * This is the one source. Each JUCE plugin repo carries a byte-identical
- * copy as Source/SuiteLibraryJuce.h, next to its copy of SuiteLibrary.hpp,
- * and wires the messages in its editor:
- *
- *   { "enkerliLibraryList", [this] (const juce::var& v)
- *       { web.emit ("enkerliLibrary", enkerli::suitejuce::listing (v)); } },
- *   { "enkerliLibraryLoad", [this] (const juce::var& v)
- *       { web.emit ("enkerliLibraryItem", enkerli::suitejuce::load (v)); } },
- *   { "enkerliLibrarySave", [this] (const juce::var& v)
- *       { web.emit ("enkerliLibrarySaved", enkerli::suitejuce::save (v, "myapp")); } },
+ * copy as Source/SuiteLibraryJuce.h, next to its copy of SuiteLibrary.hpp.
+ * Its editor wires each message it uses to one call, answering with the
+ * name in the table: listing(v), load(v), and save(v, "<its app>") so a
+ * save must be the plugin's own item. (The wiring is written out in the
+ * editor, not here, so that the suite's bridge audit sees which messages
+ * each plugin really answers: MIDIcurator's PluginEditor.h is an example.)
  *
  * music-suite's tools/library-copies.test.mjs checks that the copies match.
  */
