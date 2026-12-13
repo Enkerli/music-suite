@@ -178,6 +178,25 @@ plain.
   leading), **moves** (every note shifts by the same number of scale steps:
   parallel motion, a melody keeping its shape, chords following the scale),
   or **stays** (ignores Walk: a pedal, a riff).
+- **Walk through chords** (Everything → Harmony, under *Through chords*):
+  *I V vi IV*, *I vi IV V*, *ii–V–I*, a *12-bar blues*, *vi V IV III* or
+  *Pachelbel's canon*, or **my chords**, typed in the suite's bar notation:
+  `|` between bars, spaces between the chords that share a bar, `%` for the
+  bar before. A chord is a symbol (`Dm7`, `B♭maj7`, `Am/C`; `b` and `#` work
+  too) or a Roman numeral from the sheet's root (`ii7 V7 Imaj7`, `♭VII`;
+  lowercase is minor). Each bar lasts Walk's pace. The field shows the
+  chords Walk goes through; changing them makes them the sheet's own, saved
+  with it. Moves goes to each chord's root and fits lands on its notes, the
+  nearest in the scale.
+- **Send chords** and **Follow chords** (Everything → Harmony): the suite's
+  chord channel, 16 or 1. Send puts the chord Twirl is on out as held notes,
+  changed on the bar line, for GloriArp, Consort or a pad (Out has to include
+  MIDI). Follow lets chords played on that channel (through MIDI in, in a
+  browser) lead instead of Walk and Arc, from Twirl's next beat; those notes
+  don't sound. Both also work with no MIDI at all, between the suite's pages
+  open in the same browser (Safari and an iPad included): Send tells them the
+  chord, Follow takes the chords they send, and a progression sent from
+  ProgGenie or Workspace becomes Walk's chords.
 - **Scales and tunings** (Everything → Pitch): the grid and its root; at Everything,
   tunings for 12-note scales (just, Pythagorean, meantone, Werckmeister III)
   and microtonal scales (5-, 7-, 19-, 24-EDO, slendro, pelog, maqam Rast,
