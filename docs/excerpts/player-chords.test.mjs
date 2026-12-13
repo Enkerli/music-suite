@@ -1,0 +1,105 @@
+// @vitest-environment happy-dom
+// The chord lane in the player itself: chords.js and player.js on a page, a small take, and what the
+// reader gets (the lane's heading, its description, the chord in "Now", the names drawn on the lane).
+import { describe, it, expect, beforeAll, afterEach, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = dirname(fileURLToPath(import.meta.url));   // (happy-dom's URL takes no file: paths)
+const src = (f) => readFileSync(join(here, f), "utf8");
+
+// A type-0 MIDI file at 120 bpm (480 ticks a beat): notes as [beat, beats, pitch, channel], markers as [beat, text].
+function smf(notes, markers = []) {
+  const ev = [];
+  for (const [b, len, p, ch = 0] of notes) { ev.push([b * 480, [0x90 | ch, p, 90]]); ev.push([(b + len) * 480, [0x80 | ch, p, 0]]); }
+  for (const [b, text] of markers) { const t = [...new TextEncoder().encode(text)]; ev.push([b * 480, [0xff, 0x06, t.length, ...t]]); }
+  ev.sort((a, b) => a[0] - b[0] || (a[1][0] & 0xf0) - (b[1][0] & 0xf0));
+  const vlq = (n) => { const out = [n & 0x7f]; while ((n >>= 7)) out.unshift((n & 0x7f) | 0x80); return out; };
+  const body = [0x00, 0xff, 0x51, 3, 0x07, 0xa1, 0x20];
+  let last = 0;
+  for (const [t, bytes] of ev) { body.push(...vlq(t - last), ...bytes); last = t; }
+  body.push(0, 0xff, 0x2f, 0);
+  const len = body.length;
+  return new Uint8Array([0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 0, 0, 1, 0x01, 0xe0,
+    0x4d, 0x54, 0x72, 0x6b, (len >>> 24) & 255, (len >>> 16) & 255, (len >>> 8) & 255, len & 255, ...body]);
+}
+
+// Every canvas gets a context that records the text drawn on it.
+const drawn = new Map();
+function recordingContext(canvas) {
+  const texts = drawn.get(canvas) || []; drawn.set(canvas, texts);
+  return new Proxy({}, {
+    get: (o, k) => k === "fillText" ? (t) => texts.push(String(t)) : k === "measureText" ? (t) => ({ width: String(t).length * 6 })
+      : k in o ? o[k] : () => {},
+    set: (o, k, v) => { o[k] = v; return true; },
+  });
+}
+
+let files = {};
+beforeAll(() => {
+  HTMLCanvasElement.prototype.getContext = function () { return recordingContext(this); };
+  globalThis.ResizeObserver = class { observe() {} disconnect() {} };
+  globalThis.fetch = async (u) => (files[u] ? { ok: true, arrayBuffer: async () => files[u].buffer.slice(0), text: async () => "" } : { ok: false, status: 404 });
+  (0, eval)(src("chords.js"));
+  (0, eval)(src("player.js"));
+});
+afterEach(() => { document.body.replaceChildren(); drawn.clear(); });
+
+async function mountTake(bytes) {
+  files = { "take.mid": bytes };
+  const root = document.createElement("div"); document.body.append(root);
+  const api = window.VanePlayer.mount(root, { midi: "take.mid", seconds: 4 });
+  await vi.waitFor(() => { if (!api.state.lane) throw Error("no lane yet"); });
+  return { root, api };
+}
+const laneOf = (root) => root.querySelector(".vp-lane-chords");
+const textOn = (cv) => drawn.get(cv) || [];
+
+describe("the player's chord lane", () => {
+  it("shows chords read from the notes, by name, on the time line and in Now", async () => {
+    const { root, api } = await mountTake(smf([[0, 2, 60], [0, 2, 64], [0, 2, 67], [2, 2, 65], [2, 2, 69], [2, 2, 72]]));
+    const lane = laneOf(root);
+    expect(lane.hidden).toBe(false);
+    expect(lane.querySelector(".vp-chords-from").textContent).toBe("Chords read from the notes");
+    const cv = lane.querySelector("canvas.vp-chords");
+    expect(cv.getAttribute("aria-label")).toMatch(/^Chords read from the notes: C at .*, F at /);
+    expect(api.state.lane.spans.map((x) => x.name)).toEqual(["C", "F"]);
+    api.audio.currentTime = 0;   // (no real audio here: the paint below reads 0)
+    window.dispatchEvent(new Event("resize"));
+    root.querySelector(".vp-seek").dispatchEvent(new Event("input"));
+    expect(textOn(cv)).toEqual(expect.arrayContaining(["chords", "C", "F"]));
+    expect(root.querySelector(".vp-now-chord").textContent.trim()).toBe("C");
+  });
+
+  it("prefers the chords written in the file", async () => {
+    const { root, api } = await mountTake(smf([[0, 4, 62], [0, 4, 65]], [[0, "Dm7"], [2, "G7"]]));
+    expect(laneOf(root).querySelector(".vp-chords-from").textContent).toBe("Chords written in the file");
+    expect(api.state.lane.spans.map((x) => x.name)).toEqual(["Dm7", "G7"]);
+  });
+
+  it("says so when a take is a single line, and draws no blocks", async () => {
+    const { root } = await mountTake(smf([[0, 1, 60], [1, 1, 62], [2, 1, 64], [3, 1, 65]]));
+    const lane = laneOf(root);
+    expect(lane.querySelector(".vp-chords-from").textContent).toBe("No chords: the take is a single line");
+    expect(lane.querySelector("canvas.vp-chords").hidden).toBe(true);
+  });
+
+  it("offers the chord channel only when the take has one beside other notes", async () => {
+    const solo = await mountTake(smf([[0, 2, 60], [0, 2, 64], [0, 2, 67]]));
+    expect(solo.root.querySelector("select.vp-chord-ch")?.closest("label").hidden).toBe(true);
+    document.body.replaceChildren();
+    const both = await mountTake(smf([[0, 4, 72], [0, 2, 48, 15], [0, 2, 52, 15], [0, 2, 55, 15], [2, 2, 53, 15], [2, 2, 57, 15], [2, 2, 60, 15]]));
+    expect(both.root.querySelector(".vp-chords-from").textContent).toBe("Chords played on the chord channel (16)");
+    expect(both.api.state.lane.spans.map((x) => x.name)).toEqual(["C", "F"]);
+    expect(both.root.querySelector("select.vp-chord-ch").closest("label").hidden).toBe(false);
+  });
+
+  it("puts chords.js on an exported page", () => {
+    const page = window.VanePlayer.pageOf({ midi: "take.mid" }, { css: "", js: "/*player*/", chords: "/*chords*/" });
+    expect(page.indexOf("/*chords*/")).toBeGreaterThan(-1);
+    expect(page.indexOf("/*chords*/")).toBeLessThan(page.indexOf("/*player*/"));
+    const zipped = window.VanePlayer.pageOf({ midi: "take.mid" }, { chordsFile: true });
+    expect(zipped).toMatch(/<script src="chords\.js"><\/script>/);
+  });
+});

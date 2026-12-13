@@ -21,7 +21,7 @@
     p.i = 8 + hlen;
     if (format > 1) throw Error("Only MIDI format 0 and 1 are supported");
     if (ppq & 0x8000 || !ppq) throw Error("SMPTE MIDI timing is not supported");
-    const events = [], tempos = [{ tick: 0, tempo: 500000 }], raw = [];
+    const events = [], tempos = [{ tick: 0, tempo: 500000 }], raw = [], markerTicks = [];
     let maxTick = 0;
     for (let tr = 0; tr < tracks && p.i < d.byteLength; tr++) {
       if (tag() !== "MTrk") throw Error("Expected MTrk");
@@ -38,6 +38,7 @@
           const bytes = new Uint8Array(buffer, p.i, l);
           if (typ === 0x51 && l === 3) tempos.push({ tick, tempo: (bytes[0] << 16) | (bytes[1] << 8) | bytes[2] });
           else if (typ === 0x03 && !track.name) track.name = new TextDecoder().decode(bytes).trim();
+          else if (typ === 0x06) markerTicks.push({ tick, text: new TextDecoder().decode(bytes).trim() });
           if (typ !== 0x51 && typ !== 0x2f) track.events.push({ tick, bytes: [0xff, typ, ...bytes] });
           p.i += l;
           if (typ === 0x2f) { p.i = end; break; }
@@ -107,7 +108,9 @@
       n.slide = span(slide[n.k], n);
     }
     const has = { breath: cc.length > 0, expr: expr.length > 0, pressure: notes.some((n) => n.press), slide: notes.some((n) => n.slide), bend: notes.some((n) => n.bend) };
-    return { notes, cc, expr, duration, last: notes.reduce((x, n) => Math.max(x, n.end), 0), mpe, has, parts, bpm: 60e6 / map[0].tempo, tempoChanges: map.length - 1, raw: { ppq, toSec, tracks: raw } };
+    // Markers (meta 0x06), in seconds: chord names from GloriArp, ProgGenie and the like, or Vane's "Vane take: …".
+    const markers = markerTicks.map((m) => ({ t: toSec(m.tick), text: m.text })).sort((a, b) => a.t - b.t);
+    return { notes, cc, expr, markers, duration, last: notes.reduce((x, n) => Math.max(x, n.end), 0), mpe, has, parts, bpm: 60e6 / map[0].tempo, tempoChanges: map.length - 1, raw: { ppq, toSec, tracks: raw } };
   }
 
   // The same MIDI played `k` times as slow (k = file tempo / new tempo) and `offset` seconds later; parts
@@ -116,12 +119,13 @@
     if (k === 1 && !offset) return m;
     const T = (t) => t * k + offset, L = (list) => list && list.map((p) => ({ ...p, t: T(p.t) }));
     const notes = m.notes.map((n) => ({ ...n, t: T(n.t), end: T(n.end), bend: L(n.bend), press: L(n.press), slide: L(n.slide) }));
-    return { ...m, notes, cc: L(m.cc), expr: L(m.expr), duration: T(m.duration), last: T(m.last), voiceOf: null, _pl: null };
+    return { ...m, notes, cc: L(m.cc), expr: L(m.expr), markers: L(m.markers || []), duration: T(m.duration), last: T(m.last), voiceOf: null, _pl: null };
   }
   function merge(list) { // [{ midi, name }] → one midi, a part each
     if (list.length === 1) return list[0].midi;
-    const parts = [], notes = [], cc = [], expr = [];
+    const parts = [], notes = [], cc = [], expr = [], markers = [];
     for (const { midi, name } of list) {
+      markers.push(...(midi.markers || []));
       const base = parts.length, inner = midi.parts.length ? midi.parts : [{ name }];
       inner.forEach((pt, i) => parts.push({ name: midi.parts.length ? `${name}: ${pt.name}` : name || `Part ${base + i + 1}` }));
       const P = (p) => (p < 0 ? -1 : base + p);
@@ -131,7 +135,7 @@
     }
     const by = (a, b) => a.t - b.t, has = {};
     for (const key of ["breath", "expr", "pressure", "slide", "bend"]) has[key] = list.some((x) => x.midi.has[key]);
-    return { notes: notes.sort(by), cc: cc.sort(by), expr: expr.sort(by), duration: Math.max(...list.map((x) => x.midi.duration)), last: Math.max(...list.map((x) => x.midi.last)), mpe: list.some((x) => x.midi.mpe), has, parts, bpm: list[0].midi.bpm, tempoChanges: 0 };
+    return { notes: notes.sort(by), cc: cc.sort(by), expr: expr.sort(by), markers: markers.sort(by), duration: Math.max(...list.map((x) => x.midi.duration)), last: Math.max(...list.map((x) => x.midi.last)), mpe: list.some((x) => x.midi.mpe), has, parts, bpm: list[0].midi.bpm, tempoChanges: 0 };
   }
   // A MIDI file's own name for the take: Vane's marker ("Vane take: …"), else the first track name.
   function nameOf(m) {
@@ -144,6 +148,7 @@
 
   // The last value at or before t in a {t, v} list (null before the first).
   const at = (list, t) => { if (!list || !list.length || t < list[0].t) return null; let lo = 0, hi = list.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (list[m].t <= t) lo = m; else hi = m - 1; } return list[lo].v; };
+  const chordAtTime = (spans, t) => spans.find((x) => t >= x.t && t < x.end) || null;
   // What is sounding at t: name, and how far the bend has taken it (named after the nearest pitch).
   function sounding(midi, t, offset = 0) {
     return midi.notes.filter((n) => t >= n.t + offset && t < n.end + offset).sort((a, b) => a.part - b.part || b.n - a.n).map((n) => {
@@ -330,6 +335,28 @@
     }
   }
 
+  // ── The chord lane: each chord a block over the time it sounds, named, the one at the playhead lit.
+  // Its spans come from chords.js (the suite's theory core); without that script there is no lane.
+  function drawChords(c, w, h, s, t, th, big = 1) {
+    c.fillStyle = th["vp-plot"]; c.fillRect(0, 0, w, h);
+    c.fillStyle = th["vp-cc-bg"]; c.fillRect(LEFT, 0, w - LEFT - RIGHT, h);
+    const fs = 12 * big;
+    c.font = `${11 * big}px system-ui, sans-serif`; c.fillStyle = th.muted; c.fillText("chords", 4, h / 2 + 4 * big);
+    const spans = s.lane?.spans || [], x = (time) => xOf(time, w, s.total);
+    for (const sp of spans) {
+      const x0 = x(sp.t), x1 = Math.max(x0 + 3, x(sp.end)), now = t >= sp.t && t < sp.end;
+      c.fillStyle = now ? th["vp-cell-now"] : th["vp-cell"];
+      c.fillRect(x0 + 0.5, 2 * big, x1 - x0 - 1, h - 4 * big);
+      if (now) { c.strokeStyle = th.accent; c.lineWidth = 1.5 * big; c.strokeRect(x0 + 0.5, 2 * big, x1 - x0 - 1, h - 4 * big); }
+      // the name, cut to the block (a full name is in "Now" and in the lane's description)
+      c.save(); c.beginPath(); c.rect(x0 + 3 * big, 0, Math.max(0, x1 - x0 - 6 * big), h); c.clip();
+      c.font = `${now ? 600 : 500} ${fs}px system-ui, sans-serif`; c.fillStyle = th.ink;
+      c.fillText(sp.name, x0 + 5 * big, h / 2 + fs * 0.36);
+      c.restore();
+    }
+    playhead(c, x(t), 0, h, th, big);
+  }
+
   function drawWave(c, w, h, wave, total, t, th, colour, big = 1) {
     c.fillStyle = th["vp-plot"]; c.fillRect(0, 0, w, h);
     c.fillStyle = th["vp-cc-bg"]; c.fillRect(LEFT, 0, w - LEFT - RIGHT, h);
@@ -461,9 +488,12 @@
   async function playerSources() {
     if (SCRIPT?.src) {
       const get = async (u) => { const r = await fetch(u); if (!r.ok) throw Error(`${u}: HTTP ${r.status}`); return r.text(); };
-      return { js: await get(SCRIPT.src), css: await get(new URL("player.css", SCRIPT.src)) };
+      // The chord lane's script sits beside the player; an excerpt made before it existed has none.
+      const chords = await get(new URL("chords.js", SCRIPT.src)).catch(() => "");
+      return { js: await get(SCRIPT.src), css: await get(new URL("player.css", SCRIPT.src)), chords };
     }
-    return { js: SCRIPT?.textContent || "", css: [...document.querySelectorAll("style")].map((x) => x.textContent).find((t) => t.includes(".vp-views")) || "" };
+    // One HTML file: the player's script already holds the chord lane's, if the page had it.
+    return { chords: "", js: SCRIPT?.textContent || "", css: [...document.querySelectorAll("style")].map((x) => x.textContent).find((t) => t.includes(".vp-views")) || "" };
   }
   // The excerpt's media as files: [{ key, name, blob }] and a copy of the data naming them.
   async function gather(data) {
@@ -484,7 +514,7 @@
     return { data: out, files };
   }
   const dataUrl = (blob) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(r.error); r.readAsDataURL(blob); });
-  function pageOf(data, { css, js } = {}) {
+  function pageOf(data, { css, js, chords = "", chordsFile = false } = {}) {
     const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
     const json = JSON.stringify(data, null, 1).replace(/</g, "\\u003c");
     return `<!doctype html>
@@ -499,7 +529,7 @@ ${css != null ? `<style>${css}</style>` : `<link rel="stylesheet" href="player.c
 <main class="vp" data-vane-player>
 <script type="application/json">${json}</script>
 </main>
-${js != null ? `<script>${js.replace(/<\/script/gi, "<\\/script")}</script>` : `<script src="player.js"></script>`}
+${js != null ? `<script>${((chords ? chords + "\n" : "") + js).replace(/<\/script/gi, "<\\/script")}</script>` : `${chordsFile ? `<script src="chords.js"></script>\n` : ""}<script src="player.js"></script>`}
 </body>
 </html>
 `;
@@ -531,7 +561,7 @@ To embed it in another page (a WordPress Custom HTML block, Ghost, any blog):
 Substack takes no iframes: link to the page, or upload a video of it.
 Made with the MTILT music suite player: https://enkerli.github.io/music-suite/excerpts/
 `;
-    const all = [{ name: "index.html", blob: new Blob([pageOf(d)]) }, { name: "player.js", blob: new Blob([src.js]) }, { name: "player.css", blob: new Blob([src.css]) }, { name: "README.txt", blob: new Blob([readme]) }, ...files];
+    const all = [{ name: "index.html", blob: new Blob([pageOf(d, { chordsFile: !!src.chords })]) }, ...(src.chords ? [{ name: "chords.js", blob: new Blob([src.chords]) }] : []), { name: "player.js", blob: new Blob([src.js]) }, { name: "player.css", blob: new Blob([src.css]) }, { name: "README.txt", blob: new Blob([readme]) }, ...files];
     return zip(all.map((f) => ({ ...f, name: `${folder}/${f.name}` })));
   }
   const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
@@ -590,7 +620,13 @@ Made with the MTILT music suite player: https://enkerli.github.io/music-suite/ex
     const nowRow = el("div", { class: "vp-now" }, el("span", { class: "vp-now-line" }, "Now: ", nowNotes), legend);
     const spanCv = el("canvas", { class: "vp-span", role: "img", "aria-label": "The span: what sounds now, across the range" });
     const spanKey = el("div", { class: "vp-span-key", text: "line: note and bend · width: pressure or breath, whichever is stronger · dot: slide" });
-    const views = el("div", { class: "vp-views" }, screen, nowRow, partKey, spanCv, spanKey, roll, outLane, ...partLanes, inLane);
+    // The chord lane (when chords.js is on the page): what chords the take holds, from where, on the time line.
+    const chordsCv = el("canvas", { class: "vp-chords", role: "img", "aria-label": "Chords" });
+    const chordsHead = el("span", { class: "vp-chords-from" });
+    const chordLaneEl = el("div", { class: "vp-lane vp-lane-chords", hidden: true }, el("div", { class: "vp-lane-head" }, chordsHead), chordsCv);
+    const nowChord = el("b", { class: "vp-now-chord" });
+    nowRow.firstChild.insertBefore(nowChord, nowNotes);
+    const views = el("div", { class: "vp-views" }, screen, nowRow, partKey, spanCv, spanKey, chordLaneEl, roll, outLane, ...partLanes, inLane);
 
     const play = el("button", { class: "vp-play", type: "button", disabled: true, text: "▶ Play" });
     const stop = el("button", { type: "button", disabled: true, text: "■ Stop" });
@@ -621,8 +657,11 @@ Made with the MTILT music suite player: https://enkerli.github.io/music-suite/ex
     const dlHtml = el("button", { type: "button", class: "vp-small", text: "One HTML file" }), dlZip = el("button", { type: "button", class: "vp-small", text: "Folder (.zip)" }), dlOut = el("span", { class: "vp-hint", role: "status" });
     const nameIn = el("input", { type: "text", class: "vp-name", value: named ? title : "", placeholder: title, maxlength: 120, spellcheck: "false", "aria-label": "Name of this take (used in the downloads)" });
     const dlVideo = el("button", { type: "button", class: "vp-small", text: "Video", hidden: !videoSupport() });
+    const chordCh = el("select", { class: "vp-chord-ch", "aria-label": "Chord channel" }, ...[["16", "16"], ["1", "1"], ["0", "none"]].map(([v, t]) => el("option", { value: v, text: t })));
+    chordCh.value = String([0, 1, 16].includes(+data.chordChannel) ? +data.chordChannel : 16);
+    const chordChLabel = el("label", { class: "vp-check", hidden: true }, "Chord channel ", chordCh);
     const moreBody = el("div", { class: "vp-more-body" }, stats,
-      el("label", { class: "vp-check" }, labels, "Pitch names"),
+      el("label", { class: "vp-check" }, labels, "Pitch names"), chordChLabel,
       data.midi && !/^(data|blob):/.test(data.midi) ? link(data.midi, "MIDI file") : null,
       data.video ? link(data.video, "Video (MP4)") : null);
     const nameBody = el("div", { class: "vp-more-body" }, el("label", { class: "vp-check vp-name-label" }, "Name ", nameIn));
@@ -656,6 +695,7 @@ Made with the MTILT music suite player: https://enkerli.github.io/music-suite/ex
     function paint() {
       s.labels = labels.checked;
       const sp = fit(spanCv); drawSpan(sp.c, sp.w, sp.h, s, now(), th);
+      if (s.lane?.spans.length) { const ch = fit(chordsCv); drawChords(ch.c, ch.w, ch.h, s, now(), th); }
       const r = fit(roll); drawRoll(r.c, r.w, r.h, s, now(), th);
       const o = fit(outWave); drawWave(o.c, o.w, o.h, s.out, s.total, now(), th, clockPart >= 0 && s.base?.parts.length > 1 ? th[VOICES[clockPart % VOICES.length]] : th["vp-wave"]);
       for (const pa of partAudio) { const c = fit(pa.cv); drawWave(c.c, c.w, c.h, pa.wave, s.total, now(), th, th[VOICES[pa.i % VOICES.length]]); }
@@ -665,8 +705,9 @@ Made with the MTILT music suite player: https://enkerli.github.io/music-suite/ex
       if (audio.paused || stamp - lastText > 100) {
         lastText = stamp;
         const playing = s.midi ? sounding(s.midi, now()) : [], text = playing.length ? playing.map((p) => p.text).join(" · ") : "—";
-        if (nowNotes.textContent !== text) { nowNotes.textContent = text; nowNotes.parentNode.title = text; }
-        seek.setAttribute("aria-valuetext", `${words(now())} of ${words(s.total)}${playing.length ? ", " + playing.map((p) => p.text).join(", ") : ""}`);
+        const chord = s.lane ? chordAtTime(s.lane.spans, now()) : null, chordText = chord ? chord.name + " " : "";
+        if (nowNotes.textContent !== text || nowChord.textContent !== chordText) { nowChord.textContent = chordText; nowNotes.textContent = text; nowNotes.parentNode.title = chordText + text; }
+        seek.setAttribute("aria-valuetext", `${words(now())} of ${words(s.total)}${chord ? ", chord " + chord.name : ""}${playing.length ? ", " + playing.map((p) => p.text).join(", ") : ""}`);
       }
       seek.value = now();
       clock.textContent = `${fmt(now())} / ${fmt(s.total)}`;
@@ -693,6 +734,24 @@ Made with the MTILT music suite player: https://enkerli.github.io/music-suite/ex
       const keep = (p) => !s.hidden.has(p.part);
       return { ...m, notes: m.notes.filter(keep), cc: m.cc.filter((p) => p.part < 0 || keep(p)), expr: m.expr.filter((p) => p.part < 0 || keep(p)), parts: m.parts.map((p, i) => ({ ...p, hidden: s.hidden.has(i) })), voiceOf: null, _pl: null };
     }
+    // The take's chords, from chords.js (window.EnkerliChords): written in the file, played on the chord
+    // channel, or read from the notes. Recomputed when the timing, the parts shown or the channel change.
+    function chords() {
+      const C = window.EnkerliChords;
+      if (!C || !s.midi) { s.lane = null; chordLaneEl.hidden = true; return; }
+      const channel = +chordCh.value;
+      s.lane = C.chordLane({ notes: s.midi.notes, markers: s.midi.markers || [], end: s.midi.duration }, { chordChannel: channel });
+      const from = C.describeSource(s.lane, channel), sp = s.lane.spans;
+      chordsHead.textContent = from;
+      chordLaneEl.hidden = false; chordsCv.hidden = !sp.length;
+      const list = sp.slice(0, 24).map((x) => `${x.name} at ${words(x.t)}`).join(", ");
+      chordsCv.setAttribute("aria-label", sp.length ? `${from}: ${list}${sp.length > 24 ? `, and ${sp.length - 24} more` : ""}` : from);
+      // The channel choice matters only when the take has notes on 1 or 16 and on other channels too.
+      const chans = new Set(s.base.notes.map((n) => n.ch));
+      chordChLabel.hidden = !((chans.has(0) || chans.has(15)) && chans.size > 1);
+    }
+    chordCh.onchange = () => { chords(); redraw(); };
+
     function setTiming(off, bpm) {
       s.off = Math.round(clamp(off, -60, 60) * 1000) / 1000; s.bpm = bpm > 0 ? Math.round(bpm * 1000) / 1000 : s.base?.bpm || 0;
       if (s.base && Math.abs(s.bpm - s.base.bpm) < 0.0005) s.bpm = s.base.bpm;   // the file's own tempo, exactly
@@ -700,6 +759,7 @@ Made with the MTILT music suite player: https://enkerli.github.io/music-suite/ex
       if (document.activeElement !== bpmIn) bpmIn.value = +s.bpm.toFixed(2);
       if (!s.base) return;
       s.midi = view();
+      chords();
       const k = s.base.bpm / s.bpm, changed = s.bpm !== s.base.bpm, keepBpm = changed ? s.bpm : baked.bpm;
       // Kept as the excerpt tool's options: the offset counted from the original MIDI, the tempo as it should be.
       const abs = Math.round((baked.offset * k + s.off) * 1000) / 1000;
@@ -761,7 +821,7 @@ Made with the MTILT music suite player: https://enkerli.github.io/music-suite/ex
     audio.addEventListener("durationchange", setTotal);
 
     // Click or drag on any lane to move the playhead.
-    for (const cv of [roll, outWave, inWave, ...partAudio.map((p) => p.cv)]) {
+    for (const cv of [roll, chordsCv, outWave, inWave, ...partAudio.map((p) => p.cv)]) {
       cv.addEventListener("pointerdown", (e) => {
         const go = (ev) => { const r = cv.getBoundingClientRect(); audio.currentTime = tOf(ev.clientX - r.left, r.width, s.total); follow(); redraw(); };
         go(e); cv.setPointerCapture(e.pointerId);
@@ -856,10 +916,12 @@ Made with the MTILT music suite player: https://enkerli.github.io/music-suite/ex
         c.fillStyle = th.ink; c.font = `700 ${30 * k}px system-ui, sans-serif`; c.fillText(title, 40 * k, 52 * k);
         c.fillStyle = th.ink2; c.font = `${18 * k}px system-ui, sans-serif`;
         c.fillText([data.sound && `Sound: ${data.sound}`, data.preset && data.preset !== data.sound && `Preset: ${data.preset}`, data.appName && `made with ${data.appName}`].filter(Boolean).join("   ·   "), 40 * k, 82 * k);
-        const pad = 30 * k, spanH = 64 * k, rollH = H - 110 * k - 90 * k - 50 * k - spanH - 8 * k, waveH = 80 * k;
+        const laneH = s.lane?.spans.length ? 30 * k : 0, laneGap = laneH ? 6 * k : 0;
+        const pad = 30 * k, spanH = 64 * k, rollH = H - 110 * k - 90 * k - 50 * k - spanH - 8 * k - laneH - laneGap, waveH = 80 * k;
         c.save(); c.translate(pad, 100 * k); drawSpan(c, W - 2 * pad, spanH, s, t, th, k); c.restore();
-        c.save(); c.translate(pad, 108 * k + spanH); drawRoll(c, W - 2 * pad, rollH, { ...s, labels: true }, t, th, k); c.restore();
-        c.save(); c.translate(pad, 118 * k + spanH + rollH); drawWave(c, W - 2 * pad, waveH, s.out, s.total, t, th, th["vp-wave"], k); c.restore();
+        if (laneH) { c.save(); c.translate(pad, 108 * k + spanH); drawChords(c, W - 2 * pad, laneH, s, t, th, k); c.restore(); }
+        c.save(); c.translate(pad, 108 * k + spanH + laneH + laneGap); drawRoll(c, W - 2 * pad, rollH, { ...s, labels: true }, t, th, k); c.restore();
+        c.save(); c.translate(pad, 118 * k + spanH + laneH + laneGap + rollH); drawWave(c, W - 2 * pad, waveH, s.out, s.total, t, th, th["vp-wave"], k); c.restore();
         c.fillStyle = th.ink2; c.font = `${17 * k}px ui-monospace, monospace`; c.fillText(`${fmt(t)} / ${fmt(s.total)}`, pad + LEFT, H - 24 * k);
         c.font = `${15 * k}px system-ui, sans-serif`;
         const url = data.pageHref || "enkerli.github.io/music-suite/excerpts/", room = W - pad - c.measureText(url).width - 24 * k - (pad + LEFT + 230 * k);

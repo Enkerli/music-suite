@@ -99,3 +99,9 @@ p.vp-hint { margin: 4px 0 0; }
 /* The take's name (Details) */
 .vp-more input.vp-name { width: min(360px, 70vw); font: inherit; background: var(--raised); color: var(--ink); border: 1px solid var(--border-strong); border-radius: 6px; padding: 4px 8px; }
 .vp-more input.vp-name::placeholder { color: var(--muted); }
+/* The chord lane: each chord a block over its time, named; the one at the playhead lit. */
+.vp-lane-chords { margin: 0 0 6px; }
+.vp-views canvas.vp-chords { height: 30px; }
+.vp-views canvas.vp-chords[hidden] { display: none; }
+.vp-now-chord { font-family: var(--sans); color: var(--ink); font-weight: 700; margin-right: 4px; }
+.vp-now-chord:empty { display: none; }
