@@ -194,3 +194,54 @@
     --es-motion-base: 0ms;
   }
 }
+
+/* ── Display and play (prefs.js) ─────────────────────────────────────
+   Each musicker's own choices, set once for the whole suite and put on
+   <html> as data attributes. The defaults put no attribute on the page,
+   so nothing here changes the look until someone chooses. One option,
+   one dimension: none of these rules touches colour.                   */
+
+/* Text size: scales everything sized in rem (all the --es-text-* steps). */
+:root[data-es-text-size="large"]  { font-size: 112.5%; }
+:root[data-es-text-size="larger"] { font-size: 125%; }
+
+/* Spacing: Compact is what the Dense toggle did; Spacious keeps 44 px
+   targets with a mouse too. The coarse-pointer 44 px rule above still
+   holds under Compact, which never sets the control height. */
+:root[data-es-spacing="compact"] {
+  --es-gap: 6px;
+  --es-section-header: 22px;
+  --es-text-md: 0.875rem;
+}
+:root[data-es-spacing="spacious"] {
+  --es-ctl-h: 44px;
+  --es-gap: 14px;
+  --es-section-header: 36px;
+  --es-space-2: 0.625rem;
+  --es-space-3: 1rem;
+  --es-space-4: 1.25rem;
+}
+
+/* Motion: Reduced matches the device's reduce-motion setting; Still also
+   stops every animation and transition outright. Apps that move things
+   from code read motionLevel() so a playhead steps instead of gliding. */
+:root[data-es-motion="reduced"],
+:root[data-es-motion="still"] {
+  --es-motion-fast: 0ms;
+  --es-motion-base: 0ms;
+}
+:root[data-es-motion="reduced"] *,
+:root[data-es-motion="reduced"] *::before,
+:root[data-es-motion="reduced"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+:root[data-es-motion="still"] *,
+:root[data-es-motion="still"] *::before,
+:root[data-es-motion="still"] *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}

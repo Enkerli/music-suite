@@ -1,4 +1,4 @@
-# Enkerli Music Suite — handoff
+# MTILT Suite — handoff
 
 *Written 2026-07-01 so the project can be picked up through other means —
 another person, another agent, another toolchain — without access to any
@@ -48,7 +48,7 @@ Three principles that override habit:
 
 | Repo | Where | Role |
 |---|---|---|
-| **music-suite** (this repo) | github.com/Enkerli/music-suite | Monorepo: `packages/` (theory, ui, midi, webmidi, codegen, corpus-tools), `apps/` (ten web UIs incl. the plugin WebViews), `docs/` (Pages site, generated from `site.md` by CI) |
+| **mtilt-suite** (this repo) | github.com/Enkerli/mtilt-suite | Monorepo: `packages/` (theory, ui, midi, webmidi, codegen, corpus-tools), `apps/` (ten web UIs incl. the plugin WebViews), `docs/` (Pages site, generated from `site.md` by CI) |
 | **enkerli-juce** | github.com/Enkerli/enkerli-juce | The shared plugin foundation: ~921 LOC C++/ObjC (BridgedWebView, MidiClipScheduler, MidiInputCollector, FileImport/Export) + CMake archetypes encoding host-quirk scar tissue; TESTING.md is the validation ladder |
 | **Vane** | github.com/Enkerli/Vane (local: `~/Vane`) | Flagship instrument (JUCE 8). `Tools/wasm/` builds its real DSP to WASM for the browser standalone |
 | **rhythm_pattern_explorer** (Serpe) | github.com/Enkerli/rhythm_pattern_explorer (local: `~/Desktop/rhythm_pattern_explorer`) | Rhythm engine, production plugin. `Documentation/FEATURE_PARITY.md` is the recovery scope for the WebView UI — the ledger, not the design doc, is authoritative |
@@ -173,9 +173,8 @@ material:
   WCAG-AA contrast contracts over the token themes — run after any token
   change.
 - **Design commitments:** `packages/ui/DESIGN.md` (a11y/personas/
-  localization/theming checklist), `docs/personas.md` (seven personas
-  since the 2026-07-15 reconciliation, including an accessibility-first
-  performer), `packages/ui/HANDOFF.md`
+  localization/theming checklist), `docs/personas.md` (six suite-wide
+  personas since 2026-12-13, with access modes as an axis on all six), `packages/ui/HANDOFF.md`
   (component-level notes).
 - **Component semantics:** the shared components (pcs-ring, pitch-grid,
   piano-roll, section, range-slider, leadsheet-editor) are keyboard-

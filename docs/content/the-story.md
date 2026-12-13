@@ -1,4 +1,4 @@
-# The Music Suite — the story
+# The MTILT Suite — the story
 
 *A plain-language tour of the whole set of tools, no music theory or coding required.*
 

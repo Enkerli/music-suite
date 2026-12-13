@@ -41,9 +41,9 @@ const rows = CASES.map(({ binary, depth, seed, pass }) => {
 }).join("\n");
 
 process.stdout.write(`/*
-    MicrotimingVectors.h — generated from music-suite
+    MicrotimingVectors.h — generated from mtilt-suite
     packages/upi/src/microtiming.js. DO NOT hand-edit: regenerate with
-    music-suite/scripts/gen-microtiming-vectors.mjs when the JS changes, so
+    mtilt-suite/scripts/gen-microtiming-vectors.mjs when the JS changes, so
     the plugin and the webapp can never drift apart in feel.
 */
 #pragma once

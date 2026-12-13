@@ -71,3 +71,8 @@ export {
   // poly lanes (docs/SERPE_POLY.md): / separates, name= labels, @ offsets
   parsePolyUPI, formatPolyUPI, splitLanes, offsetTicks, polyLaneAt,
 } from "./poly.js";
+
+export {
+  // tap capture: play a rhythm in, get the pattern, a grid and the feel back
+  captureTaps, fitGrid, gridFit, gridPrior, tappedTempo, STEP_PRICE_MS,
+} from "./tapcapture.js";

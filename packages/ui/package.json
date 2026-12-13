@@ -1,7 +1,7 @@
 {
   "name": "@enkerli/ui",
   "version": "0.2.0",
-  "description": "Design tokens and shared web components for the Enkerli music suite (browsers and JUCE WebViews)",
+  "description": "Design tokens and shared web components for the MTILT Suite (browsers and JUCE WebViews)",
   "license": "CC0-1.0",
   "exports": {
     "./components.css": "./tokens/components.css",
@@ -35,6 +35,10 @@
     "./piano-roll": "./components/piano-roll.js",
     "./pitch-class-colors": "./components/pitch-class-colors.js",
     "./pitch-grid": "./components/pitch-grid.js",
+    "./prefs": {
+      "types": "./prefs.d.ts",
+      "default": "./prefs.js"
+    },
     "./range-slider": "./components/range-slider.js",
     "./rhythm-views": "./components/rhythm-views.js",
     "./section": "./components/section.js",
@@ -54,6 +58,8 @@
     "icons",
     "theme.js",
     "theme.d.ts",
+    "prefs.js",
+    "prefs.d.ts",
     "components",
     "naming.js",
     "naming.d.ts",

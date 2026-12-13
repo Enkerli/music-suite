@@ -57,7 +57,7 @@ def setp(xml, name, value, mods=None, **attrs):
 
 
 def meta(xml, name, comment):
-    new = (f'<meta name="{name}" category="Twirl" comment="{comment}" author="Twirl (music-suite), generated" '
+    new = (f'<meta name="{name}" category="Twirl" comment="{comment}" author="Twirl (MTILT Suite), generated" '
            'license="CC0, like Twirl and Surge\'s templates"><tags /></meta>')
     return re.sub(r'<meta [^>]*>(<tags />|<tags>.*?</tags>)</meta>', new, xml, count=1)
 

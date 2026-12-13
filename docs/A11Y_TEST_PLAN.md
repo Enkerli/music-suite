@@ -1,4 +1,4 @@
-# Accessibility test plan — Enkerli Music Suite
+# Accessibility test plan — MTILT Suite
 
 > **Currency pass 2026-10-24.** Twirl added to the app table (twelve apps on
 > Pages now). It has had an automated pass, recorded in its own
@@ -45,7 +45,7 @@ toggle itself is part of the scope.
 
 ## 2. Where
 
-Live apps (GitHub Pages): `https://enkerli.github.io/music-suite/apps/<name>/`
+Live apps (GitHub Pages): `https://enkerli.github.io/mtilt-suite/apps/<name>/`
 
 | App (`<name>`) | What it is | Primary interactions |
 |---|---|---|
@@ -79,31 +79,32 @@ Notes for testers:
   assistive technology is exactly the kind of thing this plan exists to find
   out, and nobody has checked. Please test it early and report generously.
 
-## 3. Test lenses — the seven personas
+## 3. Test lenses — the six personas
 
-Full text in [personas.md](personas.md); use them as lenses, not scripts:
+Full text in [personas.md](personas.md); use them as lenses, not scripts.
+Access modes (keyboard only, screen reader, switch, low vision, one hand)
+are an axis on all six, not one persona's concern:
 
-1. **Wind-controller performer** — eyes-free, one hand, on stage: large
-   targets, glanceable state, no modal dialogs during play.
-2. **Grid-instrument learner** — spatial reasoning: faithful grid
-   geometry, label modes, left/right-hand parity.
-3. **Theory explorer / educator** — correctness and nomenclature:
-   synchronized representations, precise labels, **screen-reader-
-   meaningful structure** (this persona anchors the SR pass).
-4. **Producer in a DAW** — speed: keyboard shortcuts, batch operations,
-   never losing work.
-5. **Accessibility-first performer** — switch access, limited fine
-   motor, low vision, blindness: full keyboard operability, generous
-   targets, density modes, reduced motion, and screen-reader-voiceable
-   structure/labels/live regions. *The suite's collapsible-density
-   layout grammar exists chiefly for this persona.*
-6. **Curious newcomer** — by-ear, no theory vocabulary: an approachable
-   first screen, sound-first exploration, plain-language explanation
-   offered but never forced (no jargon walls, no "you're behind").
-7. **Systematic maker** — systematic thinker, often neurodivergent,
-   command-line comfortable: **visible state**, predictable and
-   reversible actions, **specific error messages** (what's wrong *and*
-   how to fix it), no color-only or implicit-state encoding.
+1. **Doodler** — no vocabulary, touch first: sound at first touch, nothing
+   to install or read first, no state that reads as a wrong note.
+2. **Ear player** — by ear, some vocabulary: plain words first with the
+   proper term on request, hear before read, undo everywhere, no jargon
+   walls and no "you're behind".
+3. **Session keeper** — hands busy, one screen for many people: readable
+   from across the room, no setup time, works without a network.
+4. **Facilitator** — correctness and nomenclature in front of a room:
+   synchronized representations, precise labels, keyboard control while
+   presenting, **screen-reader-meaningful structure** (this persona anchors
+   the SR pass).
+5. **Tinkerer** — speed and predictability: keyboard shortcuts, batch
+   operations, never losing work, **visible state**, reversible actions,
+   **specific error messages** (what's wrong *and* how to fix it).
+6. **Rig player** — eyes on the instrument, any input: large targets,
+   glanceable state, no modal dialogs during play, faithful grid geometry,
+   full keyboard and switch operability via a saved control-map, density
+   modes, reduced motion, screen-reader-voiceable labels and live regions.
+   *The suite's collapsible-density layout grammar exists chiefly for this
+   persona.*
 
 ## 4. What automation already covers (do not re-test by hand)
 
@@ -174,7 +175,7 @@ Stated plainly so effort goes where the risk is:
 
 ## 8. Reporting findings
 
-File as GitHub issues on `Enkerli/music-suite` (or, if issues are
+File as GitHub issues on `Enkerli/mtilt-suite` (or, if issues are
 impractical, a single Markdown report following the same fields), one
 finding per issue:
 

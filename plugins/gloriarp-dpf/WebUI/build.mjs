@@ -18,10 +18,10 @@ import { join, resolve } from "node:path";
 
 const here = import.meta.dirname;               // plugins/gloriarp-dpf/WebUI
 const pageDir = resolve(here, "../page");
-const monorepo = [process.env.MUSIC_SUITE, resolve(here, "../../..")]
+const monorepo = [process.env.MTILT_SUITE, process.env.MUSIC_SUITE, resolve(here, "../../..")]
   .filter(Boolean).map((p) => resolve(p)).find((p) => existsSync(join(p, "packages/learner/package.json")));
 if (!monorepo) {
-  console.error("build.mjs: cannot find music-suite (packages/learner). Set MUSIC_SUITE.");
+  console.error("build.mjs: cannot find the MTILT Suite checkout (packages/learner). Set MTILT_SUITE.");
   process.exit(1);
 }
 

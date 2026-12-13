@@ -65,7 +65,7 @@ protected:
                "host-synced MIDI, a channel per part, learns your taste.";
     }
     const char* getMaker() const override { return "Enkerli"; }
-    const char* getHomePage() const override { return "https://github.com/Enkerli/music-suite"; }
+    const char* getHomePage() const override { return "https://github.com/Enkerli/mtilt-suite"; }
     const char* getLicense() const override { return "MIT"; }
     uint32_t getVersion() const override { return d_version(0, 3, 0); }
 

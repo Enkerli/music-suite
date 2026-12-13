@@ -9,7 +9,7 @@
  * Messages, plugin → page:
  *   gloriarpSession { settings, ui, live, pending: [bar], clip }   once the page says uiReady
  *   gloriarpBars    { bars: [bar] }                                bars heard since
- *   transport      { playing, bar, bpm, beat, hearing, slot }     10 times a second
+ *   transport      { playing, bar, bpm, beat, hearing, slot, host, clock }   10 times a second
  *   gloriarpTaps   { taps: [{slot, q}] }                          taps since (Tap to play)
  *   gloriarpChordHeard { mask, bass }                              a chord on the chord channel no memorized chord matches (Follow at once)
  *   fileOpened     { name, b64 }                                  after enkerliOpenFile
@@ -21,7 +21,8 @@
  *   gloriarpUi {…}, gloriarpLive {mode, models, heard}, gloriarpLearned {upTo},
  *   gloriarpSetClip {notes, lengthQ}, enkerliSaveFile {name, b64}, enkerliOpenFile {patterns},
  *   gloriarpLibraryList, gloriarpLibrarySave {file, text}, gloriarpLibraryLoad {file},
- *   gloriarpTap {slot}, gloriarpTapsKept {count}, gloriarpChordMap {entries: [{mask, slot}]}
+ *   gloriarpTap {slot}, gloriarpTapsKept {count}, gloriarpChordMap {entries: [{mask, slot}]},
+ *   gloriarpRestartClock (its own clock back to bar 1)
  *
  * Tap to play: with tapping on, the page renders one loop per memorized
  * chord (ui.memory, up to eight), each over that chord alone with the same
@@ -87,6 +88,10 @@ export interface Settings {
   tapBase: number;
   /** Follow at once: a chord on the chord channel chooses its memorized chord at once, as a tap does. */
   steer: boolean;
+  /** Its own clock, where no host gives a transport (the Mac and iPad apps): 4/4 from bar 1; off holds its place. */
+  clock: boolean;
+  /** The clock's tempo, 20-400. */
+  clockBpm: number;
 }
 
 /**
@@ -172,7 +177,7 @@ export const ROUNDS = [1, 2, 4, 8];
 
 export const DEFAULT_SETTINGS: Settings = {
   listening: true, playing: false, patternChannel: 0, chordChannel: 16, thru: true,
-  tapping: false, tapChannel: 15, tapBase: 36, steer: false,
+  tapping: false, tapChannel: 15, tapBase: 36, steer: false, clock: false, clockBpm: 120,
 };
 export const DEFAULT_UI: UiState = {
   source: "learned", progression: "Dm7 | G7 | Cmaj7 | A7", follow: false, learnOver: "",
@@ -232,9 +237,16 @@ export class Controller {
   private chordBars: CapturedBar[] = [];
   private followed = "";
   private sinceTake = 0;
-  transport = { playing: false, bar: -1, bpm: 120, beat: -1, hearing: 0, slot: REST_SLOT };
+  /**
+   * host: a host gives a transport (false in the apps); clock: its own clock runs;
+   * beat: where the take is, in beats (-1: not playing); at: when this report came (ms, `clock`),
+   * so the playhead can glide between reports.
+   */
+  transport = { playing: false, bar: -1, bpm: 120, beat: -1, hearing: 0, slot: REST_SLOT, host: true, clock: false, at: 0 };
   /** The loop last made, as sent (or not) to the plugin. */
   private lastLoop: LoopClip | null = null;
+  /** The take's length in beats (quarters), for the playhead to wrap at; 0 with no take. */
+  get loopBeats(): number { return this.lastLoop?.lengthQ ?? 0; }
   /** Choices from taps, not yet kept in the library. */
   choices: Choice[] = [];
   /** The slider whose choice is last and may still be replaced (setSlider); null once a tap or a keep comes. */
@@ -252,6 +264,8 @@ export class Controller {
   libraryDir = "";
   /** Clock for new names (the tests set it). */
   now: () => Date = () => new Date();
+  /** Milliseconds, for when a transport report came (the tests set it). */
+  clock: () => number = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
   message = "";
   /** Called after anything the page should redraw. */
   onChange: () => void = () => {};
@@ -267,7 +281,7 @@ export class Controller {
     if (id === "gloriarpSession") this.restore(p);
     else if (id === "gloriarpBars") this.learnBars(p?.bars ?? []);
     else if (id === "transport") {
-      this.transport = { ...this.transport, ...p };
+      this.transport = { ...this.transport, ...p, at: this.clock() };
       if (this.transport.slot < REST_SLOT) this.used(this.transport.slot);
     }
     else if (id === "fileOpened") this.openFile(p?.name ?? "", p?.b64 ?? "");
@@ -385,6 +399,11 @@ export class Controller {
     this.saveLive();
     this.retake({ isNew: true });
     this.onChange();
+  }
+
+  /** Its own clock back to bar 1 (it holds its place when paused). */
+  restartClock(): void {
+    this.host.send("gloriarpRestartClock");
   }
 
   setSettings(patch: Partial<Settings>): void {

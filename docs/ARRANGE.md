@@ -114,15 +114,16 @@ you give it, and keep them in a file you own.
 
 Personas follow `docs/personas.md`:
 
-- **Wind-controller performer (1):** plays a line and hears a section. Later
-  this could happen live, in the Workspace or on the FM-1.
-- **Theory explorer / educator (3):** the trace explains each choice, so a
-  student can see why drop 2 was chosen over close position, and where a
-  diminished passing chord came from.
-- **Producer curating material (4):** MIDI out to a DAW, with one track per
-  horn and the trace alongside.
-- **Systematic maker (7):** deterministic, with test vectors and options
-  as plain data, so it can be scripted and ported.
+- **Rig player:** plays a line and hears a section. Later this could happen
+  live, in the Workspace or on the FM-1.
+- **Ear player:** brings a tune and hears it arranged several ways, keeping
+  the version they'd play again.
+- **Facilitator:** the trace explains each choice, so a student can see why
+  drop 2 was chosen over close position, and where a diminished passing
+  chord came from.
+- **Tinkerer:** MIDI out to a DAW, with one track per horn and the trace
+  alongside; deterministic, with test vectors and options as plain data, so
+  it can be scripted and ported.
 
 ## 4. The section
 
@@ -507,6 +508,16 @@ versions, a logistic update over features, a local JSON model):
 - syncopation and note density;
 - contour (arches, waves, climbs);
 - how much surprise (a note outside the chord-scale, a displaced motive).
+
+**Span marks (2026-12-13).** A pick is about a whole line, but a meh line
+can hold two good bars and a liked one a bar to cut. On the picked melody,
+Consort lets you name bars and say **Keep this bit** or **Not this bit**.
+The taste learns from that stretch against the rest of the same line
+(`learnSpan`: same chords and register, so what differs is what the stretch
+does), using only local features as rates: no form, cadence or high point.
+The mark is kept as a choice record with a `span` field
+(`fromSpanMark` in `@enkerli/learner`). How alike the generated lines are
+is measured in [MELODY_SAMENESS.md](MELODY_SAMENESS.md).
 
 **Where it lives:** `@enkerli/melody`, headless, beside `arrange`, with
 `msuite melody` writing MIDI. Its output is exactly the input the arranger

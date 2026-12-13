@@ -143,7 +143,7 @@ const footer = first("footer").text;
 // A page's body is its block's text, or, with `src=FILE.md`, a file in docs/ (so a page kept in the repo
 // for maintainers is the site's page too, with one copy to keep up). Relative links in such a file point at
 // other repo files, which the site serves only as raw text: they go to GitHub instead, which renders them.
-const REPO_DOCS = "https://github.com/Enkerli/music-suite/blob/main/docs/";
+const REPO_DOCS = "https://github.com/Enkerli/mtilt-suite/blob/main/docs/";
 const siteLinks = (md) =>
   md.replace(/\]\(([^)\s]+)\)/g, (m, href) =>
     /^(https?:|mailto:|#|doc\.html|assets\/)/.test(href) ? m : `](${new URL(href, REPO_DOCS).href})`);

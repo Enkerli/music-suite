@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { validateEnvelope } from "@enkerli/library";
 import {
-  checkChoice, emptyLog, fromLibraryItem, fromProgGenieRating, fromSlider, fromTap, fromVersionPick, versionOption,
+  checkChoice, emptyLog, fromLibraryItem, fromProgGenieRating, fromSlider, fromSpanMark, fromTap, fromVersionPick, versionOption,
   contextSimilarity, profile, stability, unwrapChoiceLog, wrapChoiceLog, type Choice,
 } from "./choice.js";
 
@@ -107,5 +107,22 @@ describe("choice record", () => {
     expect(versionOption("version 1")).toEqual({ id: "version 1" });
     const c = fromVersionPick("consort", "line", [o, versionOption("other", { planing: 0 })], o.id);
     expect(checkChoice(c)).toEqual([]);
+  });
+
+  it("a span mark keeps or cuts part of one option, with the rest's traits beside it", () => {
+    const span = { start: 3840, end: 7680, ticksPerBeat: 480, label: "bars 3–4" };
+    const keep = fromSpanMark("consort", "line", "melody A", span, true, { traits: { leaps: 0.5 }, rest: { leaps: 0.1, bad: Number.NaN }, at: at(1) });
+    expect(checkChoice(keep)).toEqual([]);
+    expect(keep.offered).toEqual([{ id: "melody A, bars 3–4", traits: { leaps: 0.5 } }]);
+    expect(keep.kept).toBe("melody A, bars 3–4");
+    expect(keep.signal).toBe("like");
+    expect(keep.span).toEqual({ of: "melody A", start: 3840, end: 7680, ticksPerBeat: 480, rest: { leaps: 0.1 } });
+    const cut = fromSpanMark("consort", "line", "melody A", span, false, { at: at(1) });
+    expect(cut.kept).toBeNull();
+    expect(cut.signal).toBe("cut");
+    expect(checkChoice(cut)).toEqual([]);
+    expect(profile([cut], "line", {}, { now: NOW })[0]!.score).toBeLessThan(0);
+    expect(checkChoice({ ...keep, span: { ...keep.span!, end: 100 } })).toContain("span must end after it starts");
+    expect(checkChoice({ ...keep, span: { ...keep.span!, of: "" } })).toContain("span needs the option it belongs to");
   });
 });

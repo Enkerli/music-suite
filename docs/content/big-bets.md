@@ -1,7 +1,7 @@
 # The big bets of December 2026: arranging, tuning, a warm room
 
 Written 2026-12-04. This page gathers three pieces of work started from
-[PLAN_2026-12.md](https://github.com/Enkerli/music-suite/blob/main/docs/PLAN_2026-12.md)'s big bets:
+[PLAN_2026-12.md](https://github.com/Enkerli/mtilt-suite/blob/main/docs/PLAN_2026-12.md)'s big bets:
 - **arranging**: one line in, a section out;
 - **adaptive intonation**: each chord a slice of one harmonic series;
 - **Cushion**: a warm room reverb for wind and voice sections.
@@ -33,7 +33,7 @@ They are built separately, though. Where they don't join yet, this page says so.
 
 ## 1. Arranging: one line in, a section out
 
-Spec: [ARRANGE.md](https://github.com/Enkerli/music-suite/blob/main/docs/ARRANGE.md). FM-1: mvane yard's
+Spec: [ARRANGE.md](https://github.com/Enkerli/mtilt-suite/blob/main/docs/ARRANGE.md). FM-1: mvane yard's
 [docs/ARRANGE.md](https://github.com/Enkerli/mvane-yard/blob/main/docs/ARRANGE.md).
 
 ### How it works
@@ -80,7 +80,7 @@ same kind of named costs.
 
 ### What you can tweak
 
-**On the [Consort page](https://enkerli.github.io/music-suite/apps/arranger/)** (`apps/arranger`, or the Consort
+**On the [Consort page](https://enkerli.github.io/mtilt-suite/apps/arranger/)** (`apps/arranger`, or the Consort
 plugin, which is the same page):
 
 | Step | Controls |
@@ -144,7 +144,7 @@ taste (**Learn from a tune**) without being copied.
 **B2. On the page: chords for your line.** Step 1, **Chords for a line (MIDI)**, in the contemporary or functional
 style: three chord versions to play with the line, each chord with its reasons (**Why these chords**). The one you
 pick becomes step 1, the line becomes the melody, and voicings follow. A melody written in step 2 can be
-re-harmonized the same way (**Suggest other chords for it**). [Chords for a Melody](https://github.com/Enkerli/music-suite/blob/main/docs/HARMONIZE.md) has the details.
+re-harmonized the same way (**Suggest other chords for it**). [Chords for a Melody](https://github.com/Enkerli/mtilt-suite/blob/main/docs/HARMONIZE.md) has the details.
 
 **C. In a DAW (the Consort plugin; built and run on Linux, not yet tried in a DAW).**
 1. Put the plugin on a MIDI track.
@@ -182,7 +182,7 @@ msuite chords --melody line.mid --explain                       # chords for a l
 - The live, note-by-note mode: the FM-1 plays back a whole phrase; it doesn't answer as you play.
 - A sound per part on the FM-1 (multitimbral).
 - Taste files between the page and the device.
-- Grid and tab views of each line. (MusicXML in and out is done: [four examples, and a comparison with Bach](https://github.com/Enkerli/music-suite/blob/main/docs/ARRANGING_EXAMPLES.md). Chords for a melody are done too, [checked by numbers only](https://github.com/Enkerli/music-suite/blob/main/docs/HARMONIZE.md).)
+- Grid and tab views of each line. (MusicXML in and out is done: [four examples, and a comparison with Bach](https://github.com/Enkerli/mtilt-suite/blob/main/docs/ARRANGING_EXAMPLES.md). Chords for a melody are done too, [checked by numbers only](https://github.com/Enkerli/mtilt-suite/blob/main/docs/HARMONIZE.md).)
 - For a choir, a note for each syllable (the inner voices now hold shared notes) and words; a bass that follows slash chords.
 - Counterpoint on the FM-1, and lines against a voiced section.
 
@@ -190,7 +190,7 @@ msuite chords --melody line.mid --explain                       # chords for a l
 
 ## 2. Tuning: each chord a slice of one harmonic series
 
-Spec: [INTONATION.md](https://github.com/Enkerli/music-suite/blob/main/docs/INTONATION.md) (the maintainer's brief and examples, the model, the API). FM-1: mvane yard's
+Spec: [INTONATION.md](https://github.com/Enkerli/mtilt-suite/blob/main/docs/INTONATION.md) (the maintainer's brief and examples, the model, the API). FM-1: mvane yard's
 [docs/INTONATION.md](https://github.com/Enkerli/mvane-yard/blob/main/docs/INTONATION.md).
 
 ### How it works

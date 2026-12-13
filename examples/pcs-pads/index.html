@@ -234,7 +234,7 @@ button { font: inherit; color: inherit; }
 .chips button[aria-pressed="true"], .btn[aria-pressed="true"] { background: var(--es-accent); color: var(--es-accent-fg); border-color: var(--es-accent); }
 .btn:disabled { opacity: 0.45; cursor: default; }
 @media (pointer: coarse) { .chips button, .btn { min-height: var(--es-touch-target, 44px); } }
-:focus-visible { outline: 2px solid var(--es-focus-ring, var(--es-accent)); outline-offset: 2px; }
+:focus-visible { outline: var(--es-focus-ring, 2px solid var(--es-accent)); outline-offset: 2px; }
 
 /* ── The instrument: eight pads around a centre ── */
 .device { position: relative; width: min(100%, 440px); aspect-ratio: 1; margin: var(--es-space-2) auto 0; }
@@ -279,7 +279,7 @@ button { font: inherit; color: inherit; }
 .node.cued circle { stroke: var(--es-fg); stroke-width: 0.9; stroke-dasharray: 1.4 0.9; }
 .node.root circle { stroke: var(--es-fg); stroke-width: 1.3; }
 .node:focus-visible { outline: none; }
-.node:focus-visible circle { stroke: var(--es-focus-ring, var(--es-fg)); stroke-width: 1.4; }
+.node:focus-visible circle { stroke: var(--es-accent, var(--es-fg)); stroke-width: 1.4; }
 
 .name { font-size: var(--es-text-lg); font-weight: 650; text-align: center; margin: var(--es-space-2) 0 0; }
 .next-line { text-align: center; font-size: var(--es-text-sm); display: flex; justify-content: center; align-items: center; gap: var(--es-space-2); flex-wrap: wrap; }

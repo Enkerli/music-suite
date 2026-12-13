@@ -1,15 +1,15 @@
-# music-suite
+# MTILT Suite
 
-Monorepo for the Enkerli music suite: a family of Public Domain tools for
+Monorepo for the MTILT Suite: a family of Public Domain tools for
 playing *with* music. It holds the shared packages, the source of every
 webapp, and the showcase site.
 
-**Use the tools:** <https://enkerli.github.io/music-suite/>. Every app runs
+**Use the tools:** <https://enkerli.github.io/mtilt-suite/>. Every app runs
 there, in a browser, with nothing to install.
 
 ## Apps
 
-Thirteen webapps, each at `https://enkerli.github.io/music-suite/apps/<slug>/`:
+Thirteen webapps, each at `https://enkerli.github.io/mtilt-suite/apps/<slug>/`:
 
 | App | Slug | What it's for |
 |---|---|---|
