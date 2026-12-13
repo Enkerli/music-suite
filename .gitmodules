@@ -1,3 +1,6 @@
 [submodule "plugins/consort-dpf/dpf"]
 	path = plugins/consort-dpf/dpf
 	url = https://github.com/DISTRHO/DPF
+[submodule "plugins/enkerli-dpf"]
+	path = plugins/enkerli-dpf
+	url = https://github.com/Enkerli/enkerli-dpf

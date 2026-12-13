@@ -10,9 +10,12 @@ all: patch dgl plugins gen
 
 # DPF at Twirl's pin, with the suite's DPF fixes (../enkerli-dpf/patches,
 # until they're upstream). GloriArp builds against this same DPF.
+# enkerli-dpf is a submodule too (Enkerli/enkerli-dpf, shared with Twirl):
+#   git submodule update --init plugins/enkerli-dpf
 ENKERLI_DPF = ../enkerli-dpf
 
 patch:
+	@[ -x $(ENKERLI_DPF)/patch-dpf.sh ] || git -C ../.. submodule update --init plugins/enkerli-dpf
 	@$(ENKERLI_DPF)/patch-dpf.sh dpf
 
 dgl: patch

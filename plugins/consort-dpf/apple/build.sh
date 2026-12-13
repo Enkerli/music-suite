@@ -24,6 +24,7 @@ done
 die() { echo "FAIL: $*" >&2; exit 1; }
 
 [ -f "$ROOT/dpf/distrho/DistrhoPluginMain.cpp" ] || git -C "$ROOT/../.." submodule update --init --recursive plugins/consort-dpf/dpf
+[ -f "$ROOT/../enkerli-dpf/apple/EnkerliDpf.cmake" ] || git -C "$ROOT/../.." submodule update --init plugins/enkerli-dpf
 
 if [ $IOS = 0 ]; then
   B="$ROOT/build-mac"; mkdir -p "$B"

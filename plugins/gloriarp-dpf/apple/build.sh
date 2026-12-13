@@ -29,6 +29,8 @@ die() { echo "FAIL: $*" >&2; exit 1; }
 [ "$(uname)" = Darwin ] || die "this builds for the Mac and the iPad; on Linux, run make in plugins/gloriarp-dpf"
 [ -f "$SUITE/plugins/consort-dpf/dpf/distrho/DistrhoPluginMain.cpp" ] \
   || git -C "$SUITE" submodule update --init --recursive plugins/consort-dpf/dpf
+[ -f "$SUITE/plugins/enkerli-dpf/apple/EnkerliDpf.cmake" ] \
+  || git -C "$SUITE" submodule update --init plugins/enkerli-dpf
 
 if [ $IOS = 0 ]; then
   B="$ROOT/build-mac"; mkdir -p "$B"

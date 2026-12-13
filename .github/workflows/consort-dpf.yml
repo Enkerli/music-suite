@@ -6,9 +6,9 @@
 name: consort-dpf
 on:
   push:
-    paths: [ "plugins/consort-dpf/**", "plugins/enkerli-dpf/**", ".github/workflows/consort-dpf.yml" ]
+    paths: [ "plugins/consort-dpf/**", "plugins/enkerli-dpf", ".github/workflows/consort-dpf.yml" ]
   pull_request:
-    paths: [ "plugins/consort-dpf/**", "plugins/enkerli-dpf/**", ".github/workflows/consort-dpf.yml" ]
+    paths: [ "plugins/consort-dpf/**", "plugins/enkerli-dpf", ".github/workflows/consort-dpf.yml" ]
   workflow_dispatch:
 
 jobs:

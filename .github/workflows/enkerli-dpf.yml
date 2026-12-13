@@ -1,4 +1,5 @@
-# enkerli-dpf (plugins/enkerli-dpf): the glue the DPF plugins share on Apple
+# enkerli-dpf (plugins/enkerli-dpf, a submodule: Enkerli/enkerli-dpf, which
+# Twirl shares): the glue the DPF plugins share on Apple
 # platforms, checked against a stand-in DPF (plain, ASan/UBSan) with GCC on
 # Linux and with Apple's clang on macOS, and each plugin's glue file compiled
 # against it. The plugins themselves are built by consort-dpf.yml,
@@ -6,10 +7,10 @@
 name: enkerli-dpf
 on:
   push:
-    paths: [ "plugins/enkerli-dpf/**", "plugins/consort-dpf/apple/**", "plugins/gloriarp-dpf/apple/**",
+    paths: [ "plugins/enkerli-dpf", "plugins/consort-dpf/apple/**", "plugins/gloriarp-dpf/apple/**",
              ".github/workflows/enkerli-dpf.yml" ]
   pull_request:
-    paths: [ "plugins/enkerli-dpf/**", "plugins/consort-dpf/apple/**", "plugins/gloriarp-dpf/apple/**",
+    paths: [ "plugins/enkerli-dpf", "plugins/consort-dpf/apple/**", "plugins/gloriarp-dpf/apple/**",
              ".github/workflows/enkerli-dpf.yml" ]
   workflow_dispatch:
 
@@ -21,5 +22,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: true
       - name: Glue tests
         run: make -C plugins/enkerli-dpf/tests
