@@ -10,12 +10,12 @@ Start from `take-player/play-kept-takes`, which holds the take format, the
 Take Player reader and the lab page. Alex's Terminal steps start you in a separate worktree
 (`../mtilt-suite-share-zip`) already on a new branch `take-player/share-zip`
 off it; check with `git status`. If you're in the main folder instead, make
-that branch yourself: Commit atomically and push the branch as you go. No
-PR or merge unless Alex asks.
+that branch yourself (second line below). Commit atomically and push the
+branch as you go. No PR or merge unless Alex asks.
 
 ```sh
 git fetch origin
-git switch -c take-player/share-zip origin/take-player/play-kept-takes
+git switch -c take-player/share-zip origin/take-player/play-kept-takes   # main folder only
 npm ci && npx vitest run docs/excerpts
 ```
 
