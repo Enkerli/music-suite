@@ -11,7 +11,8 @@
  *      instead of the one before, so 0 is one sample tiled, the way a style
  *      plays in MIDIcurator, and 1 is a new sample every bar.
  *   2. PLAY that source over the chords with GloriArp's pipeline (groove), as
- *      a replay does, with `variation` as its variety and pocket.
+ *      a replay does, with `variation` as its variety and the shaping
+ *      controls (shaping.ts): rhythm, pocket, gate and slides.
  *
  * Each round is the next pass: morpher(seed, pass, wander) keeps most of the
  * sampling decisions and re-rolls a `wander` fraction, so the loop drifts.
@@ -20,17 +21,18 @@ import { groove, samplePhrase, type AccompanimentPhrase, type HarmonicFrame, typ
 import { morpher } from "@enkerli/upi";
 import { barTicks } from "./cells.js";
 import type { LoopClip } from "./live.js";
-import type { ReplayResult } from "./replay.js";
-import type { Mode, Note } from "./types.js";
+import { pushNotes, type ReplayResult, type ShapedNote } from "./replay.js";
+import { shapingOptions, type Shaping } from "./shaping.js";
+import type { Mode } from "./types.js";
 
-export interface StyleTakeOptions {
+export interface StyleTakeOptions extends Shaping {
   /** Chords to play over, bar notation. */
   progression: string;
   /** Bars in the loop. Default: the progression's own length. */
   bars?: number;
   seed?: number;
   pass?: number;
-  /** 0..1, GloriArp's variety, with half as much pocket. */
+  /** 0..1, GloriArp's variety (and half as much pocket, unless `pocket` is given). */
   variation?: number;
   /** 0..1, how often a bar takes a fresh sample, and how much each round re-rolls. */
   wander?: number;
@@ -60,7 +62,7 @@ export function playStyle(style: StyleModel, opts: StyleTakeOptions, mode?: Mode
   const wander = clamp01(opts.wander ?? 0);
   const rounds = Math.max(1, Math.min(16, Math.round(opts.rounds ?? 1)));
 
-  const notes: Note[] = [];
+  const notes: ShapedNote[] = [];
   const notices = new Set<string>();
   let offset = 0, bars = 0;
   for (let r = 0; r < rounds; r++) {
@@ -73,21 +75,21 @@ export function playStyle(style: StyleModel, opts: StyleTakeOptions, mode?: Mode
       ...(opts.bars !== undefined ? { bars: opts.bars } : {}),
       seed, pass,
       ...(range ? { range } : {}),
-      variety: variation, pocket: variation / 2, morph: wander,
+      ...shapingOptions(variation, opts, variation / 2), morph: wander,
       traceLevel: "summary",
     });
+    pushNotes(notes, out, opts, offset);
     const totalTicks = out.frames[out.frames.length - 1]!.end;
-    for (const e of out.phrase.events) {
-      if (e.note === undefined || e.onset >= totalTicks) continue;
-      notes.push({ pitch: e.note, start: offset + e.onset, dur: Math.max(1, Math.min(e.duration, totalTicks - e.onset)), vel: e.velocity });
-    }
     out.notices.forEach((n) => notices.add(n));
     offset += totalTicks;
     bars += Math.max(1, Math.round(totalTicks / barTicks(tpb, meter)));
   }
   const loop: LoopClip = {
     lengthQ: bars * barQ,
-    notes: notes.map((n) => ({ start: n.start * q, len: Math.max(1 / 64, n.dur * q), pitch: n.pitch, vel: n.vel, ch })),
+    notes: notes.map((n) => ({
+      start: n.start * q, len: Math.max(1 / 64, n.dur * q), pitch: n.pitch, vel: n.vel, ch,
+      ...(n.glide !== undefined ? { glide: n.glide } : {}),
+    })),
   };
   return { loop, notes, bars, meter, ticksPerBeat: tpb, notices: [...notices] };
 }

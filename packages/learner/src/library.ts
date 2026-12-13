@@ -218,6 +218,11 @@ export interface LearnerTake {
   rounds?: number;
   variation?: number;
   wander?: number;
+  /** GloriArp's shaping, on a replay or a style take, when set (shaping.ts). */
+  pocket?: number;
+  rhythm?: string;
+  gate?: string;
+  slide?: number;
   /** The same notes as a standard MIDI file, base64, for apps that read SMF. */
   smf?: string;
 }
