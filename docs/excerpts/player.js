@@ -392,6 +392,67 @@
     });
     playhead(c, x(t), 0, h, th, big);
   }
+  // ── The grid view: the notes as they sound, lit on an isomorphic grid (each step across or up is
+  // always the same interval, so a chord or a run keeps its shape wherever it sits). Hex grids in rows,
+  // each odd row shifted half a cell right; a square grid in plain rows. right/upRight/up are semitones.
+  const GRIDS = {
+    harmonic: { name: "Hex, harmonic table", hex: true, right: 4, upRight: 7, cols: 9, about: "right a major third, up-right a fifth, up-left a minor third" },
+    wicki: { name: "Hex, Wicki-Hayden", hex: true, right: 2, upRight: 7, cols: 8, about: "right a whole tone, up-right a fifth, up-left a fourth" },
+    fourths: { name: "Square, in fourths", hex: false, right: 1, up: 5, cols: 12, about: "right a semitone, up a fourth" },
+  };
+  const gridPitch = (L, base, c, r) => L.hex ? base + L.right * c + (2 * L.upRight - L.right) * Math.floor(r / 2) + (r % 2 ? L.upRight : 0) : base + L.right * c + L.up * r;
+  /** The grid for a set of notes: the fewest rows (3 to 12) that hold every note, its lowest cell as close
+   *  below the lowest note as it can be. → { id, ...layout, rows, base, cells: [{ c, r, n }], outside: [notes] } */
+  function gridLayout(id, notes) {
+    const L = GRIDS[id] || GRIDS.harmonic, want = [...new Set(notes)].sort((a, b) => a - b);
+    const lo = want.length ? want[0] : 60;
+    const cellsOf = (base, rows) => { const out = []; for (let r = 0; r < rows; r++) for (let c = 0; c < L.cols; c++) out.push({ c, r, n: gridPitch(L, base, c, r) }); return out; };
+    let best = null;
+    for (let rows = 3; rows <= 12 && !(best && !best.outside.length); rows++) {
+      for (let base = lo; base >= lo - 24; base--) {
+        const cells = cellsOf(base, rows), has = new Set(cells.map((x) => x.n)), outside = want.filter((n) => !has.has(n));
+        if (!best || outside.length < best.outside.length) best = { ...L, id, rows, base, cells, outside };
+        if (!outside.length) break;
+      }
+    }
+    return best;
+  }
+  // Where each cell sits, and its size, in a w × h box (centred).
+  function gridGeometry(g, w, h) {
+    if (g.hex) {
+      const R = Math.min(w / (Math.sqrt(3) * (g.cols + 0.5)), h / (1.5 * g.rows + 0.5)), cw = Math.sqrt(3) * R;
+      const x0 = (w - cw * (g.cols + 0.5)) / 2 + cw / 2, y0 = (h + R * (1.5 * g.rows - 1.5)) / 2;   // the bottom row's centres
+      return { R, at: (c, r) => [x0 + c * cw + (r % 2 ? cw / 2 : 0), y0 - r * 1.5 * R] };
+    }
+    const side = Math.min(w / g.cols, h / g.rows), x0 = (w - side * g.cols) / 2 + side / 2, y0 = (h + side * g.rows) / 2 - side / 2;
+    return { R: side / 2, at: (c, r) => [x0 + c * side, y0 - r * side] };
+  }
+  function drawGrid(c, w, h, g, s, t, th, big = 1) {
+    c.fillStyle = th["vp-plot"]; c.fillRect(0, 0, w, h);
+    if (!g) return;
+    const { R, at: pos } = gridGeometry(g, w, h), midi = s.midi;
+    const now = midi ? sounding(midi, t, s.offset) : [], lit = new Map();
+    for (const p of now) { const m = Math.round(p.n.n + (at(p.n.bend, t - s.offset) || 0)); if (!lit.has(m)) lit.set(m, p); }
+    const shape = (x, y, k) => {
+      c.beginPath();
+      if (g.hex) for (let i = 0; i < 6; i++) { const a = Math.PI / 6 + (i * Math.PI) / 3; c[i ? "lineTo" : "moveTo"](x + k * Math.cos(a), y + k * Math.sin(a)); }
+      else c.rect(x - k * 0.92, y - k * 0.92, k * 1.84, k * 1.84);
+      c.closePath();
+    };
+    const fs = Math.max(8, Math.min(13 * big, R * 0.55));
+    c.textAlign = "center"; c.textBaseline = "middle";
+    for (const cell of g.cells) {
+      const [x, y] = pos(cell.c, cell.r), p = lit.get(cell.n);
+      shape(x, y, R * 0.94);
+      c.fillStyle = p ? th["vp-cell-now"] : th["vp-cell"]; c.globalAlpha = p || cell.n % 12 === 0 ? 1 : 0.7; c.fill(); c.globalAlpha = 1;
+      if (p && coloured(midi)) { c.beginPath(); c.arc(x, y, R * 0.42, 0, 2 * Math.PI); c.fillStyle = voiceColour(midi, p.n, th); c.fill(); }
+      if (s.labels && R > 9) {
+        c.font = `${p ? 700 : 400} ${fs}px system-ui, sans-serif`; c.fillStyle = p ? th.ink : th.muted;
+        c.fillText(cell.n % 12 === 0 ? pitch(cell.n) : NAMES[((cell.n % 12) + 12) % 12], x, y + (p && coloured(midi) ? R * 0.62 : 0));
+      }
+    }
+    c.textAlign = "start"; c.textBaseline = "alphabetic";
+  }
   /** The last mark at or before time t (the change that holds now), or null. */
   function lastMark(marks, t) {
     let found = null;
@@ -675,7 +736,17 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
     const nowChord = el("b", { class: "vp-now-chord" });
     nowRow.firstChild.insertBefore(nowChord, nowNotes);
     if (marksIn) nowRow.firstChild.append(nowDid);
-    const views = el("div", { class: "vp-views" }, screen, nowRow, partKey, spanCv, spanKey, chordLaneEl, marksLaneEl, roll, outLane, ...partLanes, inLane);
+    // The view menu: the lanes (the roll and the span) or a grid of the notes. Offered once the take has notes.
+    const remembered = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+    const remember = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+    const viewSel = el("select", { class: "vp-view-sel", "aria-label": "View" }, el("option", { value: "lanes", text: "Lanes" }), el("option", { value: "grid", text: "Grid" }));
+    const gridSel = el("select", { class: "vp-grid-sel", "aria-label": "Grid layout" }, ...Object.entries(GRIDS).map(([id, L]) => el("option", { value: id, text: L.name })));
+    const gridAbout = el("span", { class: "vp-hint vp-grid-about" });
+    const gridOpts = el("span", { class: "vp-grid-opts", hidden: true }, el("label", { class: "vp-check" }, "Layout ", gridSel), gridAbout);
+    const viewBar = el("div", { class: "vp-viewbar", hidden: true }, el("label", { class: "vp-check" }, "View ", viewSel), gridOpts);
+    const gridCv = el("canvas", { class: "vp-grid", role: "img", hidden: true });
+    let grid = null;
+    const views = el("div", { class: "vp-views" }, viewBar, screen, nowRow, partKey, spanCv, spanKey, gridCv, chordLaneEl, marksLaneEl, roll, outLane, ...partLanes, inLane);
 
     const play = el("button", { class: "vp-play", type: "button", disabled: true, text: "▶ Play" });
     const stop = el("button", { type: "button", disabled: true, text: "■ Stop" });
@@ -743,10 +814,11 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
     const now = () => audio.currentTime || 0;
     function paint() {
       s.labels = labels.checked;
-      const sp = fit(spanCv); drawSpan(sp.c, sp.w, sp.h, s, now(), th);
+      if (s.view === "grid") { const g = fit(gridCv); drawGrid(g.c, g.w, g.h, grid, s, now(), th); }
+      else { const sp = fit(spanCv); drawSpan(sp.c, sp.w, sp.h, s, now(), th); }
       if (s.lane?.spans.length) { const ch = fit(chordsCv); drawChords(ch.c, ch.w, ch.h, s, now(), th); }
       if (marksCv) { const mk = fit(marksCv); drawMarks(mk.c, mk.w, mk.h, markRows(), s.total, now(), th); }
-      const r = fit(roll); drawRoll(r.c, r.w, r.h, s, now(), th);
+      if (s.view !== "grid") { const r = fit(roll); drawRoll(r.c, r.w, r.h, s, now(), th); }
       const o = fit(outWave); drawWave(o.c, o.w, o.h, s.out, s.total, now(), th, clockPart >= 0 && s.base?.parts.length > 1 ? th[VOICES[clockPart % VOICES.length]] : th["vp-wave"]);
       for (const pa of partAudio) { const c = fit(pa.cv); drawWave(c.c, c.w, c.h, pa.wave, s.total, now(), th, th[VOICES[pa.i % VOICES.length]]); }
       if (!inLane.hidden) { const i = fit(inWave); drawWave(i.c, i.w, i.h, s.inp, s.total, now(), th, th["vp-wave-in"]); }
@@ -777,6 +849,27 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
     }
     const followers = () => [s.inp ? voice : null, screen, ...partAudio.map((p) => (p.el.src ? p.el : null))].filter(Boolean);
     const setTotal = () => { s.total = Math.max(1, Number.isFinite(audio.duration) ? audio.duration : 0, s.out?.duration || 0, s.midi ? (s.out && clockUrl0 ? s.midi.last : s.midi.duration) : 0); seek.max = s.total; redraw(); };
+
+    // The grid: laid out for every note of the take (all parts, so hiding one doesn't move the others).
+    function setGrid(id) {
+      if (!GRIDS[id]) id = "harmonic";
+      gridSel.value = id;
+      grid = s.base ? gridLayout(id, s.base.notes.map((n) => n.n)) : null;
+      gridAbout.textContent = GRIDS[id].about;
+      const out = grid?.outside.length ? ` ${grid.outside.length} of the take's notes fall outside it: ${grid.outside.map(pitch).join(", ")}.` : "";
+      gridCv.setAttribute("aria-label", `Grid of the notes as they sound: ${GRIDS[id].name}, ${GRIDS[id].about}; ${grid ? `${grid.rows} rows of ${grid.cols}` : "empty"}.${out}`);
+      redraw();
+    }
+    function setView(v) {
+      s.view = v === "grid" && grid ? "grid" : "lanes";
+      viewSel.value = s.view;
+      const g = s.view === "grid";
+      gridCv.hidden = gridOpts.hidden = !g;
+      roll.hidden = spanCv.hidden = spanKey.hidden = g;
+      redraw();
+    }
+    viewSel.onchange = () => { remember("vp-view", viewSel.value); setView(viewSel.value); };
+    gridSel.onchange = () => { remember("vp-grid", gridSel.value); setGrid(gridSel.value); };
 
     // The marks on the MIDI's time line: they follow its offset and tempo, as the notes do.
     let marksAt = null, marksKey = "";
@@ -927,6 +1020,11 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
         if (!named) { const seq = parsed.length > 1 ? parsed.map((p) => p.name).join(" + ") : nameOf(parsed[0].midi); if (seq) setTitle(seq); }
         fileBpm.textContent = `(the file says ${+s.base.bpm.toFixed(2)}${s.base.tempoChanges ? `, then ${s.base.tempoChanges} tempo change${s.base.tempoChanges > 1 ? "s" : ""}` : ""})`;
         setTiming(s.off, s.bpm || s.base.bpm);
+        if (s.base.notes.length) {   // a take with notes can show them on a grid
+          setGrid(data.grid || remembered("vp-grid") || "harmonic");
+          viewBar.hidden = false;
+          setView(data.view || remembered("vp-view") || "lanes");
+        }
         const clockUrl = data.audio || (clockPart >= 0 ? partsIn[clockPart].audio : null);
         const outBuf = clockUrl ? await fetchBuf(clockUrl) : await sketchOf(s.midi);
         s.outBuf = outBuf;
@@ -980,6 +1078,7 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
       // A video frame (1280×720 by default), light palette, drawn off-screen. Used by tools/player-kit/video.mjs.
       frame(t, W = 1280, H = 720) { const cv = document.createElement("canvas"); cv.width = W; cv.height = H; return drawFrame(cv, t); },
       ready: () => !!(s.midi && s.out && (!data.input || s.inp)),
+      setView: (v, layout) => { if (layout) setGrid(layout); setView(v); },
     };
 
     // One video frame on a canvas of any size (laid out for 16:9), in the light palette.
@@ -1089,6 +1188,6 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
       players.push(mount(root, JSON.parse(json.textContent)));
     }
   }
-  window.VanePlayer = { mount, parseMIDI, retime, merge, guessAlign, fitAlign, zip, pageOf, players };
+  window.VanePlayer = { mount, parseMIDI, retime, merge, guessAlign, fitAlign, zip, pageOf, players, gridLayout, GRIDS };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
 })();

@@ -188,3 +188,97 @@ describe("the player's marks lane", () => {
     expect(root.querySelector(".vp-now-did")).toBeNull();
   });
 });
+
+describe("the grid layouts", () => {
+  const cell = (g, c, r) => g.cells.find((x) => x.c === c && x.r === r).n;
+  it("keeps each step the same interval", () => {
+    const { gridLayout } = window.VanePlayer;
+    const h = gridLayout("harmonic", [60, 64, 67]);
+    expect(cell(h, 3, 0) - cell(h, 2, 0)).toBe(4);   // right: a major third
+    expect(cell(h, 2, 1) - cell(h, 2, 0)).toBe(7);   // up-right from an even row: a fifth
+    expect(cell(h, 1, 1) - cell(h, 2, 0)).toBe(3);   // up-left: a minor third
+    expect(cell(h, 3, 2) - cell(h, 2, 1)).toBe(7);   // up-right from an odd row: still a fifth
+    const w = gridLayout("wicki", [60, 62, 64]);
+    expect(cell(w, 1, 0) - cell(w, 0, 0)).toBe(2);
+    expect(cell(w, 0, 2) - cell(w, 0, 0)).toBe(12);  // two rows up: an octave
+    const q = gridLayout("fourths", [60, 61]);
+    expect(cell(q, 1, 0) - cell(q, 0, 0)).toBe(1);
+    expect(cell(q, 0, 1) - cell(q, 0, 0)).toBe(5);
+  });
+  it("holds every note of a take in as few rows as it can", () => {
+    const { gridLayout } = window.VanePlayer;
+    const notes = [36, 43, 48, 55, 60, 61, 64, 67, 70, 72, 79, 84];
+    for (const id of ["harmonic", "wicki", "fourths"]) {
+      const g = gridLayout(id, notes);
+      expect(g.outside, id).toEqual([]);
+      expect(g.rows, id).toBeLessThanOrEqual(12);
+      for (const n of notes) expect(g.cells.some((x) => x.n === n), `${id} ${n}`).toBe(true);
+      expect(g.base, id).toBeLessThanOrEqual(36);
+    }
+    expect(gridLayout("fourths", [60, 64]).rows).toBe(3);
+  });
+});
+
+describe("the player's grid view", () => {
+  let rect;
+  beforeAll(() => {
+    rect = HTMLCanvasElement.prototype.getBoundingClientRect;
+    HTMLCanvasElement.prototype.getBoundingClientRect = function () { return this.classList.contains("vp-grid") ? { width: 900, height: 300, left: 0, top: 0 } : rect.call(this); };
+  });
+  afterAll(() => { HTMLCanvasElement.prototype.getBoundingClientRect = rect; try { localStorage.clear(); } catch {} });
+  afterEach(() => { try { localStorage.clear(); } catch {} });
+  const mount = async (notes, data = {}) => {
+    files = { "take.mid": smf(notes) };
+    const root = document.createElement("div"); document.body.append(root);
+    const api = window.VanePlayer.mount(root, { midi: "take.mid", seconds: 4, ...data });
+    await vi.waitFor(() => { if (!api.state.base) throw Error("not loaded"); });
+    return { root, api };
+  };
+  const repaint = (root) => root.querySelector(".vp-seek").dispatchEvent(new Event("input"));
+
+  it("is offered for a take with notes, and shows the notes on hex cells instead of the roll", async () => {
+    const { root } = await mount([[0, 2, 60], [0, 2, 64], [0, 2, 67]]);
+    const bar = root.querySelector(".vp-viewbar"), sel = bar.querySelector(".vp-view-sel");
+    expect(bar.hidden).toBe(false);
+    expect([...sel.options].map((o) => o.textContent)).toEqual(["Lanes", "Grid"]);
+    expect(sel.value).toBe("lanes");
+    sel.value = "grid"; sel.dispatchEvent(new Event("change"));
+    const cv = root.querySelector("canvas.vp-grid"), roll = root.querySelector("canvas.vp-roll");
+    expect(cv.hidden).toBe(false);
+    expect(roll.hidden).toBe(true);
+    expect(root.querySelector(".vp-grid-opts").hidden).toBe(false);
+    expect(cv.getAttribute("aria-label")).toMatch(/^Grid of the notes as they sound: Hex, harmonic table, right a major third/);
+    drawn.clear(); repaint(root);
+    expect(textOn(cv)).toEqual(expect.arrayContaining(["C4", "E", "G"]));
+    expect(textOn(roll)).toEqual([]);
+  });
+
+  it("changes layout, and remembers the view and the layout", async () => {
+    const { root } = await mount([[0, 1, 60], [1, 1, 62]]);
+    const sel = root.querySelector(".vp-view-sel"), lay = root.querySelector(".vp-grid-sel");
+    sel.value = "grid"; sel.dispatchEvent(new Event("change"));
+    lay.value = "fourths"; lay.dispatchEvent(new Event("change"));
+    expect(root.querySelector(".vp-grid-about").textContent).toBe("right a semitone, up a fourth");
+    expect(root.querySelector("canvas.vp-grid").getAttribute("aria-label")).toContain("Square, in fourths");
+    document.body.replaceChildren();
+    const again = await mount([[0, 1, 60]]);
+    expect(again.root.querySelector(".vp-view-sel").value).toBe("grid");
+    expect(again.root.querySelector(".vp-grid-sel").value).toBe("fourths");
+    expect(again.root.querySelector("canvas.vp-roll").hidden).toBe(true);
+  });
+
+  it("goes back to the lanes", async () => {
+    const { root, api } = await mount([[0, 1, 60]], { view: "grid" });
+    expect(root.querySelector("canvas.vp-grid").hidden).toBe(false);
+    api.setView("lanes");
+    expect(root.querySelector("canvas.vp-grid").hidden).toBe(true);
+    expect(root.querySelector("canvas.vp-roll").hidden).toBe(false);
+    expect(root.querySelector("canvas.vp-span").hidden).toBe(false);
+  });
+
+  it("isn't offered when the take has no notes", async () => {
+    const { root } = await mount([]);
+    expect(root.querySelector(".vp-viewbar").hidden).toBe(true);
+    expect(root.querySelector("canvas.vp-grid").hidden).toBe(true);
+  });
+});
