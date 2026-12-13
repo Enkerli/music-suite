@@ -16,7 +16,8 @@
  *     (similarity inside each set of three, averaged).
  *
  * It also counts zig-zag turns (four moves that turn at every note) and how long runs in one
- * direction last, since a line that turns at every note was the clearest sameness.
+ * direction last, since a line that turns at every note was the clearest sameness, and how
+ * often a note is repeated straight away.
  *
  * For scale, the same measure over the first eight bars of Twirl's fifteen
  * public-domain tunes (apps/twirl/tunes), which come from many places and
@@ -92,9 +93,10 @@ const reference = sameness(tunes);
  *  (up, down, up, down or the reverse), the share of lines with at least one, and how many
  *  moves a run in one direction lasts on average. Repeated notes are skipped. */
 function motion(lines) {
-  let zig = 0, grams = 0, withZig = 0, runs = 0, moves = 0;
+  let zig = 0, grams = 0, withZig = 0, runs = 0, moves = 0, repeats = 0, gaps = 0;
   for (const l of lines) {
     const ps = l.notes.map((n) => n.pitch), dirs = [];
+    for (let i = 1; i < ps.length; i++, gaps++) if (ps[i] === ps[i - 1]) repeats++;
     for (let i = 1; i < ps.length; i++) { const d = Math.sign(ps[i] - ps[i - 1]); if (d) dirs.push(d); }
     let has = false;
     for (let i = 0; i + 3 < dirs.length; i++) {
@@ -105,7 +107,7 @@ function motion(lines) {
     for (let i = 0; i < dirs.length; i++) if (i === 0 || dirs[i] !== dirs[i - 1]) runs++;
     moves += dirs.length;
   }
-  return { zigzag: zig / Math.max(1, grams), linesWithZigzag: withZig / Math.max(1, lines.length), meanRun: moves / Math.max(1, runs) };
+  return { zigzag: zig / Math.max(1, grams), linesWithZigzag: withZig / Math.max(1, lines.length), meanRun: moves / Math.max(1, runs), repeated: repeats / Math.max(1, gaps) };
 }
 const acrossMotion = motion(everyRanked), tuneMotion = motion(tunes);
 
@@ -133,6 +135,7 @@ if (JSON_OUT) {
   row("zig-zag turns", pct(acrossMotion.zigzag), pct(tuneMotion.zigzag));
   row("lines with one", pct(acrossMotion.linesWithZigzag), pct(tuneMotion.linesWithZigzag));
   row("mean run", acrossMotion.meanRun.toFixed(2), tuneMotion.meanRun.toFixed(2));
+  row("repeated notes", pct(acrossMotion.repeated), pct(tuneMotion.repeated));
   console.log("\nBucket spread (0 = every line in one bucket, 1 = even) and the most common bucket:");
   for (const g of Object.keys(across.spread)) {
     const d = across.dominant[g], t = CHORD_FREE.includes(g) ? reference.dominant[g] : undefined;

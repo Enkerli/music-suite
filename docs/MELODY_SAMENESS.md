@@ -113,6 +113,34 @@ which is now the most common contour bucket. Next candidates: more than one
 cell per line, and cells that grow from the line's own habits rather than
 from one shared recipe.
 
+## A second idea, 2026-12-13
+
+Each line's idea used to fill a unit's first bar and then echo its own start
+in the second. Now a line also draws a second idea (a figure of its own, from
+a stream separate from the rest of the line) and a way to use it in each
+unit's second bar (`Development` in `generate.ts`):
+
+- **echo**: the old way, restating the start of the idea (20% of lines);
+- **answer**: the second figure, rhythm and contour (30%);
+- **invert**: the start of the idea, upside down (20%);
+- **retime**: the idea's contour on the second figure's rhythm (30%).
+
+A sentence's fragments become the first half of each idea, one after the
+other. Contrast sections keep their own echo, so the second idea belongs to
+the main one. At variety 0 every line echoes, as before.
+
+What the numbers show: very little moved (contour overlap 36% to 35%,
+zig-zag 14%, mean run 1.83), and the span spread slipped back a little (0.60
+to 0.49, middle in 84%). Measured inside each line, generated lines
+already repeated themselves *less* than the tunes do (rhythm patterns 51% vs
+75%, contour 33% vs 41%, interval patterns 11% vs 31%), so a single idea
+repeated was not what made lines alike across seeds. One gap that does show:
+the tunes repeat a note straight away about one move in five (19%), the
+generated lines one in twenty (5%), because the recipe never draws a zero
+step and the ranking penalises repeats. Repeated notes change the contour
+alphabet itself (up, down, same), so they are the next thing to try for the
+contour overlap.
+
 ## Caveats
 
 Fifteen tunes is a small reference, in mixed meters, and their first eight
