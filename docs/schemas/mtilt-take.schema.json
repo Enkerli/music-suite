@@ -57,7 +57,7 @@
         "track": { "type": "integer", "minimum": 0, "description": "Track of the MIDI file holding the lane." },
         "cc": { "type": "integer", "minimum": 0, "maximum": 127 },
         "file": { "type": "string", "description": "A file in the take folder (or in state/) holding the lane." },
-        "role": { "enum": ["main", "stem", "input"], "description": "For audio: main is the piece's sound and the take's clock." }
+        "role": { "enum": ["main", "stem", "input", "wet"], "description": "For audio: main is the piece's sound and the take's clock; wet is that sound after an effect (Cushion), input the dry sound the effect heard." }
       },
       "allOf": [
         { "if": { "properties": { "kind": { "enum": ["audio", "video", "gesture", "seed"] } } }, "then": { "required": ["file"] } }

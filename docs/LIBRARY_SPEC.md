@@ -365,3 +365,73 @@ browser. A web page can't write into `~/Music/MTILT` or the suite library
 folder, so it hands over a .zip with both parts: `Takes/…` goes in
 `~/Music/MTILT`, and `Library/items/<id>.json` in the suite library folder's
 `items/` (§ the table above).
+
+### 8.1 Another piece adds its sound to a take: the keep call (2026-12-13, draft v1)
+
+An effect hears a piece's sound after the piece has played it, so its sound
+belongs in the same take. When a piece keeps a take, it leaves a **keep
+call**; an effect that heard the same stretch answers by adding its own
+files to that take folder. Cushion is the first to answer, with its wet
+sound and the dry sound it heard. The pieces don't need to know about each
+other, and it works across processes, as when Bitwig runs each plugin in
+its own sandbox.
+
+**The shared clock.** Both sides time the take on the system's monotonic
+clock (`std::chrono::steady_clock`: `CLOCK_UPTIME_RAW` on macOS,
+`CLOCK_MONOTONIC` on Linux), in nanoseconds. Each side keeps marks that tie
+its own sample count to that clock, so it can turn the take's start and end
+into its own positions.
+
+**The call.** A file in the suite library folder's `calls/`, named
+`keep-<stamp>-<id8>.json`, written to a temporary name and then renamed, so
+no one reads half of it. Calls older than a day are removed.
+
+```jsonc
+{
+  "format": "mtilt-keep-call", "formatVersion": 1,
+  "id": "4f0c…",              // also in the keeping piece's answer as keepCall
+  "piece": "vane",            // who kept the take
+  "when": "2026-12-13T20:30:00Z",
+  "take": "/Users/…/Takes/Vane/2026-12-13 15-30-00 Phrase",   // the take folder (holds take.json)
+  "clock": "steady",
+  "start": 123456789000, "end": 131456789000                  // nanoseconds on that clock
+}
+```
+
+An answering piece reads a call only when its take folder holds `take.json`
+and `end` is after `start`, skips calls left before it started, and answers
+each call once.
+
+**The answer: an add-on, never a change to `take.json`.** The answering
+piece writes its sound into the take folder and lists it in
+`lanes/<piece>.json`. A second instance of the same piece uses
+`<piece>-2`, and so on; the names are reserved under a lock shared by every
+piece, so two instances never take the same one.
+
+```jsonc
+// lanes/cushion.json
+{
+  "format": "mtilt-take-lanes", "formatVersion": 1,
+  "piece": "cushion", "call": "4f0c…",
+  "lanes": [
+    { "id": "cushion-wet", "kind": "audio", "name": "Cushion", "file": "cushion-wet.wav", "role": "wet" },
+    { "id": "cushion-dry", "kind": "audio", "name": "Into Cushion", "file": "cushion-dry.wav", "role": "input" }
+  ],
+  "align": { "clock": "steady", "refine": "input" },   // the dry sound can be matched against the take's own to fine-tune
+  "tailSeconds": 4.2,     // how much ringing past the take's end the wet file holds
+  "lateSeconds": 0.0,     // when the effect's memory started after the take did
+  "state": { "preset": "Hall", "edited": false, "settings": { … } }
+}
+```
+
+File times start at the take's start, like every lane. A player reads
+`take.json` and then every `lanes/*.json`, adding their lanes; a take with
+no add-ons is read exactly as before.
+
+**What writes it today.** Vane's Keep leaves the call (`Source/Takes`, in
+the Vane repo, branch `cushion/keep-takes`). Cushion keeps the last two
+minutes of its dry and wet sound and answers within a few seconds, once
+the tail has rung out (at most 15 s). **What reads it:** nothing yet; the
+Take Player reading `lanes/` and switching between the dry and wet sound is
+the next step.
+
