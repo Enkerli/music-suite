@@ -102,6 +102,26 @@ export function saveLibrary(list) {
   } catch { /* private mode / quota — library stays in memory */ }
 }
 
+/**
+ * A saved progression as a suite library item, for the shared folder every
+ * plugin of the suite keeps its saves in (docs/LIBRARY_SPEC.md, SUITE_MAP §6),
+ * so GloriArp's Play over and Consort can pick it by name. The file name
+ * follows the suite's rule: the title as a slug, then the id's first eight
+ * letters and digits. Null when the entry can't make a valid item.
+ */
+export function suiteItemFor(entry) {
+  try {
+    const item = toEnvelope({ ...entry, kind: "document" });
+    if (!validateEnvelope(item).ok) return null;
+    const slug = String(item.title).normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "item";
+    const tag = String(item.id).replace(/[^A-Za-z0-9]/g, "").slice(0, 8);
+    return { file: `${slug}-${tag}.json`, text: JSON.stringify(item, null, 2) + "\n", title: item.title };
+  } catch {
+    return null;
+  }
+}
+
 /** A new id (crypto.randomUUID when available, else timestamp-based). */
 export function newId() {
   return globalThis.crypto?.randomUUID?.() ?? `p${Date.now()}-${Math.floor(Math.random() * 1e6)}`;

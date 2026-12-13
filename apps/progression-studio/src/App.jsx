@@ -4,7 +4,7 @@ import trigrams from "@enkerli/proggen/data/trigrams.json";
 import { BEATS_PER_BAR, chordCompletions, chordSlots, divideBar, generateLabels, generateSections, labelMass, nextChordSuggestions, realizeLabel, rhythmBeats, rhythmPlan, startLabel, voiceChord, voiceProgression, voicingSuggestions } from "@enkerli/proggen";
 import { chordStartBeats, exportProgression, voicingsToClip, progressionFromVoicings } from "./exportMidi.js";
 import { publishProgression } from "./suite-bus.js";
-import { loadLibrary, saveLibrary, newId } from "./library.js";
+import { loadLibrary, saveLibrary, newId, suiteItemFor } from "./library.js";
 import { progressionFromSMF } from "@enkerli/midi";
 import { createBridge } from "./juceBridge.js";
 import * as midiOut from "./webmidi-out.js";
@@ -675,8 +675,12 @@ export default function App() {
         receiveProfileText(new TextDecoder().decode(bytes));
       } catch { setProfileError("Couldn't read that file."); }
     });
+    // A save to the suite library folder, answered: say so only when it couldn't be kept.
+    const offSuite = bridge.on("suiteLibrarySaved", (d) => {
+      if (!d?.ok) setDocError(`Saved to your library, but couldn't keep it in the suite library (${d?.error ?? "no reason given"}).`);
+    });
     bridge.ready();
-    return () => { offTransport(); offRuntime(); offState(); offFile(); };
+    return () => { offTransport(); offRuntime(); offState(); offFile(); offSuite(); };
   }, []);
 
   // MIDI chord input (ChordID): the processor forwards played notes; we
@@ -1155,6 +1159,11 @@ export default function App() {
     };
     setLibrary((list) => [entry, ...list]);
     setDocMeta((m) => ({ ...m, title, source: "saved" }));
+    // In the plugin, the progression also goes to the suite library folder,
+    // as a new item, so other pieces can play over it (the shell answers
+    // suiteLibrarySaved; an older shell doesn't, and nothing is said).
+    const item = IN_PLUGIN ? suiteItemFor(entry) : null;
+    if (item) bridge.send("suiteLibrarySave", { file: item.file, text: item.text });
   }
 
   /** Keep a snapshot of the curation profile in the Library (kind: profile).

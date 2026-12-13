@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from "vitest";
 import { parseLeadsheet } from "@enkerli/theory";
-import { loadLibrary, newId, saveLibrary } from "./library.js";
+import { loadLibrary, newId, saveLibrary, suiteItemFor } from "./library.js";
 
 const KEY = "proggenie.library.v1";
 
@@ -81,6 +81,16 @@ describe("progression library store", () => {
   it("treats corrupted storage as empty (never throws)", () => {
     globalThis.localStorage.setItem(KEY, "{not json");
     expect(loadLibrary()).toEqual([]);
+  });
+
+  it("makes a suite library item from a saved progression, named as the suite names files", () => {
+    const item = suiteItemFor({ kind: "document", ...entry({ title: "Warm ballad, É take" }) });
+    expect(item.file).toBe("warm-ballad-e-take-33333333.json");
+    expect(item.file).toMatch(/^[A-Za-z0-9][A-Za-z0-9._-]*\.json$/);   // what the plugins accept
+    const o = JSON.parse(item.text);
+    expect(o).toMatchObject({ envelope: "enkerli-library-item", kind: "progression", app: "proggenie", title: "Warm ballad, É take" });
+    expect(o.payload.prog).toEqual(entry().prog);
+    expect(suiteItemFor({ kind: "document", ...entry({ id: "short" }) })).toBeNull();   // not a valid item: nothing to keep
   });
 
   it("mints unique ids", () => {
