@@ -7623,9 +7623,10 @@ const KEEP_WORKLET = `class TwirlKeep extends AudioWorkletProcessor {
   }
 }
 registerProcessor("twirl-keep", TwirlKeep);`;
-let keepRing = null;
+let keepRing = null, keepRingWhy = "";                        // why it isn't running, if it isn't
 async function startKeepRing() {
-  if (IN_HOST || keepRing !== null || !ctx.audioWorklet || typeof AudioWorkletNode === "undefined") return;
+  if (IN_HOST || keepRing !== null) return;
+  if (!ctx.audioWorklet || typeof AudioWorkletNode === "undefined") { keepRingWhy = "no audio worklet"; return; }
   keepRing = false;                                             // starting (and, if it can't, not trying again)
   try {
     const url = URL.createObjectURL(new Blob([KEEP_WORKLET], { type: "text/javascript" }));
@@ -7640,7 +7641,7 @@ async function startKeepRing() {
       const i = ++id; asks.set(i, ok); node.port.postMessage({ id: i, from, to });
       setTimeout(() => { if (asks.delete(i)) ok(null); }, 3000);
     }) };
-  } catch (_) { keepRing = false; }
+  } catch (e) { keepRing = false; keepRingWhy = String(e && e.message || e); }
 }
 function startKeep(from) {
   if (keepTimer) return;

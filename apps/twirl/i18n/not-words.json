@@ -98,5 +98,6 @@
  "Twirl take: {title}",
  "Library/items/{id}.json",
  "~/Music/MTILT/Takes/Twirl/{folderName}",
- "Twirl {folderName}.zip"
+ "Twirl {folderName}.zip",
+ "no audio worklet"
 ]

@@ -209,7 +209,11 @@ describe.skipIf(!browser)("Twirl · Keep: takes that reach back, without ● Rec
     return { ...t.kept, secs: t.secs, name: t.zipName, files, wav: !!t.wav, flows: loadFlows().length };
   });
   /** What Keep's memory holds now (for a failure's message). */
-  const memo = (page) => page.evaluate(() => JSON.stringify(keepMem && { now: nowBeat(), oldest: keepMem.base.b, last: keepMem.lastChange, frames: keepMem.frames.length, notes: keepMem.notes.length }));
+  const memo = (page) => page.evaluate(async () => {
+    const g = keepRing ? await keepRing.ask(nowAudio() - 2, nowAudio()) : null;
+    return JSON.stringify(keepMem && { now: nowBeat(), oldest: keepMem.base.b, last: keepMem.lastChange, frames: keepMem.frames.length, notes: keepMem.notes.length,
+      sound: ctx.state, ring: keepRing ? "on" : String(keepRing), why: keepRingWhy, got: g && g.data.length, peak: g && g.data.reduce((p, x) => Math.max(p, Math.abs(x)), 0) });
+  });
 
   it("before any sound there's nothing to keep, and K doesn't start the sound", async () => {
     const { page, context, errors } = await openTwirl(browser);
@@ -231,7 +235,7 @@ describe.skipIf(!browser)("Twirl · Keep: takes that reach back, without ● Rec
     expect(r.to % 4, m).toBe(0);                                                          // a take from loops is whole bars
     expect(JSON.parse(m).last, m).toBeNull();                                          // loops changing on their own aren't your change
     expect(r.lanes).toContain("flow");
-    expect(r.lanes).toContain("out");
+    expect(r.lanes, m).toContain("out");
     expect(r.lanes.filter((l) => ["pluck", "bell", "blip", "drums"].includes(l)).length).toBeGreaterThan(0);
     expect(r.wav).toBe(true);
     expect(r.flows).toBe(1);                                                           // and it's in Takes
