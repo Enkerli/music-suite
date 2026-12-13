@@ -572,7 +572,7 @@ export function FeelLayer({ settings, edit, midi, inPlugin, bpm, onBpm, singer, 
                   onChange={(e) => { const x = Number(e.target.value); if (Number.isFinite(x)) set((q) => { q.bendRange = Math.max(1, Math.min(96, Math.round(x))); }); }} />
               </label>
             </div>
-            <p className="ar-note">Sent {inPlugin ? "to the host" : "to the chosen output"}: pitch bend (vibrato, scoops), CC74 and channel pressure on each part's channel, or on each note's in MPE{settings.pad ? "; the chords on channel 16" : ""}.</p>
+            <p className="ar-note">Sent {inPlugin ? "to the host" : "to the chosen output"}: pitch bend (vibrato, scoops), CC74 and channel pressure on each part's channel, or on each note's in MPE{settings.pad ? `; the chords on channel ${settings.chordChannel === 1 ? 1 : 16}` : ""}.</p>
             </fieldset>
           )}
           {readings}
@@ -607,6 +607,12 @@ export function FeelLayer({ settings, edit, midi, inPlugin, bpm, onBpm, singer, 
           <input className="es-control es-num" type="number" min="40" max="260" value={bpm} onChange={(e) => onBpm(Number(e.target.value) || 120)} />
         </label>
         <label className="ar-check"><input type="checkbox" checked={settings.pad} onChange={(e) => { const x = e.target.checked; edit((s) => { s.pad = x; }); }} /> Chords heard under it</label>
+        <label className="ar-field ar-narrow" title="The suite's chord channel, where the chords under it go out over MIDI, for GloriArp, Twirl or an arpeggiator: 16, or 1 (which the first part also uses, and MPE keeps for itself)"><span>Chord channel</span>
+          <select className="es-control" value={settings.chordChannel === 1 ? 1 : 16} disabled={!settings.pad} onChange={(e) => { const x = Number(e.target.value) === 1 ? 1 : 16; edit((s) => { s.chordChannel = x; }); }}>
+            <option value={16}>16</option>
+            <option value={1}>1</option>
+          </select>
+        </label>
       </div>
       {singer && (
         <div className="ar-row" role="group" aria-label="The singer's take">

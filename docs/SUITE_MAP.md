@@ -122,7 +122,7 @@ then the instrument.**
   by channel on two tracks, as Consort's README suggests.
 
 **Consort** is a track of its own: a part per channel (1 to 5), chords on
-16. Its chords can feed Learner the same way ProgGenie's do (Consort on
+16 (or 1: *Chord channel*, beside *Chords heard under it*). Its chords can feed Learner the same way ProgGenie's do (Consort on
 the track, Learner after it with *Follow the chord channel*).
 
 **Serpe** is a source, like ProgGenie: put it first, and Learner in drum
