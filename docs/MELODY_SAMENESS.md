@@ -71,6 +71,48 @@ habit, the starting register and the target span per line, and stop the
 ranking from always preferring the middle bucket. Rerun this report after
 each change; the contour and span rows should move toward the tunes'.
 
+## Habits per line, 2026-12-13
+
+Each line now draws habits of its own (`lineHabits` in `generate.ts`, from a
+stream separate from the rest of the line): how often it keeps going in the
+same direction after a step, how often it fills a real leap, how much it moves
+by step, and a register window (narrow, middle or the whole range) with its
+own starting point and contrast point. `variety` (0 to 1, default 1) scales
+how far the habits stray from the old recipe; at 0 the generator writes
+exactly the lines it wrote before (a test holds it to that).
+
+Along with that:
+
+- only a leap of a fourth or more asks to be filled; a third keeps going like
+  a step, so arpeggios and scale runs carry on;
+- a line that meets the edge of its window turns and stays turned, instead of
+  bouncing off the edge note by note;
+- the default penalties on the span, share of steps and syncopation buckets
+  are lighter, since a heavy default pulled every line to the middle. A taste
+  that cares learns its own weights.
+
+The report also counts zig-zag turns (four moves that turn at every note, as
+a share of all runs of four moves), the share of lines with at least one, and
+how many moves a run in one direction lasts.
+
+|                  | before | after | tunes |
+|------------------|-------:|------:|------:|
+| zig-zag turns    | 21% | 14% | 10% |
+| lines with one   | 89% | 83% | 60% |
+| mean run         | 1.58 | 1.80 | 2.27 |
+| contour overlap  | 37% | 36% | 19% |
+| span bucket      | middle 96% (0.15) | middle 77% (0.60) | middle 60% (0.84) |
+| steps bucket     | some 91% (0.32) | some 78% (0.48) | some 80% (0.46) |
+| syncopation      | some 90% (0.33) | some 83% (0.50) | some 73% (0.53) |
+| contour bucket   | rising 46% (0.76) | flat 41% (0.85) | arch 33% (0.93) |
+
+Range and turning moved toward the tunes; overall contour overlap barely
+moved, because every line still repeats one short cell, so its few contour
+patterns come back throughout. Lines in a narrow window often read as flat,
+which is now the most common contour bucket. Next candidates: more than one
+cell per line, and cells that grow from the line's own habits rather than
+from one shared recipe.
+
 ## Caveats
 
 Fifteen tunes is a small reference, in mixed meters, and their first eight
