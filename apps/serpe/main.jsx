@@ -1545,6 +1545,16 @@ function SerpeApp() {
 
       // control rail — MIDI routing moved to the cluster's chip (slot 2)
       h('div', { className: 'serpe-rail' },
+        // Tap it in — play a rhythm in instead of typing it (tap-panel.js).
+        // First in the rail: it is a way IN to a pattern, like the generators,
+        // and the front door for musickers who would rather not type notation.
+        h(Section, { title: 'Tap it in', open: true },
+          h(TapPanel, { group, tapFeel, setTapFeel, inPlugin: !cfg.web,
+            onUse: ({ upi, bpm }) => {
+              loadPattern(upi);
+              if (bpm != null && !synced) { setTempo(bpm); LS.set('tempo', bpm); if (juceAvailable()) sendBPM(bpm); }
+            } })),
+
         // Generators
         h(Section, { title: 'Generators', open: true },
           h(Field, { label: 'Type' },
@@ -1627,14 +1637,6 @@ function SerpeApp() {
           h('div', { className: 'indisp' }, steps.map((on, i) =>
             h('div', { key: i, className: 'b' + (on ? ' on' : ''), style: { height: (10 + weights[i] * 46) + 'px' }, title: `step ${i} · weight ${weights[i].toFixed(2)}` }))),
           steps.length <= 16 && h('div', { className: 'indisp-x' }, steps.map((_, i) => h('span', { key: i }, i)))),
-
-        // Tap it in — play a rhythm in instead of typing it (tap-panel.js).
-        h(Section, { title: 'Tap it in', open: true },
-          h(TapPanel, { group, tapFeel, setTapFeel, inPlugin: !cfg.web,
-            onUse: ({ upi, bpm }) => {
-              loadPattern(upi);
-              if (bpm != null && !synced) { setTempo(bpm); LS.set('tempo', bpm); if (juceAvailable()) sendBPM(bpm); }
-            } })),
 
         // Durations — makes the long/short reading playable (dynamicDurations).
         !poly && h(Section, { title: 'Feel (push/pull & durations)' },
