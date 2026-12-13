@@ -236,7 +236,7 @@ Design commitments:
   Launchpad map, laptop-keyboard set) is content with identity, provenance,
   and facets under [LIBRARY_SPEC.md](LIBRARY_SPEC.md) — a new `kind`. This
   is what lets a performer *save and recall* their control surface, and it
-  is where the accessibility-first persona's switch/key layout lives as a
+  is where a rig player's switch/key layout lives as a
   first-class, shareable object.
 - **The binding layer is shared, framework-agnostic** — shipped as
   **`@enkerli/control`** (stateless `resolveEvent` + a live
@@ -290,8 +290,8 @@ Design commitments:
   `updateBinding`, immutable). Verified under happy-dom (edit → keystroke →
   bus → app). This is *user-editable* bindings, no fixed map — the Serpe/Vane
   default keymaps remain, but a user can now build their own layout here.
-- **[OPEN]** remaining: chords/long-press/switch-hold modeling for the
-  accessibility persona (needs input *state*, which the stateless resolver
+- **[OPEN]** remaining: chords/long-press/switch-hold modeling for
+  switch and one-hand rigs (needs input *state*, which the stateless resolver
   doesn't track); MPE-vs-CC precedence; MIDI-CC capture in the editor (keys
   only today); saving a control-map as a library item (the `kind` is specced,
   the editor persists to layout for now); **Vane UI-knob reflection** of an
@@ -388,7 +388,7 @@ Marked **[OPEN]** above, gathered for the crafting pass:
 4. `param` batching shape (single vs. array vs. both).
 5. **Mostly resolved** by `@enkerli/control`: CC-normalization curves
    (linear/log/toggle, 7/14-bit, step quantization, manifest-scale default)
-   are shipped. Still open: the accessibility persona's stateful inputs
+   are shipped. Still open: switch and one-hand rigs' stateful inputs
    (hold/switch/chord) and MPE-vs-CC precedence.
 6. Headless param-stream timing. **Static snapshot shipped** (`render
    --stream`, §5); the *time-varying* automation-track form (schedule across

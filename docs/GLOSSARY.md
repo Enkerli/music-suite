@@ -43,7 +43,7 @@ The controlled list is `APPS` in `@enkerli/library` — the one authority for
 naming a sender/target in the protocol.
 
 - **Vane** — flagship wind-controller instrument (JUCE 8 plugin; a WASM voice
-  powers the browser standalone). Persona 1's tool.
+  powers the browser standalone). The rig player's tool.
 - **Serpe** — rhythm engine and pattern explorer; home of the **UPI**
   notation language. (Repo: `rhythm_pattern_explorer`.)
 - **DrawnQurve** — gesture/automation source; draw or record curves
@@ -188,9 +188,10 @@ Authority: [CONTROL_PLANE.md](CONTROL_PLANE.md); code in
   **CLAP** are the headless-capable Linux/desktop paths (MODEP, headless
   Ardour, `clap-validator`).
 - **MODEP / Patchbox OS / Ubuntu Studio** — the headless Linux targets.
-- **Persona** — a named design target the suite builds for; **seven** in
-  [personas.md](personas.md) (reconciled 2026-07-15 — the earlier five plus
-  the curious newcomer and the systematic maker).
+- **Persona** — a named design target the suite builds for; **six** in
+  [personas.md](personas.md) since 2026-12-13 (doodler, ear player, session
+  keeper, facilitator, tinkerer, rig player), replacing the seven of
+  2026-07-15.
 
 ## Twirl's words, in English and French (PLAN phase 2b)
 

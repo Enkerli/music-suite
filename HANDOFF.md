@@ -173,9 +173,8 @@ material:
   WCAG-AA contrast contracts over the token themes — run after any token
   change.
 - **Design commitments:** `packages/ui/DESIGN.md` (a11y/personas/
-  localization/theming checklist), `docs/personas.md` (seven personas
-  since the 2026-07-15 reconciliation, including an accessibility-first
-  performer), `packages/ui/HANDOFF.md`
+  localization/theming checklist), `docs/personas.md` (six suite-wide
+  personas since 2026-12-13, with access modes as an axis on all six), `packages/ui/HANDOFF.md`
   (component-level notes).
 - **Component semantics:** the shared components (pcs-ring, pitch-grid,
   piano-roll, section, range-slider, leadsheet-editor) are keyboard-

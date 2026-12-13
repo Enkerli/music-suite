@@ -114,15 +114,16 @@ you give it, and keep them in a file you own.
 
 Personas follow `docs/personas.md`:
 
-- **Wind-controller performer (1):** plays a line and hears a section. Later
-  this could happen live, in the Workspace or on the FM-1.
-- **Theory explorer / educator (3):** the trace explains each choice, so a
-  student can see why drop 2 was chosen over close position, and where a
-  diminished passing chord came from.
-- **Producer curating material (4):** MIDI out to a DAW, with one track per
-  horn and the trace alongside.
-- **Systematic maker (7):** deterministic, with test vectors and options
-  as plain data, so it can be scripted and ported.
+- **Rig player:** plays a line and hears a section. Later this could happen
+  live, in the Workspace or on the FM-1.
+- **Ear player:** brings a tune and hears it arranged several ways, keeping
+  the version they'd play again.
+- **Facilitator:** the trace explains each choice, so a student can see why
+  drop 2 was chosen over close position, and where a diminished passing
+  chord came from.
+- **Tinkerer:** MIDI out to a DAW, with one track per horn and the trace
+  alongside; deterministic, with test vectors and options as plain data, so
+  it can be scripted and ported.
 
 ## 4. The section
 
