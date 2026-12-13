@@ -134,7 +134,7 @@ function laneSummary(lanes) {
 /**
  * Where a take's files are (Vane's or an mtilt-take's), among the takes folders the musicker opened: the
  * folder whose name is the take's. `folders` maps a folder name to the names of the files in it. Returns
- * the file names to load, or null when the folder isn't there (or, for Vane, holds no MIDI). An
+ * the file names to load (an mtilt-take's gesture lane too, its flow.json), or null when the folder isn't there (or, for Vane, holds no MIDI). An
  * mtilt-take may have no MIDI (a take of sound alone): then `midi` is null and the folder was found.
  */
 export function takeFiles(take, folders) {
@@ -145,7 +145,8 @@ export function takeFiles(take, folders) {
     const audio = take.lanes.filter((l) => l.kind === "audio" && has(l.file));
     const main = audio.find((l) => l.role === "main") || audio.find((l) => l.role !== "input");
     const video = take.lanes.find((l) => l.kind === "video" && has(l.file));
-    return { midi: has(take.midiFile) ? take.midiFile : null, audio: main ? main.file : null, screen: video ? video.file : null };
+    const gesture = take.lanes.find((l) => l.kind === "gesture" && has(l.file));
+    return { midi: has(take.midiFile) ? take.midiFile : null, audio: main ? main.file : null, screen: video ? video.file : null, gesture: gesture ? gesture.file : null };
   }
   if (!has("take.mid")) return null;
   return { midi: "take.mid", audio: has("take.wav") ? "take.wav" : null };
@@ -158,3 +159,70 @@ export function smfBytes(b64) {
   if (String.fromCharCode(...out.slice(0, 4)) !== "MThd") throw new Error("its MIDI file is unreadable");
   return out;
 }
+
+/**
+ * A take's gesture lane, read for the player: what changed on the sheet and when (a Twirl playflow,
+ * flow.json: { v: 1, st, beats, fr: [{ b, st?, add?, del?, pose?, you? }] }). Frames Twirl marked `you`
+ * are what the musicker did; the others are the loops changing on their own (bumping, trading, swelling,
+ * fading). A flow with no such marks (an older take) is one row, "what changed". The sheet as it stood
+ * when the take began (the frames at beat 0 that aren't yours) is no change at all.
+ * Returns { rows: [{ name, short, marks: [{ t, text }] }], summary } with t in seconds, or null.
+ */
+export function flowMarks(flow) {
+  if (!flow || typeof flow !== "object" || !Array.isArray(flow.fr)) return null;
+  const frames = flow.fr.filter((f) => f && typeof f === "object" && Number.isFinite(f.b)).sort((a, b) => a.b - b.b);
+  // Beats to seconds, through the tempo changes the flow holds.
+  let bpm = num(flow.st && flow.st.bpm) || 120, atB = 0, atT = 0;
+  const secsAt = (b) => atT + (b - atB) * 60 / bpm;
+  const attributed = frames.some((f) => f.you);
+  const known = new Set(), poses = new Map(), you = [], own = [];
+  for (const f of frames) {
+    const t = secsAt(f.b);
+    const start = f.b === 0 && !f.you;
+    const said = new Map(), say = (verb, n = 1) => said.set(verb, (said.get(verb) || 0) + n);
+    for (const a of Array.isArray(f.add) ? f.add : []) {
+      if (!Array.isArray(a)) continue;
+      if (!start) say(known.has(a[0]) ? "reshaped" : "drew");
+      known.add(a[0]);
+    }
+    for (const [uid, p] of Array.isArray(f.pose) ? f.pose.filter(Array.isArray) : []) {
+      const was = poses.get(uid);
+      poses.set(uid, p);
+      if (start || !was || !Array.isArray(p)) continue;
+      const moved = (i) => Math.abs(num(p[i]) - num(was[i])) > 1e-4;
+      if (moved(0) || moved(1)) say("moved");
+      if (moved(2)) say("turned");
+      if (moved(3)) say("resized");
+      if (moved(4)) say(num(p[4]) ? "muted" : "unmuted");
+      if (moved(5)) say("changed the level of");
+      if (moved(6) || moved(7)) say("retimed");
+    }
+    for (const uid of Array.isArray(f.del) ? f.del : []) { say("erased"); known.delete(uid); poses.delete(uid); }
+    const st = f.st && typeof f.st === "object" ? f.st : null;
+    const settings = st ? Object.keys(st).map((k) => (k === "bpm" ? `tempo ${Math.round(num(st.bpm))}` : SETTING_NAMES[k] || k)) : [];
+    if (st && num(st.bpm)) { atT = t; atB = f.b; bpm = num(st.bpm); }
+    const text = [...[...said].map(([verb, n]) => `${verb} ${n === 1 ? "a loop" : `${n} loops`}`), ...(settings.length ? [`changed ${settings.join(", ")}`] : [])].join(", ");
+    if (!text) continue;
+    (f.you || !attributed ? you : own).push({ t: Math.round(t * 1000) / 1000, text });
+  }
+  if (!you.length && !own.length) return null;
+  const rows = attributed
+    ? [{ name: "What you did", short: "you", marks: you }, { name: "The loops on their own", short: "loops", marks: own }]
+    : [{ name: "What changed", short: "changes", marks: you }];
+  const count = (n, what) => `${n} ${what}${n === 1 ? "" : "s"}`;
+  const summary = attributed
+    ? `${you.length ? count(you.length, "change") + " by you" : "nothing by you"}; ${own.length ? count(own.length, "change") + " by the loops on their own" : "the loops kept still"}`
+    : count(you.length, "change");
+  return { rows: rows.filter((r) => r.marks.length || r.short === "you"), summary };
+}
+
+/** Twirl's settings by their names in its controls, where the key isn't plain enough. */
+const SETTING_NAMES = {
+  volume: "the volume", root: "the key", tuning: "the tuning", range: "the range", spread: "the spread", div: "the grid",
+  grid: "the grid", pen: "the pen", lock: "Lock", loop: "Loop", morph: "Morph", revoice: "Revoice", walk: "Walk",
+  drone: "the drone", droneVol: "the drone's level", droneVoicing: "the drone's voicing", droneSpace: "the drone's space",
+  pack: "the sounds", density: "the density", swing: "the swing", warmth: "the warmth", air: "Air", accent: "the accents",
+  arc: "the arc", meet: "Meet", dice: "Surprise", vary: "Vary", evolve: "Evolve", walkWay: "the walk", walkPace: "the walk's pace",
+  walkChords: "the walk's chords", groups: "the groups", ground: "the ground", groundKind: "the ground", groundSeed: "the ground",
+  groundPaint: "the ground's paint",
+};

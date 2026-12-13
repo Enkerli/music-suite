@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { folderNameOf, takeEntry, takesFrom, searchTakes, describeTake, takeFiles, smfBytes, pieceName } from "./take-library.mjs";
+import { folderNameOf, takeEntry, takesFrom, searchTakes, describeTake, takeFiles, smfBytes, pieceName, flowMarks } from "./take-library.mjs";
 
 // The item Vane's Keep writes (Vane, Source/Takes/SuiteLibrary.h), as it came out of the plugin's code.
 const vane = (over = {}) => JSON.stringify({
@@ -110,10 +110,60 @@ describe("the Take Player reads the suite library", () => {
       { id: "in", kind: "audio", file: "input.wav", role: "input" }, { id: "out", kind: "audio", file: "out.wav", role: "main" },
       { id: "screen", kind: "video", file: "screen.mp4" }, { id: "n", kind: "notes", track: 1 }] };
     const folders = new Map([["2026-12-13 18-30-00 Two rings", ["take.json", "take.mid", "input.wav", "out.wav", "screen.mp4"]]]);
-    expect(takeFiles(t, folders)).toEqual({ midi: "take.mid", audio: "out.wav", screen: "screen.mp4" });
+    expect(takeFiles(t, folders)).toEqual({ midi: "take.mid", audio: "out.wav", screen: "screen.mp4", gesture: null });
     // a take of sound alone: found, with no MIDI; files the manifest names but the folder lacks are left out
     folders.set("2026-12-13 18-30-00 Two rings", ["take.json", "input.wav"]);
-    expect(takeFiles(t, folders)).toEqual({ midi: null, audio: null, screen: null });
+    expect(takeFiles(t, folders)).toEqual({ midi: null, audio: null, screen: null, gesture: null });
     expect(takeFiles({ ...t, folderName: "elsewhere" }, folders)).toBeNull();
+  });
+});
+
+describe("a take's gesture lane (Twirl's flow.json)", () => {
+  // The sheet at the start (two loops), then: you draw a loop, the loops bump, you change the tempo, a loop
+  // fades away on its own, you move and mute a loop.
+  const pose = (tx, muted = 0) => [tx, 0, 0, 1, muted, 1, 0, 1];
+  const flow = { v: 1, st: { bpm: 120 }, beats: 16, fr: [
+    { b: 0, add: [["a", "A", 0], ["b", "B", 0]] }, { b: 0, pose: [["a", pose(0)], ["b", pose(0.1)]] },
+    { b: 2, add: [["c", "C", 1.5]], you: 1 },
+    { b: 3, pose: [["a", pose(0.05)], ["b", pose(0.12)]] },
+    { b: 4, st: { bpm: 60 }, you: 1 },
+    { b: 6, del: ["b"] },
+    { b: 8, pose: [["a", pose(0.2, 1)]], you: 1 },
+  ] };
+
+  it("splits what you did from what the loops did on their own, in seconds through tempo changes", () => {
+    const m = flowMarks(flow);
+    expect(m.rows.map((r) => r.short)).toEqual(["you", "loops"]);
+    expect(m.rows[0].marks).toEqual([
+      { t: 1, text: "drew a loop" },
+      { t: 2, text: "changed tempo 60" },
+      { t: 6, text: "moved a loop, muted a loop" },     // beat 8 at 60 BPM, after 4 beats at 120: 2 + 4 s
+    ]);
+    expect(m.rows[1].marks).toEqual([{ t: 1.5, text: "moved 2 loops" }, { t: 4, text: "erased a loop" }]);
+    expect(m.summary).toBe("3 changes by you; 2 changes by the loops on their own");
+  });
+
+  it("leaves out the sheet as it stood when the take began", () => {
+    const m = flowMarks({ v: 1, st: { bpm: 90 }, beats: 8, fr: flow.fr.slice(0, 2).concat([{ b: 1, add: [["c", "C", 0.5]], you: 1 }]) });
+    expect(m.rows).toEqual([{ name: "What you did", short: "you", marks: [{ t: 0.667, text: "drew a loop" }] }]);
+    expect(flowMarks({ v: 1, st: {}, beats: 4, fr: flow.fr.slice(0, 2) })).toBeNull();
+  });
+
+  it("is one row when the flow doesn't say who changed what (an older take)", () => {
+    const m = flowMarks({ ...flow, fr: flow.fr.map(({ you, ...f }) => f) });
+    expect(m.rows.map((r) => r.short)).toEqual(["changes"]);
+    expect(m.rows[0].marks.map((x) => x.text)).toEqual(["drew a loop", "moved 2 loops", "changed tempo 60", "erased a loop", "moved a loop, muted a loop"]);
+    expect(m.summary).toBe("5 changes");
+  });
+
+  it("reads nothing from what isn't a flow", () => {
+    for (const x of [null, "flow", {}, { fr: "no" }]) expect(flowMarks(x)).toBeNull();
+  });
+
+  it("finds an mtilt-take's gesture lane in its folder", () => {
+    const sample = readFileSync(fileURLToPath(new URL("./samples/Library/items/twirl-two-rings.json", import.meta.url)), "utf8");
+    const t = { ...takeEntry("t.json", sample), lanes: [{ id: "flow", kind: "gesture", file: "flow.json" }, { id: "p", kind: "notes", track: 1 }] };
+    const folders = new Map([["2026-12-13 18-30-00 Two rings", ["take.json", "take.mid", "flow.json"]]]);
+    expect(takeFiles(t, folders)).toEqual({ midi: "take.mid", audio: null, screen: null, gesture: "flow.json" });
   });
 });
