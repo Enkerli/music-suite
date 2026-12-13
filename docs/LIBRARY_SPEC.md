@@ -434,7 +434,10 @@ no add-ons is read exactly as before.
 **What writes it today.** Vane's Keep leaves the call (`Source/Takes`, in
 the Vane repo, branch `cushion/keep-takes`). Cushion keeps the last two
 minutes of its dry and wet sound and answers within a few seconds, once
-the tail has rung out (at most 15 s). **What reads it:** nothing yet; the
-Take Player reading `lanes/` and switching between the dry and wet sound is
-the next step.
+the tail has rung out (at most 15 s). **What reads it:** the Take Player
+(lab.html, branch `take-player/play-kept-takes`) reads every `lanes/*.json`
+of a take, gives each sound a lane where it begins in the take, and plays
+one sound at a time: a Hear choice beside each lane switches between the
+take's own sound, Cushion's wet sound and the dry sound it heard, from the
+same moment. The wet sound's tail plays past the take's end.
 

@@ -1,0 +1,14 @@
+{
+  "format": "mtilt-take-lanes",
+  "formatVersion": 1,
+  "piece": "cushion",
+  "call": "sample",
+  "lanes": [
+    { "id": "cushion-wet", "kind": "audio", "name": "Cushion (wet)", "file": "cushion-wet.wav", "role": "wet", "start": 0, "seconds": 10.5 },
+    { "id": "cushion-dry", "kind": "audio", "name": "Cushion input (dry)", "file": "cushion-dry.wav", "role": "input", "start": 0, "seconds": 8 }
+  ],
+  "align": { "clock": "steady", "refine": "input" },
+  "tailSeconds": 2.5,
+  "lateSeconds": 0,
+  "state": { "preset": "Sample", "edited": false }
+}
