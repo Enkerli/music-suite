@@ -377,9 +377,10 @@ select.es-control {
 .upi-chip.on { border-color: var(--es-accent); color: var(--es-fg); }
 .tap-feel-toggle { display: block; font-size: 12px; margin-top: 8px; }
 
-/* Tap it in: taps on Serpe's playing loop, in their own lane */
-.loop-lane { position: relative; height: 22px; border-radius: 4px; background: var(--es-bg-raised); overflow: hidden; }
-.loop-cell { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--es-border, rgba(127,127,127,.25)); box-sizing: border-box; }
-.loop-cell:first-child { border-left-color: transparent; }
-.loop-cell.on { background: var(--es-accent, #4a7); opacity: .35; }
-.loop-tap { position: absolute; top: 3px; bottom: 3px; width: 2px; margin-left: -1px; background: var(--es-fg, currentColor); border-radius: 1px; }
+/* Tap it in: taps on Serpe's playing loop, as a lane on top of the others */
+.tap-lane-viz { margin-bottom: 8px; }
+.tap-lane { border-top: none; }
+.tap-rec { color: var(--es-dim-pressure, #d33); font-size: 10px; }
+.tap-lane-cells { position: relative; }
+.tap-lane .poly-cell.on { opacity: .55; }
+.loop-tap { position: absolute; top: 3px; height: 18px; width: 2px; margin-left: -1px; background: var(--es-ink, currentColor); border-radius: 1px; pointer-events: none; }
