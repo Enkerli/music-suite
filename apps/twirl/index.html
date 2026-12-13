@@ -5883,14 +5883,14 @@ function initFolder() {
 }
 
 function serialize() {
+  return { v: 3, at: Date.now(), settings: settingsData(), loops: loops.map(loopData) };
+}
+/** The sheet's settings as plain data; `traces` false leaves the ground's traces out (they come back from their loops). */
+function settingsData(traces = true) {
   const { bpm, volume, grid, tuning, root, range, spread, div, pen, lock, loop, morph, revoice, walk, drone, pack, density, swing, droneVol, droneVoicing, droneSpace, warmth, air, accent, arc, meet, dice, vary, evolve, walkWay, walkPace, walkChords, groups, ground, groundKind, groundSeed } = state;
-  const groundPaintSaved = marksOut(groundPaint), groundTraceSaved = marksOut(groundTrace);
-  return {
-    v: 3, at: Date.now(),
-    settings: { bpm, volume, grid, tuning, root, range, spread, div, pen, lock, loop, morph, revoice, walk, drone, pack, density, swing, droneVol, droneVoicing, droneSpace, warmth, air, accent, arc, meet, dice, vary, evolve, walkWay, walkPace, ...(walkChords ? { walkChords } : {}), groups: structuredClone(groups), ground, groundKind, groundSeed,
-      ...(groundPaintSaved ? { groundPaint: groundPaintSaved } : {}), ...(groundTraceSaved ? { groundTrace: groundTraceSaved } : {}) },
-    loops: loops.map(loopData),
-  };
+  const groundPaintSaved = marksOut(groundPaint), groundTraceSaved = traces ? marksOut(groundTrace) : null;
+  return { bpm, volume, grid, tuning, root, range, spread, div, pen, lock, loop, morph, revoice, walk, drone, pack, density, swing, droneVol, droneVoicing, droneSpace, warmth, air, accent, arc, meet, dice, vary, evolve, walkWay, walkPace, ...(walkChords ? { walkChords } : {}), groups: structuredClone(groups), ground, groundKind, groundSeed,
+    ...(groundPaintSaved ? { groundPaint: groundPaintSaved } : {}), ...(groundTraceSaved ? { groundTrace: groundTraceSaved } : {}) };
 }
 /** One loop as plain data (what scenes, toys, duplicates and playflows store). */
 function loopData(lp) {
@@ -7054,7 +7054,7 @@ function shapeKey(lp) {
 /** A loop for a flow: its own placement, without Morph's wandering. */
 const flowLoop = (lp) => packScene({ settings: {}, loops: [{ ...loopData(lp), tx: r4(lp.tx), ty: r4(lp.ty), rot: r4(lp.rot) }] }).l[0];
 
-const flowSettings = () => { const st = serialize().settings; delete st.groundTrace; return st; };   // traces come back from their loops
+const flowSettings = () => settingsData(false);   // traces come back from their loops (and every loop isn't serialized four times a second)
 function flowStart() {
   const st = flowSettings();
   flowRec = { b0: nowBeat(), at: Date.now(), st0: st, st: JSON.stringify(st), frames: [], shapes: new Map(), poses: new Map() };
