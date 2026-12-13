@@ -142,7 +142,7 @@ A library on disk is: `library-index.json` (array of envelopes with
   offered, what was kept and how the keep was shown. Format
   `enkerli-choice-log`, from `@enkerli/learner`'s `choice.ts`; the feed
   for the small local model, see SMALL_LOCAL_MODEL.md. Kept locally:
-  `NOASSERTION`, `localOnly: true`)
+  `NOASSERTION`, `localOnly: true`. Who writes them today is in §7)
 - `app`: `proggenie` · `midicurator` · `serpe` · `vane` · `drawnqurve` ·
   `pitchfold` · `exquisite-fingerings` · `pickpcs` · `chord-dictionary` ·
   `drums` · `rnd-companion` · `learner` · `consort` · `gloriarp` ·
@@ -202,6 +202,7 @@ A library on disk is: `library-index.json` (array of envelopes with
 | manifold controller profiles | repo: YAML per controller, `schema_version: 0.2`, `meta.slug/category/status` | capability database | `kind: controller-profile`; slug = the authority key other items reference | YAML stays canonical in its repo; envelopes reference, not copy |
 | Corpus-derived tables | monorepo `packages/proggen/src/data/transitions.json`, `…/trigrams.json` (+ private `regenerated/`) | derived statistics | `kind: derived-table`; provenance chain: Bunks corpus + Impro-Visor imaginary book (attribute both), extractor version | provenance currently in prose (REGENERATION.md) — envelope makes it structured |
 | Learner models, GloriArp styles and takes | the suite library folder (one envelope file per item, `items/`), written by the GloriArp plugin (formerly Learner) on every save | `enkerli.learner` model (cells, transitions, step statistics); GloriArp `StyleModel`; `learner-take` (notes, SMF, chords, seed) | models and styles `kind: style-model`, takes `kind: clip`; inline payloads; `title` = the name given in the plugin; facets `mode`/`role`, `bars`, `meter`, `chords`, `model`, `localOnly` | first writer of the shared folder; Learner also reads GloriArp styles from it (its style source); MIDIcurator reads the folder too (Suite library panel: styles and models to its GloriArp list, takes to its clips; plugin over the bridge, `suiteLibraryList`/`suiteLibraryLoad`, or a folder picked in a desktop browser through a folder input, since Chromium's showDirectoryPicker refuses ~/Library and %APPDATA%) |
+| Consort's picks | the suite library folder, one `choice-log` item per pick (the plugin, through `enkerliLibrarySave`); in a browser, `localStorage` `consort.choices`, carried by the Keep menu's zip as one item (`choices/consort-picks.choice-log.json`) | `enkerli-choice-log`: what was offered (every version, its features as traits), what was kept, the context (the tune as `idea`, key, metre, texture and harmony language as tags) | `kind: choice-log`, `app: consort`, title "Consort melody pick, *tune*" | written beside Consort's own tastes, which stay in `localStorage` and are not replaced; only first picks from two or more versions are recorded, the same picks the tastes learn from (2026-12-13) |
 | SMF interchange files | user-chosen locations; `MCURATOR:v1 PROG` text-meta | format-0 SMF carrying a `Progression` | already self-carrying; an envelope with `payloadRef` describes exported copies in a library | none |
 
 ## 6. What implementation looks like (staged MVP)
@@ -228,6 +229,43 @@ a value whose envelope would be invalid is stored bare. Where the entries live
 is still each app's concern. First user: MIDIcurator (BridgeDB in the plugin,
 EnvelopeClipStore over IndexedDB in the browser, which keeps the old
 `MidiCurator` database complete as a mirror so the pilot can be turned off).
+
+## 7. Who writes the library, and the one message for it (2026-12-13)
+
+A page in a plugin can't reach the folder itself, so it asks its shell. The
+suite's name for that is **`enkerliLibrarySave`** `{ file, text }`: the page
+picks a plain file name (`itemFileName`: the title's slug and the start of the
+id) and writes the envelope; the shell writes a new file in `items/` and
+answers **`enkerliLibrarySaved`** `{ file, ok, error? }`. It never replaces a
+file, and refuses a name that could leave `items/`. The C++ is one header,
+`plugins/consort-dpf/core/SuiteLibrary.hpp`, which GloriArp and Consort
+share. GloriArp's older `gloriarpLibrarySave` is the same thing under its own
+name, kept so saved pages and tests stay valid. A new piece uses
+`enkerliLibrarySave`.
+
+| Piece | What it writes | Into | Since |
+|---|---|---|---|
+| GloriArp | models and styles (`style-model`), takes (`clip`, `learner-take`), choice logs: taps, and Variation and Wander set by hand, when you press Keep these choices | the folder | 2026-12 (sliders 2026-12-13) |
+| Consort | a choice log per pick: chords (`progression`), melody and counterlines (`line`), arrangement (`voicing`) | the folder (plugin); this device (browser) | 2026-12-13 |
+| Vane | takes | its own `SuiteLibrary.h` | 2026-12 |
+| ProgGenie (Progression Studio) | Tap to play's choice logs, progressions, patches, curation profiles | its web library only (`proggenie.library.v1`), not the folder | |
+| MIDIcurator | clips, with harmonic facets | its own library; reads the folder, doesn't write it | |
+
+What the others need next, smallest first:
+
+1. **ProgGenie's likes and cuts** (the Emphasize and De-emphasize buttons)
+   as choices, through `fromProgGenieTransition` and `fromProgGenieRating`,
+   which exist in `choice.ts` and are not called yet.
+2. **ProgGenie writes the folder**: its plugin shell answers
+   `enkerliLibrarySave` (JUCE, so it needs its own copy of `SuiteLibrary.hpp`'s
+   rules, or the shared C++ reader and writer LANDSCAPE §8.2 item 3 proposes),
+   and Tap to play's logs and saved progressions go there as well as to its web library.
+3. **MIDIcurator writes the folder** (SUITE_MAP §6, item 1): its clips, and its
+   pass dispositions as `saved` and `like`/`cut` choices.
+4. **Consort's taste resets and harmonize's taste updates** as choice records,
+   if they turn out to say something the picks don't.
+5. **The iPad**: until the App Group exists, each app and its AUv3 keep separate
+   folders, so a choice made in the AUv3 isn't seen by the standalone.
 
 Non-goals, permanently: cloud sync, accounts, telemetry, DRM, and any
 "store." A library is the musician's own material, described well.

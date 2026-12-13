@@ -426,8 +426,8 @@ shape needs from the rest of the project.
 
 | Need | Why | State today |
 |---|---|---|
-| **Every piece writes the choice record** | It is the model's only training signal: what was offered, what was kept, in what context | Drafted in `choice.ts` with adapters for ProgGenie, Consort, Tap to play, sliders and library saves; only Tap to play writes it |
-| **Every piece writes the library** | The model learns from takes, styles, progressions and choice logs together | GloriArp and Vane write; MIDIcurator, ProgGenie and Consort don't yet (§7.4) |
+| **Every piece writes the choice record** | It is the model's only training signal: what was offered, what was kept, in what context | Drafted in `choice.ts` with adapters for ProgGenie, Consort, Tap to play, sliders and library saves. Since 12-13 GloriArp writes taps and its two sliders, and Consort every pick, to the shared folder; ProgGenie keeps Tap to play's logs in its own web library (LIBRARY_SPEC §7) |
+| **Every piece writes the library** | The model learns from takes, styles, progressions and choice logs together | GloriArp and Vane write; Consort writes its picks (12-13); MIDIcurator and ProgGenie don't yet (§7.4, LIBRARY_SPEC §7) |
 | **One library on each device** | A model can't learn from a folder it can't see | macOS, Linux and Windows share one folder; on the iPad each app and its AUv3 are separate |
 | **Engines that run headless** | Learning should continue with the window closed, on a Pi, in a CLI | Consort's engine runs in QuickJS inside its plugin; GloriArp's learning still runs in its page |
 | **The same engine everywhere** | A model trained against the TypeScript engine must meet the same engine in the plugin and on the FM-1 | True for TS and QuickJS; the C ports on the FM-1 and the Swift theory are held to shared vectors |

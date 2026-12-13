@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <new>
 #include <set>
 #include <string>
@@ -385,6 +386,39 @@ static void testMessages()
     CHECK(wire("enkerli {\"id\":\"consortWaitForHost\",\"payload\":{\"on\":true}}") && std::string(p.auditionState()) == "waiting", "consortWaitForHost");
     CHECK(wire("enkerli {\"id\":\"consortFreeRun\",\"payload\":{\"on\":true,\"bpm\":100}}"), "consortFreeRun");
     CHECK(wire("enkerli {\"id\":\"consortRecord\",\"payload\":{\"on\":true}}"), "consortRecord");
+
+    {
+        // enkerliLibrarySave: the page's choice logs, into the suite library folder
+        // (SuiteLibrary.hpp, shared with GloriArp). A new file each time, never over one.
+        namespace fs = std::filesystem;
+        const fs::path dir = fs::temp_directory_path() / ("consort-lib-test-" + std::to_string((long) std::rand()));
+        fs::remove_all(dir);
+        setenv("ENKERLI_LIBRARY_DIR", dir.string().c_str(), 1);
+        const std::string item = R"({"envelope":"enkerli-library-item","envelopeVersion":1,"id":"c0ffee12-x","kind":"choice-log",)"
+                                 R"("format":"enkerli-choice-log","formatVersion":1,"title":"Consort: melody","app":"consort"})";
+        Json save = Json::object();
+        save.set("file", Json::string("consort-melody-c0ffee12.json"));
+        save.set("text", Json::string(item));
+        const auto send = [&](const Json& payload) {
+            Json m = Json::object();
+            m.set("id", Json::string("enkerliLibrarySave"));
+            m.set("payload", payload);
+            return wire("enkerli " + m.dump());
+        };
+        CHECK(send(save), "enkerliLibrarySave is handled");
+        CHECK(shell.last("enkerliLibrarySaved") && Json::parse(*shell.last("enkerliLibrarySaved")).flag("ok", false), "  ...answers ok");
+        std::string text, error;
+        CHECK(enkerli::suitelib::readItem("consort-melody-c0ffee12.json", text, error) && text == item, "  ...the file holds the envelope as sent");
+        save.set("text", Json::string("{}"));
+        send(save);
+        CHECK(! Json::parse(*shell.last("enkerliLibrarySaved")).flag("ok", true), "  ...the same name again is refused");
+        CHECK(enkerli::suitelib::readItem("consort-melody-c0ffee12.json", text, error) && text == item, "  ...and the first is untouched");
+        save.set("file", Json::string("../escape.json"));
+        send(save);
+        CHECK(! Json::parse(*shell.last("enkerliLibrarySaved")).flag("ok", true) && ! fs::exists(dir / "escape.json"), "  ...a name that leaves items/ is refused");
+        fs::remove_all(dir);
+        unsetenv("ENKERLI_LIBRARY_DIR");
+    }
 
     CHECK(! wire("enkerli {\"id\":\"nonsense\",\"payload\":{}}"), "an unknown id is refused");
     CHECK(! wire("enkerli {broken"), "broken JSON is refused");

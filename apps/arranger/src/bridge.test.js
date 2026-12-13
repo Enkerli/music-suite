@@ -104,9 +104,16 @@ describe("bridge contract", () => {
     expect(checkMessage("toPage", "consortCapture", { events: [{ beat: 0.25, note: 64, velocity: 0, on: false }] })).toEqual([]);
   });
 
+  it("checks the suite library save and its answer", () => {
+    expect(checkMessage("toShell", "enkerliLibrarySave", { file: "consort-melody-pick-ab12cd34.json", text: "{}" })).toEqual([]);
+    expect(checkMessage("toShell", "enkerliLibrarySave", { file: "../out.json", text: "{}" })).toHaveLength(1);
+    expect(checkMessage("toShell", "enkerliLibrarySave", { file: "x.txt", text: "{}" })).toHaveLength(1);
+    expect(checkMessage("toPage", "enkerliLibrarySaved", { file: "a.json", ok: false, error: "full" })).toEqual([]);
+  });
+
   it("every message the app sends is in the contract", async () => {
     const { readFileSync } = await import("node:fs");
-    const src = ["App.jsx", "bridge.js"].map((f) => readFileSync(new URL(`./${f}`, import.meta.url), "utf8")).join("\n");
+    const src = ["App.jsx", "bridge.js", "choices.js"].map((f) => readFileSync(new URL(`./${f}`, import.meta.url), "utf8")).join("\n");
     const sent = new Set([...src.matchAll(/send\("([A-Za-z]+)"/g)].map((m) => m[1]));
     expect(sent.size).toBeGreaterThan(5);
     for (const id of sent) expect(PAGE_TO_SHELL, id).toHaveProperty(id);
