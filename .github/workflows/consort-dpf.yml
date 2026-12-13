@@ -61,6 +61,9 @@ jobs:
           test -f "$APP/Contents/Resources/Icon.icns"
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIconFile' "$APP/Contents/Info.plist")" = Icon
           codesign --verify --deep --strict "$APP"
+          # Consort has no audio ports: the standalone must still open the output device
+          grep -q "consort: a note effect runs on the output device" \
+            build-mac/_deps/clap-wrapper-src/src/detail/standalone/standalone_host_audio.cpp
       # upload-artifact strips executable bits, so each bundle is zipped with
       # ditto first (keeps modes, symlinks and the ad-hoc signature). The
       # plug-in zips unpack straight into ~/Library/Audio/Plug-Ins on a Mac,

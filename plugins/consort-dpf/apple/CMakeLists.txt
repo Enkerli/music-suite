@@ -52,6 +52,10 @@ else()
     include(FetchContent)
     FetchContent_Declare(clap-wrapper GIT_REPOSITORY https://github.com/free-audio/clap-wrapper GIT_TAG next)
     FetchContent_MakeAvailable(clap-wrapper)
+    # Consort has no audio ports; this lets Consort.app open the output device as its
+    # clock (see the script). A checkout beside music-suite is left as it is.
+    execute_process(COMMAND "${CMAKE_COMMAND}" -DCW_SOURCE=${clap-wrapper_SOURCE_DIR}
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/clap-wrapper-note-effect.cmake")
 endif()
 
 # ── The page, built in ───────────────────────────────────────────────────────
