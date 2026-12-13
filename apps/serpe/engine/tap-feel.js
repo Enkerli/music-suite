@@ -12,7 +12,7 @@
  *    edit the pattern and the feel steps aside instead of landing on the
  *    wrong onsets.
  */
-import { identify, parseUPI, analyse, timingScales } from "@enkerli/upi";
+import { identify, parseUPI, analyse, timingScales, splitLanes } from "@enkerli/upi";
 
 /** Notation for a tapped pattern that parses back to exactly these steps. */
 export function tapNotation(steps) {
@@ -42,4 +42,28 @@ export function tapFeelScales(tapFeel, steps) {
   if (!tapFeel || !tapFeel.on || !tapFeel.feelSteps) return null;
   if (tapFeel.key !== feelKey(steps)) return null;
   return timingScales(tapFeel.feelSteps);
+}
+
+/**
+ * Add a tapped pattern as a NEW poly lane on whatever is in the UPI field.
+ *
+ *  - An empty field just takes the pattern (one lane is mono, no label).
+ *  - A mono field becomes lane 1 and the tap becomes lane 2.
+ *  - A poly field gets one more lane at the end.
+ *
+ * The new lane is labelled `tap=`, or `tap2=`, `tap3=`… when that name is
+ * taken, so the musicker can tell it apart in the lanes panel and rename it in
+ * the field. Lanes keep their own text (labels, `@` offsets, scenes) as typed.
+ */
+export function appendLane(text, body, base = "tap") {
+  const src = String(text || "").trim();
+  if (!src) return body;
+  const lanes = splitLanes(src);
+  const used = new Set(lanes.map((l, i) => {
+    const m = /^([A-Za-z][\w-]*)\s*=/.exec(l);
+    return m ? m[1] : `lane${i + 1}`;
+  }));
+  let name = base;
+  for (let k = 2; used.has(name); k++) name = `${base}${k}`;
+  return `${lanes.join(" / ")} / ${name}=${body}`;
 }
