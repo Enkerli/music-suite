@@ -16,7 +16,8 @@
 
 /** One take the player can show, from one library item. */
 // { file, id, source: "vane" | "gloriarp" | "mtilt", title, savedAt, sound, seconds, bpm, notes, chords, bars,
-//   folderName (vane, mtilt), smf (gloriarp, base64), piece, lanes, midiFile (mtilt) }
+//   folderName (vane, mtilt), smf (gloriarp, base64), piece, lanes, midiFile (mtilt),
+//   drums (mtilt: every notes lane is drums, as in Serpe's takes), patterns, families, readings, taps (Serpe) }
 
 const str = (v) => (typeof v === "string" ? v : "");
 const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
@@ -73,8 +74,11 @@ export function takeEntry(file, text) {
     const piece = str(f.piece) || str(take.piece) || str(o.app);
     const clock = take.clock && typeof take.clock === "object" ? take.clock : {};
     const files = take.files && typeof take.files === "object" ? take.files : {};
+    const notesLanes = lanes.filter((l) => l.kind === "notes");
     return {
       ...base, source: "mtilt", piece, folderName, lanes, midiFile: str(files.midi) || "take.mid",
+      drums: notesLanes.length > 0 && notesLanes.every((l) => l.role === "drums"),
+      patterns: num(f.patterns), families: str(f.families), readings: str(f.readings), taps: num(f.taps),
       title: base.title || [pieceName(piece), str(take.title) || str(take.when).slice(0, 10)].filter(Boolean).join(", ") || folderName,
       sound: "", seconds: num(f.seconds) || num(take.seconds), bpm: num(f.bpm) || num(clock.bpm),
       notes: num(f.notes), meter: str(f.meter) || str(clock.meter),
@@ -104,7 +108,7 @@ export function searchTakes(takes, query, tagsOf = () => []) {
   const words = fold(query).split(/\s+/).filter(Boolean);
   if (!words.length) return takes;
   return takes.filter((t) => {
-    const from = t.source === "mtilt" ? [pieceName(t.piece), ...t.lanes.flatMap((l) => [l.kind, l.name])] : [t.source === "gloriarp" ? "gloriarp" : "vane"];
+    const from = t.source === "mtilt" ? [pieceName(t.piece), ...t.lanes.flatMap((l) => [l.kind, l.name]), t.families, t.readings] : [t.source === "gloriarp" ? "gloriarp" : "vane"];
     const hay = fold([t.title, t.sound, t.chords, t.savedAt.slice(0, 10), ...from, ...tagsOf(t)].join(" "));
     return words.every((w) => hay.includes(w));
   });
@@ -119,6 +123,8 @@ export function describeTake(t) {
   if (t.bars) bits.push(`${t.bars} bar${t.bars === 1 ? "" : "s"}`);
   if (t.bpm) bits.push(`${Math.round(t.bpm)} BPM`);
   if (t.notes) bits.push(`${t.notes} note${t.notes === 1 ? "" : "s"}`);
+  if (t.patterns) bits.push(`${t.patterns} pattern${t.patterns === 1 ? "" : "s"}${t.families ? ` (${t.families})` : ""}`);
+  if (t.taps) bits.push(`${t.taps} tap${t.taps === 1 ? "" : "s"}`);
   if (t.chords) bits.push(`over ${t.chords}`);
   if (t.lanes) bits.push(`lanes: ${laneSummary(t.lanes)}`);
   return bits.join(", ");
@@ -134,7 +140,8 @@ function laneSummary(lanes) {
 /**
  * Where a take's files are (Vane's or an mtilt-take's), among the takes folders the musicker opened: the
  * folder whose name is the take's. `folders` maps a folder name to the names of the files in it. Returns
- * the file names to load (an mtilt-take's gesture lane too, its flow.json), or null when the folder isn't there (or, for Vane, holds no MIDI). An
+ * the file names to load (an mtilt-take's gesture lane too, its flow.json, and its seed lanes, such as Serpe's
+ * state/patterns.json), or null when the folder isn't there (or, for Vane, holds no MIDI). An
  * mtilt-take may have no MIDI (a take of sound alone): then `midi` is null and the folder was found.
  */
 export function takeFiles(take, folders) {
@@ -147,7 +154,8 @@ export function takeFiles(take, folders) {
     const main = audio.find((l) => l.role === "main") || audio.find((l) => l.role !== "input");
     const video = take.lanes.find((l) => l.kind === "video" && has(l.file));
     const gesture = take.lanes.find((l) => l.kind === "gesture" && has(l.file));
-    return { midi: has(take.midiFile) ? take.midiFile : null, audio: main ? main.file : null, screen: video ? video.file : null, gesture: gesture ? gesture.file : null, addons };
+    const seeds = take.lanes.filter((l) => l.kind === "seed" && has(l.file)).map((l) => l.file);
+    return { midi: has(take.midiFile) ? take.midiFile : null, audio: main ? main.file : null, screen: video ? video.file : null, gesture: gesture ? gesture.file : null, seeds, addons };
   }
   if (!has("take.mid")) return null;
   return { midi: "take.mid", audio: has("take.wav") ? "take.wav" : null, addons };
@@ -232,6 +240,25 @@ export function flowMarks(flow) {
     ? `${you.length ? count(you.length, "change") + " by you" : "nothing by you"}; ${own.length ? count(own.length, "change") + " by the loops on their own" : "the loops kept still"}`
     : count(you.length, "change");
   return { rows: rows.filter((r) => r.marks.length || r.short === "you"), summary };
+}
+
+/**
+ * A Serpe take's patterns, read for the player's marks lane: each pattern as it went on stage, at the time
+ * it did (state/patterns.json, format "serpe-take-patterns": { patterns: [{ at, upi, label, family }] }).
+ * A pattern is named by its label when Serpe gave it one, else by its UPI. Returns { name, rows, summary }
+ * with t in seconds from the take's start, or null when the file isn't one of these or holds no pattern.
+ */
+export function patternMarks(o) {
+  if (!o || typeof o !== "object" || o.format !== "serpe-take-patterns" || !Array.isArray(o.patterns)) return null;
+  const marks = o.patterns.filter((p) => p && typeof p === "object" && str(p.upi) && Number.isFinite(p.at))
+    .map((p) => {
+      const upi = str(p.upi).trim(), label = str(p.label).trim();
+      return { t: Math.max(0, Math.round(p.at * 1000) / 1000), text: label && label !== upi ? `${label}: ${upi}` : upi };
+    })
+    .sort((a, b) => a.t - b.t);
+  if (!marks.length) return null;
+  const n = new Set(marks.map((m) => m.text)).size;
+  return { name: "Patterns", rows: [{ name: "Patterns", short: "UPI", marks }], summary: `${n} pattern${n === 1 ? "" : "s"}${marks.length > n ? `, ${marks.length} changes` : ""}` };
 }
 
 /** Twirl's settings by their names in its controls, where the key isn't plain enough. */

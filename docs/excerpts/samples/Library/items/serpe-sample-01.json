@@ -1,0 +1,102 @@
+{
+  "envelope": "enkerli-library-item",
+  "envelopeVersion": 1,
+  "id": "serpe-sample-01",
+  "kind": "clip",
+  "format": "mtilt-take",
+  "formatVersion": 1,
+  "title": "Serpe, Take 1",
+  "creator": "user",
+  "app": "serpe",
+  "savedAt": "2026-12-13T23:00:00.000Z",
+  "provenance": {
+    "license": "CC0-1.0",
+    "generator": {
+      "app": "serpe"
+    }
+  },
+  "facets": {
+    "piece": "serpe",
+    "seconds": 6,
+    "bpm": 120,
+    "meter": "4/4",
+    "notes": 17,
+    "lanes": "notes,markers,seed",
+    "keep": "since-play",
+    "patterns": 2,
+    "families": "Euclidean",
+    "readings": "E(3,8), tresillo, E(5,8)",
+    "taps": 3,
+    "localOnly": true
+  },
+  "tags": [
+    "take"
+  ],
+  "payload": {
+    "folder": "~/Music/MTILT/Takes/Serpe/2026-12-13 23-00-00 Take 1",
+    "take": {
+      "format": "mtilt-take",
+      "formatVersion": 1,
+      "piece": "serpe",
+      "title": "Take 1",
+      "when": "2026-12-13T23:00:00.000Z",
+      "seconds": 6,
+      "clock": {
+        "bpm": 120,
+        "meter": "4/4",
+        "followed": false
+      },
+      "keep": {
+        "reach": "since-play"
+      },
+      "files": {
+        "midi": "take.mid"
+      },
+      "lanes": [
+        {
+          "id": "lane-1",
+          "kind": "notes",
+          "role": "drums",
+          "name": "Pattern",
+          "track": 1
+        },
+        {
+          "id": "lane-2",
+          "kind": "notes",
+          "role": "drums",
+          "name": "kick",
+          "track": 2
+        },
+        {
+          "id": "lane-3",
+          "kind": "notes",
+          "role": "drums",
+          "name": "hat",
+          "track": 3
+        },
+        {
+          "id": "taps",
+          "kind": "notes",
+          "role": "drums",
+          "name": "Your taps",
+          "track": 4
+        },
+        {
+          "id": "patterns",
+          "kind": "markers",
+          "name": "Patterns"
+        },
+        {
+          "id": "patterns-played",
+          "kind": "seed",
+          "name": "Patterns as played",
+          "file": "state/patterns.json"
+        }
+      ]
+    },
+    "patterns": [
+      "serpe-sample-02",
+      "serpe-sample-03"
+    ]
+  }
+}

@@ -176,6 +176,25 @@ describe("the Take Player's library section", () => {
     expect(marks.rows.map((r) => [r.short, r.marks.map((m) => `${m.text} at ${m.t}`)])).toEqual([["you", ["drew a loop at 2"]], ["loops", ["erased a loop at 3"]]]);
   });
 
+  it("plays a Serpe take as drums, with its patterns marked when they went on stage", async () => {
+    const lib = "./samples/Library/items/", dir = "Takes/Serpe/2026-12-13 23-00-00 Take 1/";
+    const read = (p) => readFileSync(here(p), "utf8");
+    pick($("lib-input"), ["01", "02", "03"].map((n) => file(`Library/items/serpe-sample-${n}.json`, read(`${lib}serpe-sample-${n}.json`))));
+    await settle();
+    expect(rows().map((b) => b.querySelector("b").textContent)).toEqual(["Serpe, Take 1"]);   // its two patterns are items, not takes
+    expect(rows()[0].textContent).toContain("2 patterns (Euclidean), 3 taps");
+    mount.mockClear();
+    rows()[0].click();
+    await settle();
+    pick($("takes-input"), ["take.json", "take.mid", "state/patterns.json"].map((n) => file(dir + n, readFileSync(here(`./samples/${dir}${n}`)))));
+    await settle();
+    expect(mount).toHaveBeenCalledTimes(1);
+    const data = mount.mock.calls[0][1];
+    expect(data).toMatchObject({ title: "Serpe, Take 1", appName: "Serpe", drums: true, audio: null });
+    expect(data.marks.summary).toBe("2 patterns");
+    expect(data.marks.rows[0].marks.map((m) => `${m.text} at ${m.t}`)).toEqual(["E(3,8) at 0", "kick=E(3,8) / hat=E(5,8) at 4"]);
+  });
+
   // Rating and tagging. The page keeps them in this browser (localStorage), and in the take's folder as
   // curation.json when the takes folder came from Chromium's picker; the folder input only reads that file.
   const row = (title) => rows().find((b) => b.querySelector("b").textContent === title);

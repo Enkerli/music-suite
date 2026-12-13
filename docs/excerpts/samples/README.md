@@ -23,3 +23,17 @@ plain sines (the dry sound) and the same through a simple reverb, with a
 them. In the player, each sound gets a lane with a Hear choice, so you can
 switch between the sketch synth, Cushion's wet sound and the dry sound it
 heard.
+
+## A Serpe take
+
+`Takes/Serpe/2026-12-13 23-00-00 Take 1/` and the three `serpe-sample-*.json`
+items are what Serpe's Keep hands over (docs/SERPE_KEEP.md, on the
+`serpe/keep-takes` branch), made by its own `keep.js` from a made-up
+session: two bars of E(3,8) on the snare, then a bar of kick and hat
+(`kick=E(3,8) / hat=E(5,8)`) on the drum channel, with three taps on the
+pad. Only Serpe's reading of each pattern (its family and readings) is
+written in by hand. `serpe-sample-01.json` is the take; the other two are
+its patterns, each in the library on its own, pointing at the take.
+
+In the player, the notes sound as drums and show in boxes (TUBS), each
+pattern is marked when it went on stage, and the taps have their own row.

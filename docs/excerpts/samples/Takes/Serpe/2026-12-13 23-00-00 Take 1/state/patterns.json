@@ -1,0 +1,42 @@
+{
+  "format": "serpe-take-patterns",
+  "formatVersion": 1,
+  "patterns": [
+    {
+      "at": 0,
+      "seconds": 4,
+      "upi": "E(3,8)",
+      "label": "E(3,8)",
+      "tempo": 120,
+      "group": 4,
+      "swing": 0,
+      "family": "Euclidean",
+      "readings": [
+        "E(3,8)",
+        "tresillo"
+      ],
+      "feet": [
+        "3+3+2"
+      ],
+      "layers": []
+    },
+    {
+      "at": 4,
+      "seconds": 2,
+      "upi": "kick=E(3,8) / hat=E(5,8)",
+      "label": "kick=E(3,8) / hat=E(5,8)",
+      "tempo": 120,
+      "group": 4,
+      "swing": 0,
+      "family": "Euclidean",
+      "readings": [
+        "E(3,8)",
+        "E(5,8)"
+      ],
+      "feet": [],
+      "layers": [
+        "poly 2"
+      ]
+    }
+  ]
+}

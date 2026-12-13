@@ -14,7 +14,7 @@
 // their files are in Music/MTILT/Takes/<Piece>/<take>, and the takes folder opened can be MTILT/Takes, a
 // piece's folder in it, or one take's folder.
 import {
-  takesFrom, searchTakes, describeTake, takeFiles, smfBytes, pieceName, flowMarks, addonSounds,
+  takesFrom, searchTakes, describeTake, takeFiles, smfBytes, pieceName, flowMarks, addonSounds, patternMarks,
   takeKey, splitTags, curation, newerCuration, readCuration, curationText, filterTakes, tagCounts, stars,
 } from "./take-library.mjs";
 
@@ -171,7 +171,17 @@ async function choose(t) {
   if (!where) { askForTakes(t); return; }
   if (!where.midi) { status(`"${t.title}" holds no MIDI, and the player needs it for now. Its sound will play here in a later version.`); return; }
   const get = (name) => (name ? takesDir.file(t.folderName, name) : null);
-  mount(t, await get(where.midi), await get(where.audio), await get(where.screen), await gestures(t, await get(where.gesture)), await addons(t, where.addons));
+  const marks = (await gestures(t, await get(where.gesture))) || (await patterns(where.seeds, get));
+  mount(t, await get(where.midi), await get(where.audio), await get(where.screen), marks, await addons(t, where.addons));
+}
+
+// A take's patterns (Serpe's state/patterns.json, a seed lane) as marks for the player: each pattern at the
+// time it went on stage. Unreadable: no lane, and the rest still plays.
+async function patterns(files, get) {
+  for (const f of files || []) {
+    try { const m = patternMarks(JSON.parse(await (await get(f)).text())); if (m) return m; } catch { /* next one */ }
+  }
+  return null;
 }
 
 // The sounds other pieces added to the take (Cushion's wet sound and the dry sound it heard), with their
@@ -206,6 +216,7 @@ function mount(t, midi, audio, screen = null, marks = null, sounds = []) {
     midi: u(midi), audio: u(audio), audioType: audio?.type || (audio ? "audio/wav" : undefined), screen: u(screen) || undefined, marks: marks || undefined,
     sounds: sounds.length ? sounds.map((x) => ({ name: x.name, audio: u(x.blob), audioType: x.blob.type || "audio/wav", start: x.start || undefined, role: x.role || undefined })) : undefined,
     appName: t.source === "vane" ? "Vane" : t.source === "mtilt" ? pieceName(t.piece) || undefined : undefined,
+    drums: t.drums || undefined,
     headingLevel: 2, indexHref: "./", suiteHref: "../",
   });
   const also = sounds.length ? `, with ${sounds.map((x) => x.name).join(" and ")} (pick what you hear beside each sound)` : "";
@@ -237,8 +248,8 @@ $("takes-open").addEventListener("click", async () => {
 $("takes-input").addEventListener("change", (e) => {
   const byFolder = new Map();
   for (const f of e.target.files) {
-    const inLanes = parentOf(f, 1) === "lanes" && parentOf(f, 2) !== null;   // a take's lanes/ folder: its files are the take's
-    const folder = parentOf(f, inLanes ? 2 : 1), name = inLanes ? `lanes/${f.name}` : f.name;
+    const sub = parentOf(f, 1), inLanes = SUBS.includes(sub) && parentOf(f, 2) !== null;   // a take's lanes/ or state/ folder: its files are the take's
+    const folder = parentOf(f, inLanes ? 2 : 1), name = inLanes ? `${sub}/${f.name}` : f.name;
     if (folder === null) continue;
     if (!byFolder.has(folder)) byFolder.set(folder, new Map());
     byFolder.get(folder).set(name, f);
@@ -255,6 +266,10 @@ $("takes-reopen").addEventListener("click", async () => {
   } catch (err) { status(`Couldn't open the takes folder from last time: ${err.message}`); }
 });
 
+// A take's own subfolders that the player reads: lanes/ (other pieces' sound, LIBRARY_SPEC §8.1) and state/
+// (a piece's state, as Serpe's patterns.json).
+const SUBS = ["lanes", "state"];
+
 // A folder handle: one take's own folder, a takes folder (its subfolders are takes), or a folder of those
 // (MTILT/Takes holds a folder per piece, and MTILT holds Takes). A take's folder is one with take.mid or
 // take.json in it; the search goes three folders down at most. Its lanes/ folder, where other pieces add
@@ -265,7 +280,7 @@ async function useHandle(h) {
     const files = [], subs = [];
     for await (const entry of d.values()) (entry.kind === "directory" ? subs : files).push(entry.name);
     if (files.includes("take.mid") || files.includes("take.json")) {
-      if (subs.includes("lanes")) for await (const entry of (await d.getDirectoryHandle("lanes")).values()) if (entry.kind === "file") files.push(`lanes/${entry.name}`);
+      for (const sub of SUBS.filter((x) => subs.includes(x))) for await (const entry of (await d.getDirectoryHandle(sub)).values()) if (entry.kind === "file") files.push(`${sub}/${entry.name}`);
       dirs.set(d.name, d); names.set(d.name, files); return;
     }
     if (depth < 3) for (const name of subs) await visit(await d.getDirectoryHandle(name), depth + 1);

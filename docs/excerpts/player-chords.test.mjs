@@ -657,3 +657,66 @@ describe("other sounds of a take (an effect's wet and dry sound)", () => {
     expect([...root.querySelector(".vp-add-view").options].map((o) => o.value)).toContain("spectrogram");
   });
 });
+
+describe("a take of drums (Serpe's)", () => {
+  // Serpe's notes pick General MIDI drums on whatever channel they go out (its snare on channel 1, here).
+  const snareOn1 = [[0, 0.25, 38], [1.5, 0.25, 38], [3, 0.25, 38], [0, 0.25, 36], [2, 0.25, 36]];
+  const layout = (notes, opts) => window.VanePlayer.tubsLayout(window.VanePlayer.parseMIDI(smf(notes).buffer), "16", opts);
+  afterEach(() => { try { localStorage.clear(); } catch {} });
+
+  it("gives every note a drum's row when the take says it is drums", () => {
+    expect(layout(snareOn1).rows.map((r) => r.label)).toEqual(["D2", "C2"]);
+    const L = layout(snareOn1, { drums: true });
+    expect(L.rows.map((r) => [r.label, r.drum])).toEqual([["Snare", true], ["Kick", true]]);
+    expect(L.hits.filter((x) => L.rows[x.row].label === "Snare").map((x) => x.step)).toEqual([0, 6, 12]);
+  });
+
+  it("shows the boxes first, with a row per lane's drum and one for your taps", async () => {
+    files = { "take.mid": new Uint8Array(readFileSync(join(here, "samples/Takes/Serpe/2026-12-13 23-00-00 Take 1/take.mid"))) };
+    const root = document.createElement("div"); document.body.append(root);
+    const api = window.VanePlayer.mount(root, { midi: "take.mid", seconds: 6, drums: true });
+    await vi.waitFor(() => { if (!api.state.base) throw Error("not loaded"); });
+    expect(root.querySelector(".vp-addon-tubs").hidden).toBe(false);
+    expect(root.querySelector(".vp-addon-grid").hidden).toBe(true);
+    const label = root.querySelector("canvas.vp-tubs").getAttribute("aria-label");
+    expect(label).toContain("4 rows (Pattern: Snare, kick: Kick, hat: Closed hat, Your taps: Side stick)");
+    expect(label).toContain("17 filled over 3 bars");   // 6 snares, 3 kicks, 5 hats and 3 taps, none on the same box of a row
+  });
+
+  it("keeps the views the reader chose, past the grid alone", async () => {
+    localStorage.setItem("vp-views", "spectrogram");
+    files = { "take.mid": smf(snareOn1) };
+    const root = document.createElement("div"); document.body.append(root);
+    const api = window.VanePlayer.mount(root, { midi: "take.mid", seconds: 4, drums: true });
+    await vi.waitFor(() => { if (!api.state.base) throw Error("not loaded"); });
+    expect(root.querySelector(".vp-addon-tubs").hidden).toBe(true);
+  });
+
+  it("sounds drums as drums in the sketch, and pitched notes as before", async () => {
+    const made = [], had = window.OfflineAudioContext;
+    const param = () => ({ value: 0, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}, setTargetAtTime() {} });
+    const node = (kind, extra = {}) => { const n = { kind, connect: (x) => x, start() {}, stop() {}, gain: param(), frequency: param(), Q: param(), ...extra }; made.push(n); return n; };
+    window.OfflineAudioContext = class {
+      constructor(ch, len, sr) { this.length = len; this.sampleRate = sr; this.destination = {}; }
+      createGain() { return node("gain"); }
+      createBiquadFilter() { return node("filter"); }
+      createOscillator() { return node("osc"); }
+      createBufferSource() { return node("noise"); }
+      createBuffer(ch, len) { return { getChannelData: () => new Float32Array(len) }; }
+      async startRendering() { return { getChannelData: () => new Float32Array(this.length) }; }
+    };
+    try {
+      const play = async (notes, data) => {
+        made.length = 0;
+        files = { "take.mid": smf(notes) };
+        const root = document.createElement("div"); document.body.append(root);
+        const api = window.VanePlayer.mount(root, { midi: "take.mid", seconds: 4, ...data });
+        await vi.waitFor(() => { if (!root.querySelector(".vp-play") || root.querySelector(".vp-play").disabled) throw Error("not ready"); });
+        return { osc: made.filter((n) => n.kind === "osc").map((n) => n.type), noise: made.filter((n) => n.kind === "noise").length };
+      };
+      expect(await play([[0, 0.25, 36], [1, 0.25, 38]], { drums: true })).toEqual({ osc: ["sine"], noise: 1 });   // a thump, a burst
+      expect(await play([[0, 0.25, 42, 9]], {})).toEqual({ osc: [], noise: 1 });                                // channel 10 is drums anyway
+      expect(await play([[0, 1, 60]], {})).toEqual({ osc: ["sawtooth"], noise: 0 });
+    } finally { window.OfflineAudioContext = had; }
+  });
+});

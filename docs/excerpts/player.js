@@ -465,14 +465,13 @@
   }
   // ── TUBS (time unit box system): a row per voice or drum, a box per step, filled where a note starts.
   // Steps are counted from the start of the file, in its tempo map and its first time signature (4/4 when
-  // it names none). A drum part (MIDI channel 10) gets a row per drum; pitched parts get a row per pitch
-  // while that keeps to 16 rows in all, else a row each.
+  // it names none). A drum part (MIDI channel 10, or every note of a take that says it is drums, as Serpe's
+  // do) gets a row per drum; pitched parts get a row per pitch while that keeps to 16 rows in all, else a row each.
   const TUBS_STEPS = {
     "8": { name: "1/8", per: 2 }, "16": { name: "1/16", per: 4 }, "16t": { name: "1/16 triplets", per: 6 }, "32": { name: "1/32", per: 8 },
   };
   const DRUMS = ["Kick 2", "Kick", "Side stick", "Snare", "Clap", "Snare 2", "Low floor tom", "Closed hat", "High floor tom", "Pedal hat", "Low tom", "Open hat", "Low-mid tom", "High-mid tom", "Crash", "High tom", "Ride", "China", "Ride bell", "Tambourine", "Splash", "Cowbell", "Crash 2", "Vibraslap", "Ride 2", "High bongo", "Low bongo", "Muted conga", "Open conga", "Low conga", "High timbale", "Low timbale", "High agogo", "Low agogo", "Cabasa", "Maracas", "Short whistle", "Long whistle", "Short guiro", "Long guiro", "Claves", "High wood block", "Low wood block", "Muted cuica", "Open cuica", "Muted triangle", "Open triangle"];
   const drumName = (n) => DRUMS[n - 35] || pitch(n);
-  const isDrum = (n) => n.ch === 9;
   /** Seconds → beats (quarter notes), through a tempo map [{ sec, beat, bpm }]. */
   function beatOf(map, t) {
     let k = map.length - 1; while (k > 0 && map[k].sec > t) k--;
@@ -480,8 +479,9 @@
   }
   /** The boxes for a take. → { step, per, perBar, meter, rows: [{ label, part, drum, n }], hits: [{ row, step, vel, part, n }],
    *  steps, bars, loose (notes more than a quarter of a step off their box), beat(t) } */
-  function tubsLayout(midi, step = "16") {
+  function tubsLayout(midi, step = "16", { drums: allDrums = false } = {}) {
     if (!TUBS_STEPS[step]) step = "16";
+    const isDrum = (n) => allDrums || n.ch === 9;
     const per = TUBS_STEPS[step].per, meter = midi.meter || [4, 4], perBar = Math.max(1, Math.round((meter[0] * per * 4) / meter[1]));
     const map = midi.tempoMap?.length ? midi.tempoMap : [{ sec: 0, beat: 0, bpm: midi.bpm || 120 }];
     const parts = midi.parts.length > 1 ? midi.parts.map((p, i) => ({ name: p.name, i })) : [{ name: "", i: 0 }];
@@ -723,13 +723,43 @@
 
   // MIDI alone: render a plain breath-driven sketch (sawtooth through a low-pass, CC2 → level and
   // brightness; velocity when there is no CC2) and play that. A stand-in, not any suite instrument.
-  async function sketchOf(midi) {
+  // A drum hit for the sketch synth, by its General MIDI number: a thump for kicks and toms, a noise burst
+  // for snares, claps and hats, a click for a side stick or a block, a long hiss for cymbals. Plain, as
+  // the rest of the sketch is: enough to hear the rhythm and which drum is which.
+  function drumVoice(ctx, noise, out, n, t, vel) {
+    const v = 0.25 + 0.75 * vel / 127, g = ctx.createGain(); g.connect(out);
+    const env = (peak, decay) => { g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(peak * v, t + 0.002); g.gain.exponentialRampToValueAtTime(0.001, t + decay); return t + decay + 0.02; };
+    const tone = (type, f0, f1, decay, peak) => {
+      const o = ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + decay * 0.7);
+      o.connect(g); o.start(t); o.stop(env(peak, decay));
+    };
+    const hiss = (kind, f, q, decay, peak) => {
+      const src = ctx.createBufferSource(), flt = ctx.createBiquadFilter(); src.buffer = noise; flt.type = kind; flt.frequency.value = f; flt.Q.value = q;
+      src.connect(flt).connect(g); src.start(t); src.stop(env(peak, decay));
+    };
+    if (n === 35 || n === 36) return tone("sine", 150, 45, 0.32, 1.6);                                  // kicks
+    if ([41, 43, 45, 47, 48, 50].includes(n)) return tone("sine", 70 + (n - 41) * 22, 50 + (n - 41) * 14, 0.28, 1.2);   // toms
+    if (n === 38 || n === 40 || n === 39) { hiss("bandpass", n === 39 ? 1200 : 1800, 0.8, n === 39 ? 0.16 : 0.2, 1.2); return; }   // snares, clap
+    if (n === 42 || n === 44) return hiss("highpass", 7000, 0.7, 0.05, 0.9);                              // closed and pedal hats
+    if (n === 46) return hiss("highpass", 7000, 0.7, 0.3, 0.7);                                          // open hat
+    if ([49, 51, 52, 53, 55, 57, 59].includes(n)) return hiss("highpass", 5000, 0.5, 0.9, 0.5);          // cymbals
+    if (n === 37 || n === 75 || n === 76 || n === 77) return tone("triangle", n === 77 ? 900 : 1500, n === 77 ? 800 : 1300, 0.04, 1);   // side stick, claves, blocks
+    return hiss("bandpass", 300 * 2 ** ((n - 48) / 24), 4, 0.12, 1.4);                                   // other percussion: pitched by number
+  }
+
+  async function sketchOf(midi, { drums = false } = {}) {
     const sr = 44100, dur = midi.duration + 0.5, ctx = new OfflineAudioContext(1, Math.ceil(sr * dur), sr);
     const out = ctx.createGain(); out.gain.value = 0.22; out.connect(ctx.destination);
     const breath = ctx.createGain(); breath.gain.value = midi.cc.length ? 0 : 1; breath.connect(out);
     const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.Q.value = 0.7; lp.frequency.value = 2400; lp.connect(breath);
     for (const p of midi.cc) { breath.gain.setTargetAtTime((p.v / 127) ** 1.5, p.t, 0.01); lp.frequency.setTargetAtTime(400 + 4000 * p.v / 127, p.t, 0.01); }
+    let noise = null;
     for (const n of midi.notes) {
+      if (drums || n.ch === 9) {   // drums aren't breathed: they go straight out
+        if (!noise) { noise = ctx.createBuffer(1, sr, sr); const x = noise.getChannelData(0); for (let i = 0; i < x.length; i++) x[i] = Math.random() * 2 - 1; }
+        drumVoice(ctx, noise, out, n.n, n.t, n.vel);
+        continue;
+      }
       const o = ctx.createOscillator(), g = ctx.createGain(); o.type = "sawtooth"; o.frequency.value = 440 * 2 ** ((n.n - 69) / 12);
       const v = midi.cc.length ? 0.6 : 0.3 + 0.5 * n.vel / 127;
       g.gain.setValueAtTime(0, n.t); g.gain.linearRampToValueAtTime(v, n.t + 0.012); g.gain.setValueAtTime(v, Math.max(n.t + 0.012, n.end)); g.gain.linearRampToValueAtTime(0, n.end + 0.06);
@@ -1147,7 +1177,7 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
     function setTubs(id) {
       if (!TUBS_STEPS[id]) id = "16";
       tubsSel.value = id;
-      tubs = s.base ? tubsLayout(s.base, id) : null;
+      tubs = s.base ? tubsLayout(s.base, id, { drums: !!data.drums }) : null;
       if (!tubs) return redraw();
       const notes = tubs.hits.length, n = tubs.rows.length;
       tubsAbout.textContent = `${tubs.meter[0]}/${tubs.meter[1]}, ${tubs.perBar} boxes a bar` + (tubs.loose ? `; ${tubs.loose} ${tubs.loose > 1 ? "notes fall" : "note falls"} between boxes` : "");
@@ -1427,9 +1457,11 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
         // The views from the page, else the ones chosen last (a page or a choice from before lists one view, or "lanes").
         const one = (v) => (v && v !== "lanes" ? [v] : []), list = (v) => (Array.isArray(v) ? v : String(v).split(",")).filter(Boolean);
         const kept = remembered("vp-views");
-        setViews(data.views != null ? list(data.views) : data.view != null ? one(data.view) : kept != null ? list(kept) : one(remembered("vp-view")), false);
+        const chosen = data.views != null ? list(data.views) : data.view != null ? one(data.view) : kept != null ? list(kept) : one(remembered("vp-view"));
+        // A take of drums (Serpe's) shows its boxes when nothing else was chosen: a grid of pitches says little about it.
+        setViews(data.drums && !chosen.filter((v) => v !== "grid").length && s.base.notes.length ? ["tubs"] : chosen, false);
         const clockUrl = clockUrl0;
-        const outBuf = clockUrl ? await fetchBuf(clockUrl) : await sketchOf(s.midi);
+        const outBuf = clockUrl ? await fetchBuf(clockUrl) : await sketchOf(s.midi, { drums: !!data.drums });
         s.outBuf = outBuf;
         mainUrl = URL.createObjectURL(new Blob([outBuf], { type: clockUrl ? (data.audio && data.audioType) || typeOf(clockUrl) : "audio/wav" }));
         // The sound heard first: the page's choice, else the kind picked last, else an effect's wet sound.

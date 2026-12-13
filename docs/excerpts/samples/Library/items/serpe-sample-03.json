@@ -1,0 +1,45 @@
+{
+  "envelope": "enkerli-library-item",
+  "envelopeVersion": 1,
+  "id": "serpe-sample-03",
+  "kind": "pattern",
+  "format": "upi",
+  "formatVersion": 1,
+  "title": "kick=E(3,8) / hat=E(5,8)",
+  "creator": "user",
+  "app": "serpe",
+  "savedAt": "2026-12-13T23:00:00.000Z",
+  "provenance": {
+    "license": "CC0-1.0",
+    "generator": {
+      "app": "serpe"
+    },
+    "derivedFrom": [
+      {
+        "id": "serpe-sample-01",
+        "role": "played-in-take"
+      }
+    ]
+  },
+  "facets": {
+    "family": "Euclidean",
+    "readings": "E(3,8), E(5,8)",
+    "feet": "",
+    "layers": "poly 2",
+    "tempo": 120,
+    "seconds": 2,
+    "fromTake": "serpe-sample-01",
+    "localOnly": true
+  },
+  "tags": [
+    "pattern",
+    "from-take"
+  ],
+  "payload": {
+    "upi": "kick=E(3,8) / hat=E(5,8)",
+    "label": "kick=E(3,8) / hat=E(5,8)",
+    "tempo": 120,
+    "group": 4,
+    "swing": 0
+  }
+}

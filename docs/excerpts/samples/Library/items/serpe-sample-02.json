@@ -1,0 +1,45 @@
+{
+  "envelope": "enkerli-library-item",
+  "envelopeVersion": 1,
+  "id": "serpe-sample-02",
+  "kind": "pattern",
+  "format": "upi",
+  "formatVersion": 1,
+  "title": "E(3,8)",
+  "creator": "user",
+  "app": "serpe",
+  "savedAt": "2026-12-13T23:00:00.000Z",
+  "provenance": {
+    "license": "CC0-1.0",
+    "generator": {
+      "app": "serpe"
+    },
+    "derivedFrom": [
+      {
+        "id": "serpe-sample-01",
+        "role": "played-in-take"
+      }
+    ]
+  },
+  "facets": {
+    "family": "Euclidean",
+    "readings": "E(3,8), tresillo",
+    "feet": "3+3+2",
+    "layers": "",
+    "tempo": 120,
+    "seconds": 4,
+    "fromTake": "serpe-sample-01",
+    "localOnly": true
+  },
+  "tags": [
+    "pattern",
+    "from-take"
+  ],
+  "payload": {
+    "upi": "E(3,8)",
+    "label": "E(3,8)",
+    "tempo": 120,
+    "group": 4,
+    "swing": 0
+  }
+}

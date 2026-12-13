@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { folderNameOf, takeEntry, takesFrom, searchTakes, describeTake, takeFiles, smfBytes, pieceName, flowMarks, addonSounds,
+import { folderNameOf, takeEntry, takesFrom, searchTakes, describeTake, takeFiles, smfBytes, pieceName, flowMarks, addonSounds, patternMarks,
   takeKey, tidyTags, splitTags, curation, newerCuration, readCuration, curationText, isCurated, filterTakes, tagCounts, stars } from "./take-library.mjs";
 
 // The item Vane's Keep writes (Vane, Source/Takes/SuiteLibrary.h), as it came out of the plugin's code.
@@ -111,10 +111,10 @@ describe("the Take Player reads the suite library", () => {
       { id: "in", kind: "audio", file: "input.wav", role: "input" }, { id: "out", kind: "audio", file: "out.wav", role: "main" },
       { id: "screen", kind: "video", file: "screen.mp4" }, { id: "n", kind: "notes", track: 1 }] };
     const folders = new Map([["2026-12-13 18-30-00 Two rings", ["take.json", "take.mid", "input.wav", "out.wav", "screen.mp4"]]]);
-    expect(takeFiles(t, folders)).toEqual({ midi: "take.mid", audio: "out.wav", screen: "screen.mp4", gesture: null, addons: [] });
+    expect(takeFiles(t, folders)).toEqual({ midi: "take.mid", audio: "out.wav", screen: "screen.mp4", gesture: null, seeds: [], addons: [] });
     // a take of sound alone: found, with no MIDI; files the manifest names but the folder lacks are left out
     folders.set("2026-12-13 18-30-00 Two rings", ["take.json", "input.wav"]);
-    expect(takeFiles(t, folders)).toEqual({ midi: null, audio: null, screen: null, gesture: null, addons: [] });
+    expect(takeFiles(t, folders)).toEqual({ midi: null, audio: null, screen: null, gesture: null, seeds: [], addons: [] });
     expect(takeFiles({ ...t, folderName: "elsewhere" }, folders)).toBeNull();
   });
 });
@@ -165,7 +165,7 @@ describe("a take's gesture lane (Twirl's flow.json)", () => {
     const sample = readFileSync(fileURLToPath(new URL("./samples/Library/items/twirl-two-rings.json", import.meta.url)), "utf8");
     const t = { ...takeEntry("t.json", sample), lanes: [{ id: "flow", kind: "gesture", file: "flow.json" }, { id: "p", kind: "notes", track: 1 }] };
     const folders = new Map([["2026-12-13 18-30-00 Two rings", ["take.json", "take.mid", "flow.json"]]]);
-    expect(takeFiles(t, folders)).toEqual({ midi: "take.mid", audio: null, screen: null, gesture: "flow.json", addons: [] });
+    expect(takeFiles(t, folders)).toEqual({ midi: "take.mid", audio: null, screen: null, gesture: "flow.json", seeds: [], addons: [] });
   });
 });
 
@@ -277,5 +277,55 @@ describe("rating and tagging takes", () => {
   it("shows a rating as stars", () => {
     expect(stars(3)).toBe("★★★☆☆");
     expect(stars(0)).toBe("");
+  });
+});
+
+describe("Serpe's takes (the sample, as Serpe's Keep writes them)", () => {
+  const items = "./samples/Library/items/";
+  const folder = "2026-12-13 23-00-00 Take 1";
+  const read = (p) => readFileSync(fileURLToPath(new URL(p, import.meta.url)), "utf8");
+  const take = takeEntry("serpe-sample-01.json", read(items + "serpe-sample-01.json"));
+  const patterns = JSON.parse(read(`./samples/Takes/Serpe/${folder}/state/patterns.json`));
+
+  it("reads the take as drums, with its patterns and taps, and leaves its pattern items out", () => {
+    expect(take).toMatchObject({ source: "mtilt", piece: "serpe", folderName: folder, drums: true, patterns: 2, families: "Euclidean", taps: 3, bpm: 120 });
+    expect(describeTake(take)).toBe("Serpe, 6 s, 120 BPM, 17 notes, 2 patterns (Euclidean), 3 taps, lanes: notes ×4 + markers + seed");
+    const all = takesFrom(["01", "02", "03"].map((n) => ({ name: `serpe-sample-${n}.json`, text: read(items + `serpe-sample-${n}.json`) })));
+    expect(all.map((t) => t.id)).toEqual(["serpe-sample-01"]);
+  });
+
+  it("finds a Serpe take by what Serpe read in its patterns", () => {
+    expect(searchTakes([take], "tresillo")).toHaveLength(1);
+    expect(searchTakes([take], "euclidean serpe")).toHaveLength(1);
+    expect(searchTakes([take], "clave")).toHaveLength(0);
+  });
+
+  it("isn't drums when a notes lane doesn't say so", () => {
+    const o = JSON.parse(read(items + "serpe-sample-01.json"));
+    o.payload.take.lanes[0].role = "";
+    expect(takeEntry("x.json", JSON.stringify(o)).drums).toBe(false);
+  });
+
+  it("finds the take's patterns file, a seed lane in state/", () => {
+    const where = takeFiles(take, new Map([[folder, ["take.json", "take.mid", "state/patterns.json"]]]));
+    expect(where).toMatchObject({ midi: "take.mid", seeds: ["state/patterns.json"] });
+    expect(takeFiles(take, new Map([[folder, ["take.json", "take.mid"]]])).seeds).toEqual([]);
+  });
+
+  it("marks each pattern when it went on stage", () => {
+    expect(patternMarks(patterns)).toEqual({ name: "Patterns", summary: "2 patterns",
+      rows: [{ name: "Patterns", short: "UPI", marks: [{ t: 0, text: "E(3,8)" }, { t: 4, text: "kick=E(3,8) / hat=E(5,8)" }] }] });
+  });
+
+  it("names a pattern by its label and its UPI when they differ, and counts a pattern played twice once", () => {
+    const m = patternMarks({ format: "serpe-take-patterns", patterns: [{ at: 0, upi: "E(3,8)", label: "Tresillo" }, { at: 2.5, upi: "E(5,8)" }, { at: 4, upi: "E(3,8)", label: "Tresillo" }] });
+    expect(m.rows[0].marks.map((x) => x.text)).toEqual(["Tresillo: E(3,8)", "E(5,8)", "Tresillo: E(3,8)"]);
+    expect(m.summary).toBe("2 patterns, 3 changes");
+  });
+
+  it("reads nothing from what isn't a patterns file, or holds no pattern", () => {
+    expect(patternMarks(null)).toBeNull();
+    expect(patternMarks({ format: "something-else", patterns: [{ at: 0, upi: "x" }] })).toBeNull();
+    expect(patternMarks({ format: "serpe-take-patterns", patterns: [{ upi: "" }, { at: "soon", upi: "E(3,8)" }] })).toBeNull();
   });
 });

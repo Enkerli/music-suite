@@ -57,7 +57,8 @@ MPE voices keep their colours as a dot in the lit cell. The player remembers the
 **TUBS** (the time unit box system) shows the take as rows of boxes, one box per step, filled where a note
 starts, darker the harder it was played. It suits rhythm and loop takes, and it reads the same way UPI does.
 
-- **Rows:** a drum part (MIDI channel 10) gets a row per drum, named as in General MIDI, cymbals on top and
+- **Rows:** a drum part (MIDI channel 10, or every note when the page sets `drums: true`, as the library
+  does for a take whose notes lanes say `role: "drums"`, like Serpe's) gets a row per drum, named as in General MIDI, cymbals on top and
   the kick at the bottom. Pitched notes get a row per pitch, high to low, while the take fits in 16 rows;
   past that, each part gets one row.
 - **Box:** 1/8, 1/16 (the default), 1/16 triplets or 1/32. The boxes count from the start of the file, in its
@@ -190,6 +191,12 @@ finds tags, and the filters above the list show only takes rated at least so man
 the chips you press, and can put the best rated first. They're kept in this browser and, when the takes
 folder came from Chromium's picker, in the take's own folder as `curation.json` (LIBRARY_SPEC §8.2);
 the browser asks once before the page writes there.
+
+**Serpe's takes.** Serpe's notes pick General MIDI drums, so its takes say their notes lanes are drums:
+the sketch synth sounds them as drums (a thump, a noise burst, a click, as plain as the rest of the sketch;
+notes on channel 10 sound this way in any take), the TUBS view opens first unless you chose other views,
+and your taps have a row of their own. Each pattern is marked on a lane when it went on stage, by its UPI,
+from the take's `state/patterns.json`. `docs/excerpts/samples` holds a Serpe take to try.
 
 ## One command per take
 

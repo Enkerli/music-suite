@@ -1,0 +1,60 @@
+{
+  "format": "mtilt-take",
+  "formatVersion": 1,
+  "piece": "serpe",
+  "title": "Take 1",
+  "when": "2026-12-13T23:00:00.000Z",
+  "seconds": 6,
+  "clock": {
+    "bpm": 120,
+    "meter": "4/4",
+    "followed": false
+  },
+  "keep": {
+    "reach": "since-play"
+  },
+  "files": {
+    "midi": "take.mid"
+  },
+  "lanes": [
+    {
+      "id": "lane-1",
+      "kind": "notes",
+      "role": "drums",
+      "name": "Pattern",
+      "track": 1
+    },
+    {
+      "id": "lane-2",
+      "kind": "notes",
+      "role": "drums",
+      "name": "kick",
+      "track": 2
+    },
+    {
+      "id": "lane-3",
+      "kind": "notes",
+      "role": "drums",
+      "name": "hat",
+      "track": 3
+    },
+    {
+      "id": "taps",
+      "kind": "notes",
+      "role": "drums",
+      "name": "Your taps",
+      "track": 4
+    },
+    {
+      "id": "patterns",
+      "kind": "markers",
+      "name": "Patterns"
+    },
+    {
+      "id": "patterns-played",
+      "kind": "seed",
+      "name": "Patterns as played",
+      "file": "state/patterns.json"
+    }
+  ]
+}
