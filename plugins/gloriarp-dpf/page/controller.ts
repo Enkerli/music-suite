@@ -47,10 +47,10 @@
 
 import {
   LiveSession, followedProgression, clipFromSmf, takeToSmf, describeModel,
-  heardPhrase, replay, playStyle, MODES, defaultModelName, uniqueName, wrapLearnerModel, itemFileName, serializeItem, readModelText,
+  heardPhrase, replay, playStyle, isGate, rhythmProblem, MODES, defaultModelName, uniqueName, wrapLearnerModel, itemFileName, serializeItem, readModelText,
   slugify, toStyleModel, wrapGloriArpStyle, wrapLearnerTake, nextTakeName, learnerSaveKind, serializeModel,
   fromTap, wrapChoiceLog, emptyLog, tryChord,
-  type Choice, type ChoiceContext, type LoopClip, type LearnerTake, type CapturedBar, type LearnerModel, type GenerateResult, type LiveState, type Mode, type ReplayResult,
+  type Choice, type ChoiceContext, type Gate, type Shaping, type ShapedNote, type LoopClip, type LearnerTake, type CapturedBar, type LearnerModel, type GenerateResult, type LiveState, type Mode, type ReplayResult,
 } from "@enkerli/learner";
 import { createSMF } from "@enkerli/midi";
 import { serializeModel as serializeStyleModel, looksLikeModel, validateModel, type StyleModel } from "@enkerli/accompaniment";
@@ -104,6 +104,17 @@ export interface UiState {
   variation: number;
   /** How often Play leaves the learned bar order, and how much each round re-rolls (0…1). */
   wander: number;
+  /**
+   * GloriArp's shaping, for the two sources that play through its engine
+   * (the bars just heard and a style; @enkerli/learner's shaping.ts):
+   * push and pull in time with dynamics (0…1), the rhythm to play the notes
+   * on (UPI, blank: the rhythm heard), how long the notes sound, and how
+   * many joined steps of a line slide into the next note (0…1).
+   */
+  pocket: number;
+  rhythm: string;
+  gate: Gate;
+  slide: number;
   /** Times round the progression in one loop: the loop drifts round to round and repeats after this many. */
   rounds: number;
   /** 0: the mode's own (10 for drums, 1 otherwise). */
@@ -150,7 +161,7 @@ export const DEFAULT_SETTINGS: Settings = {
 };
 export const DEFAULT_UI: UiState = {
   source: "learned", progression: "Dm7 | G7 | Cmaj7 | A7", follow: false, learnOver: "",
-  bars: 4, seed: 1, variation: 0.25, wander: 0.5, rounds: 4, outChannel: 0, evolve: true, names: {}, takeName: "",
+  bars: 4, seed: 1, variation: 0.25, wander: 0.5, pocket: 0.125, rhythm: "", gate: "as-played", slide: 0, rounds: 4, outChannel: 0, evolve: true, names: {}, takeName: "",
   style: null, keepTakes: true, theme: "light", memory: [], idea: "", heardAs: [],
 };
 
@@ -258,9 +269,16 @@ export class Controller {
 
   private restore(p: any): void {
     this.settings = { ...DEFAULT_SETTINGS, ...(p?.settings ?? {}) };
-    this.ui = { ...DEFAULT_UI, ...(p?.ui && typeof p.ui === "object" ? p.ui : {}) };
+    const saved = p?.ui && typeof p.ui === "object" ? p.ui : {};
+    this.ui = { ...DEFAULT_UI, ...saved };
     if (!this.ui.names || typeof this.ui.names !== "object") this.ui.names = {};
     if (!(this.ui.wander >= 0 && this.ui.wander <= 1)) this.ui.wander = DEFAULT_UI.wander;
+    // A session saved before Pocket had its own slider played half the Variation as its pocket: it still does.
+    if (!("pocket" in saved) && this.ui.variation >= 0 && this.ui.variation <= 1) this.ui.pocket = this.ui.variation / 2;
+    if (!(this.ui.pocket >= 0 && this.ui.pocket <= 1)) this.ui.pocket = DEFAULT_UI.pocket;
+    if (!(this.ui.slide >= 0 && this.ui.slide <= 1)) this.ui.slide = DEFAULT_UI.slide;
+    if (!isGate(this.ui.gate)) this.ui.gate = DEFAULT_UI.gate;
+    if (typeof this.ui.rhythm !== "string") this.ui.rhythm = "";
     if (!ROUNDS.includes(this.ui.rounds)) this.ui.rounds = DEFAULT_UI.rounds;
     if (typeof this.ui.takeName !== "string") this.ui.takeName = "";
     if (!["learned", "replay", "style"].includes(this.ui.source)) this.ui.source = "learned";
@@ -474,11 +492,26 @@ export class Controller {
 
   /** The take as a standard MIDI file. */
   private takeBytes(t: LearnerTake, name: string): Uint8Array {
-    // A learned take keeps its chord markers (and channels) in the file; the others have the notes only.
-    return t.source === "learned" && this.learned
-      ? takeToSmf(this.learned, { bpm: t.bpm, trackName: name })
-      : createSMF(t.notes.map((n) => ({ pitch: n.pitch, startTick: n.start, durationTicks: n.dur, velocity: n.vel })),
-        { bpm: t.bpm, ticksPerBeat: t.ticksPerBeat, trackName: name });
+    // A learned take keeps its chord markers (and channels) in the file; the
+    // others have the notes, and their slides as portamento (CC65, CC5).
+    if (t.source === "learned" && this.learned) return takeToSmf(this.learned, { bpm: t.bpm, trackName: name });
+    const r = t.source === "replay" ? this.replayed : t.source === "style" ? this.styled : null;
+    const controllers = r ? portamentoOf(r.notes) : [];
+    return createSMF(t.notes.map((n) => ({ pitch: n.pitch, startTick: n.start, durationTicks: n.dur, velocity: n.vel })),
+      { bpm: t.bpm, ticksPerBeat: t.ticksPerBeat, trackName: name, ...(controllers.length ? { controllers } : {}) });
+  }
+
+  /**
+   * GloriArp's shaping for a replay or a style take. A rhythm it can't read
+   * is left out, with a word on the page, so the take plays on without it.
+   */
+  private shaping(): Shaping {
+    const { pocket, gate, slide } = this.ui;
+    const rhythm = this.ui.rhythm.trim();
+    const problem = rhythmProblem(rhythm);
+    if (problem) this.message = problem;
+    else if (this.message.startsWith(RHYTHM_PROBLEM)) this.message = "";
+    return { pocket, gate, slide, ...(rhythm && !problem ? { rhythm } : {}) };
   }
 
   /** What a take is named after: the model, or the style it plays. */
@@ -493,12 +526,14 @@ export class Controller {
       mode, bpm, chords: this.playingOver(), seed: this.ui.seed,
       variation: this.ui.variation, wander: this.ui.wander, rounds: this.ui.rounds,
     };
+    const { pocket, gate, slide, rhythm } = this.ui;
+    const shaped = { pocket, gate, slide, ...(rhythm.trim() ? { rhythm: rhythm.trim() } : {}) };
     const notes = (ns: Array<{ pitch: number; start: number; dur: number; vel: number }>) =>
       ns.map(({ pitch, start, dur, vel }) => ({ pitch, start, dur, vel }));
     if (this.ui.source !== "learned") {
       const r = this.ui.source === "replay" ? this.replayed : this.styled;
       if (!r) return null;
-      return { ...common, source: this.ui.source, notes: notes(r.notes), ticksPerBeat: r.ticksPerBeat, bars: r.bars, meter: r.meter };
+      return { ...common, ...shaped, source: this.ui.source, notes: notes(r.notes), ticksPerBeat: r.ticksPerBeat, bars: r.bars, meter: r.meter };
     }
     const m = this.session.model();
     if (!this.learned || !m) return null;
@@ -789,10 +824,11 @@ export class Controller {
       const r = replay(heard, mode, {
         ...(progression ? { progression } : {}),
         // The same two sliders as a take from the model: Variation is how far
-        // it strays (GloriArp's variety, with half as much pocket), Wander how
-        // far it leaves the order heard and how much each round changes.
-        bars: this.ui.bars, seed: this.ui.seed, variety: this.ui.variation, pocket: this.ui.variation / 2,
+        // it strays (GloriArp's variety), Wander how far it leaves the order
+        // heard and how much each round changes. Then GloriArp's shaping.
+        bars: this.ui.bars, seed: this.ui.seed, variety: this.ui.variation,
         wander: this.ui.wander, rounds: this.ui.rounds,
+        ...this.shaping(),
         ...this.outChannel(),
       });
       this.take = this.replayed = r;
@@ -832,6 +868,7 @@ export class Controller {
       const r = playStyle(st.model, {
         progression, bars: this.ui.bars, seed: this.ui.seed,
         variation: this.ui.variation, wander: this.ui.wander, rounds: this.ui.rounds,
+        ...this.shaping(),
         ...this.outChannel(),
       }, this.session.mode);
       this.take = this.styled = r;
@@ -1132,4 +1169,22 @@ export function pcsMask(pcs: number[]): number {
 export function chordMask(symbol: string): number {
   const c = tryChord(symbol);
   return c ? pcsMask(c.pcs) : 0;
+}
+
+/** How rhythmProblem's sentence starts, so a fixed rhythm takes its word off the page. */
+const RHYTHM_PROBLEM = "The rhythm “";
+
+/**
+ * A take's slides as standard MIDI portamento for a .mid file: CC65 on and
+ * CC5 for the time before a note that slides in, CC65 off before one that
+ * doesn't, as the plugin sends them. Nothing when the notes carry no slides.
+ */
+export function portamentoOf(notes: ShapedNote[]): Array<{ tick: number; controller: number; value: number }> {
+  const out: Array<{ tick: number; controller: number; value: number }> = [];
+  for (const n of notes) {
+    if (n.glide === undefined) continue;
+    out.push({ tick: n.start, controller: 65, value: n.glide > 0 ? 127 : 0 });
+    if (n.glide > 0) out.push({ tick: n.start, controller: 5, value: Math.max(0, Math.min(127, Math.round((n.glide / 2000) * 127))) });
+  }
+  return out;
 }

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { readSmfNotes } from "@enkerli/midi";
 import { looksLikeModel, validateModel } from "@enkerli/accompaniment";
 import type { CapturedBar, CapturedNote } from "@enkerli/learner";
-import { Controller, chordMask, fromBase64, pcsMask, toBase64 } from "./controller";
+import { Controller, chordMask, fromBase64, pcsMask, portamentoOf, toBase64 } from "./controller";
 
 const FUNKA = join(__dirname, "../../../funka");
 const WEBUI = join(__dirname, "../WebUI/index.html");
@@ -377,6 +377,18 @@ describe.skipIf(!existsSync(WEBUI))("the built page", () => {
     expect((doc.getElementById("harmony") as HTMLElement).hidden).toBe(true);
     expect((doc.getElementById("sourceStyle") as HTMLInputElement).disabled).toBe(true);   // drums play no style
 
+    // GloriArp's shaping shows for the bars just heard, not for the learned take, nor for drums.
+    const shaping = doc.getElementById("shaping") as HTMLElement;
+    expect(shaping.hidden).toBe(true);
+    (doc.querySelector('#modes button[data-mode="bass"]') as HTMLButtonElement).click();
+    expect(shaping.hidden).toBe(true);
+    (doc.querySelector('#source input[value="replay"]') as HTMLInputElement).click();
+    expect(shaping.hidden).toBe(false);
+    expect((doc.getElementById("rhythmRow") as HTMLElement).hidden).toBe(false);
+    expect((doc.getElementById("gate") as HTMLSelectElement).options).toHaveLength(5);
+    (doc.querySelector('#modes button[data-mode="drums"]') as HTMLButtonElement).click();
+    expect(shaping.hidden).toBe(true);
+
     // Light by default, the suite's tokens, and the theme toggle; dark sticks.
     expect(doc.documentElement.getAttribute("data-theme")).toBe("light");
     expect(readFileSync(WEBUI, "utf8")).toContain("--es-bg-raised");
@@ -444,6 +456,58 @@ describe("the second source: the bars just heard, played again over the chords",
     expect(c2.heard).toHaveLength(2);
     expect(c2.take?.bars).toBe(8);   // 2 bars, 4 times round
     expect(h2.sent.some((m) => m.id === "gloriarpSetClip")).toBe(false);   // the plugin already plays it
+  });
+
+  it("shapes the replay with GloriArp's pocket, gate, slides and rhythm, as the page sets them", () => {
+    const h = fakeHost();
+    const c = new Controller(h);
+    c.receive("gloriarpSession", { settings: {}, ui: { source: "replay", progression: "D7 | G7", bars: 2, rounds: 1, variation: 0 }, live: null, pending: [], clip: null });
+    c.setMode("bass");
+    c.receive("gloriarpBars", { bars: heard });
+    const plain = h.last("gloriarpSetClip");
+    expect(plain.notes.some((x: any) => "glide" in x)).toBe(false);   // no slides by default
+
+    c.setUi({ slide: 1 });
+    const slid = h.last("gloriarpSetClip");
+    expect(slid.notes[0].glide).toBe(0);                     // the first note has nothing to slide from
+    expect(slid.notes.some((x: any) => x.glide === 120)).toBe(true);
+    expect(slid.notes.every((x: any) => x.glide === 0 || x.glide === 120)).toBe(true);
+
+    c.setUi({ slide: 0, gate: "staccato" });
+    const short = h.last("gloriarpSetClip");
+    const total = (clip: any) => clip.notes.reduce((a: number, x: any) => a + x.len, 0);
+    expect(total(short)).toBeLessThan(total(plain));
+
+    c.setUi({ gate: "as-played", rhythm: "E(3,8)" });
+    const three = h.last("gloriarpSetClip");
+    // The pattern spans the bars heard once: E(3,8) over 2 bars steps in quarters.
+    expect(three.notes.map((x: CapturedNote) => x.start)).toEqual([0, 3, 6]);
+    expect(c.message).toBe("");
+  });
+
+  it("says when it can't read a rhythm, and plays on with the rhythm heard", () => {
+    const h = fakeHost();
+    const c = new Controller(h);
+    c.receive("gloriarpSession", { settings: {}, ui: { source: "replay", progression: "D7 | G7", bars: 2, rounds: 1, variation: 0 }, live: null, pending: [], clip: null });
+    c.setMode("bass");
+    c.receive("gloriarpBars", { bars: heard });
+    const plain = h.last("gloriarpSetClip");
+    c.setUi({ rhythm: "x..x..x." });
+    expect(c.message).toMatch(/^The rhythm “x\.\.x\.\.x\.” isn't one GloriArp can read/);
+    expect(h.last("gloriarpSetClip").notes).toEqual(plain.notes);
+    c.setUi({ rhythm: "" });
+    expect(c.message).toBe("");
+  });
+
+  it("keeps an older session's pocket at half its Variation", () => {
+    const c = new Controller(fakeHost());
+    c.receive("gloriarpSession", { settings: {}, ui: { source: "replay", variation: 0.6 }, live: null, pending: [], clip: null });
+    expect(c.ui.pocket).toBeCloseTo(0.3);
+    const c2 = new Controller(fakeHost());
+    c2.receive("gloriarpSession", { settings: {}, ui: { variation: 0.6, pocket: 0, gate: "sideways", slide: 7 }, live: null, pending: [], clip: null });
+    expect(c2.ui.pocket).toBe(0);
+    expect(c2.ui.gate).toBe("as-played");
+    expect(c2.ui.slide).toBe(0);
   });
 });
 
@@ -642,5 +706,19 @@ describe("follow at once: chords on the chord channel steer the groove", () => {
     drums.c.setMode("drums");
     drums.c.receive("gloriarpChordHeard", { mask: Cmaj7, bass: 48 });
     expect(drums.c.ui.memory).toEqual(["Dm7"]);
+  });
+});
+
+describe("slides in a saved .mid file", () => {
+  it("writes portamento before a note that slides, and turns it off before one that doesn't", () => {
+    expect(portamentoOf([{ pitch: 60, start: 0, dur: 100, vel: 90 }])).toEqual([]);
+    expect(portamentoOf([
+      { pitch: 60, start: 0, dur: 100, vel: 90, glide: 0 },
+      { pitch: 62, start: 480, dur: 100, vel: 90, glide: 120 },
+    ])).toEqual([
+      { tick: 0, controller: 65, value: 0 },
+      { tick: 480, controller: 65, value: 127 },
+      { tick: 480, controller: 5, value: 8 },
+    ]);
   });
 });
