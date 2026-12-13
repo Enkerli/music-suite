@@ -129,7 +129,7 @@ together" names. Inventory first, then the skeleton for what's missing
 - **Suite personas** — [personas.md](personas.md): design targets used as
   lenses by [A11Y_TEST_PLAN.md](A11Y_TEST_PLAN.md). Five at this inventory's
   date; **seven** after the §2.1 reconciliation (added a by-ear newcomer and
-  a systematic maker).
+  a systematic maker); **six** suite-wide personas since 2026-12-13.
 - **MIDIcurator design-research set** —
   `apps/MIDIcurator/docs/design/` (dated 2026-02-12): a full Design-Thinking
   arc — **its own five personas** (Jordan · Aisha · Riley · Sam · Marcus),
@@ -157,6 +157,15 @@ stays the worked example. One call left to the maintainer (noted in
 personas.md): whether #7 stays a persona or becomes a cross-cutting
 "cognitive style" dimension. Every use case below names the merged
 persona(s) it serves.
+
+*Update 2026-12-13:* the seven gave way to **six suite-wide personas**
+(doodler, ear player, session keeper, facilitator, tinkerer, rig player),
+written for pieces like Twirl and Consort's newcomer start that reach people
+without specialized skills. The systematic maker became a facet of the
+tinkerer plus the cognitive-style axis, which settles the open call above.
+[personas.md](personas.md) has the set, the mapping from the seven, and a
+piece-by-persona reading; USE_CASES.md names the six. The §2.2 table below
+keeps the 2026-07-15 names as a record.
 
 ### 2.2 Use cases — ✅ drafted in full ([USE_CASES.md](USE_CASES.md), 2026-07-15)
 

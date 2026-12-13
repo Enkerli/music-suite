@@ -1,7 +1,8 @@
 # Use cases
 
-*Started 2026-07-15 (MASTER_PLAN §2.2). One worked use case per reconciled
-persona ([personas.md](personas.md)). Each is written to do **two jobs at
+*Started 2026-07-15 (MASTER_PLAN §2.2). One worked use case per persona of the
+2026-07-15 set; the persona lines now name the six in
+[personas.md](personas.md) (2026-12-13). Each is written to do **two jobs at
 once**: it is a **requirements check** on the control & interop plane (does
 what we built actually serve this person?), and it is a **user-testing
 script** (§2.3 draws its tasks straight from here). So each names the exact
@@ -24,7 +25,7 @@ the honest place to start is a session with the generated test sheet
 ---
 
 ## U1 — Hands-free sound control
-**Personas:** Wind-controller performer (primary) · Accessibility-first performer (secondary)
+**Personas:** Rig player (primary, on a breath controller) · Rig player on switch or keys (secondary)
 **Trigger:** Standing with a breath controller mid-set, wanting to shape the
 timbre without touching the screen.
 **Tools:** Vane · a control-map · an expression pedal / foot-switch (MIDI).
@@ -55,7 +56,7 @@ commands** (manifest v2 — today 36 continuous params, no commands).
 ---
 
 ## U2 — Fingering to pitch collection
-**Personas:** Grid-instrument learner (primary) · Theory explorer/educator (secondary)
+**Personas:** Rig player (primary, learning a grid) · Facilitator (secondary)
 **Trigger:** Found a comfortable shape on the grid; wants to know *what
 collection* it is and quantize other material to it.
 **Tools:** exquisite-fingerings → PickPCS / PitchFold · the `scale` message.
@@ -80,7 +81,7 @@ fingering → collection hop that was the open gap is now one continuous flow.
 ---
 
 ## U3 — One chord, many views
-**Personas:** Theory explorer/educator (primary) · Curious newcomer (secondary)
+**Personas:** Facilitator (primary) · Ear player (secondary)
 **Trigger:** Teaching (or grasping) how a chord functions; wants every
 representation to agree.
 **Tools:** Chord Dictionary · PickPCS · Progression Studio · `msuite chord` ·
@@ -105,7 +106,7 @@ open item is the **VoiceOver pass** on the live pages (A11Y plan gap) — so the
 ---
 
 ## U4 — Curate and hand off
-**Personas:** Producer curating material (primary) · Systematic maker (secondary)
+**Personas:** Tinkerer (primary)
 **Trigger:** A DAW session's worth of clips and patterns; wants them tagged,
 findable, exported, and never lost.
 **Tools:** MIDIcurator (library, tags, ratings) · Serpe (patterns) · SMF export ·
@@ -131,7 +132,7 @@ should follow (UX_AUDIT).
 ---
 
 ## U5 — A keyboard/switch-only session
-**Personas:** Accessibility-first performer (primary)
+**Personas:** Rig player on switch or keys (primary); the access-mode axis applies to every persona
 **Trigger:** Performs and works with switch access or keyboard only — needs a
 whole session with no mouse and no precise pointing.
 **Tools:** any app · a saved personal control-map · keyboard bindings · density modes.
@@ -159,7 +160,7 @@ apps, and a screen-reader pass on real pages.
 ---
 
 ## U6 — Hear it, then understand it
-**Personas:** Curious newcomer (primary) · Theory explorer/educator (secondary)
+**Personas:** Ear player (primary) · Doodler · Facilitator (secondary)
 **Trigger:** "I want cool progressions without having to know what a seventh
 chord is."
 **Tools:** Progression Studio (generate + playback) · `msuite generate`.
@@ -185,7 +186,7 @@ targets** to borrow from MIDIcurator's testing plan (time-to-first-success, SUS)
 ---
 
 ## U7 — Script a batch, inspect every step
-**Personas:** Systematic maker (primary) · Producer curating material (secondary)
+**Personas:** Tinkerer (primary, the systematic facet)
 **Trigger:** Wants to produce and transform material in bulk, headless, with
 every step predictable and inspectable — no hidden state, no surprises.
 **Tools:** the `enkerli` CLI, end to end.
@@ -213,7 +214,7 @@ cycle. This is the use case the plane's headless work satisfies most directly;
 it is also the readiest to run as an actual test session.
 
 ## U8 — Two rhythms at once, each moving at its own rate
-**Personas:** Rhythm explorer (primary) · Theory explorer/educator (secondary)
+**Personas:** Tinkerer (primary) · Facilitator (secondary)
 **Trigger:** Wanting two patterns of different lengths running together, with
 one of them *changing* while the other holds — the thing a single pattern
 cannot express.
