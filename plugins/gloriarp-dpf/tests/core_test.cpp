@@ -76,6 +76,11 @@ struct Host
     }
 };
 
+// Stands in for the Mac app's MIDI guard (clap-wrapper-no-feedback.cmake): the core finds it
+// at run time, as it would in GloriArp.app (the tests link with -rdynamic, so it can).
+static int gOwnPort = -1;
+extern "C" __attribute__((visibility("default"))) void enkerli_standalone_listen_to_own_port(int on) { gOwnPort = on; }
+
 static std::array<double, 4> on(double q, int ch, int p, int v = 100) { return { q, (double) (0x90 | (ch - 1)), (double) p, (double) v }; }
 static std::array<double, 4> off(double q, int ch, int p) { return { q, (double) (0x80 | (ch - 1)), (double) p, 0 }; }
 
@@ -622,6 +627,36 @@ int main()
         GloriArpCore restored;
         restored.restoreSession(core.sessionState());
         CHECK(restored.direction() == "reverse");
+    }
+
+    // 11. Listen anyway: the setting reaches the app's guard, is kept in the session, and the
+    //      page hears that the guard is there (so it shows the switch).
+    {
+        GloriArpCore core;
+        NullShell shell;
+        CHECK(! core.listenToOwnPort());
+        CHECK(core.sessionState().find("\"listenToOwnPort\":false") != std::string::npos);
+        Json s = Json::object();
+        s.set("listenToOwnPort", Json::boolean(true));
+        core.handle("gloriarpSettings", s, shell);
+        CHECK(core.listenToOwnPort());
+        CHECK(gOwnPort == 1);
+        gOwnPort = -1;
+        GloriArpCore restored;
+        restored.restoreSession(core.sessionState());
+        CHECK(restored.listenToOwnPort() && gOwnPort == 1);
+        s.set("listenToOwnPort", Json::boolean(false));
+        restored.handle("gloriarpSettings", s, shell);
+        CHECK(gOwnPort == 0);
+
+        restored.handle("uiReady", Json::object(), shell);
+        shell.sent.clear();
+        restored.idle(shell);
+        bool ok = false;
+        std::string transport;
+        for (auto& m : shell.sent) if (m.first == "transport") transport = m.second;
+        const Json tj = Json::parse(transport, &ok);
+        CHECK(ok && tj.flag("guard", false));
     }
 
     if (failures == 0)

@@ -45,6 +45,7 @@
 
 #include "../../consort-dpf/core/ClipScheduler.hpp"
 #include "../../consort-dpf/core/Json.hpp"
+#include "../../consort-dpf/core/StandaloneMidi.hpp"
 #include "../../consort-dpf/core/SuiteLibrary.hpp"
 
 #include <algorithm>
@@ -130,6 +131,12 @@ public:
     void setPatternChannel(int ch) noexcept { fPatternChannel.store(std::clamp(ch, 0, 16), std::memory_order_relaxed); }
     void setChordChannel(int ch) noexcept { fChordChannel.store(std::clamp(ch, 0, 16), std::memory_order_relaxed); }
     void setThru(bool on) noexcept { fThru.store(on, std::memory_order_relaxed); }
+    /** In the Mac app, also hear a port it plays to (off: what it plays never comes back in). */
+    void setListenToOwnPort(bool on) noexcept
+    {
+        fListenToOwnPort.store(on, std::memory_order_relaxed);
+        enkerli::standalone_midi::listenToOwnPort(on);
+    }
     void setTapping(bool on)
     {
         fTapping.store(on, std::memory_order_relaxed);
@@ -166,6 +173,7 @@ public:
     int patternChannel() const noexcept { return fPatternChannel.load(std::memory_order_relaxed); }
     int chordChannel() const noexcept { return fChordChannel.load(std::memory_order_relaxed); }
     bool thru() const noexcept { return fThru.load(std::memory_order_relaxed); }
+    bool listenToOwnPort() const noexcept { return fListenToOwnPort.load(std::memory_order_relaxed); }
     bool tapping() const noexcept { return fTapping.load(std::memory_order_relaxed); }
     bool steering() const noexcept { return fSteering.load(std::memory_order_relaxed); }
     /** The chord-channel notes held now, as a pitch-class set (bit 0 = C). */
@@ -415,6 +423,8 @@ public:
         t.set("bpm", Json::number(fScheduler.runningBpm()));
         t.set("beat", Json::number(fScheduler.clipBeat()));
         t.set("travel", Json::number(fScheduler.travelBeat()));
+        // the Mac app's guard against hearing its own playback is there: the page shows its switch
+        t.set("guard", Json::boolean(enkerli::standalone_midi::available()));
         t.set("direction", Json::string(direction()));
         t.set("hearing", Json::number(fHeard.load(std::memory_order_relaxed)));
         t.set("slot", Json::number(slot()));
@@ -933,6 +943,7 @@ private:
         s.set("patternChannel", Json::number(patternChannel()));
         s.set("chordChannel", Json::number(chordChannel()));
         s.set("thru", Json::boolean(thru()));
+        s.set("listenToOwnPort", Json::boolean(listenToOwnPort()));
         s.set("tapping", Json::boolean(tapping()));
         s.set("tapChannel", Json::number(tapChannel()));
         s.set("tapBase", Json::number(tapBase()));
@@ -951,6 +962,7 @@ private:
         setPatternChannel((int) s.number("patternChannel", patternChannel()));
         setChordChannel((int) s.number("chordChannel", chordChannel()));
         setThru(s.flag("thru", thru()));
+        setListenToOwnPort(s.flag("listenToOwnPort", listenToOwnPort()));
         setTapChannel((int) s.number("tapChannel", tapChannel()));
         setTapBase((int) s.number("tapBase", tapBase()));
         setSteering(s.flag("steer", steering()));
@@ -1112,7 +1124,7 @@ private:
     uint64_t fSerial = 0, fSentUpTo = 0;
     bool fPageReady = false;
 
-    std::atomic<bool> fListening { true }, fPlaying { false }, fThru { true }, fTapping { false }, fSteering { false };
+    std::atomic<bool> fListening { true }, fPlaying { false }, fThru { true }, fListenToOwnPort { false }, fTapping { false }, fSteering { false };
     std::array<std::atomic<uint32_t>, kMapSize> fChordMap {};   // (mask << 8) | (slot + 1); 0 ends the list
     std::atomic<uint16_t> fHeldMask { 0 };
     std::atomic<int> fPatternChannel { 0 }, fChordChannel { 16 }, fTapChannel { 15 }, fTapBase { 36 };
