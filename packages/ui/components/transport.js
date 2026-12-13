@@ -16,6 +16,8 @@
  *    seconds or beats, with the length in words beside it.
  *  - The clock in use, in words: host, MIDI clock or the piece's own clock
  *    (with its tempo box only then).
+ *  - Where the playhead is, in words ("Bar 3, beat 2"), for standalone apps
+ *    and anyone who turned motion off. Feed it from createPlayhead's frames.
  *
  * Keys: Tab reaches the control; arrows move between directions; Space or
  * Enter presses. bindPlayKey() adds Space-to-play for the whole page.
@@ -23,7 +25,7 @@
 
 import {
   DIRECTIONS, DIRECTION_NAMES, STATUS_WORDS, FREE_SECONDS, SYNC_BEATS,
-  playStatus, segmentName, statusLine, loopLengthText, initialPlayState,
+  playStatus, segmentName, statusLine, loopLengthText, initialPlayState, positionText,
 } from "../playback.js";
 
 const SVG = "http://www.w3.org/2000/svg";
@@ -78,6 +80,8 @@ export function clockText(clock) {
  * @param {{mode:"free"|"sync", seconds?:number, beats?:number} | null} [opts.loop] null hides the loop controls
  * @param {boolean} [opts.freeAllowed] offer Free (seconds); note players keep beats only
  * @param {{source:"host"|"midi"|"own", bpm?:number}} [opts.clock]
+ * @param {number | null} [opts.position] playhead position in beats; null hides it
+ * @param {number} [opts.beatsPerBar]
  * @param {string} [opts.label] accessible name of the whole control
  * @param {(dir:string)=>void} [opts.onDirection]
  * @param {()=>void} [opts.onToggle]
@@ -93,6 +97,8 @@ export function createTransport(el, opts = {}) {
     freeAllowed: true,
     clock: { source: "own", bpm: 120 },
     label: "Playback",
+    position: null,
+    beatsPerBar: 4,
     onDirection: null, onToggle: null, onLoop: null, onTempo: null,
     ...opts,
   };
@@ -138,6 +144,10 @@ export function createTransport(el, opts = {}) {
   const word = document.createElement("span");
   word.className = "es-transport-word";
   word.setAttribute("aria-hidden", "true"); // the live line below says it in full
+
+  // Position in words. Not a live region: it changes every beat.
+  const pos = document.createElement("span");
+  pos.className = "es-transport-pos es-num";
 
   // ── Clock ─────────────────────────────────────────────────────────────────
   const clockWrap = document.createElement("span");
@@ -195,7 +205,7 @@ export function createTransport(el, opts = {}) {
   live.className = "es-sr-only";
   live.setAttribute("aria-live", "polite");
 
-  root.append(seg, word, clockWrap, loopWrap, live);
+  root.append(seg, word, pos, clockWrap, loopWrap, live);
   el.appendChild(root);
 
   function render() {
@@ -217,6 +227,9 @@ export function createTransport(el, opts = {}) {
       }
     }
     word.textContent = STATUS_WORDS[status];
+    const where = positionText(s.position, s.beatsPerBar);
+    pos.hidden = !where;
+    if (pos.textContent !== where) pos.textContent = where;
     const line = statusLine(s.state);
     if (live.textContent !== line) live.textContent = line;
 

@@ -1068,3 +1068,4 @@ select.es-control option { background: var(--es-bg-raised); color: var(--es-fg);
 @media (pointer: coarse) {
   .es-transport-btn { min-width: var(--es-touch-target); min-height: var(--es-touch-target); }
 }
+.es-transport-pos { min-width: 8.5em; color: var(--es-fg-2); }

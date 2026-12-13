@@ -292,3 +292,38 @@ export function loopLengthText(loop) {
   const s = clamp(loop.seconds ?? 2, FREE_SECONDS.min, FREE_SECONDS.max);
   return `${Number(s.toFixed(s < 1 ? 2 : 1))} s`;
 }
+
+// ── Playhead position ────────────────────────────────────────────────────────
+// Plugins and standalone apps report their clock to the page about ten times
+// a second (GloriArp's and Consort's "transport" message: playing, beat,
+// bpm). The page moves the playhead on between reports at the reported
+// tempo, as Consort's pluginTick does, so it glides instead of jumping.
+
+/**
+ * Where the clock is now, in beats.
+ * @param {{playing?:boolean, beat?:number, bpm?:number, at?:number} | null} report
+ *   the last report: `beat` = position in beats (negative or missing = not
+ *   running), `at` = when it came (ms, same clock as `now`)
+ * @param {number} now ms
+ * @param {number} [lengthBeats] wrap at this length (a looping clip)
+ * @returns {number | null} null when not running
+ */
+export function beatAt(report, now, lengthBeats) {
+  if (!report || report.playing === false || typeof report.beat !== "number" || !(report.beat >= 0)) return null;
+  const bpm = report.bpm > 0 ? report.bpm : 120;
+  let b = report.beat + (Math.max(0, now - (report.at ?? now)) / 60000) * bpm;
+  if (lengthBeats > 0) b %= lengthBeats;
+  return b;
+}
+
+/**
+ * A beat position in words, counted from 1: 9.5 beats in 4/4 → "Bar 3, beat 2".
+ * @param {number | null} beat
+ * @param {number} [beatsPerBar]
+ */
+export function positionText(beat, beatsPerBar = 4) {
+  if (typeof beat !== "number" || !(beat >= 0)) return "";
+  const per = Math.max(1, Math.round(beatsPerBar));
+  const whole = Math.floor(beat + 1e-9);
+  return `Bar ${Math.floor(whole / per) + 1}, beat ${(whole % per) + 1}`;
+}

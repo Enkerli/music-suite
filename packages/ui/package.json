@@ -27,6 +27,7 @@
       "default": "./naming.js"
     },
     "./pcs-ring": "./components/pcs-ring.js",
+    "./playhead": "./components/playhead.js",
     "./playback": {
       "types": "./playback.d.ts",
       "default": "./playback.js"
