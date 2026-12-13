@@ -395,7 +395,10 @@ and "being a good hang", that is the largest gap between the stance and the soft
 1. **The roadmaps drift, but the code is ahead of them, not behind.** DrawnQurve's roadmap has no status
    column; MIDIcurator's froze in February; [INVENTORY.md](INVENTORY.md) listed the Twirl plugin as
    "planned, not built" until this document corrected it; [SUITE_MAP.md](SUITE_MAP.md) gives ProgGenie's plugin code as `Prst` and Serpe's
-   as `RPEd` while the Swift twins use `PgGn` and `Srpe`. `tools/doc-audit.mjs` catches broken links and
+   as `RPEd` while the Swift twins use `PgGn` and `Srpe`. *(Checked the same day against the
+   plugins' build files: `Prst` and `RPEd` are right for the JUCE plugins, and the twins differ on
+   purpose. SUITE_MAP's stale code was GloriArp's, still `Lrnr`; it is fixed, and
+   [STATUS.md](STATUS.md) now lists every code.)* `tools/doc-audit.mjs` catches broken links and
    counts, not stale status. A ledger like §5, kept in one place, would.
 2. **Two native lines, one of them invisible.** The Swift line is documented thoroughly *in its own repos*
    and almost nowhere in the suite's. Someone reading PLAN_2027 would not know nine AUv3 twins exist.
@@ -471,7 +474,8 @@ device or an ear, though several end in something to try.
 8. **Extract `enkerli-dpf`** from the three copies (§9). Days. *Started 12-13* (`plugins/enkerli-dpf`: glue, entry, scene delegate, patches).
 9. **A single status ledger** (this document's §5, as a file that scripts can check against the code where
    possible), and the stale lines fixed: SUITE_MAP's codes, MIDIcurator's roadmap marked historical
-   (INVENTORY's Twirl row is fixed with this document). Small.
+   (INVENTORY's Twirl row is fixed with this document). Small. *Started 12-13 as
+   [STATUS.md](STATUS.md), checked by `tools/status-check.mjs`.*
 10. ~~**A suite page for the Swift line**~~ *Done 2026-12-13: [SWIFT_LINE.md](SWIFT_LINE.md).* What each
     plugin is, what it does that the JUCE build can't, and its status.
 11. **Prune merged branches** across music-suite, Vane, Serpe and twirl-dpf, keeping any with unmerged
