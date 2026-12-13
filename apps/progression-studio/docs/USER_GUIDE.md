@@ -147,8 +147,10 @@ reweights it. Keys **1–8** tap, **0** rests.
   16* to steer GloriArp on its chord channel. In the plugin, a tap becomes a
   held one-bar loop, so the host plays it from the next bar line. Otherwise you
   hear a short preview.
-- **GloriArp** follows the chord channel bar by bar for now, so a tap reaches
-  its groove at a bar line. GloriArp's own tap mode stays the instant option.
+- **GloriArp:** turn on its **Tap to play** and **Follow at once**, and its
+  groove changes as soon as each chord arrives on its chord channel. A chord it
+  hasn't memorized joins its pads. Through a MIDI output that is the moment you
+  tap; from the plugin, the bar line where the host starts the chord.
 - **Use these chords** writes the taps into the leadsheet, each held about as
   long as you held it, in half bars.
 - **Keep these choices** saves which chord you picked at each tap, and what

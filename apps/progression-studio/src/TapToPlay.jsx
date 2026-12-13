@@ -11,9 +11,10 @@
  *     from the next bar line, the same way it plays the progression;
  *   - otherwise: a short preview through the speakers.
  *
- * GloriArp follows chords on the chord channel bar by bar today, so a tap
- * reaches its groove at a bar line, not at the instant of the tap. Its own
- * tap mode (all eight loops in one clip) stays the instant shortcut.
+ * GloriArp's Follow at once (with its Tap to play on) switches its groove as
+ * soon as a chord arrives on its chord channel, adding chords it hasn't
+ * memorized yet. So a tap through a MIDI output reaches it at once; from the
+ * plugin, at the bar line where the host starts the clip.
  *
  * The taps can go into the leadsheet ("Use these chords") and be kept as
  * choices ("Keep these choices"), which the small local model learns from.
@@ -143,7 +144,7 @@ export default function TapToPlay({
         <p style={{ margin: "0 0 var(--es-space-2)", color: "var(--es-fg-muted)", fontSize: "var(--es-text-sm)" }}>
           Tap a chord to hear it; the pads then offer what could follow it. Keys 1 to 8 tap, 0 rests.
           {channelMode !== "chordChannel" && " To steer GloriArp, set Channels to whole chord on 16."}
-          {" "}GloriArp changes at its next bar line for now.
+          {" "}In GloriArp, turn on Tap to play and Follow at once to change its groove as each chord arrives.
         </p>
         <div role="group" aria-label="Chords on offer"
           style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(6.5rem, 1fr))", gap: "var(--es-space-2)" }}>

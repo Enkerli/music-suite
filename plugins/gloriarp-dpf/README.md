@@ -93,7 +93,11 @@ one. GitHub's `gloriarp-dpf` check compiles the app unsigned on every push.
    stayed on a chord, which ones you came back to); **Keep these choices**
    saves them to the suite library, on your computer only, under the
    **Idea** you typed, for the small local model to learn from
-   (`docs/GLORIARP.md`, Tap to play).
+   (`docs/GLORIARP.md`, Tap to play). With **Follow at once** on as well, a
+   chord on the chord channel chooses too, at once, so ProgGenie's Tap to
+   play (or a keyboard) steers the groove mid-bar; a chord not on the pads
+   joins them (in place of the one chosen longest ago when all eight are
+   full).
 8. The page uses the suite's look: light by default, with the theme toggle
    at the top right for dark. The plugin remembers the choice.
 

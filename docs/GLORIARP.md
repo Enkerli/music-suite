@@ -78,6 +78,19 @@ from.
   and where in the loop the tap came.
 - **Keep these choices** saves them to the suite library as a `choice-log`
   item, local only, and starts the next take of the same idea.
+- **Follow at once** (added 2026-12-13, for the playflow where ProgGenie
+  chooses the chords and GloriArp plays them). With Tap to play on, a chord
+  struck on the chord channel chooses as a tap does, in the audio thread. The
+  page sends the plugin a chord map (`gloriarpChordMap`): each memorized
+  chord's pitch classes with its pad, plus sets heard before that play as one
+  of them. Letting go keeps the groove on that chord. A chord the map doesn't
+  know comes back once (`gloriarpChordHeard`, its pitch classes and lowest
+  note); the page names it, adds it to the chords to tap (in place of the one
+  chosen longest ago, never the one playing, when all eight are full), makes
+  the loops again and sends the map, and the plugin switches if the chord is
+  still held. With all eight full, a richer chord on a memorized root (Dm9
+  over Dm7) plays as that chord instead. Chords that steer are not taps, so
+  they make no choice records: ProgGenie keeps those.
 
 Drums have no chords: with Tap to play on, the first pad plays the take and the
 rest note stops it.
