@@ -25,7 +25,7 @@ one colour (Vane's voice colours) across the span, the roll and the lane, where 
 
 ## Grid view
 
-**View** at the top of the player switches between **Lanes** (the span and the roll) and **Grid**, offered
+**View** at the top of the player switches between **Lanes** (the span and the roll), **Grid** and **TUBS**, offered
 whenever the take has notes. The grid lights the notes as they sound on an isomorphic layout, where each step
 across or up is always the same interval, so a chord or a run keeps its shape wherever it sits:
 
@@ -36,7 +36,25 @@ across or up is always the same interval, so a chord or a run keeps its shape wh
 The grid takes the fewest rows that hold every note of the take (all parts, so hiding one moves nothing).
 Parts and MPE voices keep their colours as a dot in the lit cell. The chord lane, the gesture lane and the
 sound stay under it, for seeking. The player remembers the view and the layout; a page can set `view`
-("lanes" or "grid") and `grid` ("harmonic", "wicki" or "fourths") in its data.
+("lanes", "grid" or "tubs") and `grid` ("harmonic", "wicki" or "fourths") in its data.
+
+## TUBS view
+
+**TUBS** (the time unit box system) shows the take as rows of boxes, one box per step, filled where a note
+starts, darker the harder it was played. It suits rhythm and loop takes, and it reads the same way UPI does.
+
+- **Rows:** a drum part (MIDI channel 10) gets a row per drum, named as in General MIDI, cymbals on top and
+  the kick at the bottom. Pitched notes get a row per pitch, high to low, while the take fits in 16 rows;
+  past that, each part gets one row.
+- **Box:** 1/8, 1/16 (the default), 1/16 triplets or 1/32. The boxes count from the start of the file, in its
+  tempo map and its first time signature (4/4 when it names none). A note more than a quarter of a box off
+  its box is counted, and the count shows beside the menu.
+- **Pages:** two bars at a time (one when a bar has more than 32 boxes), turning as the take plays. The box
+  that is playing is outlined; bar numbers and beat numbers run along the top.
+
+Rows cover every part, so hiding a part dims its rows rather than moving the others. The player remembers
+the box length; a page can set `view: "tubs"` and `tubsStep` ("8", "16", "16t" or "32"), and
+`api.setView("tubs", "8")` does the same from code. The video export still draws the lanes.
 
 ## Chords
 
