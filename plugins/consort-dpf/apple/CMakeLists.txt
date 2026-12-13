@@ -133,6 +133,16 @@ make_clapfirst_plugins(
     STANDALONE_WINDOW_SIZE "980x760"   # the page's own size (ConsortPageApple.hpp)
     ${CONSORT_STANDALONE})
 
+# clap-wrapper copies the icon into the app as Resources/Icon.icns but leaves
+# CFBundleIconFile empty, so Finder would show a blank app: name the icon, then
+# sign the bundle again (ad hoc; the suite installer signs it properly).
+if(TARGET consort_standalone AND CONSORT_ICNS)
+    add_custom_command(TARGET consort_standalone POST_BUILD
+        COMMAND /usr/libexec/PlistBuddy -c "Set :CFBundleIconFile Icon" "$<TARGET_BUNDLE_DIR:consort_standalone>/Contents/Info.plist"
+        COMMAND codesign --force --sign - "$<TARGET_BUNDLE_DIR:consort_standalone>"
+        VERBATIM)
+endif()
+
 # Sessions the JUCE build saved. The AU keeps its state where JUCE did, under
 # "jucePluginState" (clap-wrapper's JUCE format), and reads it from there. The
 # VST3 has JUCE's class id for Enke/Arrg (its moduleinfo.json said
