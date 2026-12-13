@@ -45,6 +45,7 @@ export const DIMENSIONS = [
   "expression",      // dynamics, articulation, controller shape
   "sound",           // which patch or preset
   "progression",     // a whole sequence, as ProgGenie and Consort offer it
+  "line",            // a melody or a counter-line: its shape and its rhythm (Consort's melodies and counterpoint)
 ] as const;
 export type Dimension = (typeof DIMENSIONS)[number];
 
@@ -197,6 +198,19 @@ export function fromVersionPick(
   context: ChoiceContext = {}, at: string = nowIso(),
 ): Choice {
   return { at, app, dimension, context, offered: versions, kept: picked, signal: "pick" };
+}
+
+/**
+ * A version from an engine that offers several (harmonize's chords, Consort's
+ * melodies, voicings and counterpoint) as an option: its id names it, and its
+ * feature totals, the numbers the engine's own taste learns from, become its
+ * traits, so a learner can generalize past this one batch. Only finite numbers
+ * are kept.
+ */
+export function versionOption(id: string, features?: Record<string, number>): ChoiceOption {
+  const traits: Record<string, number> = {};
+  for (const [k, v] of Object.entries(features ?? {})) if (typeof v === "number" && Number.isFinite(v)) traits[k] = v;
+  return Object.keys(traits).length ? { id, traits } : { id };
 }
 
 /**
