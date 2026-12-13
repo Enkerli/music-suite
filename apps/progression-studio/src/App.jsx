@@ -18,6 +18,7 @@ import { toast } from "@enkerli/ui/toast";
 import { createLeadsheetEditor } from "@enkerli/ui/leadsheet-editor";
 import { createChordInput } from "./chordInput.js";
 import TapToPlay from "./TapToPlay.jsx";
+import { transitionChoice, ratingChoice, loadPendingChoices, savePendingChoices, curationLogItem } from "./curationChoices.js";
 
 /**
  * Realize a Progression to the chord shape the rest of ProgGenie expects
@@ -508,7 +509,7 @@ function MultiplierBadge({ value }) {
   );
 }
 
-function CorpusStats({ table, mode, statsLabel, setStatsLabel, curation, setCuration }) {
+function CorpusStats({ table, mode, statsLabel, setStatsLabel, curation, setCuration, onChoice }) {
   const labelsByMass = useMemo(() => {
     const mass = labelMass(table);
     return [...mass.entries()].sort((a, b) => b[1] - a[1]).map(([l]) => l);
@@ -548,9 +549,9 @@ function CorpusStats({ table, mode, statsLabel, setStatsLabel, curation, setCura
               <MultiplierBadge value={mult} />
               <span style={{ display: "flex", gap: 4 }}>
                 <button className="es-btn es-small" aria-label={`Emphasize ${selected} to ${to}`}
-                  onClick={() => setCuration((c) => adjustTransition(c, selected, to, TRANSITION_STEP))}>▲</button>
+                  onClick={() => { setCuration((c) => adjustTransition(c, selected, to, TRANSITION_STEP)); onChoice?.(selected, to, true); }}>▲</button>
                 <button className="es-btn es-small" aria-label={`De-emphasize ${selected} to ${to}`}
-                  onClick={() => setCuration((c) => adjustTransition(c, selected, to, 1 / TRANSITION_STEP))}>▼</button>
+                  onClick={() => { setCuration((c) => adjustTransition(c, selected, to, 1 / TRANSITION_STEP)); onChoice?.(selected, to, false); }}>▼</button>
               </span>
             </div>
           );
@@ -588,6 +589,8 @@ export default function App() {
   const [statsLabel, setStatsLabel] = useState(null);
   const [bpm, setBpm] = useState(120);
   const [curation, setCuration] = useState(loadCuration);
+  // Likes and cuts as choice records (curationChoices.js), waiting on this device until kept.
+  const [pendingChoices, setPendingChoices] = useState(loadPendingChoices);
   const [showCuration, setShowCuration] = useState(true);
   // Tap to play (TapToPlay.jsx): while it is open, a tapped chord owns the plugin's clip.
   const [tapping, setTapping] = useState(false);
@@ -632,6 +635,7 @@ export default function App() {
   const { play, stop, playing, playhead } = usePlayer();
 
   useEffect(() => { saveCuration(curation); }, [curation]);
+  useEffect(() => { savePendingChoices(pendingChoices); }, [pendingChoices]);
   useEffect(() => { saveLibrary(library); }, [library]);
 
   // Plugin integration: host transport display + session-state restore.
@@ -942,6 +946,29 @@ export default function App() {
     const to = functionalOfRealized(chords[i], keyAt(i));
     if (!from || !to || from === to) return;
     setCuration((c) => adjustTransition(c, from, to, dir > 0 ? TRANSITION_STEP : 1 / TRANSITION_STEP));
+    noteTransition(from, to, dir > 0, "leadsheet", keyAt(i));
+  }
+
+  // ── Likes and cuts, written as choice records too (docs/SMALL_LOCAL_MODEL.md) ──
+  /** Remember one choice until the musicker keeps it (null choices are skipped). */
+  function noteChoice(choice) {
+    if (choice) setPendingChoices((list) => [...list, choice]);
+  }
+  /** A transition liked or cut, in the key it was heard in (the progression's key by default). */
+  function noteTransition(from, to, liked, where, key = { tonic, mode }) {
+    noteChoice(transitionChoice(from, to, liked, { tonicPc: TONIC_PC[key.tonic], mode: key.mode, where, idea: docMeta.title }));
+  }
+  /** The whole progression rated: "More like this" or "Bit meh". */
+  function noteRating(liked) {
+    noteChoice(ratingChoice(labels, liked, { tonicPc: TONIC_PC[tonic], mode, where: "progression", idea: docMeta.title }));
+  }
+  /** Keep the waiting choices in the library as one local-only choice log. */
+  function keepChoices() {
+    if (!pendingChoices.length) return;
+    const item = curationLogItem(pendingChoices, { idea: docMeta.title || "" });
+    setLibrary((list) => [item, ...list]);
+    setPendingChoices([]);
+    toast({ text: `Kept ${item.facets.choices} choices in your library, on this device` });
   }
   /** Current multiplier on the transition into chord `i` (drives 👍/👎 state). */
   function incomingRating(i) {
@@ -1619,16 +1646,24 @@ export default function App() {
             <button
               className="es-btn"
               title={`Multiply every transition in this progression by ${PROGRESSION_STEP}`}
-              onClick={() => setCuration((c) => rateProgression(c, labels, PROGRESSION_STEP))}
+              onClick={() => { setCuration((c) => rateProgression(c, labels, PROGRESSION_STEP)); noteRating(true); }}
             >
               👍 More like this
             </button>
             <button
               className="es-btn"
               title={`Divide every transition in this progression by ${PROGRESSION_STEP}`}
-              onClick={() => setCuration((c) => rateProgression(c, labels, 1 / PROGRESSION_STEP))}
+              onClick={() => { setCuration((c) => rateProgression(c, labels, 1 / PROGRESSION_STEP)); noteRating(false); }}
             >
               👎 Bit meh
+            </button>
+            <button
+              className="es-btn es-small"
+              disabled={!pendingChoices.length}
+              title="Keep your likes and cuts in the library, on this device only, for the model to learn from"
+              onClick={keepChoices}
+            >
+              {pendingChoices.length ? `Keep these choices (${pendingChoices.length})` : "Keep these choices"}
             </button>
             <button
               className="es-btn es-small" style={{ marginLeft: "auto" }}
@@ -1733,9 +1768,9 @@ export default function App() {
                     <span className="es-num" style={{ flex: 1 }}>{key}</span>
                     <MultiplierBadge value={mult} />
                     <button className="es-btn es-small" aria-label={`Emphasize ${key}`} title="Sounds good — emphasize"
-                      onClick={() => setCuration((c) => adjustTransition(c, from, to, TRANSITION_STEP))}>▲</button>
+                      onClick={() => { setCuration((c) => adjustTransition(c, from, to, TRANSITION_STEP)); noteTransition(from, to, true, "transitions"); }}>▲</button>
                     <button className="es-btn es-small" aria-label={`De-emphasize ${key}`} title="De-emphasize"
-                      onClick={() => setCuration((c) => adjustTransition(c, from, to, 1 / TRANSITION_STEP))}>▼</button>
+                      onClick={() => { setCuration((c) => adjustTransition(c, from, to, 1 / TRANSITION_STEP)); noteTransition(from, to, false, "transitions"); }}>▼</button>
                   </div>
                 );
               })}
@@ -1829,6 +1864,7 @@ export default function App() {
           setStatsLabel={setStatsLabel}
           curation={curation}
           setCuration={setCuration}
+          onChoice={(from, to, liked) => noteTransition(from, to, liked, "corpus")}
         />
 
         <footer style={{ marginTop: "var(--es-space-4)", color: "var(--es-fg-muted)", fontSize: "var(--es-text-sm)" }}>
