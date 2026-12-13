@@ -349,14 +349,18 @@ line up too. `when` is the moment Keep was pressed, as absolute ISO 8601.
 **What reads it today.** The Take Player's library section
 (`docs/excerpts/lab.html`, `take-library.mjs`) lists `mtilt-take` items,
 finds the take folder among the folders opened, and plays `take.mid` with
-the `main` audio and the video. Other audio lanes, gesture and curve lanes
-are kept by the format and not drawn yet. A sample take, with its library
+the `main` audio and the video. A `gesture` lane that is a Twirl playflow
+is drawn as a marks lane: each change on the sheet at its time, what the
+musicker did in one row (frames with `you: 1`) and what the loops did on
+their own in another. Other audio lanes and curve lanes are kept by the
+format and not drawn yet. A sample take, with its library
 item, is in `docs/excerpts/samples/`.
 
 **What writes it today.** Twirl's Keep (`apps/twirl/index.html`, "Keep"):
 note lanes per voice on the channels its MIDI uses (Pluck, Bell, Blip, and
 Drums for drums and shakers), a `gesture` lane for its playflow
-(`flow.json`, which Twirl replays), and the sound as `out.wav` (`main`) in a
+(`flow.json`, which Twirl replays; the changes made right after something
+done on the page carry `you: 1`), and the sound as `out.wav` (`main`) in a
 browser. A web page can't write into `~/Music/MTILT` or the suite library
 folder, so it hands over a .zip with both parts: `Takes/…` goes in
 `~/Music/MTILT`, and `Library/items/<id>.json` in the suite library folder's
