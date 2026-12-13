@@ -35,6 +35,11 @@ So the first test of the shared library has to use a GloriArp take.
 | Enkerli/progression-studio-plugin | `claude/suite-library-native` |
 | Enkerli/enkerli-juce | `claude/suite-library-native` |
 
+Alex's Terminal steps start you in a separate worktree
+(`../mtilt-suite-library`) on a new branch `library/reads` off
+`claude/suite-library-native`; check with `git status`. Clone the other repos
+beside it as needed and use the same branch name there.
+
 `claude/suite-library-native` in mtilt-suite is 115 commits behind main and
 has conflicts with main in Twirl and GloriArp files. Don't merge main into it
 as part of this work unless Alex asks; it's a separate step.
@@ -132,5 +137,5 @@ Alex said "Not yet" to this on Dec 13, so ask before starting it.
 
 ## When done
 
-Push the branches you changed (one per repo, same name), and tell Alex in a
+Push the branches you changed (`library/reads` in each repo you touched), and tell Alex in a
 few lines what was wrong and what changed.
