@@ -17,8 +17,9 @@
  * offers the item as a file to put in `items/` instead.
  *
  * Two ways in, behind one small interface:
- *  - the plugin answers `suiteLibraryList` / `suiteLibraryLoad` over the
- *    bridge (its C++ reads the folder);
+ *  - the plugin answers the suite's library messages over the bridge
+ *    (`enkerliLibraryList` / `enkerliLibraryLoad` / `enkerliLibrarySave`, the
+ *    same for every piece; its C++ reads the folder, LIBRARY_SPEC.md §7);
  *  - in a browser, the musicker picks the folder (the library folder, or
  *    its `items/`) with a folder input (filesSuiteLibrary). A directory
  *    handle also works (folderSuiteLibrary), for a page that has one.
@@ -150,12 +151,12 @@ export function bridgeSuiteLibrary(bridge: BridgeLike, timeoutMs = 4000): SuiteL
       bridge.send(sendId, payload);
     });
   return {
-    list: () => ask('suiteLibraryList', {}, (cb) => bridge.on('suiteLibrary', cb), (d) => ({
+    list: () => ask('enkerliLibraryList', {}, (cb) => bridge.on('enkerliLibrary', cb), (d) => ({
       dir: typeof d.dir === 'string' ? d.dir : '',
       items: (Array.isArray(d.items) ? d.items : []).filter((e): e is SuiteItemSummary =>
         !!e && typeof e === 'object' && typeof (e as SuiteItemSummary).file === 'string'),
     })),
-    read: (file) => ask('suiteLibraryLoad', { file }, (cb) => bridge.on('suiteLibraryItem', cb), (d) => {
+    read: (file) => ask('enkerliLibraryLoad', { file }, (cb) => bridge.on('enkerliLibraryItem', cb), (d) => {
       if (d.file !== file) return undefined; // another item's answer
       if (typeof d.text === 'string') return d.text;
       throw new Error(typeof d.error === 'string' ? d.error : `couldn't read ${file}`);

@@ -124,12 +124,12 @@ describe('bridgeSuiteLibrary', () => {
   it('lists through the plugin and reads the item asked for', async () => {
     const files: Record<string, string> = { 't.json': takeText, 's.json': styleText };
     const b = fakeBridge((id, p, emit) => {
-      if (id === 'suiteLibraryList') {
-        emit('suiteLibrary', { dir: '/lib', items: Object.entries(files).map(([f, t]) => summarize(f, t)) });
-      } else if (id === 'suiteLibraryLoad') {
+      if (id === 'enkerliLibraryList') {
+        emit('enkerliLibrary', { dir: '/lib', items: Object.entries(files).map(([f, t]) => summarize(f, t)) });
+      } else if (id === 'enkerliLibraryLoad') {
         const file = (p as { file: string }).file;
-        emit('suiteLibraryItem', { file: 'other.json', text: 'wrong one' }); // another request's answer
-        emit('suiteLibraryItem', { file, text: files[file] });
+        emit('enkerliLibraryItem', { file: 'other.json', text: 'wrong one' }); // another request's answer
+        emit('enkerliLibraryItem', { file, text: files[file] });
       }
     });
     const lib = bridgeSuiteLibrary(b);
@@ -137,7 +137,7 @@ describe('bridgeSuiteLibrary', () => {
     expect(listing.dir).toBe('/lib');
     expect(listing.items.map((e) => e.file)).toEqual(['t.json', 's.json']);
     expect(await lib.read('s.json')).toBe(styleText);
-    expect(b.count('suiteLibraryItem')).toBe(0);
+    expect(b.count('enkerliLibraryItem')).toBe(0);
   });
 
   it('keeps a new item through the plugin, and passes on a refusal', async () => {
@@ -158,7 +158,7 @@ describe('bridgeSuiteLibrary', () => {
 
   it('passes on the plugin\'s reason when a file cannot be read', async () => {
     const b = fakeBridge((id, p, emit) => {
-      if (id === 'suiteLibraryLoad') emit('suiteLibraryItem', { file: (p as { file: string }).file, error: 'no such item' });
+      if (id === 'enkerliLibraryLoad') emit('enkerliLibraryItem', { file: (p as { file: string }).file, error: 'no such item' });
     });
     await expect(bridgeSuiteLibrary(b).read('gone.json')).rejects.toThrow('no such item');
   });
@@ -169,7 +169,7 @@ describe('bridgeSuiteLibrary', () => {
     const p = bridgeSuiteLibrary(b, 1000).list();
     vi.advanceTimersByTime(1001);
     await expect(p).rejects.toThrow("doesn't share the suite library");
-    expect(b.count('suiteLibrary')).toBe(0);
+    expect(b.count('enkerliLibrary')).toBe(0);
   });
 });
 
