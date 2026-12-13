@@ -762,6 +762,7 @@ select.es-control option { background: var(--es-bg-raised); color: var(--es-fg);
    whole-label target, at least the control height, and focus always shows.
    Sized in rem so it grows with the Text size it sets. */
 .es-popover.es-prefs {
+  box-sizing: border-box; /* the width cap includes padding and border */
   width: min(22rem, calc(100vw - 16px));
   max-height: min(80vh, 40rem); overflow: auto;
   display: flex; flex-direction: column; gap: var(--es-space-3);
