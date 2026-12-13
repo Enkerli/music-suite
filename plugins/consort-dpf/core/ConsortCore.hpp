@@ -15,6 +15,9 @@
  *     host's Play; an audition that was playing with the host waits for it
  *     once it stops;
  *   - captures notes from MIDI in with their beat positions (recording);
+ *   - keeps the page's choice records in the suite library folder, one new
+ *     file each (consortLibrarySave, SuiteLibrary.hpp), for the small local
+ *     model to learn from;
  *   - keeps the page's whole state in the session:
  *       { "v": 1, "ui": <the page's state>, "clip": <the chosen clip> }
  *     (the JUCE build's format, so one can be read by the other).
@@ -30,6 +33,7 @@
 #include "ClipScheduler.hpp"
 #include "ExpressionLane.hpp"
 #include "Json.hpp"
+#include "SuiteLibrary.hpp"
 
 #include <array>
 #include <cstring>
@@ -108,7 +112,32 @@ public:
         if (id == "consortSeek") { fScheduler.seek(p.number("beat", 0.0)); return true; }
         if (id == "consortWaitForHost") { setWaitForHost(p.flag("on", false)); return true; }
         if (id == "consortRecord") { setRecording(p.flag("on", false), p.number("bpm", 0.0)); return true; }
+        if (id == "consortLibrarySave") { shell.emit("consortLibrarySaved", librarySave(p.text("file"), p.text("text"))); return true; }
         return false;
+    }
+
+    /**
+     * Keeps one item in the suite library folder (SuiteLibrary.hpp): a new file in items/, never
+     * replacing one. Only a library envelope that says Consort made it is kept, so the page can't
+     * drop anything else there. The answer is the consortLibrarySaved payload.
+     */
+    static std::string librarySave(const std::string& file, const std::string& text)
+    {
+        std::string error;
+        bool ok = false;
+        const Json item = Json::parse(text.data(), text.size(), &ok);
+        if (! ok || item.text("envelope") != "enkerli-library-item" || item.text("app") != "consort")
+        {
+            ok = false;
+            error = "not a Consort library item";
+        }
+        else
+            ok = enkerli::suitelib::writeNewItem(file, text, error);
+        Json o = Json::object();
+        o.set("file", Json::string(file));
+        o.set("ok", Json::boolean(ok));
+        if (! ok) o.set("error", Json::string(error));
+        return o.dump();
     }
 
     /** "enkerli {"id":…, "payload":…}", as the page's DPF backend posts it (bridge.js). */

@@ -9,11 +9,11 @@
 name: gloriarp-dpf
 on:
   push:
-    paths: [ "plugins/gloriarp-dpf/**", "plugins/consort-dpf/dpf", "plugins/consort-dpf/patches/**",
+    paths: [ "plugins/gloriarp-dpf/**", "plugins/consort-dpf/dpf", "plugins/consort-dpf/patches/**", "plugins/consort-dpf/core/**",
              "plugins/consort-dpf/plugins/Consort/ConsortPageApple.hpp", "packages/learner/**",
              ".github/workflows/gloriarp-dpf.yml" ]
   pull_request:
-    paths: [ "plugins/gloriarp-dpf/**", "plugins/consort-dpf/dpf", "plugins/consort-dpf/patches/**",
+    paths: [ "plugins/gloriarp-dpf/**", "plugins/consort-dpf/dpf", "plugins/consort-dpf/patches/**", "plugins/consort-dpf/core/**",
              "plugins/consort-dpf/plugins/Consort/ConsortPageApple.hpp", "packages/learner/**",
              ".github/workflows/gloriarp-dpf.yml" ]
   workflow_dispatch:

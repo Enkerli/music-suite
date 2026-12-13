@@ -7,6 +7,7 @@
 #include "../core/JuceSession.hpp"
 
 #include <atomic>
+#include <filesystem>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -454,6 +455,59 @@ static void testThreads()
     CHECK(gAllocs.load() == before, "no allocation or free in process() (%ld)", gAllocs.load() - before);
 }
 
+// The suite library folder: the page's choice records, one new file each, only Consort's envelopes.
+static void testLibrary()
+{
+    std::printf("library\n");
+    namespace fs = std::filesystem;
+    const fs::path dir = fs::temp_directory_path() / ("consort-lib-test-" + std::to_string((long) std::rand()));
+    fs::remove_all(dir);
+    setenv("ENKERLI_LIBRARY_DIR", dir.string().c_str(), 1);
+    ConsortCore core;
+    FakeShell shell;
+    const std::string item = R"({"envelope":"enkerli-library-item","envelopeVersion":1,"id":"c0ffee12-3456","kind":"choice-log",)"
+                             R"("format":"enkerli-choice-log","formatVersion":1,"title":"Chords B picked","app":"consort",)"
+                             R"("savedAt":"2026-12-13T04:00:00Z","provenance":{"license":"NOASSERTION"},"facets":{"localOnly":true},)"
+                             R"("payload":{"format":"enkerli-choice-log","v":1,"choices":[]}})";
+    Json save = Json::object();
+    save.set("file", Json::string("chords-b-picked-c0ffee12.json"));
+    save.set("text", Json::string(item));
+    CHECK(core.handle("consortLibrarySave", save, shell), "consortLibrarySave is a message");
+    CHECK(shell.sent.size() == 1 && shell.sent[0].first == "consortLibrarySaved", "answered once");
+    CHECK(shell.sent[0].second.find("\"ok\":true") != std::string::npos, "saved: %s", shell.sent[0].second.c_str());
+    CHECK(fs::exists(dir / "items" / "chords-b-picked-c0ffee12.json"), "the file is in items/");
+
+    // The same name again is refused, and the file stays as it was.
+    shell.sent.clear();
+    core.handle("consortLibrarySave", save, shell);
+    CHECK(shell.sent[0].second.find("\"ok\":false") != std::string::npos, "an existing file is never replaced");
+    { std::FILE* f = std::fopen((dir / "items" / "chords-b-picked-c0ffee12.json").string().c_str(), "rb");
+      std::string text; char buf[4096]; size_t n;
+      while (f && (n = std::fread(buf, 1, sizeof buf, f)) > 0) text.append(buf, n);
+      if (f) std::fclose(f);
+      CHECK(text == item, "the first save is untouched"); }
+
+    // Not an envelope, someone else's, or a path out of the folder: refused.
+    const char* refused[][2] = {
+        { "plain.json", "{}" },
+        { "other.json", R"({"envelope":"enkerli-library-item","app":"gloriarp"})" },
+        { "../escape.json", R"({"envelope":"enkerli-library-item","app":"consort"})" },
+        { "broken.json", "{not json" },
+    };
+    for (const auto& r : refused)
+    {
+        shell.sent.clear();
+        Json s = Json::object();
+        s.set("file", Json::string(r[0]));
+        s.set("text", Json::string(r[1]));
+        core.handle("consortLibrarySave", s, shell);
+        CHECK(shell.sent.size() == 1 && shell.sent[0].second.find("\"ok\":false") != std::string::npos, "%s refused", r[0]);
+    }
+    CHECK(! fs::exists(dir / "escape.json") && ! fs::exists(dir / "items" / "plain.json") && ! fs::exists(dir / "items" / "other.json"), "nothing refused was written");
+    fs::remove_all(dir);
+    unsetenv("ENKERLI_LIBRARY_DIR");
+}
+
 int main()
 {
     testPlaybackAndSession();
@@ -461,6 +515,7 @@ int main()
     testAuditions();
     testExpression();
     testMessages();
+    testLibrary();
     testJson();
     testThreads();
     std::printf("%d checks, %d failures\n", gChecks, gFailures);
