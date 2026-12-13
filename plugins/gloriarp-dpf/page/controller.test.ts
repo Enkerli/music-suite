@@ -776,6 +776,24 @@ describe("its own clock, where no host gives a transport", () => {
     expect(again.settings).toMatchObject({ clock: true, clockBpm: 96 });
   });
 
+  it("plays forward by default; a direction is sent, kept in the session and checked when it comes back", () => {
+    const h = fakeHost();
+    const c = new Controller(h);
+    c.receive("gloriarpSession", { settings: {}, ui: null, live: null, pending: [], clip: null });
+    expect(c.settings.direction).toBe("forward");
+    c.setSettings({ direction: "pingpong" });
+    expect(h.last("gloriarpSettings")).toMatchObject({ direction: "pingpong" });
+    c.receive("transport", { playing: true, beat: 3, travel: 5, direction: "pingpong", host: false, clock: true });
+    expect(c.transport).toMatchObject({ travel: 5, direction: "pingpong" });
+
+    const again = new Controller(fakeHost());
+    again.receive("gloriarpSession", { settings: h.last("gloriarpSettings"), ui: null, live: null, pending: [], clip: null });
+    expect(again.settings.direction).toBe("pingpong");
+    const odd = new Controller(fakeHost());
+    odd.receive("gloriarpSession", { settings: { direction: "sideways" }, ui: null, live: null, pending: [], clip: null });
+    expect(odd.settings.direction).toBe("forward");
+  });
+
   it("notes when each report came, for the playhead, and asks for a restart", () => {
     const h = fakeHost();
     const c = new Controller(h);

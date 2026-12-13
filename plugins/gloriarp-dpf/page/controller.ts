@@ -92,7 +92,11 @@ export interface Settings {
   clock: boolean;
   /** The clock's tempo, 20-400. */
   clockBpm: number;
+  /** Which way the take plays (DrawnQurve's three): forward, reverse, or forward then back (pingpong). */
+  direction: Direction;
 }
+
+export type Direction = "forward" | "reverse" | "pingpong";
 
 /**
  * Where a take comes from: a new phrase from what the mode's model learned,
@@ -178,6 +182,7 @@ export const ROUNDS = [1, 2, 4, 8];
 export const DEFAULT_SETTINGS: Settings = {
   listening: true, playing: false, patternChannel: 0, chordChannel: 16, thru: true,
   tapping: false, tapChannel: 15, tapBase: 36, steer: false, clock: false, clockBpm: 120,
+  direction: "forward",
 };
 export const DEFAULT_UI: UiState = {
   source: "learned", progression: "Dm7 | G7 | Cmaj7 | A7", follow: false, learnOver: "",
@@ -242,7 +247,7 @@ export class Controller {
    * beat: where the take is, in beats (-1: not playing); at: when this report came (ms, `clock`),
    * so the playhead can glide between reports.
    */
-  transport = { playing: false, bar: -1, bpm: 120, beat: -1, hearing: 0, slot: REST_SLOT, host: true, clock: false, at: 0 };
+  transport = { playing: false, bar: -1, bpm: 120, beat: -1, travel: -1, direction: "forward" as Direction, hearing: 0, slot: REST_SLOT, host: true, clock: false, at: 0 };
   /** The loop last made, as sent (or not) to the plugin. */
   private lastLoop: LoopClip | null = null;
   /** The take's length in beats (quarters), for the playhead to wrap at; 0 with no take. */
@@ -300,6 +305,7 @@ export class Controller {
 
   private restore(p: any): void {
     this.settings = { ...DEFAULT_SETTINGS, ...(p?.settings ?? {}) };
+    if (!["forward", "reverse", "pingpong"].includes(this.settings.direction)) this.settings.direction = "forward";
     const saved = p?.ui && typeof p.ui === "object" ? p.ui : {};
     this.ui = { ...DEFAULT_UI, ...saved };
     if (!this.ui.names || typeof this.ui.names !== "object") this.ui.names = {};
