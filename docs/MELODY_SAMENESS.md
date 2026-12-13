@@ -141,6 +141,32 @@ step and the ranking penalises repeats. Repeated notes change the contour
 alphabet itself (up, down, same), so they are the next thing to try for the
 contour overlap.
 
+## Repeated notes, 2026-12-13
+
+Each line now also has a habit for repeating a note straight away (from none
+to two moves in five; the old recipe never drew one), and the ranking's
+penalty for a repeated note is light (0.05 a repeat, from 0.25), since tunes
+repeat about one move in five.
+
+|                  | before | after | tunes |
+|------------------|-------:|------:|------:|
+| overall          | 14% | 8% | 13% |
+| contour overlap  | 35% | 17% | 19% |
+| top contour      | in 78% of lines | in 55% | in 73% |
+| repeated notes   | 5% | 16% | 19% |
+| zig-zag turns    | 14% | 13% | 10% |
+| lines with one   | 79% | 67% | 60% |
+| mean run         | 1.83 | 1.83 | 2.27 |
+| span bucket      | middle 84% (0.49) | middle 90% (0.34) | middle 60% (0.84) |
+
+This is the change that moved the contour overlap: with up, down and the
+same note to choose from, lines stop sharing the same handful of shapes, and
+pairs of generated lines are now about as far apart as pairs of tunes.
+Lines vary less in span than before, because repeated notes travel less. A
+try at letting candidates share a few sets of habits, so the ranking would
+pick the best line of each character rather than the character, made little
+difference and was left out.
+
 ## Caveats
 
 Fifteen tunes is a small reference, in mixed meters, and their first eight
