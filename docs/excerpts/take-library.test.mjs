@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { folderNameOf, takeEntry, takesFrom, searchTakes, describeTake, takeFiles, smfBytes } from "./take-library.mjs";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { folderNameOf, takeEntry, takesFrom, searchTakes, describeTake, takeFiles, smfBytes, pieceName } from "./take-library.mjs";
 
 // The item Vane's Keep writes (Vane, Source/Takes/SuiteLibrary.h), as it came out of the plugin's code.
 const vane = (over = {}) => JSON.stringify({
@@ -67,6 +69,51 @@ describe("the Take Player reads the suite library", () => {
     ]);
     expect(takeFiles(t, folders)).toEqual({ midi: "take.mid", audio: "take.wav" });
     expect(takeFiles({ ...t, folderName: "2026-12-01 09-00-00 Dio" }, folders)).toEqual({ midi: "take.mid", audio: null });
+    expect(takeFiles({ ...t, folderName: "elsewhere" }, folders)).toBeNull();
+  });
+
+  // ── mtilt-take: every piece's takes in one format (LIBRARY_SPEC §8) ──
+  const sample = readFileSync(fileURLToPath(new URL("./samples/Library/items/twirl-two-rings.json", import.meta.url)), "utf8");
+  const mtilt = (over = {}) => JSON.stringify({ ...JSON.parse(sample), ...over });
+  const withTake = (take) => mtilt({ payload: { folder: "/Users/someone/Music/MTILT/Takes/RND Companion/2026-12-13 20-00-00 Pad", take } });
+
+  it("reads an mtilt-take: the piece, its lanes, its folder", () => {
+    const t = takeEntry("twirl-two-rings.json", sample);
+    expect(t).toMatchObject({ source: "mtilt", piece: "twirl", title: "Twirl, Two rings", seconds: 8, bpm: 120, notes: 20, meter: "4/4",
+      folderName: "2026-12-13 18-30-00 Two rings", midiFile: "take.mid" });
+    expect(t.lanes.map((l) => [l.kind, l.name, l.track])).toEqual([["notes", "Ring 1", 1], ["notes", "Ring 2", 2]]);
+    expect(describeTake(t)).toBe("Twirl, 8 s, 120 BPM, 20 notes, lanes: notes ×2");
+    expect(pieceName("rnd-companion")).toBe("RND Companion");
+  });
+
+  it("names an untitled mtilt-take after its piece and its own title, and skips lanes it doesn't know", () => {
+    const u = takeEntry("r.json", JSON.stringify({ ...JSON.parse(withTake({ format: "mtilt-take", piece: "rnd-companion", title: "Pad", seconds: 4,
+      lanes: [{ id: "out", kind: "audio", file: "out.wav", role: "main" }, { id: "cam", kind: "video", file: "screen.mp4" }, { id: "x", kind: "smell" }, null] })), title: "", app: "rnd-companion", facets: {} }));
+    expect(u).toMatchObject({ source: "mtilt", piece: "rnd-companion", title: "RND Companion, Pad", seconds: 4 });
+    expect(u.lanes.map((l) => l.kind)).toEqual(["audio", "video"]);
+    expect(describeTake(u)).toBe("RND Companion, 4 s, lanes: audio + video");
+  });
+
+  it("leaves out an mtilt-take with no folder or no lanes", () => {
+    expect(takeEntry("x.json", mtilt({ payload: { take: JSON.parse(sample).payload.take } }))).toBeNull();
+    expect(takeEntry("x.json", withTake({ format: "mtilt-take", lanes: [] }))).toBeNull();
+  });
+
+  it("finds mtilt-takes by piece or lane", () => {
+    const list = takesFrom([{ name: "t.json", text: sample }, { name: "v.json", text: vane() }]);
+    expect(searchTakes(list, "twirl").map((t) => t.source)).toEqual(["mtilt"]);
+    expect(searchTakes(list, "ring 2").map((t) => t.source)).toEqual(["mtilt"]);
+  });
+
+  it("finds an mtilt-take's MIDI, its main sound and its video in its folder", () => {
+    const t = { ...takeEntry("t.json", sample), lanes: [
+      { id: "in", kind: "audio", file: "input.wav", role: "input" }, { id: "out", kind: "audio", file: "out.wav", role: "main" },
+      { id: "screen", kind: "video", file: "screen.mp4" }, { id: "n", kind: "notes", track: 1 }] };
+    const folders = new Map([["2026-12-13 18-30-00 Two rings", ["take.json", "take.mid", "input.wav", "out.wav", "screen.mp4"]]]);
+    expect(takeFiles(t, folders)).toEqual({ midi: "take.mid", audio: "out.wav", screen: "screen.mp4" });
+    // a take of sound alone: found, with no MIDI; files the manifest names but the folder lacks are left out
+    folders.set("2026-12-13 18-30-00 Two rings", ["take.json", "input.wav"]);
+    expect(takeFiles(t, folders)).toEqual({ midi: null, audio: null, screen: null });
     expect(takeFiles({ ...t, folderName: "elsewhere" }, folders)).toBeNull();
   });
 });

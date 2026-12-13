@@ -9,8 +9,11 @@
 //    library lives, so the plain input is the one way in that works in every desktop browser;
 //  - Vane's takes folder, asked for only when a Vane take is chosen. With the folder picker (Chromium) it
 //    is remembered for next time, so it is asked for once; elsewhere, through the same plain input.
-// GloriArp's takes carry their MIDI file inside the item, so they need nothing more.
-import { takesFrom, searchTakes, describeTake, takeFiles, smfBytes } from "./take-library.mjs";
+// GloriArp's takes carry their MIDI file inside the item, so they need nothing more. Takes in the suite's own
+// format (mtilt-take, from Twirl, DrawnQurve, RND Companion and the pieces after them) work like Vane's:
+// their files are in Music/MTILT/Takes/<Piece>/<take>, and the takes folder opened can be MTILT/Takes, a
+// piece's folder in it, or one take's folder.
+import { takesFrom, searchTakes, describeTake, takeFiles, smfBytes, pieceName } from "./take-library.mjs";
 
 const $ = (id) => document.getElementById(id);
 const playerRoot = $("player");
@@ -74,18 +77,19 @@ async function choose(t) {
   }
   const where = takesDir && takeFiles(t, takesDir.names);
   if (!where) { askForTakes(t); return; }
-  const midi = await takesDir.file(t.folderName, where.midi);
-  const audio = where.audio ? await takesDir.file(t.folderName, where.audio) : null;
-  mount(t, midi, audio);
+  if (!where.midi) { status(`"${t.title}" holds no MIDI, and the player needs it for now. Its sound will play here in a later version.`); return; }
+  const get = (name) => (name ? takesDir.file(t.folderName, name) : null);
+  mount(t, await get(where.midi), await get(where.audio), await get(where.screen));
 }
 
-function mount(t, midi, audio) {
+function mount(t, midi, audio, screen = null) {
   urls.splice(0).forEach(URL.revokeObjectURL);
   const u = (f) => { if (!f) return null; const x = URL.createObjectURL(f); urls.push(x); return x; };
   VanePlayer.mount(playerRoot, {
     title: t.title, sound: t.sound || undefined, seconds: t.seconds || undefined,
-    midi: u(midi), audio: u(audio), audioType: audio?.type || (audio ? "audio/wav" : undefined),
-    appName: t.source === "vane" ? "Vane" : undefined, headingLevel: 2, indexHref: "./", suiteHref: "../",
+    midi: u(midi), audio: u(audio), audioType: audio?.type || (audio ? "audio/wav" : undefined), screen: u(screen) || undefined,
+    appName: t.source === "vane" ? "Vane" : t.source === "mtilt" ? pieceName(t.piece) || undefined : undefined,
+    headingLevel: 2, indexHref: "./", suiteHref: "../",
   });
   status(`Playing "${t.title}"${audio ? "" : t.source === "vane" ? " (its folder has no take.wav, so the sketch synth plays it)" : " through the sketch synth"}.`);
   playerRoot.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -93,9 +97,12 @@ function mount(t, midi, audio) {
 
 // ── Vane's takes folder ──
 function askForTakes(t) {
+  const piece = pieceName(t.piece);
   $("takes-why").textContent = takesDir
     ? `"${t.title}" isn't in the takes folder you opened (it was kept in a folder named "${t.folderName}"). Open the folder that holds it.`
-    : `Vane keeps the sound of "${t.title}" in its takes folder (on a computer, Music/Vane/Takes). Open that folder once to play Vane takes.`;
+    : t.source === "mtilt"
+      ? `${piece || "The piece"} keeps the files of "${t.title}" in a takes folder (on a computer, Music/MTILT/Takes${piece ? "/" + piece : ""}). Open MTILT/Takes once to play takes from every piece.`
+      : `Vane keeps the sound of "${t.title}" in its takes folder (on a computer, Music/Vane/Takes). Open that folder once to play Vane takes.`;
   $("takes-need").hidden = false;
   $("takes-open").focus();
 }
@@ -129,21 +136,18 @@ $("takes-reopen").addEventListener("click", async () => {
   } catch (err) { status(`Couldn't open the takes folder from last time: ${err.message}`); }
 });
 
-// A folder handle: the takes folder (its subfolders are takes), or one take's own folder.
+// A folder handle: one take's own folder, a takes folder (its subfolders are takes), or a folder of those
+// (MTILT/Takes holds a folder per piece, and MTILT holds Takes). A take's folder is one with take.mid or
+// take.json in it; the search goes three folders down at most.
 async function useHandle(h) {
   const dirs = new Map(), names = new Map();
-  const ownNames = [];
-  for await (const entry of h.values()) {
-    if (entry.kind === "directory") dirs.set(entry.name, entry);
-    else ownNames.push(entry.name);
-  }
-  if (ownNames.includes("take.mid")) { dirs.set(h.name, h); names.set(h.name, ownNames); }
-  for (const [name, d] of dirs) {
-    if (names.has(name)) continue;
-    const inside = [];
-    for await (const entry of d.values()) if (entry.kind === "file") inside.push(entry.name);
-    names.set(name, inside);
-  }
+  const visit = async (d, depth) => {
+    const files = [], subs = [];
+    for await (const entry of d.values()) (entry.kind === "directory" ? subs : files).push(entry.name);
+    if (files.includes("take.mid") || files.includes("take.json")) { dirs.set(d.name, d); names.set(d.name, files); return; }
+    if (depth < 3) for (const name of subs) await visit(await d.getDirectoryHandle(name), depth + 1);
+  };
+  await visit(h, 0);
   takesDir = { names, file: async (d, n) => (await dirs.get(d).getFileHandle(n)).getFile() };
   if (current) choose(current);
 }

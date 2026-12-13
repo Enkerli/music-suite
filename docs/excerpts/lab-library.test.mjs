@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const here = (p) => fileURLToPath(new URL(p, import.meta.url));
+const sample = readFileSync(here("./samples/Library/items/twirl-two-rings.json"), "utf8");
 const body = readFileSync(here("./lab.html"), "utf8").match(/<body>([\s\S]*)<\/body>/)[1].replace(/<script[\s\S]*?<\/script>/g, "");
 
 // A file as a folder input gives it: its path inside the folder picked.
@@ -92,5 +93,39 @@ describe("the Take Player's library section", () => {
     expect(mount.mock.calls[1][1].audio).toMatch(/^blob:/);
     expect($("takes-need").hidden).toBe(true);
     expect(rows()[0].getAttribute("aria-current")).toBe("true");
+  });
+
+  it("plays an mtilt-take from MTILT/Takes, with its piece's name, after asking for that folder", async () => {
+    const soundOnly = item({ id: "r1234567", format: "mtilt-take", app: "rnd-companion", title: "RND Companion, Pad", savedAt: "2026-12-10T10:00:00Z",
+      payload: { folder: "/Users/someone/Music/MTILT/Takes/RND Companion/2026-12-10 05-00-00 Pad",
+        take: { format: "mtilt-take", formatVersion: 1, piece: "rnd-companion", seconds: 4, lanes: [{ id: "out", kind: "audio", file: "out.wav", role: "main" }] } } });
+    pick($("lib-input"), [file("Library/items/twirl-two-rings.json", sample), file("Library/items/vane-take-1.json", vaneItem), file("Library/items/rnd.json", soundOnly)]);
+    await settle();
+    expect(rows().map((b) => b.querySelector("b").textContent)).toEqual(["Twirl, Two rings", "Frankensax, 2026-12-12 14:08", "RND Companion, Pad"]);
+    expect(rows()[0].querySelector("span").textContent).toMatch(/^Twirl, 8 s, 120 BPM, 20 notes, lanes: notes ×2/);
+    mount.mockClear();
+    rows()[0].click();
+    await settle();
+    expect(mount).not.toHaveBeenCalled();   // Vane's takes folder is open, and this take isn't in it
+    expect($("takes-why").textContent).toContain("2026-12-13 18-30-00 Two rings");
+    pick($("takes-input"), [
+      file("Takes/Twirl/2026-12-13 18-30-00 Two rings/take.json", "{}"),
+      file("Takes/Twirl/2026-12-13 18-30-00 Two rings/take.mid", "MThd", "audio/midi"),
+      file("Takes/RND Companion/2026-12-10 05-00-00 Pad/take.json", "{}"),
+      file("Takes/RND Companion/2026-12-10 05-00-00 Pad/out.wav", "RIFF", "audio/wav"),
+    ]);
+    await settle();
+    expect(mount).toHaveBeenCalledTimes(1);
+    expect(mount.mock.calls[0][1]).toMatchObject({ title: "Twirl, Two rings", appName: "Twirl", seconds: 8, audio: null });
+    expect(mount.mock.calls[0][1].midi).toMatch(/^blob:/);
+    expect($("lib-status").textContent).toBe('Playing "Twirl, Two rings" through the sketch synth.');
+  });
+
+  it("says so when an mtilt-take holds no MIDI yet", async () => {
+    mount.mockClear();
+    rows()[2].click();
+    await settle();
+    expect(mount).not.toHaveBeenCalled();
+    expect($("lib-status").textContent).toMatch(/^"RND Companion, Pad" holds no MIDI/);
   });
 });
