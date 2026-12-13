@@ -172,7 +172,7 @@ describe("Keep · the files", () => {
     const t = takeEntry("Library/items/0b3c7e52-1f0a-4c55-9e7d-52a1c3f0d9aa.json", JSON.stringify(item));
     expect(t).toMatchObject({ source: "mtilt", piece: "twirl", title: "Twirl, Take 3" });
     expect(takeFiles(t, new Map([["2026-12-13 18-30-00 Take 3", ["take.json", "take.mid", "flow.json", "out.wav"]]])))
-      .toEqual({ midi: "take.mid", audio: "out.wav", screen: null, gesture: "flow.json", addons: [] });
+      .toEqual({ midi: "take.mid", audio: "out.wav", screen: null, gesture: "flow.json", seeds: [], addons: [] });
   });
 });
 
