@@ -25,6 +25,7 @@ body { margin: 0; background: var(--es-bg); }
 .ar-picked { border-color: var(--es-accent); box-shadow: 0 0 0 1px var(--es-accent); }
 .ar-version-head { display: flex; gap: var(--es-space-2); align-items: center; flex-wrap: wrap; }
 .ar-version-head .ar-note { flex: 1 1 12rem; }
+.ar-mark { align-items: center; margin-top: var(--es-space-2); }
 .ar-grid-wrap { overflow-x: auto; border-radius: var(--es-radius-sm); }
 .ar-grid { width: 100%; min-width: 640px; height: auto; display: block; background: var(--es-bg-sunken); border-radius: var(--es-radius-sm); }
 .ar-grid-c { stroke: var(--es-border-soft); stroke-width: 1; }
