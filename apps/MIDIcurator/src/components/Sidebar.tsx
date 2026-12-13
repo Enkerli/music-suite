@@ -232,7 +232,7 @@ export function Sidebar({
     <div className="mc-sidebar">
       <div className="mc-sidebar-header">
         <h2>MIDI Curator <BuildTag /></h2>
-        {/* The shared frame's global cluster (theme · MIDI · density) —
+        {/* The shared frame's global cluster (Display and play · MIDI) —
             archetype A: it lives in the rail header. No Library slot here:
             the ClipBrowser below IS the library, always visible — a
             drawer toggle would just duplicate it. */}
