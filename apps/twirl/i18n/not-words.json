@@ -82,5 +82,21 @@
  "m(maj7)",
  "{text}/{1}",
  "I | IV | V | I",
- "twirl-{0}-{1}"
+ "twirl-{0}-{1}",
+ "Twirl, {0}",
+ "CC0-1.0",
+ "Pluck",
+ "Bell",
+ "Blip",
+ "Drums",
+ "What you did",
+ "Sound",
+ "Take {0}",
+ "{0} {title}",
+ "{BAR}/4",
+ "Takes/Twirl/{folderName}/",
+ "Twirl take: {title}",
+ "Library/items/{id}.json",
+ "~/Music/MTILT/Takes/Twirl/{folderName}",
+ "Twirl {folderName}.zip"
 ]

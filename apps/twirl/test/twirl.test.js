@@ -199,6 +199,69 @@ describe.skipIf(!browser)("Twirl · saving and sharing keep what they promise", 
   });
 });
 
+describe.skipIf(!browser)("Twirl · Keep: takes that reach back, without ● Rec", () => {
+  /** Keep now, as the page does, and what came of it (names of the files in its zip included). */
+  const keep = (page) => page.evaluate(async () => {
+    const t = await keepTake();
+    if (!t) return null;
+    const bytes = new Uint8Array(await t.zip.arrayBuffer()), text = new TextDecoder("latin1").decode(bytes);
+    const files = [...new Set([...text.matchAll(/(Takes\/Twirl\/[^/]+\/(?:take\.json|take\.mid|flow\.json|out\.wav)|Library\/items\/[\w-]+\.json)/g)].map((m) => m[1]))];
+    return { ...t.kept, secs: t.secs, name: t.zipName, files, wav: !!t.wav, flows: loadFlows().length };
+  });
+
+  it("before any sound there's nothing to keep, and K doesn't start the sound", async () => {
+    const { page, context, errors } = await openTwirl(browser);
+    await page.keyboard.press("k");
+    expect(await page.evaluate(() => ctx)).toBeNull();
+    expect(await keep(page)).toBeNull();
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+
+  it("keeps what just played as an mtilt-take: a track per voice, what you did, the sound, its library item", async () => {
+    const { page, context, errors } = await openTwirl(browser);
+    await page.evaluate(() => { store.set("twirl:keepReach", "everything"); ensureAudio(); });
+    await page.waitForFunction(() => nowBeat() > 5.5, null, { timeout: 15_000 });     // past the first bar line
+    const r = await keep(page);
+    expect(r).not.toBeNull();
+    expect(r.reach).toBe("everything");
+    expect(r.from % 4).toBe(0);
+    expect(r.to % 4).toBe(0);                                                          // a take from loops is whole bars
+    expect(r.lanes).toContain("flow");
+    expect(r.lanes).toContain("out");
+    expect(r.lanes.filter((l) => ["pluck", "bell", "blip", "drums"].includes(l)).length).toBeGreaterThan(0);
+    expect(r.wav).toBe(true);
+    expect(r.flows).toBe(1);                                                           // and it's in Takes
+    expect(r.name).toMatch(/^Twirl \d{4}-\d\d-\d\d \d\d-\d\d-\d\d Take 1\.zip$/);
+    const folder = r.name.slice("Twirl ".length, -".zip".length);
+    for (const f of ["take.json", "take.mid", "flow.json", "out.wav"]) expect(r.files).toContain(`Takes/Twirl/${folder}/${f}`);
+    expect(r.files.some((f) => /^Library\/items\/[\w-]+\.json$/.test(f))).toBe(true);
+    // Its playflow replays here: the sheet as it stood when the take began.
+    const n = await page.evaluate(async () => { await startReplay(loadFlows().at(-1)); await new Promise((ok) => setTimeout(ok, 400)); return loops.length; });
+    expect(n).toBe(3);
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+
+  it("to your last change (the default): from the bar a new stroke began in", async () => {
+    const { page, context, errors } = await openTwirl(browser);
+    await page.evaluate(() => ensureAudio());
+    await page.waitForFunction(() => nowBeat() > 6, null, { timeout: 15_000 });
+    const before = await page.evaluate(() => nowBeat());
+    await drawStroke(page, { ms: 500 });
+    const after = await page.evaluate(() => nowBeat());
+    await page.waitForFunction((b) => nowBeat() > Math.ceil(b / 4) * 4 + 4.2, after, { timeout: 15_000 });   // a whole bar after it
+    const r = await keep(page);
+    expect(r.reach).toBe("since-change");
+    expect(r.from % 4).toBe(0);
+    expect(r.from).toBeGreaterThanOrEqual(Math.floor(before / 4) * 4 - 4);
+    expect(r.from).toBeLessThanOrEqual(after);
+    expect(r.to - r.from).toBeGreaterThanOrEqual(4);
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+});
+
 describe.skipIf(!browser)("Twirl · the suite's shared contracts", () => {
   let page, context;
   beforeAll(async () => ({ page, context } = await openTwirl(browser)));
