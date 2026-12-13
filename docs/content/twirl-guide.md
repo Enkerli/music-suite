@@ -193,7 +193,10 @@ plain.
   changed on the bar line, for GloriArp, Consort or a pad (Out has to include
   MIDI). Follow lets chords played on that channel (through MIDI in, in a
   browser) lead instead of Walk and Arc, from Twirl's next beat; those notes
-  don't sound.
+  don't sound. Both also work with no MIDI at all, between the suite's pages
+  open in the same browser (Safari and an iPad included): Send tells them the
+  chord, Follow takes the chords they send, and a progression sent from
+  ProgGenie or Workspace becomes Walk's chords.
 - **Scales and tunings** (Everything → Pitch): the grid and its root; at Everything,
   tunings for 12-note scales (just, Pythagorean, meantone, Werckmeister III)
   and microtonal scales (5-, 7-, 19-, 24-EDO, slendro, pelog, maqam Rast,

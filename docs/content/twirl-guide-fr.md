@@ -231,7 +231,11 @@ toujours simple.
   Consort ou une nappe (la sortie doit comprendre le MIDI). Suivre laisse les
   accords joués sur ce canal (par l’entrée MIDI, dans un navigateur) mener à
   la place de la Marche et de l’Arc, dès le prochain temps de Twirl; ces
-  notes ne sonnent pas.
+  notes ne sonnent pas. Les deux marchent aussi sans MIDI, entre les pages de
+  la suite ouvertes dans le même navigateur (Safari et l’iPad compris) :
+  Envoyer leur donne l’accord, Suivre prend les accords qu’elles envoient, et
+  une progression envoyée par ProgGenie ou Workspace devient les accords de
+  la Marche.
 - **Gammes et tempéraments** (Tout → Hauteur) : la grille et sa tonique; à
   Tout, des tempéraments pour les gammes à 12 notes (juste, pythagoricien,
   mésotonique, Werckmeister III) et des gammes microtonales (5-, 7-, 19-,

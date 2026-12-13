@@ -1465,6 +1465,38 @@ describe.skipIf(!browser)("Twirl · undoing what happened, the chord, templates"
     await context.close();
   });
 
+  it("passes chords to the suite's other pages with no MIDI: sends `chord` messages, follows them, and takes a `progression` as Walk's chords", async () => {
+    const { page, context, errors } = await openTwirl(browser);
+    const other = await context.newPage();                         // another page of the suite, in the same browser
+    await other.goto("about:blank");
+    await other.evaluate(() => { window.got = []; const ch = new BroadcastChannel("enkerli-workspace"); ch.onmessage = (e) => window.got.push(e.data); window.busOut = ch; });
+    await page.evaluate(() => { Object.assign(state, { grid: "ionian", root: 0, tuning: "equal", walk: false, arc: "off" }); setChordOpts({ send: true }, false); busChord([50, 53, 57, 60]); busChord([50, 53, 57, 60]); });
+    await other.waitForFunction(() => window.got.length > 0);
+    const sent = await other.evaluate(() => window.got);
+    expect(sent).toHaveLength(1);                                    // once per change
+    expect(sent[0]).toMatchObject({ protocol: "enkerli-suite", v: 1, from: "twirl", to: "*", type: "chord",
+      body: { notes: [50, 53, 57, 60], pcs: (1 << 2) | (1 << 5) | (1 << 9) | (1 << 0), root: 2, symbol: "Dm7" } });
+    // From the other page: a chord as Chord Dictionary sends it (pitch classes and a root), a named one, then a progression.
+    await page.evaluate(() => { ensureAudio(); setChordOpts({ send: false, follow: true }, false); followed.length = 0; });
+    await other.evaluate(() => {
+      const msg = (type, body) => ({ protocol: "enkerli-suite", v: 1, id: "test-" + Math.random().toString(36).slice(2, 10), from: "chord-dictionary", to: "*", sentAt: new Date().toISOString(), type, body });
+      window.busOut.postMessage(msg("chord", { pcs: (1 << 7) | (1 << 11) | (1 << 2) | (1 << 5), root: 7 }));
+      setTimeout(() => window.busOut.postMessage(msg("chord", { symbol: "Fmaj7" })), 40);
+      setTimeout(() => window.busOut.postMessage({ ...msg("progression", { prog: "Dm7 | G7 | Cmaj7" }), from: "proggenie" }), 80);
+    });
+    await page.waitForFunction(() => state.walkWay === "chords");
+    const r = await page.evaluate(() => ({ chords: followed.map((f) => chordName(f.pcs, f.bass)), walk: state.walk, mine: state.walkChords, field: $("walkChords").value }));
+    expect(r.chords).toEqual(["G7", "Fmaj7"]);
+    expect(r).toMatchObject({ walk: true, mine: "Dm7 | G7 | Cmaj7", field: "Dm7 | G7 | Cmaj7" });
+    // Not following: the bus is heard, and nothing changes.
+    await page.evaluate(() => { setChordOpts({ follow: false }, false); });
+    await other.evaluate(() => window.busOut.postMessage({ protocol: "enkerli-suite", v: 1, id: "test-later1", from: "chord-dictionary", to: "*", sentAt: new Date().toISOString(), type: "chord", body: { symbol: "A7" } }));
+    await page.waitForTimeout(80);
+    expect(await page.evaluate(() => followed.length)).toBe(0);
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+
   it("walks through chords in the suite's bar notation: ready-made ways, numerals from the root, my chords, saved with the sheet", async () => {
     const { page, context, errors } = await openTwirl(browser);
     const r = await page.evaluate(() => {
