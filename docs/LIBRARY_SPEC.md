@@ -250,21 +250,24 @@ Reading has the same shape (2026-12-13, branch `claude/suite-library-native`):
 The folder rules are one header for the whole suite,
 `packages/library/native/SuiteLibrary.hpp` (plain C++17, no framework, so a
 DPF or a JUCE shell includes the same file), with `setSharedContainer()` for
-an iPad shell to point it at its App Group folder. The DPF shells answer the
-messages through `plugins/consort-dpf/core/LibraryMessages.hpp`, which
-Consort and GloriArp share. `packages/library/native/vectors.json` holds the
+an iPad shell to point it at its App Group folder and `setLibraryDir()` for
+tests. The DPF shells answer the messages through
+`plugins/consort-dpf/core/LibraryMessages.hpp`, which Consort and GloriArp
+share; the JUCE plugins through `packages/library/native/SuiteLibraryJuce.h`.
+The JUCE plugin repos don't include music-suite, so midicurator-plugin and
+progression-studio-plugin carry byte-identical copies of both files in
+`Source/`, and Vane of `SuiteLibrary.hpp`; `tools/library-copies.test.mjs`
+checks them in CI. `packages/library/native/vectors.json` holds the
 file-name cases the C++ (`native/test.cpp`) and the pages' TypeScript
-(`isLibraryFileName`, `itemFileName`) are both checked against. Older names
-stay answered so saved pages and tests keep working: GloriArp's
-`gloriarpLibraryList`/`Load`/`Save`, and MIDIcurator's
-`suiteLibraryList`/`Load` until its plugin moves to the shared header. A new
-piece uses the `enkerliLibrary*` names.
+(`isLibraryFileName`, `itemFileName`) are both checked against. GloriArp's
+older `gloriarpLibraryList`/`Load`/`Save` stay answered; every page, MIDIcurator's
+included, now uses the `enkerliLibrary*` names.
 
 | Piece | What it writes | Into | Since |
 |---|---|---|---|
 | GloriArp | models and styles (`style-model`), takes (`clip`, `learner-take`), choice logs: taps, and Variation, Wander, Pocket and Slides set by hand, when you press Keep these choices | the folder | 2026-12 (sliders 2026-12-13) |
 | Consort | a choice log per pick: chords (`progression`), melody and counterlines (`line`), arrangement (`voicing`) | the folder (plugin); this device (browser) | 2026-12-13 |
-| Vane | takes | its own `SuiteLibrary.h` | 2026-12 |
+| Vane | takes | the folder (through the shared header since 2026-12-13) | 2026-12 |
 | ProgGenie (Progression Studio) | Tap to play's choice logs, progressions, patches, curation profiles; in the plugin, *Save to library* also writes the progression (`progression`) | its web library (`proggenie.library.v1`); the folder too from the plugin (progression-studio-plugin branch `claude/suite-library-write`) | 2026-12-13 (folder) |
 | MIDIcurator | clips, with harmonic facets; a style learned there (`style-model`, `gloriarp-style-model`) from the Suite library panel's *Keep in the library* | its own library; the style goes to the folder from the plugin (midicurator-plugin branch `claude/suite-library-write`), a browser downloads the file | 2026-12-13 (styles) |
 
@@ -276,9 +279,9 @@ What the others need next, smallest first:
 2. **ProgGenie writes the folder**: its plugin shell answers
    `enkerliLibrarySave` with a JUCE copy of `SuiteLibrary.hpp`'s rules
    (progression-studio-plugin `Source/SuiteLibrary.h`), and saved progressions
-   go there. Still to do: Tap to play's logs, and swapping the JUCE copies
-   (midicurator-plugin, progression-studio-plugin, Vane) for the shared
-   `packages/library/native/SuiteLibrary.hpp` (LANDSCAPE §8.2 item 3).
+   go there. Still to do: Tap to play's logs. (The JUCE plugins now share
+   the suite's header, on branch `claude/suite-library-native` in each repo,
+   2026-12-13.)
 3. **MIDIcurator writes the folder** (SUITE_MAP §6, item 1): learned styles
    do; its clips, and its pass dispositions as `saved` and `like`/`cut`
    choices, don't yet.
