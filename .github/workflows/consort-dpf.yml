@@ -29,6 +29,11 @@ jobs:
         run: make test
       - name: Test the shared library folder rules (packages/library/native)
         run: make -C ../../packages/library/native
+      - name: Test the JUCE plugins' library messages (SuiteLibraryJuce.h, against juce_core)
+        run: |
+          git clone -q --depth 1 --branch 9.0.7 --filter=blob:none --sparse https://github.com/juce-framework/JUCE.git "$RUNNER_TEMP/JUCE"
+          git -C "$RUNNER_TEMP/JUCE" sparse-checkout set modules/juce_core
+          make -C ../../packages/library/native test-juce JUCE_DIR="$RUNNER_TEMP/JUCE"
       - uses: actions/upload-artifact@v4
         with:
           name: consort-linux
