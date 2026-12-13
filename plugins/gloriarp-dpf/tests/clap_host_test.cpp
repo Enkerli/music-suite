@@ -267,8 +267,15 @@ int main(int argc, char** argv)
     CHECK(ch1 == 3, "the clip's 3 notes pass through, got %d", ch1);
     CHECK(ch16 == 0, "the chord channel stays in, got %d events", ch16);
 
-    std::this_thread::sleep_for(std::chrono::milliseconds(150));   // the plugin assembles bars off the audio thread
-    std::string saved = saveState(s, st);
+    // The plugin assembles bars off the audio thread: wait for both (up to 5 s;
+    // a busy CI runner can take longer than a fixed pause), then read them.
+    std::string saved;
+    for (int i = 0; i < 100; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        saved = saveState(s, st);
+        const size_t at = saved.find("\"pending\"");
+        if (at != std::string::npos && count(saved.substr(at), "\"serial\"") >= 2) break;
+    }
     const size_t pending = saved.find("\"pending\"");
     CHECK(pending != std::string::npos, "the session has pending bars");
     const std::string tailOf = pending == std::string::npos ? "" : saved.substr(pending);
