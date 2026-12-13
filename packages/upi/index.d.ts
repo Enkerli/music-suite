@@ -256,3 +256,34 @@ export function seedFromSteps(steps: ArrayLike<number | boolean>, salt?: number)
 /** Morph: a stream where a `rate` fraction of decisions re-roll on each pass > 0
  *  (0 = every pass identical, 1 = unrelated) — GloriArp's drift convention. */
 export function morpher(seed: number, pass: number, rate: number): () => number;
+
+// ── Tap capture (src/tapcapture.js) — play a rhythm in ───────────────────────
+export interface GridFit { value: number; label: "tight" | "loose" | "rough" }
+export type TapCapture =
+  | { ok: false; reason: string }
+  | {
+      ok: true;
+      cycleMs: number;
+      taps: number;
+      n: number;
+      steps: number[];
+      stepMs: number;
+      /** Per STEP; + = late, − = early; 0 where there is no onset. The first tap is the 1. */
+      feelMs: number[];
+      /** Same, in fractions of a step: the shape `microtiming()` returns, ready for `timingScales()`. */
+      feelSteps: number[];
+      onsets: { step: number; ms: number }[];
+      fit: GridFit;
+      rmsMs: number;
+      alternatives: { n: number; steps: number[]; rmsMs: number; fit: GridFit }[];
+    };
+export const STEP_PRICE_MS: number;
+export function gridPrior(n: number): number;
+export function captureTaps(times: number[], opts?: {
+  closed?: boolean; cycleMs?: number; minSteps?: number; maxSteps?: number; alternatives?: number;
+}): TapCapture;
+export function fitGrid(phases: number[], n: number, cycleMs: number): null | {
+  n: number; steps: number[]; onsetSteps: number[]; residualMs: number[]; residualSteps: number[]; rmsMs: number;
+};
+export function gridFit(rmsMs: number, stepMs: number): GridFit;
+export function tappedTempo(cycleMs: number, n: number, group?: number, min?: number, max?: number): number | null;
