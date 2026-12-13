@@ -27,6 +27,10 @@
       "default": "./naming.js"
     },
     "./pcs-ring": "./components/pcs-ring.js",
+    "./playback": {
+      "types": "./playback.d.ts",
+      "default": "./playback.js"
+    },
     "./piano-roll": "./components/piano-roll.js",
     "./pitch-class-colors": "./components/pitch-class-colors.js",
     "./pitch-grid": "./components/pitch-grid.js",
@@ -56,7 +60,9 @@
     "fonts.css",
     "fonts",
     "keyboard.js",
-    "keyboard.d.ts"
+    "keyboard.d.ts",
+    "playback.js",
+    "playback.d.ts"
   ],
   "dependencies": {
     "@enkerli/theory": "*",
