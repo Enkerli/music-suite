@@ -775,4 +775,18 @@ describe("its own clock, where no host gives a transport", () => {
     again.receive("gloriarpSession", { settings: h.last("gloriarpSettings"), ui: null, live: null, pending: [], clip: null });
     expect(again.settings).toMatchObject({ clock: true, clockBpm: 96 });
   });
+
+  it("notes when each report came, for the playhead, and asks for a restart", () => {
+    const h = fakeHost();
+    const c = new Controller(h);
+    let ms = 1000;
+    c.clock = () => ms;
+    c.receive("transport", { playing: true, beat: 2.5, bpm: 120, host: false, clock: true });
+    expect(c.transport).toMatchObject({ beat: 2.5, at: 1000 });
+    ms = 1100;
+    c.receive("transport", { beat: 2.7 });
+    expect(c.transport.at).toBe(1100);
+    c.restartClock();
+    expect(h.sent.some((m) => m.id === "gloriarpRestartClock")).toBe(true);
+  });
 });

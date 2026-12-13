@@ -5,6 +5,9 @@
 import { MODES, type Mode } from "@enkerli/learner";
 import { createGlobalCluster } from "@enkerli/ui/global-cluster";
 import { resolvedTheme, setTheme as applyTheme } from "@enkerli/ui/theme";
+import { createTransport, bindPlayKey } from "@enkerli/ui/transport";
+import { createPlayhead } from "@enkerli/ui/playhead";
+import type { PlayState } from "@enkerli/ui/playback";
 import { octaveOf } from "@enkerli/theory";
 import { Controller, REST_SLOT, SLOTS, type Source } from "./controller";
 
@@ -45,9 +48,6 @@ for (const m of MODES) {
 const listen = $<HTMLInputElement>("listen");
 const play = $<HTMLInputElement>("play");
 const thru = $<HTMLInputElement>("thru");
-const clockRow = $("clockRow");
-const clock = $<HTMLInputElement>("clock");
-const clockBpm = $<HTMLInputElement>("clockBpm");
 const follow = $<HTMLInputElement>("follow");
 const evolve = $<HTMLInputElement>("evolve");
 const progression = $<HTMLInputElement>("progression");
@@ -111,11 +111,6 @@ const noteName = (n: number) => `${NOTE_NAMES[n % 12]}${octaveOf(n)}`;
 listen.onchange = () => c.setSettings({ listening: listen.checked });
 play.onchange = () => c.setSettings({ playing: play.checked });
 thru.onchange = () => c.setSettings({ thru: thru.checked });
-clock.onchange = () => c.setSettings({ clock: clock.checked });
-clockBpm.onchange = () => {
-  const bpm = Number(clockBpm.value);
-  if (Number.isFinite(bpm) && bpm > 0) c.setSettings({ clockBpm: Math.min(400, Math.max(20, Math.round(bpm))) });
-};
 patternCh.onchange = () => c.setSettings({ patternChannel: Number(patternCh.value) });
 chordCh.onchange = () => c.setSettings({ chordChannel: Number(chordCh.value) });
 follow.onchange = () => c.setUi({ follow: follow.checked });
@@ -200,6 +195,62 @@ const SLIDERS: Record<Source, { variation: string; wander: string }> = {
 };
 const TAKE_WORD: Record<Source, string> = { learned: "Take", replay: "Replay", style: "Style take" };
 
+/*
+ * Playback, the suite's shared control (@enkerli/ui/transport, docs: Playback
+ * across the MTILT Suite). Under a host, the host starts and stops GloriArp:
+ * no buttons, only the host's clock, Ready or Playing, and where the take is.
+ * In the Mac and iPad apps no host gives a transport, so GloriArp runs its own
+ * clock: one Play and Pause button (Space works too, Shift+Space starts over at
+ * bar 1), and its tempo. A pause holds its place.
+ */
+const transportEl = $("transport");
+let transport: ReturnType<typeof createTransport> | null = null;
+let transportHost: boolean | null = null;
+let positionBeat: number | null = null;
+
+const toggleClock = () => { if (!c.transport.host) c.setSettings({ clock: !c.settings.clock }); };
+bindPlayKey(toggleClock, { onRestart: () => { if (!c.transport.host) c.restartClock(); } });
+
+function playState(): PlayState {
+  const t = c.transport;
+  // The own clock answers a press at once; the host's, as it reports.
+  const running = t.host ? t.playing : c.settings.clock;
+  return { external: t.host, clockRunning: running, userPaused: false, started: 0 };
+}
+
+function drawTransport() {
+  const t = c.transport;
+  if (transport === null || transportHost !== t.host) {
+    transport?.destroy();
+    transportHost = t.host;
+    transport = createTransport(transportEl, {
+      label: "GloriArp playback",
+      directions: t.host ? [] : ["forward"],
+      onToggle: toggleClock,
+      onTempo: (bpm: number) => c.setSettings({ clockBpm: bpm }),
+    });
+  }
+  transport.update({
+    state: playState(),
+    clock: t.host ? { source: "host", bpm: t.bpm } : { source: "own", bpm: c.settings.clockBpm },
+    position: positionBeat,
+  });
+  $("hearing").textContent = c.settings.listening && t.hearing > 0 ? "Hearing notes" : "";
+}
+
+// Where the take is, in words ("Bar 2, beat 3"), gliding between the plugin's reports.
+createPlayhead({
+  read: () => c.transport,
+  lengthBeats: () => c.loopBeats,
+  onFrame: (f) => {
+    // The words change once a beat; redraw only then.
+    const beat = f.beat === null ? null : Math.floor(f.beat + 1e-9);
+    if (beat === positionBeat) return;
+    positionBeat = beat;
+    transport?.update({ position: positionBeat });
+  },
+});
+
 function draw() {
   const mode = c.session.mode;
   if (resolvedTheme() !== c.ui.theme) { applyTheme(c.ui.theme); cluster.update(); }
@@ -212,8 +263,6 @@ function draw() {
   listen.checked = c.settings.listening;
   play.checked = c.settings.playing;
   thru.checked = c.settings.thru;
-  clock.checked = c.settings.clock;
-  set(clockBpm, String(c.settings.clockBpm));
   set(patternCh, String(c.settings.patternChannel));
   set(chordCh, String(c.settings.chordChannel));
   for (const r of sources) r.checked = r.value === c.ui.source;
@@ -265,13 +314,7 @@ function draw() {
 
   drawTapping(drums);
 
-  const t = c.transport;
-  const hearing = c.settings.listening && t.hearing > 0;
-  // No host transport (the apps): its own clock's switch and tempo show.
-  clockRow.style.display = t.host ? "none" : "";
-  $("transport").textContent = t.playing
-    ? `Bar ${t.bar + 1} · ${Math.round(t.bpm)} bpm${t.host ? "" : " · its own clock"}${hearing ? " · hearing notes" : ""}`
-    : t.host ? "The host is stopped." : "The clock is stopped.";
+  drawTransport();
   $("message").textContent = c.message;
 }
 
