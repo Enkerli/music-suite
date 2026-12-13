@@ -80,6 +80,10 @@ export const PAGE_TO_SHELL = {
   consortSeek: { check: fields({ beat: [(v) => num(v) && v >= 0, "a number ≥ 0 (clip beats)"] }), doc: "Move a free-running audition to this clip beat (scrubbing). Ignored while the host plays." },
   consortWaitForHost: { check: fields({ on: [bool, "a boolean"] }), doc: "Auditions wait for the host's Play instead of the own clock." },
   consortRecord: { check: onBpm, doc: "Start/stop a recording; the free clock restarts at beat 0." },
+  consortLibrarySave: {
+    check: fields({ file: [(v) => str(v) && /^[A-Za-z0-9][A-Za-z0-9._-]*\.json$/.test(v), "a plain .json file name"], text: [str, "a library envelope as JSON"] }),
+    doc: "Keep one item (a choice record) in the suite library folder, as a new file in items/; never replaces one. Answer: `consortLibrarySaved`. Added 2026-12-13.",
+  },
 };
 
 export const SHELL_TO_PAGE = {
@@ -106,6 +110,10 @@ export const SHELL_TO_PAGE = {
   },
   midiNotes: { check: (p) => (obj(p) && Array.isArray(p.notes) ? [] : ["notes must be an array"]), doc: "Incoming notes (chord input)." },
   fileOpened: { check: fields({ name: [str, "a string"], b64: [str, "base64"] }), doc: "A file chosen in the native picker." },
+  consortLibrarySaved: {
+    check: fields({ file: [str, "a string"], ok: [bool, "a boolean"], error: [str, "a string", true] }),
+    doc: "Answer to consortLibrarySave: whether the file was written, and why not.",
+  },
 };
 
 /** Problems with one message, [] when it honours the contract. Unknown ids are problems. */

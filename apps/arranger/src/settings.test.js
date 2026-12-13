@@ -101,8 +101,9 @@ describe("settings for the layers", () => {
   });
   it("leave the person's preferences out; an older settings object still gives them", () => {
     expect(sanitizeSettings({ versions: 5 }).versions).toBeUndefined();
-    expect(sanitizePreferences({ versions: 5, degrees: false, voiceLeading: true })).toEqual({ versions: 5, degrees: false, voiceLeading: true });
-    expect(sanitizePreferences(null)).toEqual({ versions: 3, degrees: true, voiceLeading: false });
+    expect(sanitizePreferences({ versions: 5, degrees: false, voiceLeading: true })).toEqual({ versions: 5, degrees: false, voiceLeading: true, keepChoices: true });
+    expect(sanitizePreferences(null)).toEqual({ versions: 3, degrees: true, voiceLeading: false, keepChoices: true });
+    expect(sanitizePreferences({ keepChoices: false }).keepChoices).toBe(false);
     expect(sanitizePreferences({ versions: 40 }).versions).toBe(6);
   });
 });

@@ -256,6 +256,7 @@ export const DEFAULT_PREFERENCES = Object.freeze({
   versions: 3,            // versions in a batch
   degrees: true,          // under each grid: every note's degree over its chord, and its non-chord-tone kind
   voiceLeading: false,    // on each grid: each part's move at every chord change (packages/arrange/src/voiceleading.ts)
+  keepChoices: true,      // plugin: each pick kept as a choice record in the suite library, on this computer (choices.js)
 });
 
 /** Preferences from anything: an older settings object carried them, so it is read too. */
@@ -266,6 +267,7 @@ export function sanitizePreferences(p) {
     versions: Math.round(num(p.versions, 2, 6, d.versions)),
     degrees: p.degrees !== false,
     voiceLeading: p.voiceLeading === true,
+    keepChoices: p.keepChoices !== false,
   };
 }
 

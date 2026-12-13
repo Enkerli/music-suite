@@ -30,6 +30,7 @@ import {
 } from "@enkerli/arrange";
 import { melodyVersions, learnMelodyChoice, learnFromExample, defaultMelodyWeights } from "@enkerli/melody";
 import { chordVersions, learnChordChoice, defaultHarmonyWeights, tonicPc, languageTable, estimateMode } from "@enkerli/harmonize";
+import { pickItem, pickContext } from "./choices.js";
 import ChordEditor, { barOf } from "./ChordEditor.jsx";
 import Grid, { Legend, noteName } from "./Grid.jsx";
 import { play, padNotes, tuned, adaptiveOf, noteCents, soundCents } from "./audio.js";
@@ -729,7 +730,24 @@ export default function App() {
   const tasteOf = { chords: chordModel, melody: melodyModel, arrangement: lines ? counterModel : arrangeModel };
   const tasteName = { chords: "chord", melody: "melody", arrangement: lines ? "counterpoint" : "voicing" };
 
+  /**
+   * The plugin keeps each new pick in the suite library as a choice record (choices.js), on this computer
+   * only, unless the preference is off. A pick of the version already picked isn't a new choice.
+   */
+  const libraryTold = useRef(false);
+  function keepPick(stageName, versions, i, extra = {}) {
+    if (!inPlugin || !prefs.keepChoices) return;
+    const context = pickContext({
+      tune, batch: stamps[{ chords: "c", melody: "m", arrangement: "a" }[stageName]] ?? undefined,
+      tonicPc: Math.max(0, TONICS.indexOf(tonic)), mode, beatsPerBar: Math.round(bars.barTicks / TPB),
+      sectionId, language, lines: stageName === "arrangement" && lines, ...extra,
+    });
+    const r = pickItem(stageName, versions, i, context);
+    if (r) bridge.send("consortLibrarySave", { file: r.file, text: r.text });
+  }
+
   function pickMelody(i) {
+    if (i !== mPick) keepPick("melody", mVersions, i);
     let taught = "";
     if (!mLearned && mVersions.length > 1) {
       const m = learnMelodyChoice(melodyModel, mVersions, i);
@@ -742,6 +760,7 @@ export default function App() {
   }
 
   function pickArrangement(i) {
+    if (i !== aPick) keepPick("arrangement", aVersions, i);
     let taught = "";
     if (!aLearned && aVersions.length > 1) {
       const m = lines ? learnCounterChoice(counterModel, aVersions, i) : learnFromChoice(arrangeModel, aVersions, i);
@@ -773,6 +792,13 @@ export default function App() {
   /** The picked chords become the bars, and the line the melody, arranged at once. */
   function pickChords(i) {
     const v = cVersions[i];
+    if (i !== cPick) {
+      // The chords are picked for a line in a key: its own, or the one they were found in.
+      const k = cLine.key ?? v.suggestion.key;
+      const pc = k?.tonic != null ? tonicPc(ASCII_TONIC(String(k.tonic))) : undefined;
+      keepPick("chords", cVersions, i, { source: cLine.source, language: cLine.style ?? language,
+        ...(Number.isInteger(pc) && { tonicPc: pc, mode: k.mode }) });
+    }
     let taught = "";
     if (!cLearned && cVersions.length > 1) {
       const m = learnChordChoice(chordModel, cVersions, i, cLine.style ?? language);
@@ -1300,6 +1326,13 @@ export default function App() {
         transportAt.current = { beat: t.beat, at: performance.now(), bpm: t.bpm };
         setHost((h) => (h && h.bpm === t.bpm && h.playing === t.playing && h.audition === t.audition
           ? h : { bpm: t.bpm, playing: !!t.playing, audition: t.audition ?? "off" }));
+      }),
+      bridge.on("consortLibrarySaved", (r) => {
+        // Said once a session: a pick that couldn't be kept still taught the taste.
+        if (r && r.ok === false && !libraryTold.current) {
+          libraryTold.current = true;
+          say(`Your pick taught the taste, but couldn't be kept in the suite library (${r.error ?? "no reason given"}).`);
+        }
       }),
       bridge.on("consortCapture", (d) => {
         if (!rec.current) return;
@@ -2063,7 +2096,13 @@ function PrefsMenu({ prefs, setPrefs }) {
             {[2, 3, 4, 5, 6].map((n) => <option key={n} value={n}>{n}{n === DEFAULT_PREFERENCES.versions ? " (default)" : ""}</option>)}
           </select>
         </label>
-        <p className="ar-note">Degrees and voice leading are switched on the stage; all three stay on this device.</p>
+        {inPlugin && (
+          <label className="ar-field ar-inline" title="Each pick on the stage, kept as a choice record in the suite library folder, on this computer only, for the model to learn from">
+            <input type="checkbox" checked={prefs.keepChoices} onChange={(e) => { const on = e.target.checked; setPrefs((x) => ({ ...x, keepChoices: on })); }} />
+            <span>Keep my picks in the suite library</span>
+          </label>
+        )}
+        <p className="ar-note">Degrees and voice leading are switched on the stage; all of these stay on this device.</p>
       </div>
     </details>
   );

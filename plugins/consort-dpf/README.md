@@ -269,6 +269,8 @@ events (`uiReady`, `state`, `enkerliSetClip`, `enkerliClearClip`,
 | `consortWaitForHost` | page → plugin | `{ on }` | Auditions wait for the host's Play instead of running on the plugin's own clock |
 | `consortFreeRun` | page → plugin | `{ on, bpm }` | Run without the host's transport (recording over the chords) |
 | `consortRecord` | page → plugin | `{ on, bpm }` | A recording starts: the plugin's own clock restarts at beat 0 |
+| `consortLibrarySave` | page → plugin | `{ file, text }` | Keeps one item, a choice record from a pick on the stage, in the suite library folder (`~/Library/Application Support/Enkerli/Library/items/` on a Mac): a new file each time, never over one, and only a library envelope whose `app` is `consort` |
+| `consortLibrarySaved` | plugin → page | `{ file, ok, error? }` | Whether that file was written |
 | `transport` | plugin → page | `{ bpm, playing, beat, audition }` | 10 times a second; `audition` is `off`, `host`, `free` or `waiting` |
 | `consortCapture` | plugin → page | `{ events: [{ beat, note, velocity, on }] }` | Notes from MIDI in, 10 times a second; beats are the host's PPQ while it plays |
 | `state` | plugin → page | the page's saved state, or `null` | Sent in answer to `uiReady`, always, so the page knows when it may start sending |

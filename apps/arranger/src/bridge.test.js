@@ -102,6 +102,13 @@ describe("bridge contract", () => {
     expect(checkMessage("toPage", "transport", { bpm: 120, playing: false, beat: -1, audition: "waiting" })).toEqual([]);
     expect(checkMessage("toPage", "transport", { bpm: 120, playing: false, beat: -1, audition: "paused" })).toHaveLength(1);
     expect(checkMessage("toPage", "consortCapture", { events: [{ beat: 0.25, note: 64, velocity: 0, on: false }] })).toEqual([]);
+    expect(checkMessage("toPage", "consortLibrarySaved", { file: "a-1.json", ok: false, error: "the library already has a-1.json" })).toEqual([]);
+  });
+
+  it("checks a library save's file name", () => {
+    expect(checkMessage("toShell", "consortLibrarySave", { file: "chords-b-picked-c0ffee12.json", text: "{}" })).toEqual([]);
+    expect(checkMessage("toShell", "consortLibrarySave", { file: "../escape.json", text: "{}" })).toHaveLength(1);
+    expect(checkMessage("toShell", "consortLibrarySave", { file: "a.json" })).toHaveLength(1);
   });
 
   it("every message the app sends is in the contract", async () => {
