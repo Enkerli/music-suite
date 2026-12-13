@@ -45,7 +45,8 @@
       "types": "./components/toast.d.ts",
       "default": "./components/toast.js"
     },
-    "./tokens.css": "./tokens/tokens.css"
+    "./tokens.css": "./tokens/tokens.css",
+    "./transport": "./components/transport.js"
   },
   "files": [
     "tokens",
