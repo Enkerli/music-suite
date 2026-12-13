@@ -357,5 +357,7 @@ item, is in `docs/excerpts/samples/`.
 note lanes per voice on the channels its MIDI uses (Pluck, Bell, Blip, and
 Drums for drums and shakers), a `gesture` lane for its playflow
 (`flow.json`, which Twirl replays), and the sound as `out.wav` (`main`) in a
-browser. A web page can't write into `~/Music/MTILT`, so it hands over a .zip
-laid out like it (`Takes/…`, `Library/items/…`) to unzip there.
+browser. A web page can't write into `~/Music/MTILT` or the suite library
+folder, so it hands over a .zip with both parts: `Takes/…` goes in
+`~/Music/MTILT`, and `Library/items/<id>.json` in the suite library folder's
+`items/` (§ the table above).

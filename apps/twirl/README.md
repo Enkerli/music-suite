@@ -85,10 +85,11 @@ remembers the last two minutes (what you did, the notes, and in a browser the
 sound), and Keep cuts a take out of that, as far back as Takes → "Keep reaches
 back" says (to your last change by default, meaning the last thing you did on
 the page, not loops bumping or fading on their own; whole bars). The take joins Takes
-and is saved as an **mtilt-take** (`docs/LIBRARY_SPEC.md` §8): a .zip laid out
-like `~/Music/MTILT` (`Takes/Twirl/<date> Take n/` with `take.json`,
-`take.mid` with a track per voice, `flow.json`, `out.wav`; and
-`Library/items/<id>.json`), for the Take Player. In the plugin a take has what
+and is saved as an **mtilt-take** (`docs/LIBRARY_SPEC.md` §8): a .zip with
+`Takes/Twirl/<date> Take n/` (`take.json`, `take.mid` with a track per voice,
+`flow.json`, `out.wav`), which goes in `~/Music/MTILT`, and
+`Library/items/<id>.json`, which goes in the suite library folder's `items/`,
+for the Take Player. In the plugin a take has what
 you did and the notes, not the sound (the plugin makes it).
 
 Old work keeps opening: new fields go at the *end* of a loop's packed row, so
