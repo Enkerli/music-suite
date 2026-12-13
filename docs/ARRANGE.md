@@ -509,6 +509,16 @@ versions, a logistic update over features, a local JSON model):
 - contour (arches, waves, climbs);
 - how much surprise (a note outside the chord-scale, a displaced motive).
 
+**Span marks (2026-12-13).** A pick is about a whole line, but a meh line
+can hold two good bars and a liked one a bar to cut. On the picked melody,
+Consort lets you name bars and say **Keep this bit** or **Not this bit**.
+The taste learns from that stretch against the rest of the same line
+(`learnSpan`: same chords and register, so what differs is what the stretch
+does), using only local features as rates: no form, cadence or high point.
+The mark is kept as a choice record with a `span` field
+(`fromSpanMark` in `@enkerli/learner`). How alike the generated lines are
+is measured in [MELODY_SAMENESS.md](MELODY_SAMENESS.md).
+
 **Where it lives:** `@enkerli/melody`, headless, beside `arrange`, with
 `msuite melody` writing MIDI. Its output is exactly the input the arranger
 takes, so `msuite melody | msuite arrange` (or one command) gives the whole
