@@ -72,7 +72,7 @@ A warm room reverb for wind and voice sections: carpet, fabric and wood, not met
 <!-- thread chords -->
 Chords to a section
 Start from chords, find a melody, hear it as a section, and keep what you like. Each step offers versions, and your picks teach it your taste.
-flow: **ProgGenie** (the chords) → a melody over them (**Consort**’s own, or **MelGen** on iPad and Mac) → **Consort** (saxes, a quartet, a choir, tuned chord by chord; also on the FM-1) → **MIDIcurator** (keep, curate, vary)
+flow: **ProgGenie** (the chords) → a melody over them (**Consort**’s own, or **MelGen** on iPad and Mac, now parked) → **Consort** (saxes, a quartet, a choir, tuned chord by chord; also on the FM-1) → **MIDIcurator** (keep, curate, vary)
 
 <!-- card proggenie link=apps/proggenie/ docs=proggenie-story -->
 ProgGenie (aka “Progression Studio”)
@@ -84,7 +84,7 @@ Chords, then a melody, then five saxes, a barbershop quartet, a choir, or lines 
 
 <!-- card melgen link=https://github.com/Enkerli/MelGen kind=repo -->
 MelGen
-A melody plugin for iPad and Mac (AUv3): type a leadsheet, and Apple’s on-device model writes a line over it, looped as MIDI. No network, no account. Takes are judged in passes, the way MIDIcurator judges clips.
+A melody plugin for iPad and Mac (AUv3): type a leadsheet, and Apple’s on-device model writes a line over it, looped as MIDI. No network, no account. Takes are judged in passes, the way MIDIcurator judges clips. Parked since December 2026, with the rest of the Swift line.
 
 <!-- card midicurator link=apps/midicurator/ -->
 MIDIcurator

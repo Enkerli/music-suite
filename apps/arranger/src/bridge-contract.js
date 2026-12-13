@@ -75,6 +75,10 @@ export const PAGE_TO_SHELL = {
   enkerliClearClip: { check: fields({}), doc: "Stop and drop the clip (and the kept one)." },
   enkerliSaveFile: { check: fields({ name: [str, "a string"], b64: [str, "base64"] }), doc: "Save through the native dialog or share sheet." },
   enkerliOpenFile: { check: fields({ patterns: [str, "a string", true] }), doc: "Open through the native picker; answer comes as `fileOpened`." },
+  enkerliLibrarySave: {
+    check: fields({ file: [(v) => str(v) && /^[A-Za-z0-9][A-Za-z0-9._-]*\.json$/.test(v) && !v.includes(".."), "a plain .json file name"], text: [str, "the item's JSON text"] }),
+    doc: "A new item in the suite library folder (docs/LIBRARY_SPEC.md §3), never replacing one: Consort's picks as choice logs (choices.js). Added 2026-12-13; the shell answers enkerliLibrarySaved.",
+  },
   consortFreeRun: { check: onBpm, doc: "Run the clip on the shell's own clock (recording over the chords)." },
   consortAudition: { check: onBpm, doc: "Audition on/off: with the host while it plays, else own clock unless waiting." },
   consortSeek: { check: fields({ beat: [(v) => num(v) && v >= 0, "a number ≥ 0 (clip beats)"] }), doc: "Move a free-running audition to this clip beat (scrubbing). Ignored while the host plays." },
@@ -105,6 +109,10 @@ export const SHELL_TO_PAGE = {
     doc: "Notes played into the plugin while recording.",
   },
   midiNotes: { check: (p) => (obj(p) && Array.isArray(p.notes) ? [] : ["notes must be an array"]), doc: "Incoming notes (chord input)." },
+  enkerliLibrarySaved: {
+    check: fields({ file: [str, "a string"], ok: [bool, "a boolean"], error: [str, "a string", true] }),
+    doc: "Answer to enkerliLibrarySave: whether the file was written, and why not.",
+  },
   fileOpened: { check: fields({ name: [str, "a string"], b64: [str, "base64"] }), doc: "A file chosen in the native picker." },
 };
 

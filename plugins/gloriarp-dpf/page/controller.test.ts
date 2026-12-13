@@ -597,6 +597,34 @@ describe("tap to play: one loop per memorized chord, and taps as choices", () =>
     expect(c.message).toMatch(/No taps/);
   });
 
+  it("Variation and Wander set by hand become steering choices, kept with the taps", () => {
+    const { h, c } = session({ memory: ["D7", "G7"], idea: "shuffle" }, { tapping: true });
+    c.setSlider("variation", 0.9);
+    c.setSlider("variation", 1);          // moved again: only where it settled counts
+    expect(c.ui.variation).toBe(1);
+    expect(c.choices).toHaveLength(1);
+    expect(c.choices[0]).toMatchObject({ app: "gloriarp", dimension: "rhythm", signal: "slider", kept: "loose", strength: 1.5 });
+    expect(c.choices[0]!.offered.map((o) => o.id)).toEqual(["close to what it learned", "loose"]);
+    expect(c.choices[0]!.context).toMatchObject({ idea: "shuffle", take: "take 1" });
+    c.receive("gloriarpTaps", { taps: [{ slot: 0, q: 0 }] });
+    c.setSlider("variation", 0);           // after a tap: a new choice, not a replacement
+    c.setSlider("wander", 0.25);
+    expect(c.choices.map((x) => x.kept)).toEqual(["loose", "close to what it learned", "in the order learned"]);
+    expect(c.choices[2]!.strength).toBeCloseTo(0.75);   // halfway to an end: half as strong
+    const item = c.keepChoices()!;
+    expect(item.facets).toMatchObject({ dimensions: "chord,rhythm", choices: 4 });   // the tap still playing counts too
+    expect(JSON.parse(h.last("gloriarpLibrarySave").text).payload.choices).toHaveLength(4);
+  });
+
+  it("a slider value out of range is clamped; one that isn't a number is ignored", () => {
+    const { c } = session({}, {});
+    c.setSlider("wander", 3);
+    expect(c.ui.wander).toBe(1);
+    c.setSlider("wander", Number.NaN);
+    expect(c.ui.wander).toBe(1);
+    expect(c.choices).toHaveLength(1);
+  });
+
   it("keeps the chords to tap and the idea with the session", () => {
     const { h, c } = session({}, { tapping: true });
     c.setMemory("D7 G7");

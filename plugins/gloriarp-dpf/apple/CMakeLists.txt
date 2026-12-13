@@ -1,6 +1,6 @@
 # GloriArp on Apple platforms: DPF's CLAP (the MIDI and the state, without
-# DPF's UI), a window of our own (GloriArpGlue.cpp, plugins/GloriArp/
-# GloriArpPageApple.mm), and clap-wrapper for the formats, as Consort's
+# DPF's UI), a window of our own (GloriArpGlue.cpp on enkerli-dpf's glue,
+# plugins/GloriArp/GloriArpPageApple.mm), and clap-wrapper for the formats, as Consort's
 # apple/CMakeLists.txt does:
 #   macOS:  CLAP, VST3, AUv2 (a MIDI processor, aumi)
 #   iPadOS: the AUv3, in an app that is also a standalone GloriArp (-G Xcode)
@@ -40,6 +40,9 @@ if(NOT EXISTS "${DPF}/distrho/DistrhoPluginMain.cpp")
     message(FATAL_ERROR "DPF not found at ${DPF}: git submodule update --init --recursive plugins/consort-dpf/dpf")
 endif()
 
+# ── enkerli-dpf: the glue, entry, scene and page helpers the DPF plugins share
+include("${SUITE_ROOT}/plugins/enkerli-dpf/apple/EnkerliDpf.cmake")
+
 # ── clap-wrapper ─────────────────────────────────────────────────────────────
 set(CLAP_WRAPPER_DOWNLOAD_DEPENDENCIES TRUE CACHE BOOL "")
 if(EXISTS "${SUITE_ROOT}/../clap-wrapper/CMakeLists.txt")
@@ -55,12 +58,8 @@ set(GLORIARP_PAGE "${GLORIARP_ROOT}/WebUI/index.html")
 if(NOT EXISTS "${GLORIARP_PAGE}")
     message(FATAL_ERROR "GloriArp's page not found at ${GLORIARP_PAGE} (node plugins/gloriarp-dpf/WebUI/build.mjs makes it)")
 endif()
-add_custom_command(
-    OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/gloriarp_page.c"
-    COMMAND "${CMAKE_COMMAND}" -DIN=${GLORIARP_PAGE} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/gloriarp_page.c
-            -P "${CMAKE_CURRENT_SOURCE_DIR}/embed.cmake"
-    DEPENDS "${GLORIARP_PAGE}" "${CMAKE_CURRENT_SOURCE_DIR}/embed.cmake"
-    COMMENT "Building GloriArp's page in")
+enkerli_dpf_embed_page(gloriarp "${GLORIARP_PAGE}" GLORIARP_PAGE_C)   # gloriarp_page_html[]
+enkerli_dpf_entry_source(gloriarp GLORIARP_ENTRY)                      # exports clap_entry
 
 # ── The plugin: DPF's CLAP and the window ────────────────────────────────────
 add_library(gloriarp-impl STATIC
@@ -68,7 +67,7 @@ add_library(gloriarp-impl STATIC
     "${GLORIARP_SRC}/GloriArpPlugin.cpp"
     "${GLORIARP_SRC}/GloriArpPageApple.mm"
     GloriArpGlue.cpp
-    "${CMAKE_CURRENT_BINARY_DIR}/gloriarp_page.c")
+    "${GLORIARP_PAGE_C}")
 # Consort's page class (ConsortPageApple.hpp) is included by its path, so no
 # folder of Consort's is searched (its DistrhoPluginInfo.h must not be found).
 target_include_directories(gloriarp-impl PRIVATE "${GLORIARP_SRC}" "${DPF}/distrho")
@@ -76,9 +75,9 @@ target_include_directories(gloriarp-impl PRIVATE "${GLORIARP_SRC}" "${DPF}/distr
 # can be taken for Consort's when both are loaded in one host.
 target_compile_definitions(gloriarp-impl PRIVATE GLORIARP_APPLE=1 DISTRHO_PLUGIN_TARGET_CLAP=1
     DISTRHO_NAMESPACE=GloriArpDISTRHO)
-# DPF's entry, renamed: GloriArpGlue.cpp wraps it, and GloriArpEntry.cpp is the one exported.
-set_source_files_properties("${DPF}/distrho/DistrhoPluginMain.cpp" PROPERTIES
-    COMPILE_DEFINITIONS "clap_entry=gloriarp_dpf_clap_entry")
+# DPF's entry, renamed (gloriarp_dpf_clap_entry): GloriArpGlue.cpp wraps it, and
+# the entry from enkerli_dpf_entry_source is the one exported.
+enkerli_dpf_glue(gloriarp-impl gloriarp "${DPF}")
 set_source_files_properties("${GLORIARP_SRC}/GloriArpPageApple.mm" PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 target_link_libraries(gloriarp-impl PUBLIC clap clap-wrapper-extensions
     "-framework Foundation" "-framework WebKit" "-framework UniformTypeIdentifiers")
@@ -95,7 +94,7 @@ make_clapfirst_plugins(
     TARGET_NAME gloriarp
     IMPL_TARGET gloriarp-impl
     OUTPUT_NAME "GloriArp"
-    ENTRY_SOURCE GloriArpEntry.cpp
+    ENTRY_SOURCE "${GLORIARP_ENTRY}"
     BUNDLE_IDENTIFIER "${GLORIARP_BUNDLE_ID}"
     BUNDLE_VERSION ${PROJECT_VERSION}
     COPY_AFTER_BUILD ${GLORIARP_INSTALL}
@@ -107,13 +106,14 @@ make_clapfirst_plugins(
 
 # ── The iPad's app: holds the AUv3, and is a standalone GloriArp ─────────────
 # Consort's, with GloriArp's names. The app and its AUv3 each have a sandbox of
-# their own, so each keeps its own suite library (core/SuiteLibrary.hpp finds
+# their own, so each keeps its own suite library (consort-dpf/core/SuiteLibrary.hpp finds
 # ~/Library/Application Support/Enkerli/Library inside it) until an App Group
 # lets them share one.
 if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
     add_executable(gloriarp_ios_host)
-    # GloriArpSceneDelegate.m: iPadOS 27 stops apps without a scene at launch.
-    target_sources(gloriarp_ios_host PRIVATE GloriArpEntry.cpp GloriArpSceneDelegate.m)
+    # GloriArpSceneDelegate (enkerli-dpf): iPadOS 27 stops apps without a scene at launch.
+    target_sources(gloriarp_ios_host PRIVATE "${GLORIARP_ENTRY}")
+    enkerli_dpf_ios_scene(gloriarp_ios_host GloriArpSceneDelegate GLORIARP_SCENE_PLIST)
     target_link_libraries(gloriarp_ios_host PRIVATE gloriarp-impl)
     target_add_auv3_standalone_ios_wrapper(
         TARGET gloriarp_ios_host
@@ -126,8 +126,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
         AU_MANUFACTURER "Enke"
         DEVELOPMENT_TEAM "${GLORIARP_IOS_TEAM}"
         ICON_ASSET_CATALOG "${CMAKE_CURRENT_SOURCE_DIR}/Assets.xcassets"   # Resources/icon.png
-        EXTRA_INFO_PLIST_ENTRIES
-            "<key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/><key>UISceneConfigurations</key><dict><key>UIWindowSceneSessionRoleApplication</key><array><dict><key>UISceneConfigurationName</key><string>Default Configuration</string><key>UISceneDelegateClassName</key><string>GloriArpSceneDelegate</string></dict></array></dict></dict>")
+        EXTRA_INFO_PLIST_ENTRIES "${GLORIARP_SCENE_PLIST}")
     # The AUv3 shows GloriArp's icon too (in AUM and other hosts), as the app does.
     target_sources(gloriarp_auv3 PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/Assets.xcassets")
     set_target_properties(gloriarp_auv3 PROPERTIES XCODE_ATTRIBUTE_ASSETCATALOG_COMPILER_APPICON_NAME "AppIcon")

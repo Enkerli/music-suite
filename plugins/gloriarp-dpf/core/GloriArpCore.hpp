@@ -45,7 +45,7 @@
 
 #include "../../consort-dpf/core/ClipScheduler.hpp"
 #include "../../consort-dpf/core/Json.hpp"
-#include "SuiteLibrary.hpp"
+#include "../../consort-dpf/core/SuiteLibrary.hpp"
 
 #include <algorithm>
 #include <array>

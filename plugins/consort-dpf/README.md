@@ -76,6 +76,14 @@ class id is DPF's, not JUCE's. Sessions saved with **Consort Next** (`Arrn`,
   notes* (a part keeps its note, tied). Moving one makes the versions again,
   and under each version its shape in numbers: how much sits outside the
   chord, rests, moves with the melody, and is held (docs/ARRANGING_SPEC.md §2).
+- **Your picks, in the suite library.** Each time a pick teaches one of your
+  tastes (the first pick from two or more versions), it is also written to the
+  suite library folder as a choice log: what was offered, which one you kept,
+  and where (the tune, key, metre, texture). It stays on this computer, like
+  the tastes, and it is what MTILT, the small local model, learns from beside
+  GloriArp's taps (docs/LIBRARY_SPEC.md §7). The page asks the core
+  (`enkerliLibrarySave`), which writes a new file in `items/` and never
+  replaces one (`core/SuiteLibrary.hpp`, shared with GloriArp).
 - **Mute and solo.** Each part's name in step 3 has an **M** (mute) and an
   **S** (solo) button. With any part soloed, only the soloed parts are heard;
   otherwise every part but the muted ones. This changes what is heard (the
@@ -170,12 +178,14 @@ only that part's channel. (Not yet tried in Bitwig.)
 | `plugins/Consort/` | The DPF plugin: `ConsortPlugin.cpp` (a thin shell around the core), the page (`ConsortPage.hpp` on Linux, `ConsortPageApple.mm` on Apple), the Linux UI |
 | `WebUI/` | The page: `build.mjs` builds `apps/arranger` into one file, `index.html`, committed |
 | `Resources/` | The icon |
-| `apple/` | CMake for macOS and the iPad (clap-wrapper), Twirl's glue renamed, and what reads JUCE sessions |
-| `patches/` | Twirl's four DPF fixes, applied by `make patch` until they're upstream |
+| `apple/` | CMake for macOS and the iPad (clap-wrapper), the glue's settings (`ConsortGlue.cpp`, on [enkerli-dpf](../enkerli-dpf)'s shared glue), and what reads JUCE sessions |
 | `tests/` | Core tests, and a minimal CLAP host that loads the built plugin |
 | `docs/` | `AUDIT.md` (what the G0 audit read and found), `RISKS.md` |
 
-DPF is a submodule at Twirl's pin (`1fb9d035`).
+DPF is a submodule at Twirl's pin (`1fb9d035`). The fixes it needs until
+they're upstream, the Apple glue, the CLAP entry and the iPad's scene delegate
+are shared with Twirl and GloriArp in [`../enkerli-dpf`](../enkerli-dpf);
+`make patch` applies the fixes.
 
 ## Build and test
 
