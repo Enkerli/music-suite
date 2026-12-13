@@ -128,4 +128,27 @@ describe("the Take Player's library section", () => {
     expect(mount).not.toHaveBeenCalled();
     expect($("lib-status").textContent).toMatch(/^"RND Companion, Pad" holds no MIDI/);
   });
+
+  it("shows what you did in a kept Twirl take, from its gesture lane", async () => {
+    const kept = item({ id: "k1234567", format: "mtilt-take", app: "twirl", title: "Take 3", savedAt: "2026-12-13T20:00:00Z",
+      payload: { folder: "/Users/someone/Music/MTILT/Takes/Twirl/2026-12-13 15-00-00 Take 3",
+        take: { format: "mtilt-take", formatVersion: 1, piece: "twirl", seconds: 8, files: { midi: "take.mid" }, lanes: [
+          { id: "pluck", kind: "notes", name: "Pluck", track: 1 }, { id: "flow", kind: "gesture", name: "What you did", file: "flow.json" }] } } });
+    const flow = { v: 1, st: { bpm: 120 }, beats: 16, fr: [{ b: 0, add: [["a", "A", 0]] }, { b: 4, add: [["c", "C", 3.5]], you: 1 }, { b: 6, del: ["a"] }] };
+    pick($("lib-input"), [file("Library/items/kept.json", kept)]);
+    await settle();
+    mount.mockClear();
+    rows()[0].click();
+    await settle();
+    pick($("takes-input"), [
+      file("Takes/Twirl/2026-12-13 15-00-00 Take 3/take.json", "{}"),
+      file("Takes/Twirl/2026-12-13 15-00-00 Take 3/take.mid", "MThd", "audio/midi"),
+      file("Takes/Twirl/2026-12-13 15-00-00 Take 3/flow.json", JSON.stringify(flow), "application/json"),
+    ]);
+    await settle();
+    expect(mount).toHaveBeenCalledTimes(1);
+    const { marks } = mount.mock.calls[0][1];
+    expect(marks.name).toBe("What you did");
+    expect(marks.rows.map((r) => [r.short, r.marks.map((m) => `${m.text} at ${m.t}`)])).toEqual([["you", ["drew a loop at 2"]], ["loops", ["erased a loop at 3"]]]);
+  });
 });

@@ -13,7 +13,7 @@
 // format (mtilt-take, from Twirl, DrawnQurve, RND Companion and the pieces after them) work like Vane's:
 // their files are in Music/MTILT/Takes/<Piece>/<take>, and the takes folder opened can be MTILT/Takes, a
 // piece's folder in it, or one take's folder.
-import { takesFrom, searchTakes, describeTake, takeFiles, smfBytes, pieceName } from "./take-library.mjs";
+import { takesFrom, searchTakes, describeTake, takeFiles, smfBytes, pieceName, flowMarks } from "./take-library.mjs";
 
 const $ = (id) => document.getElementById(id);
 const playerRoot = $("player");
@@ -79,15 +79,27 @@ async function choose(t) {
   if (!where) { askForTakes(t); return; }
   if (!where.midi) { status(`"${t.title}" holds no MIDI, and the player needs it for now. Its sound will play here in a later version.`); return; }
   const get = (name) => (name ? takesDir.file(t.folderName, name) : null);
-  mount(t, await get(where.midi), await get(where.audio), await get(where.screen));
+  mount(t, await get(where.midi), await get(where.audio), await get(where.screen), await gestures(t, await get(where.gesture)));
 }
 
-function mount(t, midi, audio, screen = null) {
+// A take's gesture lane (Twirl's flow.json, what changed on the sheet) as marks for the player, named
+// as the take names the lane. Unreadable: no lane, and the rest still plays.
+async function gestures(t, file) {
+  if (!file) return null;
+  try {
+    const m = flowMarks(JSON.parse(await file.text()));
+    if (!m) return null;
+    const lane = t.lanes.find((l) => l.kind === "gesture");
+    return { name: (m.rows.length > 1 && lane && lane.name) || m.rows[0].name, ...m };
+  } catch { return null; }
+}
+
+function mount(t, midi, audio, screen = null, marks = null) {
   urls.splice(0).forEach(URL.revokeObjectURL);
   const u = (f) => { if (!f) return null; const x = URL.createObjectURL(f); urls.push(x); return x; };
   VanePlayer.mount(playerRoot, {
     title: t.title, sound: t.sound || undefined, seconds: t.seconds || undefined,
-    midi: u(midi), audio: u(audio), audioType: audio?.type || (audio ? "audio/wav" : undefined), screen: u(screen) || undefined,
+    midi: u(midi), audio: u(audio), audioType: audio?.type || (audio ? "audio/wav" : undefined), screen: u(screen) || undefined, marks: marks || undefined,
     appName: t.source === "vane" ? "Vane" : t.source === "mtilt" ? pieceName(t.piece) || undefined : undefined,
     headingLevel: 2, indexHref: "./", suiteHref: "../",
   });
