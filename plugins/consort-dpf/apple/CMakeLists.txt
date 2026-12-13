@@ -56,6 +56,11 @@ else()
     # clock (see the script). A checkout beside music-suite is left as it is.
     execute_process(COMMAND "${CMAKE_COMMAND}" -DCW_SOURCE=${clap-wrapper_SOURCE_DIR}
         -P "${CMAKE_CURRENT_SOURCE_DIR}/clap-wrapper-note-effect.cmake")
+    # Consort listens and plays: this keeps Consort.app from hearing a port it plays
+    # to, so recording from MIDI in never takes in its own playback (the script, shared
+    # with GloriArp.app).
+    execute_process(COMMAND "${CMAKE_COMMAND}" -DCW_SOURCE=${clap-wrapper_SOURCE_DIR}
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/clap-wrapper-no-feedback.cmake")
 endif()
 
 # ── The page, built in ───────────────────────────────────────────────────────
