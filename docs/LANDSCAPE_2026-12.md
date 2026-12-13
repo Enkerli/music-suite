@@ -500,11 +500,11 @@ These need an ear, hands, a device, an account, a person or a decision. Code can
    where Swift is the point (SwiftDrawnQurve for Pencil pressure, MelGen for Foundation Models), or archive.
    *(§8.2 item 10 makes the choice easier to see.)*
 5. **JUCE or DPF per plugin**, from the draft in §9.
-6. **Which comes after "GloriArp answers"**: breath by example or your feel (SMALL_LOCAL_MODEL, question 8),
-   and the other seven open questions there, the first two especially (where keep or skip lives while you
-   play; whether answers come at breath or at bar lines).
-7. **Whether audio generation is part of the dream**, or the suite stays with material a musicker can edit
-   and keep.
+6. ~~**Which comes after "GloriArp answers"**, and the model plan's other open questions~~ *Decided 2026-12-13
+   (SMALL_LOCAL_MODEL, "Decisions, December 13").* Three takes on one idea come first; playing is the vote,
+   with one footswitch for a strong keep; answers come at breath phrase ends, landing on the next beat.
+7. ~~**Whether audio generation is part of the dream**~~ *Decided 2026-12-13: not in the suite.* The suite
+   stays with material a musicker can edit and keep; timbre models trained on Alex's own sounds are a later track.
 
 **People:**
 

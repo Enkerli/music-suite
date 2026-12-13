@@ -160,18 +160,97 @@ After hearing eight replayed chord answers to the Dio Smoothie take, some parts 
 - **Continual learning:** learning that keeps going, alongside RL, LoRA and similar methods. RLVR (reinforcement learning from verifiable rewards) may be less useful here than something more interactive and fluid.
 - **Context decides:** what you enjoy in one context wouldn't work in another. Part of that comes from the musical events just before, such as the tonal context of the previous phrase. Part comes from your mood, "because musical perception is the very definition of subjective experience."
 
-## Open questions
+## What the chooser taught, and where the plan goes next
 
-Eight choices shape the prototype and what follows it; the first two decide how Answer feels in the hands.
+On December 12 you spent four sessions on a page that let you mark a stretch of your Dio Smoothie take and keep a chord, a rhythm or a voicing there. This section says what that showed and how the plan changes because of it.
 
-1. Where should keep or skip live while you play: a pad, a footswitch, the Diosynth's bite, or the iPad?
-2. Should GloriArp answer at phrase ends (breath), at bar lines, or both with a switch?
-3. Can answer sessions be kept as training material, on your computer only, under the same `localOnly` rule as GloriArp models?
-4. For training event and sound models, is there a local GPU, or is training on a rented machine with your own takes acceptable?
-5. Is audio generation (MRT3, timbre transfer) part of the dream, or should the suite stay with material a musicker can edit and keep?
-6. Which pieces must run on the Pi rig, and which can stay on the Mac?
-7. For MTILT, should the teaching loop be shown: a view of what the machine took from a musicker's keeps, as a way to talk about what they heard?
-8. After Answer, which comes next: breath taught by example, or your feel?
+### What four sessions showed
+
+- **What held across sessions:** you left the opening with no chord each time the option was there, and the time after your last note too. You kept open voicings with a bass note. Your rhythm choices moved from held chords toward answering in the gaps you leave.
+- **What swung:** the chord preferences changed every session. Moves by step won first, then moves by a fifth, then moves by a third were steered away from. One take with many factors can't settle a taste, and one set of weights averages contradicting sessions away.
+- **The workflow:** marking and picking was slow, and the rhythm options were too few. It also repeats Consort's own loop, where each step offers versions and your picks teach it. That is why it felt like another suite piece rather than the model.
+- **What is worth keeping:** the record each keep left behind. Where it was, which dimension, what was there, what you heard and what you kept. That record, not the page, is what the model learns from.
+
+### How the dimensions relate
+
+| Dimension | What it decides | Already in the suite | Depends on |
+|---|---|---|---|
+| Chord | What sounds | harmonize and proggen propose; harmonize's named costs and arrange's preference model learn | Your melody, the chord before, the key |
+| Rhythm and feel | How it moves | GloriArp (the learner package) keeps rhythm, push, velocity, length and strum apart from the notes | Your phrasing: notes, gaps and breaths |
+| Voicing and register | Where the notes sit | theory's voicings; the learner stores tones as roles in the chord | The chord, and where you are playing |
+| Harmonic rhythm | When chords change | Nothing yet: the chooser placed changes by hand | Your phrasing and your breath |
+| Space | Whether to play at all | Nothing yet: no chord was a choice only on the chooser | Where you are in the phrase |
+
+The dimensions share one context: where you are in the phrase, your register, how busy you are and when you breathe. So each learner can stay small, but all of them read the same context and leave the same kind of record.
+
+### Tap-to-play, the next thing to try
+
+1. **An idea is a handful of chords:** up to eight, proposed by harmonize and proggen for the key of your phrase, or taken from chords you kept. PCS Pads already has the shape: eight favourite slots, and changes that are cued and land on a beat or a bar.
+2. **You tap while you play:** each tap, or each pad, sounds the next chord or the chosen one. GloriArp's learned rhythm fills in how it moves between taps.
+3. **Playing is the teaching:** a chord you hold through a phrase counts as a keep, a quick skip to another counts as a no, and coming back to a chord counts double. Nothing to mark or fill in.
+4. **Several takes on one idea:** you play the same idea a few times. What stays put across takes becomes the profile for that idea, and what varies becomes the room the model is free to play in.
+
+### Steering, so learning can be guided over time
+
+- **Sliders set the weights directly:** for instance home to away for chords, held to busy for rhythm, close to wide for voicing, and a switch to leave the low range free. GloriArp's morph, variation and wander already work this way.
+- **A slider's pull fades:** as keeps and skips build up, the learned weights take over, unless you pin a slider where it is.
+- **Profiles rather than one taste:** each idea or mood keeps its own weights, so a stepwise session and a falling-fifths session don't cancel out.
+
+### Where to build it
+
+- **Not a new page.** The proposal is tap-to-play as a mode of GloriArp, which already follows a chord channel and loops a learned rhythm, with a chord memory shaped like PCS Pads' favourites. Consort keeps the slower loop of versions to pick from.
+- **One choice record for the whole suite:** when, which dimension, the context, what was offered, what was kept, and how strong the signal was (a pick, a hold, a skip or a slider). Consort, GloriArp, ProgGenie and any later piece write the same record, and the small local model learns from all of it.
+
+A first draft of that record is in [`packages/learner/src/choice.ts`](https://github.com/Enkerli/music-suite/blob/main/packages/learner/src/choice.ts): adapters for ProgGenie likes and cuts, Consort version picks, tap-to-play holds, skips and returns, steering sliders and saved library items; `profile()` weighs each past choice by how close its context is to the one at hand, so the model adapts instead of averaging one taste; `stability()` says what stays put across takes of one idea. Saved library items count least, since a library also holds things kept without being enjoyed. Choice logs are library items of kind `choice-log`, kept local.
+
+### Your notes after the chooser
+
+- **Adapting, not one taste:** the goal isn't to learn a single taste. The model should adapt to the idea, the take and the mood at hand. The choice record does this by keeping context with every choice and weighing past choices by how close their context is.
+- **The suite library as a feed:** the information architecture work makes the suite library a way to feed the model. But the library also holds many things you keep without enjoying them much, so a saved item counts as the weakest signal, and its tags and facets act as context rather than as a vote.
+- **ProgGenie and Consort are part of it:** ProgGenie's likes, cuts and ratings and Consort's version picks write the same choice record as tap-to-play.
+- **A backdrop for Vane takes:** the Coral Flower approach in mvane-yard is interesting in itself, and there are saved takes. Coral Flower chords with GloriArp playing and some expression could make a backdrop for Vane takes through a wind controller, with a good sound (some of the firmware sounds work for you). Each Vane take over it is another take on one idea, which is what the model needs to tell what stays put from what is free.
+- **Takes in Consort:** takes from Vane soloing and from mvane-yard chording could come into Consort. A take holds more than its MIDI notes. With takes in the suite library and Consort reading the library, Consort could also reach abc tunes, SynthV projects, MusicXML scores and the like.
+- **Taste in context:** the library can keep taste in context. You might like stabs at the end of one phrase and held voices through another passage. The sound used for a lead line changes how you like the line itself. Much of a groove depends on context. The choice record now keeps the passage and the sound with each choice.
+
+### A chord painter, still taking shape
+
+Your idea from Dec 12, not yet a plan: paint lines over a chord structure or a scale, as a few DAWs and plugins let you, and take it further with progressions.
+
+- **Painting lines:** a stroke becomes notes that fit the chord under it, with an easy way to add non-chord tones (passing, neighbour, approach, suspension) at the right points.
+- **Painting progressions too:** the stroke could also shape the chords: patterns of tension and release, movement in fourths, substitutions, smooth voice leading, spices.
+- **With a stylus or Pencil:** pressure, speed and tilt are more to read than a mouse gives.
+- **What the suite already has for it:** Twirl draws strokes into sound with a finger or a Pencil; `@enkerli/theory` places a note over a chord (`degreeOf`, `nearestPitch`), finds a chord's scale (`chordScaleFor`) and applies substitutions; harmonize, proggen and the voicing code cover the progression side.
+- **How it feeds the model:** each stroke kept or erased, and each tone nudged, is a choice in the same record as tap-to-play, with the chord and the place in the phrase as context.
+
+### Playflows: where chords are chosen
+
+Your question from Dec 12, answered from the suite map: ProgGenie says what the harmony is, GloriArp says how a part moves through it, Consort arranges the whole tune, and MIDIcurator keeps and finds. GloriArp doesn't choose chords, so the chord side of tap to play, suggestions and painting fits ProgGenie, which already takes chords played in by MIDI, offers voice-led suggestions and substitutions, and keeps a taste profile you rate.
+
+1. **Tap a progression:** ProgGenie fills eight pads with suggestions for the next chord. You tap through them, each tap goes out on the chord channel, and GloriArp plays its groove over it. Your taps become choices in ProgGenie's taste profile and in the choice record.
+2. **Paint over the chords:** in ProgGenie, you draw a line with a Pencil over the progression. It lands on chord tones at strong beats and offers passing or neighbour tones between them. Painting a progression could work the same way, with tension and release, fourths or substitutions as the choices.
+3. **Choose between versions:** the chooser fits ProgGenie for chords, since its harmonizer already offers chord versions and learns from your pick. Consort gets the same chooser for whole takes and arrangements, and MIDIcurator keeps what you keep.
+
+One trade-off: GloriArp's tap mode switches at once, because all eight loops sit in one clip. Chords sent on the chord channel take effect at the next bar today, so GloriArp would need to follow a chord change mid-bar before taps from ProgGenie feel live. Until then, GloriArp's tap mode stays as a shortcut.
+
+### Next steps
+
+1. Define the choice record, in the learner package or the protocol package. (Drafted, see above; it now also keeps the passage and the sound with each choice.)
+2. Prototype tap-to-play: up to eight chords on pads or keys, sounded with GloriArp's rhythm, with holds and skips written as choice records. (Built in GloriArp as Tap to play, see [GLORIARP.md](https://github.com/Enkerli/music-suite/blob/main/docs/GLORIARP.md); not yet tried in a DAW.)
+3. Play three takes on the Dio Smoothie idea and compare the profiles they leave.
+4. Let Consort read takes and other material (abc, SynthV, MusicXML) from the suite library.
+
+## Decisions, December 13
+
+You settled the plan's eight open questions on December 13. The first two set how Answer feels in the hands; the rest set where sessions, training and sound go.
+
+1. **Keep or skip while you play:** playing is the vote. Holds, skips and returns in Tap to play count as keeps and skips, and one footswitch marks a strong "keep that".
+2. **When GloriArp answers:** at phrase ends found from breath, landing on the next beat. Bar lines are the fallback when there is no breath input.
+3. **Answer sessions as training material:** yes, on your computer only, under the `localOnly` rule. Learned numbers may leave; takes and sessions don't.
+4. **Where training runs:** on the Mac for now. The first learners need no GPU, so the question comes back only when an event or sound model needs one.
+5. **Audio generation:** none in the suite, which stays with material a musicker can edit and keep. Timbre models trained on your own sounds (RAVE or BRAVE) are a later track.
+6. **Pi and Mac:** the Pi plays and answers; the Mac learns and copies the models over. Before that, the answering engine has to run without its page.
+7. **A teaching view for MTILT:** shown on request, worded as what the musicker kept, never as a grade.
+8. **After Answer:** three takes on one idea first (next step 3), before choosing between breath taught by example and your feel.
 
 ## Sources
 

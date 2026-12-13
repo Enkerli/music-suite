@@ -239,18 +239,18 @@ One trade-off: GloriArp's tap mode switches at once, because all eight loops sit
 3. Play three takes on the Dio Smoothie idea and compare the profiles they leave.
 4. Let Consort read takes and other material (abc, SynthV, MusicXML) from the suite library.
 
-## Open questions
+## Decisions, December 13
 
-Eight choices shape the prototype and what follows it; the first two decide how Answer feels in the hands.
+You settled the plan's eight open questions on December 13. The first two set how Answer feels in the hands; the rest set where sessions, training and sound go.
 
-1. Where should keep or skip live while you play: a pad, a footswitch, the Diosynth's bite, or the iPad?
-2. Should GloriArp answer at phrase ends (breath), at bar lines, or both with a switch?
-3. Can answer sessions be kept as training material, on your computer only, under the same `localOnly` rule as GloriArp models?
-4. For training event and sound models, is there a local GPU, or is training on a rented machine with your own takes acceptable?
-5. Is audio generation (MRT3, timbre transfer) part of the dream, or should the suite stay with material a musicker can edit and keep?
-6. Which pieces must run on the Pi rig, and which can stay on the Mac?
-7. For MTILT, should the teaching loop be shown: a view of what the machine took from a musicker's keeps, as a way to talk about what they heard?
-8. After Answer, which comes next: breath taught by example, or your feel?
+1. **Keep or skip while you play:** playing is the vote. Holds, skips and returns in Tap to play count as keeps and skips, and one footswitch marks a strong "keep that".
+2. **When GloriArp answers:** at phrase ends found from breath, landing on the next beat. Bar lines are the fallback when there is no breath input.
+3. **Answer sessions as training material:** yes, on your computer only, under the `localOnly` rule. Learned numbers may leave; takes and sessions don't.
+4. **Where training runs:** on the Mac for now. The first learners need no GPU, so the question comes back only when an event or sound model needs one.
+5. **Audio generation:** none in the suite, which stays with material a musicker can edit and keep. Timbre models trained on your own sounds (RAVE or BRAVE) are a later track.
+6. **Pi and Mac:** the Pi plays and answers; the Mac learns and copies the models over. Before that, the answering engine has to run without its page.
+7. **A teaching view for MTILT:** shown on request, worded as what the musicker kept, never as a grade.
+8. **After Answer:** three takes on one idea first (next step 3), before choosing between breath taught by example and your feel.
 
 ## Sources
 
