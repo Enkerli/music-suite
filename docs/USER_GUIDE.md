@@ -3,7 +3,7 @@
 The suite's plain-language user guide is a **site page**, single-sourced in
 [`site.md`](site.md) like all site copy (standing rule):
 
-- **Read it:** <https://enkerli.github.io/music-suite/doc.html?p=suite-guide>
+- **Read it:** <https://enkerli.github.io/mtilt-suite/doc.html?p=suite-guide>
 - **Edit it:** the `<!-- page suite-guide -->` block in [`site.md`](site.md),
   then `npm run build-site`.
 - The generated in-repo copy is [`content/suite-guide.md`](content/suite-guide.md);

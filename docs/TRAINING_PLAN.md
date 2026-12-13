@@ -25,7 +25,7 @@ The existing docs are reference. This says **in what order they become useful.**
 Each rung: what you do · what to notice · where it goes wrong.
 
 ### A0 — Make one sound, having installed nothing
-Open any app at `https://enkerli.github.io/music-suite/apps/<name>/`. Nothing to
+Open any app at `https://enkerli.github.io/mtilt-suite/apps/<name>/`. Nothing to
 install, no account, and your work stays in your own browser
 ([suite-guide](content/suite-guide.md) opens with exactly this, and it is the
 right opening).

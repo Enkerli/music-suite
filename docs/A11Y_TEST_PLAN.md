@@ -45,7 +45,7 @@ toggle itself is part of the scope.
 
 ## 2. Where
 
-Live apps (GitHub Pages): `https://enkerli.github.io/music-suite/apps/<name>/`
+Live apps (GitHub Pages): `https://enkerli.github.io/mtilt-suite/apps/<name>/`
 
 | App (`<name>`) | What it is | Primary interactions |
 |---|---|---|

@@ -112,7 +112,7 @@ are in **§4** below.
   **Vane and DrawnQurve reimplement it inline** and so inherit nothing from it —
   which is where install bugs hide (§4, "the two repos off the shared
   archetype").
-- **The live site**: `https://enkerli.github.io/music-suite/` — every app
+- **The live site**: `https://enkerli.github.io/mtilt-suite/` — every app
   runs there already. You only need to build locally to change code or to
   build a plugin/standalone.
 
@@ -121,7 +121,7 @@ are in **§4** below.
 ## 1. The monorepo (packages, CLI, webapp source)
 
 ```bash
-git clone https://github.com/Enkerli/music-suite
+git clone https://github.com/Enkerli/mtilt-suite
 cd music-suite
 npm install          # also compiles the TS packages (the "prepare" script)
 npx playwright install chromium   # once per machine: Twirl's browser tests use it
@@ -157,7 +157,7 @@ git add -A && git commit -m "…" && git push
 ```
 
 Wait ~1–2 minutes (check the Actions tab), then reload
-`https://enkerli.github.io/music-suite/apps/<slug>/`. No local server, no
+`https://enkerli.github.io/mtilt-suite/apps/<slug>/`. No local server, no
 `sync-apps` needed. The built copies under `docs/apps/<slug>/` are committed
 too; CI rebuilds them from source anyway, so a stale committed copy can't
 reach the site. To refresh them locally (say, to commit a matching build):
@@ -194,7 +194,7 @@ msuite accompany --progression "Dm7 | G7 | Cmaj7 | A7" --play --loop | msuite br
 ```
 This starts a small local server on `http://localhost:8765`.
 
-**Browser**, on `https://enkerli.github.io/music-suite/apps/workspace/`:
+**Browser**, on `https://enkerli.github.io/mtilt-suite/apps/workspace/`:
 add the **Bridge (CLI)** module, leave the URL as `http://localhost:8765`,
 click **connect**.
 

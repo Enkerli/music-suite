@@ -112,7 +112,7 @@ knowledge base). Dates are creation and last activity on GitHub; commits are on 
 
 | Repo | What it is | Dates · commits | Status |
 |---|---|---|---|
-| [music-suite](https://github.com/Enkerli/music-suite) | The monorepo: 23 packages, 14 web apps on Pages, Consort and GloriArp on DPF, the docs site, `msuite`. 100 branches, three open pull requests (#142 to #144, all from today). | 2026-06-10 → 12-13 · 1,013 | Active |
+| [music-suite](https://github.com/Enkerli/mtilt-suite) | The monorepo: 23 packages, 14 web apps on Pages, Consort and GloriArp on DPF, the docs site, `msuite`. 100 branches, three open pull requests (#142 to #144, all from today). | 2026-06-10 → 12-13 · 1,013 | Active |
 
 ### 3.2 Plugins on JUCE (all on JUCE 9.0.7 since 12-09, all in CI since 12-12)
 
