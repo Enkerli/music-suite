@@ -162,9 +162,13 @@ function FileButton({ label, accept, patterns, onFile, multiple = false, small =
 
 /** Notes in ticks (channels 0-15) as a host clip: beats, channels 1-16. Whole bars, so a clip locked to the
  *  host's beats starts on its bar lines; a pickup (`lead`: ticks of rest before it) ends where the host's bar does. */
+const CLIP_SLACK = TPB / 8; // a 32nd note
+
 function toClip(notes, frames, { barTicks = 4 * TPB, lead = 0 } = {}) {
   const end = lead + Math.max(frames[frames.length - 1]?.end ?? 0, ...notes.map((n) => n.startTick + n.durationTicks));
-  const bars = Math.max(1, Math.ceil(end / barTicks - 1e-9));
+  // A note that rings a hair past a bar line (a few ticks of release) doesn't earn a bar of silence:
+  // that would loop through an empty bar, with the playhead off the grid's end.
+  const bars = Math.max(1, Math.ceil((end - CLIP_SLACK) / barTicks - 1e-9));
   return {
     lengthBeats: (bars * barTicks) / TPB,
     notes: notes.map((n) => ({
@@ -1443,7 +1447,7 @@ export default function App() {
     sentShape.current = shape;
     const t = setTimeout(flushState, now ? 0 : 400);
     return () => clearTimeout(t);
-  }, [hydrated, chords, sheet, tune, modal, fromAbc, tonic, mode, bpm, settings, mine, waitForHost, stamps, chordsFrom, stage, aSeed, cPick,
+  }, [hydrated, chords, sheet, tune, modal, fromAbc, tonic, mode, bpm, settings, mine, waitForHost, direction, stamps, chordsFrom, stage, aSeed, cPick,
     melodyModel, arrangeModel, counterModel, chordModel, mVersions, mPick, mLearned, aVersions, aPick, aLearned,
     cLine, cVersions, cLearned, playing, resumeId]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
