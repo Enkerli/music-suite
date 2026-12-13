@@ -28,3 +28,6 @@ export function playStatus(s: PlayState): PlayStatus;
 export function segmentName(dir: Direction, current: Direction, s: PlayState): string;
 export function statusLine(s: PlayState): string;
 export function loopLengthText(loop: Loop): string;
+export interface ClockReport { playing?: boolean; beat?: number; bpm?: number; at?: number }
+export function beatAt(report: ClockReport | null, now: number, lengthBeats?: number): number | null;
+export function positionText(beat: number | null, beatsPerBar?: number): string;
