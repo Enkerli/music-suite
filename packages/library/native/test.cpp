@@ -69,6 +69,28 @@ int main(int argc, char** argv)
     CHECK(listed == std::vector<std::string>({ "a-item-11111111.json", "b-item-22222222.json" }), "lists the items by name, nothing else");
     CHECK(! lib::readItem("missing-00000000.json", text, error), "a missing item is an error");
     unsetenv("ENKERLI_LIBRARY_DIR");
+    // An app's own folder, brought into the shared one
+    {
+        const fs::path own = tmp / "own" / "items";
+        fs::create_directories(own);
+        std::ofstream(own / "kept-before-11111111.json") << "{\"envelope\":\"enkerli-library-item\"}";
+        std::ofstream(own / "both-22222222.json") << "old copy";
+        std::ofstream(own / ".hidden.json") << "x";
+        lib::setLibraryDir(tmp / "shared");
+        std::string err;
+        CHECK(lib::writeNewItem("both-22222222.json", "shared copy", err), "the shared folder has one already");
+        CHECK(lib::copyNewItemsFrom(own) == 1, "one new item is copied");
+        std::string text;
+        CHECK(lib::readItem("kept-before-11111111.json", text, err) && text.find("enkerli-library-item") != std::string::npos, "it is there, whole");
+        CHECK(lib::readItem("both-22222222.json", text, err) && text == "shared copy", "an item the shared folder has stays as it was");
+        CHECK(! fs::exists(tmp / "shared" / "items" / ".hidden.json"), "a file that isn't an item stays behind");
+        CHECK(fs::exists(own / "kept-before-11111111.json"), "the old folder is left as it was");
+        CHECK(lib::copyNewItemsFrom(own) == 0, "a second time copies nothing");
+        CHECK(lib::copyNewItemsFrom(tmp / "shared" / "items") == 0, "the folder itself copies nothing");
+        CHECK(lib::copyNewItemsFrom(tmp / "nowhere") == 0, "a missing folder copies nothing");
+        lib::setLibraryDir(fs::path());
+    }
+
     fs::remove_all(tmp);
 
     std::printf("suite library: %d checks, %d failures\n", checks, failures);

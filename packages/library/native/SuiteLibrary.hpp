@@ -178,6 +178,42 @@ inline bool writeNewItem(const std::string& name, const std::string& text, std::
     return true;
 }
 
+/**
+ * Copies into the library the items of another items/ folder that it doesn't
+ * have yet: the folder an iPad app used on its own before it joined the
+ * shared one. Never replaces a file; leaves the old folder as it is.
+ * Returns how many items it copied.
+ */
+inline int copyNewItemsFrom(const fs::path& otherItems)
+{
+    std::error_code ec;
+    const fs::path dir = itemsDir();
+    if (otherItems.empty() || dir.empty() || ! fs::is_directory(otherItems, ec)
+        || fs::equivalent(otherItems, dir, ec))
+        return 0;
+    int copied = 0;
+    for (fs::directory_iterator it(otherItems, ec), end; ! ec && it != end; it.increment(ec))
+    {
+        const std::string name = it->path().filename().string();
+        std::error_code fileEc;
+        if (! safeFileName(name) || ! it->is_regular_file(fileEc) || fs::exists(dir / name, fileEc))
+            continue;
+        std::string text, error;
+        std::FILE* f = std::fopen(it->path().string().c_str(), "rb");
+        if (f == nullptr)
+            continue;
+        char buf[16384];
+        size_t n;
+        while ((n = std::fread(buf, 1, sizeof buf, f)) > 0)
+            text.append(buf, n);
+        const bool ok = ! std::ferror(f);
+        std::fclose(f);
+        if (ok && writeNewItem(name, text, error))
+            ++copied;
+    }
+    return copied;
+}
+
 } // namespace suitelib
 } // namespace enkerli
 
