@@ -45,6 +45,7 @@ export const DIMENSIONS = [
   "expression",      // dynamics, articulation, controller shape
   "sound",           // which patch or preset
   "progression",     // a whole sequence, as ProgGenie and Consort offer it
+  "line",            // what a melody or a counterline does (Consort's melody and counterline picks; 2026-12-13)
 ] as const;
 export type Dimension = (typeof DIMENSIONS)[number];
 
