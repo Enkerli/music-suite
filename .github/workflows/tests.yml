@@ -150,3 +150,7 @@ jobs:
       - name: Bridge audit
         working-directory: music-suite
         run: npx vitest run tools/bridge-audit.test.mjs
+      # The plugins' copies of the suite library's C++ match packages/library/native.
+      - name: Library code copies
+        working-directory: music-suite
+        run: npx vitest run tools/library-copies.test.mjs
