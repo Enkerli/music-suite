@@ -11,7 +11,7 @@
  *    with its chords as the leadsheet.
  *
  * Writing: in the plugin, a style MIDIcurator learned can be kept in the
- * folder as a new item (suiteLibrarySave), so the GloriArp plugin finds it
+ * folder as a new item (enkerliLibrarySave), so the GloriArp plugin finds it
  * without a file step. Nothing in the folder is ever replaced or removed
  * from here. A browser can't write there (a folder input only reads), so it
  * offers the item as a file to put in `items/` instead.
@@ -160,7 +160,7 @@ export function bridgeSuiteLibrary(bridge: BridgeLike, timeoutMs = 4000): SuiteL
       if (typeof d.text === 'string') return d.text;
       throw new Error(typeof d.error === 'string' ? d.error : `couldn't read ${file}`);
     }),
-    save: (file, text) => ask<true>('suiteLibrarySave', { file, text }, (cb) => bridge.on('suiteLibrarySaved', cb), (d) => {
+    save: (file, text) => ask<true>('enkerliLibrarySave', { file, text }, (cb) => bridge.on('enkerliLibrarySaved', cb), (d) => {
       if (d.file !== file) return undefined; // another item's answer
       if (d.ok === true) return true;
       throw new Error(typeof d.error === 'string' ? d.error : `couldn't keep ${file}`);

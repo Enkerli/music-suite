@@ -248,8 +248,8 @@ name, kept so saved pages and tests stay valid. A new piece uses
 | GloriArp | models and styles (`style-model`), takes (`clip`, `learner-take`), choice logs: taps, and Variation and Wander set by hand, when you press Keep these choices | the folder | 2026-12 (sliders 2026-12-13) |
 | Consort | a choice log per pick: chords (`progression`), melody and counterlines (`line`), arrangement (`voicing`) | the folder (plugin); this device (browser) | 2026-12-13 |
 | Vane | takes | its own `SuiteLibrary.h` | 2026-12 |
-| ProgGenie (Progression Studio) | Tap to play's choice logs, progressions, patches, curation profiles | its web library only (`proggenie.library.v1`), not the folder | |
-| MIDIcurator | clips, with harmonic facets | its own library; reads the folder, doesn't write it | |
+| ProgGenie (Progression Studio) | Tap to play's choice logs, progressions, patches, curation profiles; in the plugin, *Save to library* also writes the progression (`progression`) | its web library (`proggenie.library.v1`); the folder too from the plugin (progression-studio-plugin branch `claude/suite-library-write`) | 2026-12-13 (folder) |
+| MIDIcurator | clips, with harmonic facets; a style learned there (`style-model`, `gloriarp-style-model`) from the Suite library panel's *Keep in the library* | its own library; the style goes to the folder from the plugin (midicurator-plugin branch `claude/suite-library-write`), a browser downloads the file | 2026-12-13 (styles) |
 
 What the others need next, smallest first:
 
@@ -257,11 +257,13 @@ What the others need next, smallest first:
    as choices, through `fromProgGenieTransition` and `fromProgGenieRating`,
    which exist in `choice.ts` and are not called yet.
 2. **ProgGenie writes the folder**: its plugin shell answers
-   `enkerliLibrarySave` (JUCE, so it needs its own copy of `SuiteLibrary.hpp`'s
-   rules, or the shared C++ reader and writer LANDSCAPE §8.2 item 3 proposes),
-   and Tap to play's logs and saved progressions go there as well as to its web library.
-3. **MIDIcurator writes the folder** (SUITE_MAP §6, item 1): its clips, and its
-   pass dispositions as `saved` and `like`/`cut` choices.
+   `enkerliLibrarySave` with a JUCE copy of `SuiteLibrary.hpp`'s rules
+   (progression-studio-plugin `Source/SuiteLibrary.h`), and saved progressions
+   go there. Still to do: Tap to play's logs, and the shared C++ reader and
+   writer LANDSCAPE §8.2 item 3 proposes in place of the copies.
+3. **MIDIcurator writes the folder** (SUITE_MAP §6, item 1): learned styles
+   do; its clips, and its pass dispositions as `saved` and `like`/`cut`
+   choices, don't yet.
 4. **Consort's taste resets and harmonize's taste updates** as choice records,
    if they turn out to say something the picks don't.
 5. **The iPad**: until the App Group exists, each app and its AUv3 keep separate

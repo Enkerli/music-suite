@@ -143,17 +143,17 @@ describe('bridgeSuiteLibrary', () => {
   it('keeps a new item through the plugin, and passes on a refusal', async () => {
     const kept: Record<string, string> = {};
     const b = fakeBridge((id, p, emit) => {
-      if (id !== 'suiteLibrarySave') return;
+      if (id !== 'enkerliLibrarySave') return;
       const { file, text } = p as { file: string; text: string };
-      emit('suiteLibrarySaved', { file: 'other.json', ok: true });   // another save's answer
-      if (kept[file]) emit('suiteLibrarySaved', { file, ok: false, error: `the library already has ${file}` });
-      else { kept[file] = text; emit('suiteLibrarySaved', { file, ok: true }); }
+      emit('enkerliLibrarySaved', { file: 'other.json', ok: true });   // another save's answer
+      if (kept[file]) emit('enkerliLibrarySaved', { file, ok: false, error: `the library already has ${file}` });
+      else { kept[file] = text; emit('enkerliLibrarySaved', { file, ok: true }); }
     });
     const lib = bridgeSuiteLibrary(b);
     await lib.save!('s.json', styleText);
     expect(kept['s.json']).toBe(styleText);
     await expect(lib.save!('s.json', styleText)).rejects.toThrow('already has s.json');
-    expect(b.count('suiteLibrarySaved')).toBe(0);
+    expect(b.count('enkerliLibrarySaved')).toBe(0);
   });
 
   it('passes on the plugin\'s reason when a file cannot be read', async () => {

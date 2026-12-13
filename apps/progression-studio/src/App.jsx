@@ -676,7 +676,7 @@ export default function App() {
       } catch { setProfileError("Couldn't read that file."); }
     });
     // A save to the suite library folder, answered: say so only when it couldn't be kept.
-    const offSuite = bridge.on("suiteLibrarySaved", (d) => {
+    const offSuite = bridge.on("enkerliLibrarySaved", (d) => {
       if (!d?.ok) setDocError(`Saved to your library, but couldn't keep it in the suite library (${d?.error ?? "no reason given"}).`);
     });
     bridge.ready();
@@ -1161,9 +1161,9 @@ export default function App() {
     setDocMeta((m) => ({ ...m, title, source: "saved" }));
     // In the plugin, the progression also goes to the suite library folder,
     // as a new item, so other pieces can play over it (the shell answers
-    // suiteLibrarySaved; an older shell doesn't, and nothing is said).
+    // enkerliLibrarySaved; an older shell doesn't, and nothing is said).
     const item = IN_PLUGIN ? suiteItemFor(entry) : null;
-    if (item) bridge.send("suiteLibrarySave", { file: item.file, text: item.text });
+    if (item) bridge.send("enkerliLibrarySave", { file: item.file, text: item.text });
   }
 
   /** Keep a snapshot of the curation profile in the Library (kind: profile).
