@@ -2,6 +2,11 @@
 
 *Updated 2026-02-10. Previous segmentation plan (Phases A–D) is complete.*
 
+*December 2026: current status is in [docs/STATUS.md](../../docs/STATUS.md). The one Tier 4 idea that
+moved is 4.1: it came back on 2026-12-12 as the chord painter in the small local model plan
+([SMALL_LOCAL_MODEL.md](../../docs/SMALL_LOCAL_MODEL.md), "A chord painter, still taking shape"), not
+yet built. The other Tier 4 ideas are open.*
+
 ---
 
 ## Done (Segmentation)
