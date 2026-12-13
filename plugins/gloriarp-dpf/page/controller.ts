@@ -13,14 +13,16 @@
  *   gloriarpTaps   { taps: [{slot, q}] }                          taps since (Tap to play)
  *   gloriarpChordHeard { mask, bass }                              a chord on the chord channel no memorized chord matches (Follow at once)
  *   fileOpened     { name, b64 }                                  after enkerliOpenFile
- *   gloriarpLibrary      { dir, items: [{file, id, kind, format, title, savedAt, facets}] }   GloriArp's models, styles and takes in the suite library
- *   gloriarpLibrarySaved { file, ok, error? }                       after gloriarpLibrarySave
- *   gloriarpLibraryItem  { file, text | error }                     after gloriarpLibraryLoad
+ *   enkerliLibrary      { dir, items: [{file, id, kind, format, title, savedAt, app?, facets?}] }   the suite library's items (the page keeps GloriArp's models, styles and takes)
+ *   enkerliLibrarySaved { file, ok, error? }                        after enkerliLibrarySave
+ *   enkerliLibraryItem  { file, text | error }                      after enkerliLibraryLoad
+ *   (the suite's names, as every shell answers them: LibraryMessages.hpp; the older
+ *   gloriarpLibrary, gloriarpLibrarySaved and gloriarpLibraryItem are still understood)
  * Page → plugin:
  *   uiReady, gloriarpSettings {listening, playing, patternChannel, chordChannel, thru, tapping, tapChannel, tapBase, steer},
  *   gloriarpUi {…}, gloriarpLive {mode, models, heard}, gloriarpLearned {upTo},
  *   gloriarpSetClip {notes, lengthQ}, enkerliSaveFile {name, b64}, enkerliOpenFile {patterns},
- *   gloriarpLibraryList, gloriarpLibrarySave {file, text}, gloriarpLibraryLoad {file},
+ *   enkerliLibraryList {kinds}, enkerliLibrarySave {file, text}, enkerliLibraryLoad {file},
  *   gloriarpTap {slot}, gloriarpTapsKept {count}, gloriarpChordMap {entries: [{mask, slot}]}
  *
  * Tap to play: with tapping on, the page renders one loop per memorized
@@ -260,7 +262,7 @@ export class Controller {
 
   start(): void {
     this.host.send("uiReady");
-    this.host.send("gloriarpLibraryList");
+    this.listLibrary();
   }
 
   receive(id: string, p: any): void {
@@ -271,12 +273,14 @@ export class Controller {
       if (this.transport.slot < REST_SLOT) this.used(this.transport.slot);
     }
     else if (id === "fileOpened") this.openFile(p?.name ?? "", p?.b64 ?? "");
-    else if (id === "gloriarpLibrary") {
-      this.library = Array.isArray(p?.items) ? p.items : [];
+    else if (id === "enkerliLibrary" || id === "gloriarpLibrary") {
+      // The folder holds every piece's items; GloriArp keeps its own kinds.
+      this.library = (Array.isArray(p?.items) ? p.items : []).filter((e: LibraryEntry) => entryKind(e) !== null);
       this.libraryDir = typeof p?.dir === "string" ? p.dir : "";
-    } else if (id === "gloriarpLibrarySaved") {
+    } else if (id === "enkerliLibrarySaved" || id === "gloriarpLibrarySaved") {
       this.message = p?.ok ? `Saved ${this.describeFile(p.file)} to the suite library.` : `Couldn't save to the library: ${p?.error ?? "unknown error"}`;
-    } else if (id === "gloriarpLibraryItem") this.libraryItem(p?.file ?? "", p?.text, p?.error);
+      if (p?.ok && id === "enkerliLibrarySaved") this.listLibrary();
+    } else if (id === "enkerliLibraryItem" || id === "gloriarpLibraryItem") this.libraryItem(p?.file ?? "", p?.text, p?.error);
     else if (id === "gloriarpTaps") this.takeTaps(Array.isArray(p?.taps) ? p.taps : []);
     else if (id === "gloriarpChordHeard") this.chordHeard(Number(p?.mask), Number(p?.bass));
     this.onChange();
@@ -450,7 +454,7 @@ export class Controller {
   chooseStyle(file: string): void {
     if (!file) return;
     this.pendingStyle = file;
-    this.host.send("gloriarpLibraryLoad", { file });
+    this.host.send("enkerliLibraryLoad", { file });
   }
 
   private adoptStyle(style: ChosenStyle): void {
@@ -687,7 +691,7 @@ export class Controller {
 
   private toLibrary(item: ReturnType<typeof wrapLearnerModel>): void {
     const file = itemFileName(item);
-    this.host.send("gloriarpLibrarySave", { file, text: serializeItem(item) });
+    this.host.send("enkerliLibrarySave", { file, text: serializeItem(item) });
     this.library = [{
       file, id: item.id, kind: item.kind, format: item.format, title: item.title, savedAt: item.savedAt,
       ...(item.facets ? { facets: item.facets } : {}),
@@ -705,11 +709,16 @@ export class Controller {
   }
 
   loadFromLibrary(file: string): void {
-    if (file) this.host.send("gloriarpLibraryLoad", { file });
+    if (file) this.host.send("enkerliLibraryLoad", { file });
   }
 
   refreshLibrary(): void {
-    this.host.send("gloriarpLibraryList");
+    this.listLibrary();
+  }
+
+  /** Asks the shell for the folder's items of GloriArp's kinds (models, styles, takes). */
+  private listLibrary(): void {
+    this.host.send("enkerliLibraryList", { kinds: ["style-model", "clip"] });
   }
 
   private titleOf(file: string): string {
@@ -1044,7 +1053,7 @@ export class Controller {
     const log = { ...emptyLog(this.ui.idea || undefined), choices: this.choices };
     const name = `${this.ui.idea || "Tapped chords"}, take ${this.tapTake}`;
     const item = wrapChoiceLog(log, { name, app: "gloriarp", savedAt: this.now().toISOString() });
-    this.host.send("gloriarpLibrarySave", { file: itemFileName(item), text: serializeItem(item) });
+    this.host.send("enkerliLibrarySave", { file: itemFileName(item), text: serializeItem(item) });
     this.message = `Kept ${this.choices.length} choice(s) as “${name}” in the suite library.`;
     this.choices = [];
     this.settling = null;
