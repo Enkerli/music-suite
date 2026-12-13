@@ -237,11 +237,28 @@ suite's name for that is **`enkerliLibrarySave`** `{ file, text }`: the page
 picks a plain file name (`itemFileName`: the title's slug and the start of the
 id) and writes the envelope; the shell writes a new file in `items/` and
 answers **`enkerliLibrarySaved`** `{ file, ok, error? }`. It never replaces a
-file, and refuses a name that could leave `items/`. The C++ is one header,
-`plugins/consort-dpf/core/SuiteLibrary.hpp`, which GloriArp and Consort
-share. GloriArp's older `gloriarpLibrarySave` is the same thing under its own
-name, kept so saved pages and tests stay valid. A new piece uses
-`enkerliLibrarySave`.
+file, and refuses a name that could leave `items/`.
+
+Reading has the same shape (2026-12-13, branch `claude/suite-library-native`):
+
+| Page sends | Shell answers |
+|---|---|
+| `enkerliLibraryList` `{ kinds?, formats? }` | `enkerliLibrary` `{ dir, items: [{ file, id, kind, format, title, savedAt, app?, facets? }] }`, newest first, only the kinds and formats asked for |
+| `enkerliLibraryLoad` `{ file }` | `enkerliLibraryItem` `{ file, text }` or `{ file, error }` |
+| `enkerliLibrarySave` `{ file, text }` | `enkerliLibrarySaved` `{ file, ok, error? }` |
+
+The folder rules are one header for the whole suite,
+`packages/library/native/SuiteLibrary.hpp` (plain C++17, no framework, so a
+DPF or a JUCE shell includes the same file), with `setSharedContainer()` for
+an iPad shell to point it at its App Group folder. The DPF shells answer the
+messages through `plugins/consort-dpf/core/LibraryMessages.hpp`, which
+Consort and GloriArp share. `packages/library/native/vectors.json` holds the
+file-name cases the C++ (`native/test.cpp`) and the pages' TypeScript
+(`isLibraryFileName`, `itemFileName`) are both checked against. Older names
+stay answered so saved pages and tests keep working: GloriArp's
+`gloriarpLibraryList`/`Load`/`Save`, and MIDIcurator's
+`suiteLibraryList`/`Load` until its plugin moves to the shared header. A new
+piece uses the `enkerliLibrary*` names.
 
 | Piece | What it writes | Into | Since |
 |---|---|---|---|
@@ -259,8 +276,9 @@ What the others need next, smallest first:
 2. **ProgGenie writes the folder**: its plugin shell answers
    `enkerliLibrarySave` with a JUCE copy of `SuiteLibrary.hpp`'s rules
    (progression-studio-plugin `Source/SuiteLibrary.h`), and saved progressions
-   go there. Still to do: Tap to play's logs, and the shared C++ reader and
-   writer LANDSCAPE §8.2 item 3 proposes in place of the copies.
+   go there. Still to do: Tap to play's logs, and swapping the JUCE copies
+   (midicurator-plugin, progression-studio-plugin, Vane) for the shared
+   `packages/library/native/SuiteLibrary.hpp` (LANDSCAPE §8.2 item 3).
 3. **MIDIcurator writes the folder** (SUITE_MAP §6, item 1): learned styles
    do; its clips, and its pass dispositions as `saved` and `like`/`cut`
    choices, don't yet.
