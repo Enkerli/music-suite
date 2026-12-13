@@ -318,6 +318,21 @@ int main()
         CHECK(shell.sent[0].second.find("abc12345") != std::string::npos);
         CHECK(shell.sent[0].second.find("\"file\":\"a-take.json\",\"id\":\"\",\"kind\":\"clip\",\"format\":\"learner-take\"") != std::string::npos);
         CHECK(shell.sent[0].second.find("\"file\":\"a-style.json\"") < shell.sent[0].second.find("a-take.json"));   // newest first
+
+        // The suite's own names (LibraryMessages.hpp, as Consort answers them): every item, other apps' too.
+        shell.sent.clear();
+        CHECK(core.handle("enkerliLibraryList", Json::object(), shell));
+        CHECK(shell.sent.size() == 1 && shell.sent[0].first == "enkerliLibrary");
+        CHECK(shell.sent[0].second.find("a-clip") != std::string::npos && shell.sent[0].second.find("abc12345") != std::string::npos);
+        shell.sent.clear();
+        CHECK(core.handle("enkerliLibraryLoad", load, shell));
+        CHECK(shell.sent.size() == 1 && shell.sent[0].first == "enkerliLibraryItem" && Json::parse(shell.sent[0].second).text("text") == item);
+        shell.sent.clear();
+        Json fresh = Json::object();
+        fresh.set("file", Json::string("new-style-ffff0000.json"));
+        fresh.set("text", Json::string("{}"));
+        CHECK(core.handle("enkerliLibrarySave", fresh, shell));
+        CHECK(shell.sent.size() == 1 && shell.sent[0].first == "enkerliLibrarySaved" && Json::parse(shell.sent[0].second).flag("ok", false));
         fs::remove_all(dir);
         unsetenv("ENKERLI_LIBRARY_DIR");
     }

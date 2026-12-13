@@ -45,7 +45,7 @@
 
 #include "../../consort-dpf/core/ClipScheduler.hpp"
 #include "../../consort-dpf/core/Json.hpp"
-#include "../../../packages/library/native/SuiteLibrary.hpp"
+#include "../../consort-dpf/core/LibraryMessages.hpp"
 
 #include <algorithm>
 #include <array>
@@ -280,28 +280,16 @@ public:
             return true;
         }
         if (id == "enkerliOpenFile") { shell.openFile(p.text("patterns", "*")); return true; }
+        // The suite library (LibraryMessages.hpp, shared with Consort):
+        // enkerliLibraryList / Load / Save, the names every page uses.
+        if (enkerli::suitelib::handleLibraryMessage(id, p, shell)) return true;
+        // GloriArp's own older names, kept so saved pages and tests stay valid:
+        // the same folder, its listing kept to what GloriArp saves.
         if (id == "gloriarpLibraryList") { shell.emit("gloriarpLibrary", libraryListing()); return true; }
-        if (id == "gloriarpLibraryLoad")
-        {
-            const std::string file = p.text("file");
-            std::string text, error;
-            Json o = Json::object();
-            o.set("file", Json::string(file));
-            if (enkerli::suitelib::readItem(file, text, error)) o.set("text", Json::string(text));
-            else o.set("error", Json::string(error));
-            shell.emit("gloriarpLibraryItem", o.dump());
-            return true;
-        }
+        if (id == "gloriarpLibraryLoad") { shell.emit("gloriarpLibraryItem", enkerli::suitelib::loadJson(p.text("file"))); return true; }
         if (id == "gloriarpLibrarySave")
         {
-            const std::string file = p.text("file");
-            std::string error;
-            const bool ok = enkerli::suitelib::writeNewItem(file, p.text("text"), error);
-            Json o = Json::object();
-            o.set("file", Json::string(file));
-            o.set("ok", Json::boolean(ok));
-            if (! ok) o.set("error", Json::string(error));
-            shell.emit("gloriarpLibrarySaved", o.dump());
+            shell.emit("gloriarpLibrarySaved", enkerli::suitelib::saveJson(p.text("file"), p.text("text")));
             shell.emit("gloriarpLibrary", libraryListing());
             return true;
         }
@@ -313,38 +301,7 @@ public:
      * models, GloriArp styles and takes. Each item's file, id, kind, format,
      * title, savedAt and facets, without its payload.
      */
-    static std::string libraryListing()
-    {
-        struct Entry { std::string savedAt; Json summary; };
-        std::vector<Entry> entries;
-        for (const std::string& file : enkerli::suitelib::listItemFiles())
-        {
-            std::string text, error;
-            if (! enkerli::suitelib::readItem(file, text, error))
-                continue;
-            bool ok = false;
-            const Json item = Json::parse(text.data(), text.size(), &ok);
-            if (! ok || item.text("envelope") != "enkerli-library-item" || ! isLearnerSave(item))
-                continue;
-            Json e = Json::object();
-            e.set("file", Json::string(file));
-            e.set("id", Json::string(item.text("id")));
-            e.set("kind", Json::string(item.text("kind")));
-            e.set("format", Json::string(item.text("format")));
-            e.set("title", Json::string(item.text("title", file)));
-            e.set("savedAt", Json::string(item.text("savedAt")));
-            e.set("facets", item.get("facets"));
-            entries.push_back({ item.text("savedAt"), std::move(e) });
-        }
-        std::stable_sort(entries.begin(), entries.end(), [](const Entry& a, const Entry& b) { return a.savedAt > b.savedAt; });
-        Json list = Json::array();
-        for (Entry& e : entries)
-            list.push(std::move(e.summary));
-        Json o = Json::object();
-        o.set("dir", Json::string(enkerli::suitelib::libraryDir().string()));
-        o.set("items", std::move(list));
-        return o.dump();
-    }
+    static std::string libraryListing() { return enkerli::suitelib::listingJson(isLearnerSave); }
 
     /** A model, a GloriArp style or a take, as GloriArp writes them (packages/learner/src/library.ts; formats kept from Learner). */
     static bool isLearnerSave(const Json& item)
