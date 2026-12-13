@@ -25,5 +25,6 @@ describe("App render smoke", () => {
     expect(html).toContain("Voice"); // was "Sound"
     expect(html).toContain("Depth"); // advanced depth knobs
     expect(html).toContain("Channels"); // moved to the output row
+    expect(html).toContain("Tap to play"); // choosing chords by tapping (docs/SMALL_LOCAL_MODEL.md, Playflows)
   });
 });

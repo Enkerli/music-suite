@@ -17,6 +17,7 @@ import { createLibraryBrowser } from "@enkerli/ui/library-browser";
 import { toast } from "@enkerli/ui/toast";
 import { createLeadsheetEditor } from "@enkerli/ui/leadsheet-editor";
 import { createChordInput } from "./chordInput.js";
+import TapToPlay from "./TapToPlay.jsx";
 
 /**
  * Realize a Progression to the chord shape the rest of ProgGenie expects
@@ -405,7 +406,7 @@ function LibraryPanel({ library, onOpen, onRename, onDuplicate, onDelete }) {
       ],
       facets: [
         { key: "kind", label: "Kind", kind: "multi", badge: true,
-          accessor: (it) => (it.kind === "patch" ? "Patch" : it.kind === "profile" ? "Profile" : "Document") },
+          accessor: (it) => (it.kind === "patch" ? "Patch" : it.kind === "profile" ? "Profile" : it.kind === "choice-log" ? "Choices" : "Document") },
         { key: "key", label: "Key", kind: "multi", accessor: (it) => it.key || "—" },
         { key: "source", label: "Source", kind: "multi", defaultOpen: false, accessor: (it) => it.source || "edited" },
         { key: "composer", label: "Composer", kind: "multi", defaultOpen: false, accessor: (it) => (it.composer || "").trim() || "—" },
@@ -588,6 +589,8 @@ export default function App() {
   const [bpm, setBpm] = useState(120);
   const [curation, setCuration] = useState(loadCuration);
   const [showCuration, setShowCuration] = useState(true);
+  // Tap to play (TapToPlay.jsx): while it is open, a tapped chord owns the plugin's clip.
+  const [tapping, setTapping] = useState(false);
   const [host, setHost] = useState({ playing: false, bpm: 0 });
   const [runtime, setRuntime] = useState(null);
   const appRef = useRef(null); // the shared frame's density target (.es-dense)
@@ -776,10 +779,14 @@ export default function App() {
   // the WKWebView smoke after shipping blank to an iPad, 2026-06-12).
   useEffect(() => {
     if (!IN_PLUGIN) return;
-    const { notes, lengthBeats } = voicingsToClip(voicings, channelMode);
-    bridge.setClip(notes, lengthBeats, { loop: true });
+    // While tapping, the tapped chord is the clip (TapToPlay sets it); closing
+    // the panel re-runs this and the progression comes back.
+    if (!tapping) {
+      const { notes, lengthBeats } = voicingsToClip(voicings, channelMode);
+      bridge.setClip(notes, lengthBeats, { loop: true });
+    }
     bridge.send("enkerliState", { tonic, mode, bars, harmonicRhythm, seed, method, curation, temperature, channelMode, startFrom, extensions, voiceLeadMode, voicingShape, variety });
-  }, [voicings, tonic, mode, bars, harmonicRhythm, seed, method, curation, temperature, channelMode, startFrom, extensions, voiceLeadMode, voicingShape, variety]);
+  }, [voicings, tapping, tonic, mode, bars, harmonicRhythm, seed, method, curation, temperature, channelMode, startFrom, extensions, voiceLeadMode, voicingShape, variety]);
 
   const startOptions = useMemo(() => {
     const mass = labelMass(table[mode]);
@@ -816,6 +823,12 @@ export default function App() {
 
   // Common opening chords (for the first slot of an empty progression): the
   // corpus's most likely start, then the most common chords overall.
+  const tapKey = useMemo(() => ({ tonic, mode }), [tonic, mode]);
+  // Tap to play wants eight to start from (and to top up with): the same openers, then the next most common chords.
+  const tapOpeners = useMemo(() => {
+    const start = startLabel(table[mode], mode);
+    return [start, ...startOptions.filter((l) => l !== start)].slice(0, 16);
+  }, [mode, startOptions]);
   const openerLabels = useMemo(() => {
     const start = startLabel(table[mode], mode);
     return [start, ...startOptions.filter((l) => l !== start)].slice(0, 6);
@@ -1189,7 +1202,10 @@ export default function App() {
    *  working progression; patches apply their generator params; profiles
    *  stage as the pending Replace/Merge (never silently clobber taste). */
   function recallFromLibrary(entry) {
-    if (entry.kind === "patch") {
+    if (entry.kind === "choice-log") {
+      // Kept taps teach the small local model; there is nothing to open here.
+      toast({ text: `${entry.facets?.choices ?? 0} tapped choices, kept on this device for the model to learn from` });
+    } else if (entry.kind === "patch") {
       applyPatchText(JSON.stringify(entry.file));
       setLibraryOpen(false);
     } else if (entry.kind === "profile") {
@@ -1634,6 +1650,25 @@ export default function App() {
             />
           </div>
         </details>
+
+        {/* Tap to play: eight chords that could come next, a tap sounds one and
+            the pads refill. ProgGenie chooses chords; GloriArp, after it on
+            the chord channel, plays them (docs/SMALL_LOCAL_MODEL.md, Playflows). */}
+        <TapToPlay
+          tapping={tapping} onTapping={setTapping}
+          table={table[mode]} keyObj={tapKey} tonicPc={TONIC_PC[tonic] ?? 0}
+          curation={curation} openers={tapOpeners} bpm={bpm} channelMode={channelMode}
+          inPlugin={IN_PLUGIN} bridge={bridge} midiOut={midiOut} voicingsToClip={voicingsToClip}
+          onUse={(text) => {
+            const prog = parseLeadsheet(text, { tonic, mode });
+            loadProgression(prog, { source: "tapped", title: docMeta.title });
+            toast({ text: "Tapped chords are in the leadsheet" });
+          }}
+          onKeep={(item) => {
+            setLibrary((list) => [item, ...list]);
+            toast({ text: `Kept ${item.facets.choices} choices in your library, on this device` });
+          }}
+        />
 
         {/* MIDI input is now a status line — the building happens at the ghost
             chip in the document (Step 04). This reports routing and what's
