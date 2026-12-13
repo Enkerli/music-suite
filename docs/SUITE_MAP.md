@@ -34,15 +34,21 @@ learning engine.*
 
 | Piece | Its job | Takes in | Gives out | Where it runs |
 |---|---|---|---|---|
-| **ProgGenie** | Writes progressions from corpus statistics; voices them | key, mode, bars, style settings; played chords (MIDI in) | a progression (leadsheet), a voiced clip | webapp; plugin `aumi Prst` (JUCE, separate repo) |
-| **Learner** | Learns how a part moves (comping, bass, melody, drums) from what is played, and plays new takes of it over any chords | MIDI in (the part, and chords on 16); typed chords; styles from the library | takes (live MIDI and clips); models; styles | plugin `aumi Lrnr` (DPF) |
+| **ProgGenie** | Writes progressions from corpus statistics; voices them | key, mode, bars, style settings; played chords (MIDI in) | a progression (leadsheet), a voiced clip | webapp; plugin `aumi Prst` (JUCE, `progression-studio-plugin`, product name *Progression Studio*) |
+| **Learner** (now the GloriArp plugin) | Learns how a part moves (comping, bass, melody, drums) from what is played, and plays new takes of it over any chords | MIDI in (the part, and chords on 16); typed chords; styles from the library | takes (live MIDI and clips); models; styles | plugin `aumi GlAr` (DPF, `plugins/gloriarp-dpf`) |
 | **GloriArp** | Plays a part over chords from one curated phrase or a style, with variety, pocket and articulation | a source phrase or a style; a progression | a phrase, as notes | the `accompaniment` package, played by MIDIcurator, Workspace, `msuite accompany`, and Learner's replay and style sources |
 | **PitchFold** | Folds incoming pitches into a chosen pitch-class set | MIDI in | MIDI out | plugin `aumi Pqf1` |
-| **Serpe** | Rhythm patterns in UPI notation | its pattern, host transport | MIDI out | plugin `aumi RPEd` |
+| **Serpe** | Rhythm patterns in UPI notation | its pattern, host transport | MIDI out | plugin `aumi RPEd` (JUCE, `rhythm_pattern_explorer`) |
 | **Consort** | The arranging hub: melody, chords, parts, versions | a tune (leadsheet, ABC, recorded line) | a part per channel, chords on 16 | page; plugin `aumi Arrg` (DPF) |
 | **MIDIcurator** | The library and its curation: browse, tag, audition, compare | clips, files, library items | clips, phrases, styles | webapp; plugin `aumi Mcur` |
 | **Workspace** | Modular glue for trying combinations | modules on one bus | bus notes, host MIDI | webapp; plugin `aumi Wksp` |
 | **Vane** (and other instruments) | Sound | MIDI | audio | plugin `aumu VAne` |
+
+Every plugin code above was checked against the plugin's own build files on
+2026-12-13, and [STATUS.md](STATUS.md) §2 lists them all; `tools/status-check.mjs`
+fails if a code here is missing there. `Prst` and `RPEd` are the JUCE
+plugins' codes and stay: the parked Swift twins use `PgGn` and `Srpe` on
+purpose, so each can sit beside its JUCE build.
 
 GloriArp is an engine more than a device. "GloriArp as its own plugin" is
 still open in PLAN_2027 §3.2; this branch answers it for now by making
