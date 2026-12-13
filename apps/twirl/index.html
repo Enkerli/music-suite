@@ -7629,8 +7629,12 @@ async function startKeepRing() {
   if (!ctx.audioWorklet || typeof AudioWorkletNode === "undefined") { keepRingWhy = "no audio worklet"; return; }
   keepRing = false;                                             // starting (and, if it can't, not trying again)
   try {
+    // A blob URL where the page has an origin; opened as a file (origin "null") a blob can't be
+    // loaded as a module, so a data: URL then.
     const url = URL.createObjectURL(new Blob([KEEP_WORKLET], { type: "text/javascript" }));
-    try { await ctx.audioWorklet.addModule(url); } finally { URL.revokeObjectURL(url); }
+    try { await ctx.audioWorklet.addModule(url); }
+    catch (_) { await ctx.audioWorklet.addModule("data:text/javascript;charset=utf-8," + encodeURIComponent(KEEP_WORKLET)); }
+    finally { URL.revokeObjectURL(url); }
     const node = new AudioWorkletNode(ctx, "twirl-keep", { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1],
       processorOptions: { frames: Math.round(KEEP_SECS * ctx.sampleRate) } });
     const hush = ctx.createGain(); hush.gain.value = 0;          // pulled by the output, heard by no one
