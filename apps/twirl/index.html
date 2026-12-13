@@ -1533,7 +1533,7 @@ function ensureAudio() {
     // Loops laid out before sound existed start together, now.
     loops.forEach((lp) => { lp.start = 0; lp.cursor = 0; lp.lastPass = 0; });
     setDrone(state.drone);
-    setTimeout(startKeep, 0);                                     // Keep's memory: the last two minutes, from now on (after the page has loaded)
+    setTimeout(startKeep, 0, nowBeat());                          // Keep's memory: the last two minutes, from now on (after the page has loaded)
   }
   if (ctx.state !== "running") {
     userPaused = false; lostSound = false;
@@ -7544,19 +7544,26 @@ let keepMem = null, keepTimer = null;
 function keepFresh(b) {
   const st = flowSettings();
   return { b0: 0, st: JSON.stringify(st), frames: [], shapes: new Map(), poses: new Map(), base: { b, st, loops: new Map() },
-           clocks: [], notes: [], lastChange: null, playFrom: null, primed: false, was: null };
+           clocks: [], notes: [], lastChange: null, touch: null, playFrom: null, primed: false, was: null };
 }
-function keepPoll() {
+/** `from`: where memory begins when it starts (the beat the sound started on). */
+function keepPoll(from = null) {
   if (!ctx) return;
   const b = nowBeat(), t = nowAudio();
-  if (!keepMem || b < keepMem.clocks.at(-1)?.[1] - 0.01) keepMem = keepFresh(r3(b));   // the start, or the clock went back (a host's transport)
+  if (!keepMem || b < keepMem.clocks.at(-1)?.[1] - 0.01) keepMem = keepFresh(r3(from != null && from <= b ? from : b));   // the start, or the clock went back (a host's transport)
   const m = keepMem, running = ctx.state === "running";
   if (running && m.was !== true) m.playFrom = b;
   m.was = running;
   const n = m.frames.length;
   flowTrack(m);
-  if (m.primed) for (let i = n; i < m.frames.length; i++) m.lastChange = Math.max(m.lastChange ?? -Infinity, m.frames[i].b);
-  m.primed = true;
+  // Your last change: what changed just after you did something here. Loops bump, trade, swell
+  // and fade on their own all the time; those aren't yours, so they don't move it.
+  if (m.primed && m.touch != null && m.frames.length > n) {
+    let at = m.touch;
+    for (let i = n; i < m.frames.length; i++) at = Math.min(at, m.frames[i].b);   // a new stroke counts from where its drawing began
+    m.lastChange = Math.max(m.lastChange ?? -Infinity, at);
+  }
+  m.touch = null; m.primed = true;
   if (!m.clocks.length || t > m.clocks.at(-1)[0]) m.clocks.push([t, b]);
   // Forget what's older than two minutes: fold it into where memory begins.
   let k = 0;
@@ -7635,11 +7642,19 @@ async function startKeepRing() {
     }) };
   } catch (_) { keepRing = false; }
 }
-function startKeep() {
+function startKeep(from) {
   if (keepTimer) return;
-  keepPoll(); keepTimer = setInterval(keepPoll, KEEP_POLL_MS);
+  keepPoll(from); keepTimer = setInterval(() => keepPoll(), KEEP_POLL_MS);
   startKeepRing();
 }
+/** Something you did on the page (drawing, a key, a control): the next change Keep sees is yours. Keep itself isn't. */
+function keepTouched(e) {
+  if (!keepMem || keepMem.touch != null || (e.type === "pointermove" && !e.buttons)) return;
+  if (e.type === "keydown" && (e.key === "k" || e.key === "K")) return;
+  if (e.target && e.target.closest && e.target.closest("#keepTakeBtn, #keepReach")) return;
+  keepMem.touch = nowBeat();
+}
+for (const type of ["pointerdown", "pointermove", "pointerup", "keydown", "input", "change", "wheel"]) document.addEventListener(type, keepTouched, { capture: true, passive: true });
 const keepReach = () => { const r = store.get(KEEP_REACH_KEY); return KEEP_REACHES.includes(r) ? r : "since-change"; };
 const keepStamp = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")} ` +
   `${String(d.getHours()).padStart(2, "0")}-${String(d.getMinutes()).padStart(2, "0")}-${String(d.getSeconds()).padStart(2, "0")}`;

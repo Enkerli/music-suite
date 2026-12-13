@@ -208,6 +208,8 @@ describe.skipIf(!browser)("Twirl · Keep: takes that reach back, without ● Rec
     const files = [...new Set([...text.matchAll(/(Takes\/Twirl\/[^/]+\/(?:take\.json|take\.mid|flow\.json|out\.wav)|Library\/items\/[\w-]+\.json)/g)].map((m) => m[1]))];
     return { ...t.kept, secs: t.secs, name: t.zipName, files, wav: !!t.wav, flows: loadFlows().length };
   });
+  /** What Keep's memory holds now (for a failure's message). */
+  const memo = (page) => page.evaluate(() => JSON.stringify(keepMem && { now: nowBeat(), oldest: keepMem.base.b, last: keepMem.lastChange, frames: keepMem.frames.length, notes: keepMem.notes.length }));
 
   it("before any sound there's nothing to keep, and K doesn't start the sound", async () => {
     const { page, context, errors } = await openTwirl(browser);
@@ -222,11 +224,12 @@ describe.skipIf(!browser)("Twirl · Keep: takes that reach back, without ● Rec
     const { page, context, errors } = await openTwirl(browser);
     await page.evaluate(() => { store.set("twirl:keepReach", "everything"); ensureAudio(); });
     await page.waitForFunction(() => nowBeat() > 5.5, null, { timeout: 15_000 });     // past the first bar line
-    const r = await keep(page);
-    expect(r).not.toBeNull();
+    const m = await memo(page), r = await keep(page);
+    expect(r, m).not.toBeNull();
     expect(r.reach).toBe("everything");
-    expect(r.from % 4).toBe(0);
-    expect(r.to % 4).toBe(0);                                                          // a take from loops is whole bars
+    expect(r.from % 4, m).toBe(0);
+    expect(r.to % 4, m).toBe(0);                                                          // a take from loops is whole bars
+    expect(JSON.parse(m).last, m).toBeNull();                                          // loops changing on their own aren't your change
     expect(r.lanes).toContain("flow");
     expect(r.lanes).toContain("out");
     expect(r.lanes.filter((l) => ["pluck", "bell", "blip", "drums"].includes(l)).length).toBeGreaterThan(0);
@@ -251,7 +254,8 @@ describe.skipIf(!browser)("Twirl · Keep: takes that reach back, without ● Rec
     await drawStroke(page, { ms: 500 });
     const after = await page.evaluate(() => nowBeat());
     await page.waitForFunction((b) => nowBeat() > Math.ceil(b / 4) * 4 + 4.2, after, { timeout: 15_000 });   // a whole bar after it
-    const r = await keep(page);
+    const m = await memo(page), r = await keep(page);
+    expect(r, m).not.toBeNull();
     expect(r.reach).toBe("since-change");
     expect(r.from % 4).toBe(0);
     expect(r.from).toBeGreaterThanOrEqual(Math.floor(before / 4) * 4 - 4);
