@@ -22,8 +22,8 @@ enkerli-juce/tools/suite-build all
 ```
 
 `suite-build` clones what it needs into the same parent: the monorepo
-(Enkerli/mtilt-suite, into a folder named music-suite unless one named
-mtilt-suite is already there), every
+(Enkerli/mtilt-suite, into a folder named mtilt-suite unless one still named
+music-suite is already there), every
 plugin repo, **JUCE** (when the machine has no system one — Linux has no
 standard location), and **clap-juce-extensions**. It then `npm install`s the
 monorepo, builds the shared packages, and links `msuite` to this checkout.
@@ -243,12 +243,12 @@ build flag does.
 ### 4.0 The sibling layout, and how the tools find things
 
 The Quickstart's clone step lays down nine repos (ten with a shared JUCE) in
-one parent: `enkerli-juce` (the shared CMake foundation), `music-suite` or
-`mtilt-suite` (this repo — the WebUI source for the plugins), and the seven plugin repos
+one parent: `enkerli-juce` (the shared CMake foundation), `mtilt-suite`
+(this repo — the WebUI source for the plugins), and the seven plugin repos
 (`rnd-companion` makes an eighth, cloned and built separately for now).
 What the build tools expect, and how to bend it. The repo is Enkerli/mtilt-suite;
-its folder can be named `mtilt-suite` or `music-suite` (the tools look for
-both), so `music-suite` in the paths below stands for whichever you have.
+its folder is named `mtilt-suite`, and one still named `music-suite` is found
+too, so `mtilt-suite` in the paths below stands for whichever you have.
 
 - **Verify a fresh checkout** before building anything:
   ```bash
@@ -262,11 +262,11 @@ both), so `music-suite` in the paths below stands for whichever you have.
   Override with `export SUITE_ROOT=~/code`. Directory names match
   **case-insensitively**, so a lowercase `vane`/`pitchfold`/`drawnqurve`
   checkout still resolves to the manifest's `Vane`/`PitchFold`/`DrawnQurve`.
-- **Both layouts work.** Siblings (`<root>/music-suite` or `<root>/mtilt-suite`, + `<root>/Vane` …)
-  is the documented default; **repos nested inside the music-suite checkout**
-  (`<root>/music-suite/Vane` …) is detected too — there `SUITE_ROOT` *is*
-  music-suite, and the script resolves `MUSIC_SUITE` to it rather than
-  looking for a `music-suite/music-suite` that will never exist.
+- **Both layouts work.** Siblings (`<root>/mtilt-suite` or `<root>/music-suite`, + `<root>/Vane` …)
+  is the documented default; **repos nested inside the suite checkout**
+  (`<root>/mtilt-suite/Vane` …) is detected too — there `SUITE_ROOT` *is*
+  the suite, and the script resolves `MUSIC_SUITE` to it rather than
+  looking for a `mtilt-suite/mtilt-suite` that will never exist.
 - **Where the monorepo is found**: `$MTILT_SUITE`, else `$MUSIC_SUITE`, else
   `$SUITE_ROOT/mtilt-suite`, else `$SUITE_ROOT/music-suite` (or `$SUITE_ROOT`
   itself in the nested layout); override with
@@ -383,7 +383,7 @@ both), so `music-suite` in the paths below stands for whichever you have.
   From the command line:
 
   ```bash
-  ls -t music-suite/packages/*/src/*.js | head -1   # newest input
+  ls -t mtilt-suite/packages/*/src/*.js | head -1   # newest input
   ls -lT <repo>/build/webui/bundle.js                # must be newer
   ```
 
@@ -403,7 +403,7 @@ both), so `music-suite` in the paths below stands for whichever you have.
 Consort's plugin (formerly the Arranger's) lives here, in `plugins/consort-dpf`, until it has a
 repo of its own. It is built on DPF, not JUCE (until 2026-12-07 a JUCE build in `plugins/arranger`
 had its identity; this one took it over, so old sessions open in it). `suite-build consort` builds it
-(and regenerates its committed page first); by hand, from `music-suite/plugins/consort-dpf`:
+(and regenerates its committed page first); by hand, from `mtilt-suite/plugins/consort-dpf`:
 
 ```bash
 node WebUI/build.mjs      # the page, when apps/arranger changed
@@ -495,8 +495,8 @@ below.
   of three layouts (added 2026-07-19 after a real Linux failure):
   1. **sibling** — plugin repo next to `mtilt-suite` or `music-suite` (e.g.
      both under `~/code/`); the default;
-  2. **nested** — plugin repo checked out *inside* the `music-suite`
-     directory (e.g. `~/Coding/music-suite/Vane`);
+  2. **nested** — plugin repo checked out *inside* the `mtilt-suite`
+     directory (e.g. `~/Coding/mtilt-suite/Vane`);
   3. **`MTILT_SUITE` env var** — `export MTILT_SUITE=/path/to/the/checkout`
      before running `cmake` (`MUSIC_SUITE` still works too).
   A gitignored `webui.local.cmake` (copy the `.example`) overrides all
@@ -538,7 +538,7 @@ scare). Manual:
 ```bash
 git clone --recurse-submodules https://github.com/Enkerli/midicurator-plugin
 cd midicurator-plugin
-node WebUI/build.mjs /path/to/music-suite/apps/MIDIcurator   # regenerate the UI bundle
+node WebUI/build.mjs /path/to/mtilt-suite/apps/MIDIcurator   # regenerate the UI bundle
 cmake -B build-macos -DCMAKE_BUILD_TYPE=Release
 cmake --build build-macos -j 8      # AU + VST3 + Standalone
 cmake -B build-ios -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0
@@ -548,7 +548,7 @@ open build-ios/MIDIcurator.xcodeproj   # build MIDIcurator_Standalone, then MIDI
 is exactly as old as the last time someone ran `node WebUI/build.mjs`.
 **Run that step whenever the monorepo's `apps/MIDIcurator` has moved**
 (check: `git -C <plugin> log -1 --format=%ad -- WebUI/index.html` vs
-`git -C <music-suite> log -1 --format=%ad -- apps/MIDIcurator`). This bit
+`git -C <mtilt-suite> log -1 --format=%ad -- apps/MIDIcurator`). This bit
 twice in July 2026: the plugin shipped without GloriArp for two weeks
 (ProgGenie's bundle was a month stale the same day). Same rule for
 Progression Studio below. `auval -v aumi Mcur Enke` validates.
@@ -560,7 +560,7 @@ Quick: `suite-build proggenie --ladder`. Manual:
 ```bash
 git clone --recurse-submodules https://github.com/Enkerli/progression-studio-plugin
 cd progression-studio-plugin
-node WebUI/build.mjs /path/to/music-suite/apps/progression-studio
+node WebUI/build.mjs /path/to/mtilt-suite/apps/progression-studio
 cmake -B build && cmake --build build      # macOS AU/VST3/Standalone
 auval -v aumi Prst Enke                    # AU VALIDATION SUCCEEDED
 cmake -B build-ios -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0
@@ -575,7 +575,7 @@ Manual:
 ```bash
 git clone --recurse-submodules https://github.com/Enkerli/PitchFold
 cd PitchFold
-# WebUI builds automatically from ../music-suite/apps/pitchfold during cmake —
+# WebUI builds automatically from ../mtilt-suite/apps/pitchfold during cmake —
 # no separate node step. Override the path in webui.local.cmake if needed.
 cmake -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --target PitchFold_Standalone   # or PitchFold_AU, PitchFold_VST3
@@ -601,12 +601,12 @@ On Linux, `cmake -S . -B build-linux` configures an **LV2 + VST3 +
 Standalone** build (plus CLAP), no Xcode step — the headless-synth path
 (see `docs/JAM.md` in this repo). Full Linux sequence, valid for any of
 the three checkout
-layouts above (this exact nested case — `~/Coding/music-suite/Vane` with
-the monorepo at `~/Coding/music-suite` — failed before 2026-07-19; now
+layouts above (this exact nested case — `~/Coding/mtilt-suite/Vane` with
+the monorepo at `~/Coding/mtilt-suite` — failed before 2026-07-19; now
 auto-detected):
 
 ```bash
-cd ~/Coding/music-suite && npm install     # WebUI deps for the cmake esbuild step
+cd ~/Coding/mtilt-suite && npm install     # WebUI deps for the cmake esbuild step
 cd Vane
 cmake -S . -B build-linux
 cmake --build build-linux -j$(nproc)
@@ -619,7 +619,7 @@ Quick: `suite-build serpe --ladder`. Manual:
 ```bash
 git clone --recurse-submodules https://github.com/Enkerli/rhythm_pattern_explorer
 cd rhythm_pattern_explorer
-# WebUI builds automatically from ../music-suite/apps/serpe during cmake.
+# WebUI builds automatically from ../mtilt-suite/apps/serpe during cmake.
 cmake -B build-macos          # macOS AU/VST3/Standalone; needs SERPE_DESKTOP handled internally
 cmake --build build-macos --target Serpe_Standalone Serpe_AU Serpe_VST3
 cmake -B build-ios -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0
@@ -639,7 +639,7 @@ Manual:
 ```bash
 git clone https://github.com/Enkerli/DrawnQurve
 cd DrawnQurve
-# WebUI builds automatically from ../music-suite/apps/drawnqurve during cmake.
+# WebUI builds automatically from ../mtilt-suite/apps/drawnqurve during cmake.
 cmake -S . -B build-ios -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0
 open build-ios/DrawnCurve.xcodeproj   # run DrawnCurve_Standalone, then DrawnCurve_AUv3, to an iPad
 ```
