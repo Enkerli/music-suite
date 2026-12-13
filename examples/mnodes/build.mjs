@@ -74,7 +74,7 @@ const unexport = (src) => src.replace(/^export (const|function|let)/gm, "$1");
 export function rosetteCode() {
   const harmony = { major: pruneMode(TABLE.major, "major"), minor: pruneMode(TABLE.minor, "minor") };
   const head = [
-    "// Rosette: a harmonic phase sequencer for MNodes, from the Enkerli music suite (Public Domain, CC0).",
+    "// Rosette: a harmonic phase sequencer for MNodes, from the MTILT Suite (Public Domain, CC0).",
     "// Built by examples/mnodes/build.mjs from src/rosette-core.js and src/rosette-mnodes.js: edit those, not this.",
     "// The harmony: ProgGenie's corpus transitions (pruned) and the suite's chord dictionary.",
     "",
@@ -97,7 +97,7 @@ export function rosetteProject(code) {
     description: "A harmonic phase sequencer: petals turn at speeds that spread outward and play as they cross lines " +
       "you draw across the rosette, as Harmony Bloom has them; " +
       "the notes are tones of a corpus-driven progression (ProgGenie), thinned by density as MIDIcurator varies a clip. " +
-      "Hold two or more notes to play over your own chord. From the Enkerli music suite.",
+      "Hold two or more notes to play over your own chord. From the MTILT Suite.",
     tags: "sequencer, generative, polyrhythm, harmony, progression",
     bpm: 100,
     open: "perform",
