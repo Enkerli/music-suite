@@ -636,7 +636,8 @@
   function drawSpectrogram(c, w, h, sp, s, t, th, bright, cache, big = 1) {
     c.fillStyle = th["vp-plot"]; c.fillRect(0, 0, w, h);
     if (!sp) return;
-    const x0 = xOf(0, w, s.total), x1 = xOf(sp.timeOf(sp.frames - 1), w, s.total), pw = Math.max(1, Math.round(x1 - x0)), ph = Math.max(1, Math.round(h));
+    const st = sp.start || 0;   // where the sound begins in the take
+    const x0 = xOf(st, w, s.total), x1 = xOf(st + sp.timeOf(sp.frames - 1), w, s.total), pw = Math.max(1, Math.round(x1 - x0)), ph = Math.max(1, Math.round(h));
     const lf0 = Math.log(sp.fLo), lf1 = Math.log(sp.fHi), yOf = (f) => h - ((Math.log(f) - lf0) / (lf1 - lf0)) * h;
     const key = [pw, ph, th["vp-plot"], th.ink, s.total].join("/");
     if (cache.key !== key) {
@@ -646,7 +647,7 @@
         off.width = pw; off.height = ph;
         const bg = rgbOf(th["vp-plot"], [255, 255, 255]), fg = rgbOf(th.ink);
         for (let col = 0; col < pw; col++) {
-          const f0 = sp.at(tOf(x0 + col, w, s.total)), f1 = Math.max(f0, sp.at(tOf(x0 + col + 1, w, s.total)) - 1);
+          const f0 = sp.at(tOf(x0 + col, w, s.total) - st), f1 = Math.max(f0, sp.at(tOf(x0 + col + 1, w, s.total) - st) - 1);
           for (let y = 0; y < ph; y++) {
             const r = clamp(Math.floor(((ph - 1 - y) / ph) * sp.rows), 0, sp.rows - 1);
             let v = 0; for (let f = f0; f <= f1; f++) v = Math.max(v, sp.data[f * sp.rows + r]);
@@ -666,7 +667,7 @@
       let on = false;
       const cols = Math.round(x1 - x0);
       for (let col = 0; col <= cols; col++) {
-        const v = sp.centroid[sp.at(tOf(x0 + col, w, s.total))];
+        const v = sp.centroid[sp.at(tOf(x0 + col, w, s.total) - st)];
         if (Number.isNaN(v)) { on = false; continue; }
         const y = clamp(yOf(clamp(v, sp.fLo, sp.fHi)), 0, h);
         if (on) c.lineTo(x0 + col, y); else { c.moveTo(x0 + col, y); on = true; }
@@ -693,7 +694,7 @@
     if (wave) {
       const { peaks, duration, top } = wave, bins = peaks.length / 2, mid = h / 2, amp = (h / 2 - 1) / Math.max(top, 0.05);
       c.fillStyle = colour;
-      const x0 = xOf(0, w, total), x1 = xOf(duration, w, total), px = (x1 - x0) / bins;
+      const at = wave.start || 0, x0 = xOf(at, w, total), x1 = xOf(at + duration, w, total), px = (x1 - x0) / bins;   // a sound may begin later in the take
       // one column per pixel: take the extreme of the bins that fall in it
       const cols = Math.max(1, Math.round(x1 - x0));
       for (let col = 0; col < cols; col++) {
@@ -827,7 +828,7 @@
   }
   // The excerpt's media as files: [{ key, name, blob }] and a copy of the data naming them.
   async function gather(data) {
-    const out = { ...data, video: null, pageHref: null, parts: data.parts && data.parts.map((p) => ({ ...p })) }, files = [];
+    const out = { ...data, video: null, pageHref: null, parts: data.parts && data.parts.map((p) => ({ ...p })), sounds: data.sounds && data.sounds.map((x) => ({ ...x })) }, files = [];
     const abs = (h) => (h && !/^[a-z]+:/i.test(h) ? new URL(h, location.href).href : h);
     for (const k of ["appHref", "suiteHref", "indexHref"]) out[k] = abs(out[k]);
     const take = async (obj, key, stem, fallback) => {
@@ -841,6 +842,7 @@
     await take(out, "input", "voice", "audio/wav");
     await take(out, "screen", "screen", "video/mp4");
     for (const [i, p] of (out.parts || []).entries()) { await take(p, "midi", `part-${i + 1}.mid`, "audio/midi"); await take(p, "audio", `part-${i + 1}`, "audio/wav"); }
+    for (const [i, x] of (out.sounds || []).entries()) { const had = !!x.audio; await take(x, "audio", `sound-${i + 1}`, x.audioType || "audio/wav"); if (had) x.audioType = files.at(-1).blob.type || x.audioType; }
     return { data: out, files };
   }
   const dataUrl = (blob) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(r.error); r.readAsDataURL(blob); });
@@ -864,13 +866,14 @@ ${js != null ? `<script>${((chords ? chords + "\n" : "") + js).replace(/<\/scrip
 </html>
 `;
   }
-  const embedHeight = (data) => 600 + (data.input ? 80 : 0) + (data.screen ? 380 : 0) + 70 * ((data.parts || []).filter((p) => p.audio).length);
+  const embedHeight = (data) => 600 + (data.input ? 80 : 0) + (data.screen ? 380 : 0) + 70 * ((data.parts || []).filter((p) => p.audio).length + (data.sounds || []).length);
   async function exportHtml(data) {
     const { data: d, files } = await gather(data), src = await playerSources();
     const byName = new Map(files.map((f) => [f.name, f.blob]));
     const inline = async (obj, key) => { if (obj[key] && byName.has(obj[key])) obj[key] = await dataUrl(byName.get(obj[key])); };
     for (const k of ["midi", "audio", "input", "screen"]) await inline(d, k);
     for (const p of d.parts || []) { await inline(p, "midi"); await inline(p, "audio"); }
+    for (const x of d.sounds || []) await inline(x, "audio");
     return new Blob([pageOf(d, src)], { type: "text/html" });
   }
   async function exportZip(data, folder) {
@@ -913,6 +916,7 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
   function save(blob, name) { const a = el("a", { href: URL.createObjectURL(blob), download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
 
   // ── One player ──
+  let mounted = 0;   // players on the page, so each one's radio buttons are a group of their own
   function mount(root, data) {
     root.replaceChildren();
     // s.base: the MIDI as parsed (parts merged); s.midi: what is drawn and heard against, after the
@@ -943,6 +947,21 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
     // Each part with its own audio (other than the clock): an audio element that follows, and a lane.
     const partAudio = partsIn.map((p, i) => (p.audio && i !== clockPart ? { i, el: el("audio", { preload: "auto" }), cv: el("canvas", { role: "img", "aria-label": `Waveform of ${p.name || "part " + (i + 1)}` }), wave: null, offset: +p.audioOffset || 0 } : null)).filter(Boolean);
     const partLanes = partAudio.map((pa) => el("div", { class: "vp-lane vp-lane-part" }, el("div", { class: "vp-lane-head" }, el("span", { text: partsIn[pa.i].name || `Part ${pa.i + 1}` })), pa.cv));
+    // Other sounds of the same take: what another piece added to it (LIBRARY_SPEC §8.1), as Cushion adds its
+    // wet sound and the dry sound it heard. Each has a lane; one sound is heard at a time, and the clock plays
+    // it, so a reverb's tail rings past the end of the take. A sound's `start` is where it begins in the take.
+    const extra = (Array.isArray(data.sounds) ? data.sounds : []).filter((x) => x && x.audio)
+      .map((x, k) => ({ k, x, name: x.name || `Sound ${k + 2}`, offset: Math.max(0, +x.start || 0), buf: null, url: null, wave: null }));
+    const hearGroup = `vp-hear-${++mounted}`;
+    const hearBox = (key, name) => {
+      const r = el("input", { type: "radio", name: hearGroup, value: String(key), "aria-label": `Hear ${name}` });
+      r.onchange = () => { if (r.checked) hearSound(key); };
+      return el("label", { class: "vp-hear" }, r, "Hear");
+    };
+    for (const e of extra) e.cv = el("canvas", { role: "img", "aria-label": `Waveform of ${e.name}` });
+    const extraLanes = extra.map((e) => el("div", { class: "vp-lane vp-lane-sound" }, el("div", { class: "vp-lane-head" }, el("span", { text: e.name }), hearBox(e.k, e.name)), e.cv));
+    if (extra.length) outLane.firstChild.append(hearBox("main", outName));
+    let heard = "main", shift = 0, holdAt = null, mainUrl = null;   // which sound the clock plays, and where that sound begins in the take
     const screen = data.screen ? el("video", { class: "vp-screen", src: data.screen, muted: true, playsinline: true, preload: "auto", "aria-label": "Screen capture, in sync with the sound" }) : null;
     if (screen) screen.muted = true;
     // What is sounding at the playhead, which parts show, and which expression sources the lane shows.
@@ -996,7 +1015,7 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
     }
     const addons = el("div", { class: "vp-addons" }), side = el("div", { class: "vp-side", hidden: true });
     const viewBar = el("div", { class: "vp-viewbar", hidden: true }, addSel);
-    const lanesCol = el("div", { class: "vp-lanes" }, screen, nowRow, partKey, spanCv, spanKey, chordLaneEl, marksLaneEl, roll, addons, outLane, ...partLanes, inLane);
+    const lanesCol = el("div", { class: "vp-lanes" }, screen, nowRow, partKey, spanCv, spanKey, chordLaneEl, marksLaneEl, roll, addons, outLane, ...extraLanes, ...partLanes, inLane);
     const views = el("div", { class: "vp-views" }, viewBar, el("div", { class: "vp-views-row" }, lanesCol, side));
 
     const play = el("button", { class: "vp-play", type: "button", disabled: true, text: "▶ Play" });
@@ -1062,7 +1081,8 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
     nameIn.oninput = () => setTitle(nameIn.value || nameIn.placeholder, true);
 
     let th = readTheme(root), raf = 0, lastText = 0;
-    const now = () => audio.currentTime || 0;
+    const now = () => holdAt ?? (audio.currentTime || 0) + shift;   // the take's time: the heard sound's, plus where it begins
+    const setAt = (t) => { audio.currentTime = Math.max(0, t - shift); };
     function paint() {
       s.labels = labels.checked;
       if (shown("grid")) { gridHeight(); const g = fit(gridCv); drawGrid(g.c, g.w, g.h, grid, s, now(), th); }
@@ -1072,7 +1092,8 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
       if (s.lane?.spans.length) { const ch = fit(chordsCv); drawChords(ch.c, ch.w, ch.h, s, now(), th); }
       if (marksCv) { const mk = fit(marksCv); drawMarks(mk.c, mk.w, mk.h, markRows(), s.total, now(), th); }
       { const r = fit(roll); drawRoll(r.c, r.w, r.h, s, now(), th); }
-      const o = fit(outWave); drawWave(o.c, o.w, o.h, s.out, s.total, now(), th, clockPart >= 0 && s.base?.parts.length > 1 ? th[VOICES[clockPart % VOICES.length]] : th["vp-wave"]);
+      const o = fit(outWave); drawWave(o.c, o.w, o.h, s.out, s.total, now(), th, heard !== "main" ? th["vp-grid"] : clockPart >= 0 && s.base?.parts.length > 1 ? th[VOICES[clockPart % VOICES.length]] : th["vp-wave"]);
+      for (const e of extra) { const c = fit(e.cv); drawWave(c.c, c.w, c.h, e.wave, s.total, now(), th, heard === e.k ? th["vp-wave"] : th["vp-grid"]); }
       for (const pa of partAudio) { const c = fit(pa.cv); drawWave(c.c, c.w, c.h, pa.wave, s.total, now(), th, th[VOICES[pa.i % VOICES.length]]); }
       if (!inLane.hidden) { const i = fit(inWave); drawWave(i.c, i.w, i.h, s.inp, s.total, now(), th, th["vp-wave-in"]); }
       // The words under the views change ten times a second at most while playing: every frame is a blur.
@@ -1101,7 +1122,7 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
       }
     }
     const followers = () => [s.inp ? voice : null, screen, ...partAudio.map((p) => (p.el.src ? p.el : null))].filter(Boolean);
-    const setTotal = () => { s.total = Math.max(1, Number.isFinite(audio.duration) ? audio.duration : 0, s.out?.duration || 0, s.midi ? (s.out && clockUrl0 ? s.midi.last : s.midi.duration) : 0); seek.max = s.total; redraw(); };
+    const setTotal = () => { s.total = Math.max(1, Number.isFinite(audio.duration) && holdAt === null ? audio.duration + shift : 0, s.out?.duration || 0, ...extra.map((e) => (e.wave ? e.offset + e.wave.duration : 0)), s.midi ? (s.out && clockUrl0 ? s.midi.last : s.midi.duration) : 0); seek.max = s.total; redraw(); };
 
     // The grid: laid out for every note of the take (all parts, so hiding one doesn't move the others).
     function setGrid(id) {
@@ -1135,24 +1156,60 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
       tubsCv.setAttribute("aria-label", `Boxes (TUBS), a row per voice or drum, a box per ${TUBS_STEPS[id].name} step, ${tubs.perBar} to a bar in ${tubs.meter[0]}/${tubs.meter[1]}: ${n} row${n > 1 ? "s" : ""} (${names}); ${notes} filled over ${tubs.bars} bar${tubs.bars > 1 ? "s" : ""}.` + (tubs.loose ? ` ${tubs.loose} ${tubs.loose > 1 ? "notes fall" : "note falls"} between boxes.` : ""));
       redraw();
     }
-    // The spectrogram of the sound that is the clock (the rendered sound, else the first part's audio).
+    async function loadSound(e) {
+      e.buf = await fetchBuf(e.x.audio);
+      e.url = URL.createObjectURL(new Blob([e.buf], { type: e.x.audioType || typeOf(e.x.audio) }));
+      e.wave = await peaksOf(e.buf); e.wave.start = e.offset;
+      setTotal(); redraw();
+    }
+    // The sound heard: the take's own (or the sketch synth's), else one another piece added.
+    const soundOf = (key) => (key === "main" ? { buf: s.outBuf, url: mainUrl, offset: 0, name: outName, real: hasSound } : { buf: extra[key].buf, url: extra[key].url, offset: extra[key].offset, name: extra[key].name, real: true });
+    const hearMuted = () => { audio.muted = heard === "main" && clockPart >= 0 && s.hidden.has(clockPart); };
+    // Hear another sound of the take: the clock plays it from the same moment, and goes on playing if it was.
+    function hearSound(key, save = true) {
+      heard = key;
+      for (const r of root.querySelectorAll(`input[name="${hearGroup}"]`)) r.checked = r.value === String(key);
+      if (save) remember("vp-hear", key === "main" ? "main" : extra[key].x.role || "wet");
+      const snd = soundOf(key);
+      if (snd.url && audio.src !== snd.url) {
+        const t = now(), playing = !audio.paused;
+        holdAt = t; shift = snd.offset;
+        audio.src = snd.url;
+        audio.addEventListener("loadedmetadata", () => { holdAt = null; setAt(t); setTotal(); if (playing) audio.play().catch(() => {}); }, { once: true });
+      }
+      hearMuted();
+      spec = specs.get(heard) || null; specCache.key = null;
+      if (spec) describeSpec(); else if (shown("spectrogram")) ensureSpec();
+      redraw();
+    }
+    // The spectrogram of the sound heard, worked out once per sound.
+    const specs = new Map();
     async function ensureSpec() {
-      if (spec || specBusy || !s.outBuf || !hasSound) return;
+      const key = heard, snd = soundOf(key);
+      if (specs.has(key) || specBusy || !snd.buf) return;
+      if (!snd.real) { specAbout.textContent = "The sketch synth has no spectrogram: pick a recorded sound to hear."; return; }
       specBusy = true; specAbout.textContent = "Working out the spectrogram\u2026";
       try {
         const ctx = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 1, 44100);
-        const a = await ctx.decodeAudioData(s.outBuf.slice(0)), n = a.numberOfChannels, mono = new Float32Array(a.length);
+        const a = await ctx.decodeAudioData(snd.buf.slice(0)), n = a.numberOfChannels, mono = new Float32Array(a.length);
         for (let ch = 0; ch < n; ch++) { const d = a.getChannelData(ch); for (let i = 0; i < d.length; i++) mono[i] += d[i] / n; }
-        spec = await spectrumOf(mono, a.sampleRate);
-        const lit = [...spec.centroid].filter((v) => !Number.isNaN(v)).sort((x, y) => x - y), med = lit.length ? lit[lit.length >> 1] : NaN;
-        specAbout.textContent = `${hz(spec.fLo)} to ${hz(spec.fHi)}, log scale` + (Number.isNaN(med) ? "" : `; brightness mostly near ${hz(med)}`);
-        specCv.setAttribute("aria-label", `Spectrogram of ${outName}: frequencies from ${hz(spec.fLo)} to ${hz(spec.fHi)} on a log scale over time, louder darker.` +
-          (Number.isNaN(med) ? "" : ` The brightness (spectral centroid) is mostly near ${hz(med)}, ranging from ${hz(lit[Math.floor(lit.length * 0.05)])} to ${hz(lit[Math.floor(lit.length * 0.95)])}.`));
+        const sp = await spectrumOf(mono, a.sampleRate);
+        sp.start = snd.offset; specs.set(key, sp);
       } catch (e) { specAbout.textContent = "Could not work out the spectrogram: " + e.message; }
-      specBusy = false; redraw();
+      specBusy = false;
+      if (heard !== key) { ensureSpec(); return; }   // another sound was picked meanwhile
+      spec = specs.get(key) || null; specCache.key = null;
+      if (spec) describeSpec();
+      redraw();
+    }
+    function describeSpec() {
+      const lit = [...spec.centroid].filter((v) => !Number.isNaN(v)).sort((x, y) => x - y), med = lit.length ? lit[lit.length >> 1] : NaN;
+      specAbout.textContent = (extra.length ? `${soundOf(heard).name}: ` : "") + `${hz(spec.fLo)} to ${hz(spec.fHi)}, log scale` + (Number.isNaN(med) ? "" : `; brightness mostly near ${hz(med)}`);
+      specCv.setAttribute("aria-label", `Spectrogram of ${soundOf(heard).name}: frequencies from ${hz(spec.fLo)} to ${hz(spec.fHi)} on a log scale over time, louder darker.` +
+        (Number.isNaN(med) ? "" : ` The brightness (spectral centroid) is mostly near ${hz(med)}, ranging from ${hz(lit[Math.floor(lit.length * 0.05)])} to ${hz(lit[Math.floor(lit.length * 0.95)])}.`));
     }
     // Which views the take has something for, which are shown, and where.
-    const available = (v) => v === "grid" ? !!grid : v === "tubs" ? !!tubs?.rows.length : v === "spectrogram" ? !!hasSound : false;
+    const available = (v) => v === "grid" ? !!grid : v === "tubs" ? !!tubs?.rows.length : v === "spectrogram" ? hasSound || extra.length > 0 : false;
     const shown = (v) => s.views.includes(v) && available(v);
     const laneViews = () => s.views.filter((v) => !(v === "grid" && gridSide));
     function layoutViews() {
@@ -1305,7 +1362,7 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
       } catch (e) { guessOut.textContent = "Could not fit: " + e.message; }
     };
     const exportData = () => ({ ...data, title, offset: s.off, bpm: s.base && s.bpm !== s.base.bpm ? s.bpm : undefined, video: null,
-      view: undefined, views: s.views, gridPlace: gridSide ? "side" : "lane", grid: grid ? gridSel.value : data.grid, tubsStep: tubs ? tubsSel.value : data.tubsStep, brightness: specLine.checked });
+      view: undefined, hear: extra.length ? (heard === "main" ? "main" : extra[heard].x.role || "wet") : data.hear, views: s.views, gridPlace: gridSide ? "side" : "lane", grid: grid ? gridSel.value : data.grid, tubsStep: tubs ? tubsSel.value : data.tubsStep, brightness: specLine.checked });
     // A file name from the take's name: "Pretty Much (Wet)" → PrettyMuchWet, like the ones on the site.
     const fileStem = () => (title.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/['’]/g, "").split(/[^A-Za-z0-9]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join("") || "Take").slice(0, 60);
     const download = async (btn, make, name) => {
@@ -1318,20 +1375,20 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
     dlZip.onclick = () => download(dlZip, () => exportZip(exportData(), fileStem()), `${fileStem()}.zip`);
 
     play.onclick = () => { if (audio.paused) audio.play().catch((e) => (status.textContent = "Playback: " + e.message)); else audio.pause(); };
-    stop.onclick = () => { audio.pause(); audio.currentTime = 0; follow(); redraw(); };
-    seek.oninput = () => { audio.currentTime = +seek.value; follow(); redraw(); };
+    stop.onclick = () => { audio.pause(); setAt(0); follow(); redraw(); };
+    seek.oninput = () => { setAt(+seek.value); follow(); redraw(); };
     hear.onchange = () => { voice.muted = !hear.checked; root.querySelector(".vp-in-label").textContent = hear.checked ? "Voice input (you hear it with the sound)" : "Voice input (muted unless you turn it on)"; };
     labels.onchange = redraw;
     audio.addEventListener("play", () => { play.textContent = "Ⅱ Pause"; play.setAttribute("aria-label", "Pause"); follow(); for (const m of followers()) m.play().catch(() => {}); cancelAnimationFrame(raf); raf = requestAnimationFrame(frame); });
     audio.addEventListener("pause", () => { play.textContent = "▶ Play"; play.removeAttribute("aria-label"); for (const m of followers()) m.pause(); redraw(); });
     audio.addEventListener("seeked", () => { follow(); redraw(); });
-    audio.addEventListener("ended", () => { if (loop.checked) { audio.currentTime = 0; audio.play(); } else redraw(); });
+    audio.addEventListener("ended", () => { if (loop.checked) { setAt(0); audio.play(); } else redraw(); });
     audio.addEventListener("durationchange", setTotal);
 
     // Click or drag on any lane to move the playhead.
     for (const cv of [roll, specCv, chordsCv, marksCv, outWave, inWave, ...partAudio.map((p) => p.cv)].filter(Boolean)) {
       cv.addEventListener("pointerdown", (e) => {
-        const go = (ev) => { const r = cv.getBoundingClientRect(); audio.currentTime = tOf(ev.clientX - r.left, r.width, s.total); follow(); redraw(); };
+        const go = (ev) => { const r = cv.getBoundingClientRect(); setAt(tOf(ev.clientX - r.left, r.width, s.total)); follow(); redraw(); };
         go(e); cv.setPointerCapture(e.pointerId);
         cv.onpointermove = go; cv.onpointerup = () => { cv.onpointermove = null; };
       });
@@ -1342,9 +1399,9 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
       const tag = e.target.tagName;
       if (e.target === seek || tag === "INPUT" && e.target.type !== "checkbox" || tag === "SUMMARY" || e.metaKey || e.ctrlKey || e.altKey) return;
       if ((e.key === " " && tag !== "BUTTON" && tag !== "INPUT") || e.key === "k") { e.preventDefault(); play.click(); }
-      else if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); audio.currentTime = clamp(now() + (e.key === "ArrowLeft" ? -2 : 2), 0, s.total); redraw(); }
-      else if (e.key === "Home") { e.preventDefault(); audio.currentTime = 0; redraw(); }
-      else if (e.key === "End") { e.preventDefault(); audio.currentTime = s.total; redraw(); }
+      else if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); setAt(clamp(now() + (e.key === "ArrowLeft" ? -2 : 2), 0, s.total)); redraw(); }
+      else if (e.key === "Home") { e.preventDefault(); setAt(0); redraw(); }
+      else if (e.key === "End") { e.preventDefault(); setAt(s.total); redraw(); }
       else if (e.code === "BracketLeft" || e.code === "BracketRight") { e.preventDefault(); setTiming(s.off + (e.code === "BracketLeft" ? -1 : 1) * (e.shiftKey ? 0.001 : 0.01), s.bpm); }
     });
     matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { th = readTheme(root); redraw(); });
@@ -1374,8 +1431,15 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
         const clockUrl = clockUrl0;
         const outBuf = clockUrl ? await fetchBuf(clockUrl) : await sketchOf(s.midi);
         s.outBuf = outBuf;
+        mainUrl = URL.createObjectURL(new Blob([outBuf], { type: clockUrl ? (data.audio && data.audioType) || typeOf(clockUrl) : "audio/wav" }));
+        // The sound heard first: the page's choice, else the kind picked last, else an effect's wet sound.
+        const want = data.hear || remembered("vp-hear") || "wet", first = want === "main" ? null : extra.find((e) => (e.x.role || "wet") === want);
+        if (first) try { await loadSound(first); } catch { /* the take's own sound, then */ }
+        heard = first?.url ? first.k : "main";
+        const snd = soundOf(heard); shift = snd.offset; audio.src = snd.url;
+        for (const r of root.querySelectorAll(`input[name="${hearGroup}"]`)) r.checked = r.value === String(heard);
+        hearMuted();
         if (shown("spectrogram")) ensureSpec();
-        audio.src = URL.createObjectURL(new Blob([outBuf], { type: clockUrl ? (data.audio && data.audioType) || typeOf(clockUrl) : "audio/wav" }));
         const kinds = SOURCES.filter((src) => s.base.has[src.id]);
         const P = s.base.parts;
         stats.textContent = `${s.base.notes.length} notes${P.length > 1 ? ` · ${P.length} parts` : ""}${s.base.mpe ? " · MPE" : ""}${s.base.has.bend ? " · pitch bend" : ""}${kinds.length ? " · " + kinds.map((k) => k.label).join(", ") : ""}`;
@@ -1386,7 +1450,7 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
             const box = el("input", { type: "checkbox", checked: true });
             box.onchange = () => {
               if (box.checked) s.hidden.delete(i); else s.hidden.add(i);
-              const own = partAudio.find((pa) => pa.i === i); if (own) own.el.muted = !box.checked; if (i === clockPart) audio.muted = !box.checked;
+              const own = partAudio.find((pa) => pa.i === i); if (own) own.el.muted = !box.checked; if (i === clockPart) hearMuted();
               setTiming(s.off, s.bpm);
             };
             partKey.append(el("label", {}, box, el("i", { style: `background:var(--${VOICES[i % VOICES.length]})` }), pt.name));
@@ -1405,6 +1469,9 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
         guessBtn.disabled = fitBtn.disabled = !clockUrl;
         if (!clockUrl) guessOut.textContent = "(no recorded sound to match against)";
       } catch (e) { status.textContent = "Could not load this excerpt: " + e.message; }
+      for (const e of extra) if (!e.buf) {
+        try { await loadSound(e); } catch (err) { status.textContent = `${e.name} unavailable: ${err.message}`; }
+      }
       for (const pa of partAudio) {
         try { const buf = await fetchBuf(partsIn[pa.i].audio); pa.buf = buf; pa.el.src = URL.createObjectURL(new Blob([buf], { type: typeOf(partsIn[pa.i].audio) })); pa.wave = await peaksOf(buf); redraw(); }
         catch (e) { status.textContent = `Audio of ${partsIn[pa.i].name || "a part"} unavailable: ${e.message}`; }
@@ -1482,7 +1549,7 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
         const src = ctx.createBufferSource(); src.buffer = await new Promise((ok, no) => ctx.decodeAudioData(buf.slice(0), ok, no));
         const g = ctx.createGain(); g.gain.value = gain; src.connect(g).connect(mix); sources.push({ src, delay });
       };
-      await add(s.outBuf, 0, audio.muted ? 0 : 1);
+      { const snd = soundOf(heard); await add(snd.buf, snd.offset, audio.muted ? 0 : 1); }
       for (const pa of partAudio) if (pa.buf && !pa.el.muted) await add(pa.buf, pa.offset);
       if (s.inBuf && !voice.muted) await add(s.inBuf);
       const cv = document.createElement("canvas"); cv.width = width; cv.height = height;

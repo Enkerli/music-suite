@@ -568,3 +568,92 @@ describe("the player's spectrogram view", () => {
     expect(again.root.querySelector(".vp-spec-bright").checked).toBe(false);
   });
 });
+
+describe("other sounds of a take (an effect's wet and dry sound)", () => {
+  let had;
+  beforeAll(() => {
+    had = window.OfflineAudioContext;
+    // Every sound decodes to the same second of a 1 kHz sine.
+    window.OfflineAudioContext = class {
+      async decodeAudioData() { const d = tone([1000]); return { numberOfChannels: 1, length: d.length, sampleRate: RATE, duration: d.length / RATE, getChannelData: () => d }; }
+    };
+  });
+  afterAll(() => { window.OfflineAudioContext = had; try { localStorage.clear(); } catch {} });
+  afterEach(() => { try { localStorage.clear(); } catch {} });
+  const CUSHION = [
+    { name: "Cushion (wet)", audio: "cushion-wet.wav", role: "wet" },
+    { name: "Cushion input (dry)", audio: "cushion-dry.wav", role: "input" },
+  ];
+  const mount = async (data = {}) => {
+    files = { "take.mid": smf([[0, 2, 72]]), "take.wav": new Uint8Array(64), "cushion-wet.wav": new Uint8Array(64), "cushion-dry.wav": new Uint8Array(64) };
+    const root = document.createElement("div"); document.body.append(root);
+    const api = window.VanePlayer.mount(root, { midi: "take.mid", seconds: 4, audio: "take.wav", ...data });
+    await vi.waitFor(() => { if (!api.state.base || !root.querySelector("audio").src) throw Error("not loaded"); });
+    return { root, api };
+  };
+  const radios = (root) => [...root.querySelectorAll('.vp-hear input[type="radio"]')];
+  const pick = (r) => { r.checked = true; r.dispatchEvent(new Event("change")); };
+
+  it("adds nothing to a take with one sound", async () => {
+    const { root } = await mount();
+    expect(radios(root)).toEqual([]);
+    expect(root.querySelectorAll(".vp-lane-sound").length).toBe(0);
+  });
+
+  it("gives each sound a lane, and plays the wet sound first", async () => {
+    const { root, api } = await mount({ sounds: CUSHION });
+    const lanes = [...root.querySelectorAll(".vp-lane-sound")];
+    expect(lanes.map((l) => l.querySelector(".vp-lane-head span").textContent)).toEqual(["Cushion (wet)", "Cushion input (dry)"]);
+    expect(radios(root).map((r) => r.getAttribute("aria-label"))).toEqual(["Hear Rendered sound", "Hear Cushion (wet)", "Hear Cushion input (dry)"]);
+    expect(radios(root).map((r) => r.checked)).toEqual([false, true, false]);
+    expect(api.exportData().hear).toBe("wet");
+    const wetUrl = api.audio.src;
+    pick(radios(root)[2]);
+    expect(api.audio.src).not.toBe(wetUrl);
+    expect(radios(root).map((r) => r.checked)).toEqual([false, false, true]);
+    expect(api.exportData().hear).toBe("input");
+  });
+
+  it("goes on from the same moment, and remembers which kind of sound you picked", async () => {
+    const { root, api } = await mount({ sounds: CUSHION });
+    api.audio.currentTime = 0.6;
+    pick(radios(root)[0]);
+    api.audio.dispatchEvent(new Event("loadedmetadata"));
+    expect(api.audio.currentTime).toBeCloseTo(0.6, 5);
+    expect(localStorage.getItem("vp-hear")).toBe("main");
+    document.body.replaceChildren();
+    const again = await mount({ sounds: CUSHION });
+    expect(radios(again.root).map((r) => r.checked)).toEqual([true, false, false]);
+    expect(again.api.exportData().hear).toBe("main");
+  });
+
+  it("lines up a sound that begins later in the take", async () => {
+    const { root, api } = await mount({ sounds: [{ ...CUSHION[0], start: 1.5 }], hear: "wet" });
+    root.querySelector(".vp-seek").value = "2";
+    root.querySelector(".vp-seek").dispatchEvent(new Event("input"));
+    expect(api.audio.currentTime).toBeCloseTo(0.5, 5);   // 2 s into the take is 0.5 s into the wet sound
+    expect(api.state.total).toBeGreaterThanOrEqual(2.5);  // the wet sound's end, 1.5 s + 1 s, is on the time line
+  });
+
+  it("shows the spectrogram of the sound heard", async () => {
+    const rect = HTMLCanvasElement.prototype.getBoundingClientRect;
+    HTMLCanvasElement.prototype.getBoundingClientRect = function () { return this.classList.contains("vp-spec") ? { width: 900, height: 260, left: 0, top: 0 } : rect.call(this); };
+    try {
+      const { root, api } = await mount({ sounds: CUSHION, view: "spectrogram" });
+      const cv = root.querySelector("canvas.vp-spec");
+      await vi.waitFor(() => { if (!api.spectrum()) throw Error("not worked out yet"); });
+      expect(cv.getAttribute("aria-label")).toMatch(/^Spectrogram of Cushion \(wet\):/);
+      expect(root.querySelector(".vp-spec-about").textContent).toMatch(/^Cushion \(wet\): 40 Hz to 16 kHz/);
+      pick(radios(root)[2]);
+      await vi.waitFor(() => { if (!/^Spectrogram of Cushion input/.test(cv.getAttribute("aria-label"))) throw Error("still the wet one"); });
+    } finally { HTMLCanvasElement.prototype.getBoundingClientRect = rect; }
+  });
+
+  it("is offered as a spectrogram even when the take's own sound is the sketch synth", async () => {
+    files = { "take.mid": smf([[0, 2, 72]]), "cushion-wet.wav": new Uint8Array(64), "cushion-dry.wav": new Uint8Array(64) };
+    const root = document.createElement("div"); document.body.append(root);
+    const api = window.VanePlayer.mount(root, { midi: "take.mid", seconds: 4, sounds: CUSHION });
+    await vi.waitFor(() => { if (!api.state.base) throw Error("not loaded"); });
+    expect([...root.querySelector(".vp-add-view").options].map((o) => o.value)).toContain("spectrogram");
+  });
+});

@@ -149,6 +149,24 @@ the media and a README with the iframe to paste, for any web host (WordPress upl
 The lab has the same buttons, so files that were never published can be packed too. From the command line:
 `--standalone out.html` and `--package DIR` (the folder and its .zip).
 
+## Other sounds of the same take (Cushion's wet and dry sound)
+
+When another piece adds its sound to a take (LIBRARY_SPEC §8.1: Cushion answers Vane's Keep with the wet
+sound and the dry sound it heard), the page's data lists them under `sounds`:
+`[{ name, audio, audioType, start, role }]`, where `start` is where the sound begins in the take, in
+seconds, and `role` is `wet`, `input` and so on. Each gets a lane under the take's own sound, lined up
+with it, and every sound lane has a **Hear** choice: one sound is heard at a time, and switching goes on
+from the same moment, playing if it was. The clock plays the sound heard, so a reverb's tail rings past
+the end of the take. The waveform of the sound heard is drawn in full, the others faded, and the
+spectrogram shows the sound heard (worked out once per sound).
+
+The first sound heard is the page's `hear` (a role, or `main` for the take's own sound), else the kind
+picked last on this computer, else the wet sound. Downloads keep the sounds and which one is heard; a
+video records the sound heard.
+
+The lab reads them from the take's `lanes/` folder, for Vane's takes and the suite's. The sample take
+(`docs/excerpts/samples`) has a made-up Cushion answer, to try the switch without Vane and Cushion.
+
 ## From the suite library
 
 The lab page (`docs/excerpts/lab.html`) also opens the suite library folder and lists the takes in it,
