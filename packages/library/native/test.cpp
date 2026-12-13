@@ -1,0 +1,70 @@
+// The suite library folder rules (SuiteLibrary.hpp), checked against the cases
+// in vectors.json that the pages' TypeScript is checked against too.
+// Run: make -C packages/library/native
+#include "SuiteLibrary.hpp"
+#include "../../../plugins/consort-dpf/core/Json.hpp" // only to read vectors.json
+
+#include <cstdio>
+#include <fstream>
+#include <sstream>
+
+static int failures = 0, checks = 0;
+#define CHECK(cond, what) do { ++checks; if (! (cond)) { ++failures; std::printf("FAIL %s\n", std::string(what).c_str()); } } while (0)
+
+namespace fs = std::filesystem;
+namespace lib = enkerli::suitelib;
+using enkerli::Json;
+
+int main(int argc, char** argv)
+{
+    const std::string vectorsPath = argc > 1 ? argv[1] : "vectors.json";
+    std::ifstream in(vectorsPath);
+    std::stringstream buf;
+    buf << in.rdbuf();
+    bool ok = false;
+    const Json v = Json::parse(buf.str(), &ok);
+    CHECK(ok && v.isObject(), "vectors.json reads");
+
+    for (const Json& n : v.get("safeNames").items())
+        CHECK(lib::safeFileName(n.asString()), "safe: " + n.asString());
+    for (const Json& n : v.get("unsafeNames").items())
+        CHECK(! lib::safeFileName(n.asString()), "refused: " + n.asString());
+    // Every name a page makes (itemFileName) is one the shell accepts.
+    for (const Json& c : v.get("itemFileNames").items())
+        CHECK(lib::safeFileName(c.text("file")), "a page's name is accepted: " + c.text("file"));
+    CHECK(v.get("safeNames").size() > 0 && v.get("unsafeNames").size() > 0 && v.get("itemFileNames").size() > 0, "vectors are there");
+
+    // Where the folder is: ENKERLI_LIBRARY_DIR, then the shared container, then the platform's place.
+    const fs::path tmp = fs::temp_directory_path() / ("suitelib-test-" + std::to_string((long) std::rand()));
+    fs::remove_all(tmp);
+    unsetenv("ENKERLI_LIBRARY_DIR");
+    const fs::path platform = lib::libraryDir();
+    CHECK(! platform.empty(), "a default folder (HOME is set)");
+    lib::setSharedContainer(tmp / "group");
+    CHECK(lib::libraryDir() == tmp / "group" / "Library" / "Application Support" / "Enkerli" / "Library", "the shared container, once set");
+    setenv("ENKERLI_LIBRARY_DIR", (tmp / "over").string().c_str(), 1);
+    CHECK(lib::libraryDir() == tmp / "over", "ENKERLI_LIBRARY_DIR wins over the container");
+    lib::setSharedContainer(fs::path());
+    unsetenv("ENKERLI_LIBRARY_DIR");
+    CHECK(lib::libraryDir() == platform, "an empty container goes back to the default");
+
+    // Write, read, list: a new file each time, never over one.
+    setenv("ENKERLI_LIBRARY_DIR", tmp.string().c_str(), 1);
+    std::string text, error;
+    CHECK(lib::listItemFiles().empty(), "no folder yet, nothing listed");
+    CHECK(lib::writeNewItem("b-item-22222222.json", "{\"b\":1}", error), "writes a new item");
+    CHECK(lib::writeNewItem("a-item-11111111.json", "{\"a\":1}", error), "writes another");
+    CHECK(! lib::writeNewItem("a-item-11111111.json", "{}", error) && ! error.empty(), "the same name again is refused");
+    CHECK(lib::readItem("a-item-11111111.json", text, error) && text == "{\"a\":1}", "the first is untouched");
+    CHECK(! lib::writeNewItem("../escape.json", "{}", error) && ! fs::exists(tmp / "escape.json"), "a name that leaves items/ is refused");
+    std::ofstream(tmp / "items" / ".hidden.json") << "{}";
+    std::ofstream(tmp / "items" / "notes.txt") << "x";
+    const std::vector<std::string> listed = lib::listItemFiles();
+    CHECK(listed == std::vector<std::string>({ "a-item-11111111.json", "b-item-22222222.json" }), "lists the items by name, nothing else");
+    CHECK(! lib::readItem("missing-00000000.json", text, error), "a missing item is an error");
+    unsetenv("ENKERLI_LIBRARY_DIR");
+    fs::remove_all(tmp);
+
+    std::printf("suite library: %d checks, %d failures\n", checks, failures);
+    return failures == 0 ? 0 : 1;
+}

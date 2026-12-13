@@ -6,9 +6,9 @@
 name: consort-dpf
 on:
   push:
-    paths: [ "plugins/consort-dpf/**", "plugins/enkerli-dpf", ".github/workflows/consort-dpf.yml" ]
+    paths: [ "plugins/consort-dpf/**", "packages/library/native/**", "plugins/enkerli-dpf", ".github/workflows/consort-dpf.yml" ]
   pull_request:
-    paths: [ "plugins/consort-dpf/**", "plugins/enkerli-dpf", ".github/workflows/consort-dpf.yml" ]
+    paths: [ "plugins/consort-dpf/**", "packages/library/native/**", "plugins/enkerli-dpf", ".github/workflows/consort-dpf.yml" ]
   workflow_dispatch:
 
 jobs:
@@ -27,6 +27,8 @@ jobs:
         run: make -j4
       - name: Test
         run: make test
+      - name: Test the shared library folder rules (packages/library/native)
+        run: make -C ../../packages/library/native
       - uses: actions/upload-artifact@v4
         with:
           name: consort-linux

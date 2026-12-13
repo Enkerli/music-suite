@@ -106,7 +106,7 @@ make_clapfirst_plugins(
 
 # ── The iPad's app: holds the AUv3, and is a standalone GloriArp ─────────────
 # Consort's, with GloriArp's names. The app and its AUv3 each have a sandbox of
-# their own, so each keeps its own suite library (consort-dpf/core/SuiteLibrary.hpp finds
+# their own, so each keeps its own suite library (packages/library/native/SuiteLibrary.hpp finds
 # ~/Library/Application Support/Enkerli/Library inside it) until an App Group
 # lets them share one.
 if(CMAKE_SYSTEM_NAME STREQUAL "iOS")

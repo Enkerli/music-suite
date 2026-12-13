@@ -33,7 +33,7 @@
 #include "ClipScheduler.hpp"
 #include "ExpressionLane.hpp"
 #include "Json.hpp"
-#include "SuiteLibrary.hpp"
+#include "../../../packages/library/native/SuiteLibrary.hpp"
 
 #include <array>
 #include <cstring>

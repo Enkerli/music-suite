@@ -6,17 +6,17 @@
 # simulator, which needs no signing (clap-wrapper's embedding step wants a
 # signing identity for a device build; apple/build.sh --ios signs one on a Mac).
 # DPF is Consort's submodule, and its core headers (the clip scheduler, JSON,
-# the suite library folder) are shared, so those parts of Consort's folder are
+# the suite library folder, now in packages/library/native) are shared, so those parts of Consort's folder are
 # watched too; the glue, entry, scene delegate and DPF fixes are enkerli-dpf's
 # (plugins/enkerli-dpf).
 name: gloriarp-dpf
 on:
   push:
-    paths: [ "plugins/gloriarp-dpf/**", "plugins/consort-dpf/dpf", "plugins/enkerli-dpf", "plugins/consort-dpf/core/**",
+    paths: [ "plugins/gloriarp-dpf/**", "plugins/consort-dpf/dpf", "plugins/enkerli-dpf", "plugins/consort-dpf/core/**", "packages/library/native/**",
              "plugins/consort-dpf/plugins/Consort/ConsortPageApple.hpp", "packages/learner/**",
              ".github/workflows/gloriarp-dpf.yml" ]
   pull_request:
-    paths: [ "plugins/gloriarp-dpf/**", "plugins/consort-dpf/dpf", "plugins/enkerli-dpf", "plugins/consort-dpf/core/**",
+    paths: [ "plugins/gloriarp-dpf/**", "plugins/consort-dpf/dpf", "plugins/enkerli-dpf", "plugins/consort-dpf/core/**", "packages/library/native/**",
              "plugins/consort-dpf/plugins/Consort/ConsortPageApple.hpp", "packages/learner/**",
              ".github/workflows/gloriarp-dpf.yml" ]
   workflow_dispatch:
