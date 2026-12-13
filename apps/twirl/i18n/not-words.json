@@ -66,5 +66,20 @@
  "presets/{0}.json",
  "NFD",
  "{base} {n}",
- "Scene"
+ "Scene",
+ "I | V | vi | IV",
+ "I | vi | IV | V",
+ "ii7 | V7 | Imaj7 | %",
+ "I7 | % | % | % | IV7 | % | I7 | % | V7 | IV7 | I7 | V7",
+ "vi | V | IV | III",
+ "I | V | vi | iii | IV | I | IV | V",
+ "II",
+ "III",
+ "IV",
+ "VI",
+ "VII",
+ "min7♭5",
+ "m(maj7)",
+ "{text}/{1}",
+ "I | IV | V | I"
 ]

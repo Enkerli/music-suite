@@ -967,5 +967,6 @@
  "chord: {0} · {bar}": "accord : {0} · {bar}",
  "Walk through chords: {prog}": "Marche par accords : {prog}",
  "Walk skips what isn't a chord: {0}": "La Marche saute ce qui n’est pas un accord : {0}",
- "Walk goes through {0} bars of chords": "La Marche parcourt {0} mesures d’accords"
+ "Walk goes through {0} bars of chords": "La Marche parcourt {0} mesures d’accords",
+ "I | vi | ii7 V7 | Imaj7": "I | vi | ii7 V7 | Imaj7"
 }
