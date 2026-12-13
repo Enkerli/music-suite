@@ -94,6 +94,8 @@ const STORE = { melody: "arranger.melody-taste", arrange: "arranger.arrange-tast
 const KINDS = Object.keys(STORE);
 const SAX_COUNT = ["", "One sax", "Two saxes", "Three saxes", "Four saxes", "Five saxes"];
 const LETTER = (i) => String.fromCharCode(65 + i);
+/** A starting seed for a page visit: any whole number from 1, different from one visit to the next. */
+const freshSeed = () => 1 + Math.floor(Math.random() * 2 ** 20); // ×1000 per candidate stays inside 32 bits
 /** The stage's three kinds of pick, and the taste each teaches. */
 const STAGES = { chords: "Chords", melody: "Melody", arrangement: "Arrangement" };
 
@@ -254,8 +256,10 @@ export default function App() {
   // In a browser: a Web MIDI output the previews go to instead of the page's sound ("" = the page).
   const [midiOut, setMidiOut] = useState("");
   const [outs, setOuts] = useState([]);
-  const [progSeed, setProgSeed] = useState(1);
-  const [seed, setSeed] = useState(1);
+  // New chords and new melodies start from a fresh seed each time the page opens: starting both at 1
+  // made the first "Make chords" and "Write a melody" of every visit repeat the last visit's, note for note.
+  const [progSeed, setProgSeed] = useState(freshSeed);
+  const [seed, setSeed] = useState(freshSeed);
   const [melodyModel, setMelodyModel] = useState(() => loadModel("melody"));
   const [chordModel, setChordModel] = useState(() => loadModel("harmonize"));
   const [cLine, setCLine] = useState(null);     // { notes, source, key?, style, abc? }: the melody chords are suggested for
