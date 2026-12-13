@@ -229,11 +229,13 @@ export function keepTake({ mem, w, when, reach, describe = () => ({}), id, title
     byLane.get(key).notes.push({ b: at(x.t), len: Math.max(0.01, r3(clock.beat(x.t + lenMs) - clock.beat(x.t))), note: x.note, vel: x.vel, accent: !!x.accent });
   }
   const tracks = [...byLane.values()], lanes = [];
-  tracks.forEach((tr, i) => lanes.push({ id: `lane-${i + 1}`, kind: 'notes', name: tr.name, track: i + 1 }));
+  // Serpe's notes pick drums (its note list is General MIDI drums), whatever channel they go out on: the
+  // role tells the Take Player to show them in boxes and sound them as drums.
+  tracks.forEach((tr, i) => lanes.push({ id: `lane-${i + 1}`, kind: 'notes', role: 'drums', name: tr.name, track: i + 1 }));
   const taps = mem.taps.filter(inside);
   if (taps.length) {
     tracks.push({ name: 'Your taps', ch: TAP_CH - 1, notes: taps.map((x) => ({ b: at(x.t), len: 0.1, note: x.note ?? TAP_NOTE, vel: x.vel ?? 100 })) });
-    lanes.push({ id: 'taps', kind: 'notes', name: 'Your taps', track: tracks.length });
+    lanes.push({ id: 'taps', kind: 'notes', role: 'drums', name: 'Your taps', track: tracks.length });
   }
   if (!tracks.length) return null;
 

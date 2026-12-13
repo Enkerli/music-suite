@@ -77,6 +77,7 @@ describe("a kept Serpe take", () => {
     expect(k.take.lanes.map((l) => [l.id, l.kind, l.name])).toEqual([
       ["lane-1", "notes", "Pattern"], ["lane-2", "notes", "kick"], ["lane-3", "notes", "hat"], ["taps", "notes", "Your taps"],
       ["patterns", "markers", "Patterns"], ["patterns-played", "seed", "Patterns as played"]]);
+    expect(k.take.lanes.filter((l) => l.kind === "notes").every((l) => l.role === "drums")).toBe(true);   // the Take Player shows them as drums
     expect(k.folderName).toBe(`${takeStamp(when)} Take 3`);
     expect(k.notes).toBe(6 + 3 + 5 + 2);
   });

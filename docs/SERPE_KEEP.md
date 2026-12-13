@@ -28,6 +28,10 @@ notes, and the page doesn't see them.
 | Patterns: each pattern as it went on stage | `markers` | `take.mid` markers, `Pattern: <UPI>` (the prefix keeps `E(3,8)` from reading as an E chord) |
 | Patterns as played | `seed` | `state/patterns.json` |
 
+Every notes lane says `role: "drums"`, since Serpe's notes pick General MIDI
+drums whatever channel they go out on: the Take Player shows them in boxes
+(TUBS) and sounds them as drums.
+
 A pattern goes on stage however it got there: typed, generated, tapped in,
 a scene, a progressive step. Tempo changes are kept in `take.mid` too.
 
