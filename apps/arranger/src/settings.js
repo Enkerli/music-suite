@@ -47,7 +47,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
   language: "contemporary", // the Harmony layer's language: every chord the page makes (suggested or made up)
   section: "sax-soli",    // the Section layer: a section, or lines against the melody
   busy: false,            // lines: quarters (false), eighths (true) or "triplets"
-  pad: true,              // the chords heard under it (and sent on MIDI channel 16)
+  pad: true,              // the chords heard under it (and sent on the chord channel)
+  chordChannel: 16,       // the suite's chord channel (SUITE_MAP §4): 16, or 1 (which the first part also uses)
   tuning: "equal",        // the Feel layer's tuning (audio.js TUNINGS)
   melody: { form: "auto", density: 3.5, chromatic: 0.25, low: 62, high: 79, rhythm: "figures", recordGrid: "sixteenths" },
   // How it is played (docs/CONSORT_EXPRESSION.md): on = "Played", off = "As written".
@@ -144,6 +145,7 @@ export function sanitizeSettings(s, legacy = null) {
     section: SECTION_IDS.includes(section) ? section : d.section,
     busy: busy === "triplets" ? "triplets" : !!busy,
     pad: pad !== false,
+    chordChannel: s.chordChannel === 1 ? 1 : 16,
     tuning: TUNINGS[tuning] ? tuning : d.tuning,
     roles: sanitizeRoles(s.roles),
     mutes: sanitizeMutes(s.mutes),
@@ -318,7 +320,7 @@ export function snapTick(tick, grid, tpb) {
 
 // ── What a change of settings did, in words (the undo buttons and the status line: UX test P1.4) ──
 const SETTING_WORDS = {
-  profile: "Profile", language: "Language", section: "Section", busy: "Busier lines", pad: "Chords under it", tuning: "Tuning",
+  profile: "Profile", language: "Language", section: "Section", busy: "Busier lines", pad: "Chords under it", chordChannel: "Chord channel", tuning: "Tuning",
   "shape.tension": "Tension", "shape.space": "Rests", "shape.independence": "Move against the melody", "shape.holds": "Held notes",
   "shape.planing": "Planing", "voicing.smooth": "Smooth lines", "voicing.spelling": "Chord spelling", "perform.on": "Played",
   "perform.swing": "Swing", "perform.lilt": "Lilt",

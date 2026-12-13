@@ -93,6 +93,12 @@ describe("settings for the layers", () => {
     expect(s).toMatchObject({ section: "satb", busy: "triplets", pad: false, tuning: "adaptive", language: "functional" });
     expect(sanitizeSettings({ section: "nope", language: "loud", tuning: "x" })).toMatchObject({ section: "sax-soli", language: "contemporary", tuning: "equal" });
   });
+  it("keep the chord channel to the suite's two: 16 (the default, and for anything else) or 1", () => {
+    expect(sanitizeSettings({}).chordChannel).toBe(16);
+    expect(sanitizeSettings({ chordChannel: 1 }).chordChannel).toBe(1);
+    expect(sanitizeSettings({ chordChannel: 7 }).chordChannel).toBe(16);
+    expect(sanitizeSettings({ chordChannel: "1" }).chordChannel).toBe(16);
+  });
   it("leave the person's preferences out; an older settings object still gives them", () => {
     expect(sanitizeSettings({ versions: 5 }).versions).toBeUndefined();
     expect(sanitizePreferences({ versions: 5, degrees: false, voiceLeading: true })).toEqual({ versions: 5, degrees: false, voiceLeading: true });

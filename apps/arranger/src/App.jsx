@@ -68,7 +68,8 @@ import { headlineOf, metersOf, measuresOf, compareWords, roleLines, batchHeadlin
 // can be recorded from the plugin's MIDI input; and the whole session is kept in the DAW's project.
 const bridge = createBridge();
 const inPlugin = bridge.inPlugin; // JUCE or DPF shell: the page needn't know which
-const PAD_CHANNEL = 15; // 0-based: the chords under it go out on MIDI channel 16
+/** The chords under it go out on the suite's chord channel (SUITE_MAP §4): 16 by default, or 1. 0-based. */
+const padChannelOf = (settings) => (settings?.chordChannel === 1 ? 0 : 15);
 let pendingOpen = null; // the handler waiting for a native file dialog's answer
 /** Everything Open… takes: a lead sheet (MusicXML), ABC tunes, a line (MIDI, or a SynthV take). */
 const OPEN_ACCEPT = [MUSICXML_ACCEPT, ABC_ACCEPT, ".mid,.midi,.svp,audio/midi"].join(",");
@@ -372,7 +373,7 @@ export default function App() {
   }
 
   // The layers' settings, read where the page used to keep them apart.
-  const sectionId = settings.section, busy = settings.busy, withPad = settings.pad, tuning = settings.tuning, language = settings.language;
+  const sectionId = settings.section, busy = settings.busy, withPad = settings.pad, padChannel = padChannelOf(settings), tuning = settings.tuning, language = settings.language;
 
   const framesOf = (text, sh = sheet, t = tonic, m = mode) => framesFor(text, { sheet: sh, ticksPerBeat: TPB, tonic: ASCII_TONIC(t), mode: m });
   // The chord colours (colours.ts) apply on top of the bars as typed, fitting the chosen melody where there is one.
@@ -423,7 +424,7 @@ export default function App() {
   const frameAt = (tick) => Math.max(0, frames.findIndex((f) => tick >= f.start && tick < f.end));
   const arrangement = aPick !== null ? shown[aPick]?.result : null;
 
-  const pad = (fr = frames) => (withPad ? padNotes(fr).map((n) => ({ ...n, channel: PAD_CHANNEL })) : []);
+  const pad = (fr = frames) => (withPad ? padNotes(fr).map((n) => ({ ...n, channel: padChannel })) : []);
 
   /** Notes as they are heard (docs/CONSORT_EXPRESSION.md): a part per channel, played by the engine's perform. */
   function playedOf(notes, toMidi = inPlugin) {
@@ -1052,7 +1053,7 @@ export default function App() {
   const keyLabel = (t = tonic, m = modal ?? mode) => `${ASCII_TONIC(t)} ${m}`;
   const textureFile = sectionId === "sax-soli" ? SAX_COUNT[section.length] : texture.file;
   const markersOf = (fr) => fr.map((f) => ({ tick: f.start, text: f.chord.symbol }));
-  const chordTrack = (fr, channel = PAD_CHANNEL) => ({
+  const chordTrack = (fr, channel = padChannelOf(settings)) => ({
     name: "Chords", notes: padNotes(fr).map((n) => ({ pitch: n.pitch, startTick: n.startTick, durationTicks: n.durationTicks, velocity: 64, channel })),
   });
   const smf = (tracks, fr) => createMultiTrackSMF(tracks, { bpm, ticksPerBeat: TPB, markers: markersOf(fr), timeSignature: sheet?.time ?? { beats: 4, beatType: 4 } });
@@ -1323,7 +1324,7 @@ export default function App() {
     if (!inPlugin || !hydrated || playing || recording || auditionOn) return;
     if (chosen?.length) sendClip(chosen, true);
     else bridge.send("enkerliClearClip", {});
-  }, [hydrated, playing, recording, auditionOn, melody, arrangement, withPad, frames, sheet, performKey, mutesKey, bpm, tuning]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [hydrated, playing, recording, auditionOn, melody, arrangement, withPad, padChannel, frames, sheet, performKey, mutesKey, bpm, tuning]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A change to how it's played, or to the versions themselves (a remake), is heard at once.
   useEffect(() => {
@@ -1336,7 +1337,7 @@ export default function App() {
       if (inPlugin) { nowPlaying.current = { ...c, notes }; sendClip(notes, false, c.fr); } else start(c.id, notes, c.fr, playhead.get().tick ?? undefined);
     }, inPlugin ? 100 : 300);
     return () => clearTimeout(t);
-  }, [performKey, mutesKey, shown, tuning, withPad]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [performKey, mutesKey, shown, tuning, withPad, padChannel]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Settings and preferences stay on this device; the plugin hears the waiting choice.
   useEffect(() => { try { localStorage.setItem(SETTINGS, JSON.stringify(settings)); } catch { /* blocked */ } }, [settings]);
