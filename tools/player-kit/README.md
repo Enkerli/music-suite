@@ -56,6 +56,12 @@ Rows cover every part, so hiding a part dims its rows rather than moving the oth
 the box length; a page can set `view: "tubs"` and `tubsStep` ("8", "16", "16t" or "32"), and
 `api.setView("tubs", "8")` does the same from code. The video export still draws the lanes.
 
+## Trying pages on your own computer
+
+Serve the repository with `python3 tools/serve.py` from its top folder, then open a page under
+http://localhost:8000/docs/excerpts/. Unlike `python3 -m http.server`, it turns caching off, so after a
+`git pull` a reload always runs the new player.js instead of the one the browser kept.
+
 ## Spectrogram view
 
 **Spectrogram** shows the take's recorded sound as frequencies over time, louder darker, from 40 Hz to 16 kHz
