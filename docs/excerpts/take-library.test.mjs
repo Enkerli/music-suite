@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { folderNameOf, takeEntry, takesFrom, searchTakes, describeTake, takeFiles, smfBytes, pieceName, flowMarks } from "./take-library.mjs";
+import { folderNameOf, takeEntry, takesFrom, searchTakes, describeTake, takeFiles, smfBytes, pieceName, flowMarks, addonSounds } from "./take-library.mjs";
 
 // The item Vane's Keep writes (Vane, Source/Takes/SuiteLibrary.h), as it came out of the plugin's code.
 const vane = (over = {}) => JSON.stringify({
@@ -67,8 +67,8 @@ describe("the Take Player reads the suite library", () => {
       ["2026-12-12 14-08-20 Frankensax Ténor", ["take.json", "take.mid", "take.wav", "take.vanepreset"]],
       ["2026-12-01 09-00-00 Dio", ["take.json", "take.mid"]],
     ]);
-    expect(takeFiles(t, folders)).toEqual({ midi: "take.mid", audio: "take.wav" });
-    expect(takeFiles({ ...t, folderName: "2026-12-01 09-00-00 Dio" }, folders)).toEqual({ midi: "take.mid", audio: null });
+    expect(takeFiles(t, folders)).toEqual({ midi: "take.mid", audio: "take.wav", addons: [] });
+    expect(takeFiles({ ...t, folderName: "2026-12-01 09-00-00 Dio" }, folders)).toEqual({ midi: "take.mid", audio: null, addons: [] });
     expect(takeFiles({ ...t, folderName: "elsewhere" }, folders)).toBeNull();
   });
 
@@ -110,10 +110,10 @@ describe("the Take Player reads the suite library", () => {
       { id: "in", kind: "audio", file: "input.wav", role: "input" }, { id: "out", kind: "audio", file: "out.wav", role: "main" },
       { id: "screen", kind: "video", file: "screen.mp4" }, { id: "n", kind: "notes", track: 1 }] };
     const folders = new Map([["2026-12-13 18-30-00 Two rings", ["take.json", "take.mid", "input.wav", "out.wav", "screen.mp4"]]]);
-    expect(takeFiles(t, folders)).toEqual({ midi: "take.mid", audio: "out.wav", screen: "screen.mp4", gesture: null });
+    expect(takeFiles(t, folders)).toEqual({ midi: "take.mid", audio: "out.wav", screen: "screen.mp4", gesture: null, addons: [] });
     // a take of sound alone: found, with no MIDI; files the manifest names but the folder lacks are left out
     folders.set("2026-12-13 18-30-00 Two rings", ["take.json", "input.wav"]);
-    expect(takeFiles(t, folders)).toEqual({ midi: null, audio: null, screen: null, gesture: null });
+    expect(takeFiles(t, folders)).toEqual({ midi: null, audio: null, screen: null, gesture: null, addons: [] });
     expect(takeFiles({ ...t, folderName: "elsewhere" }, folders)).toBeNull();
   });
 });
@@ -164,6 +164,55 @@ describe("a take's gesture lane (Twirl's flow.json)", () => {
     const sample = readFileSync(fileURLToPath(new URL("./samples/Library/items/twirl-two-rings.json", import.meta.url)), "utf8");
     const t = { ...takeEntry("t.json", sample), lanes: [{ id: "flow", kind: "gesture", file: "flow.json" }, { id: "p", kind: "notes", track: 1 }] };
     const folders = new Map([["2026-12-13 18-30-00 Two rings", ["take.json", "take.mid", "flow.json"]]]);
-    expect(takeFiles(t, folders)).toEqual({ midi: "take.mid", audio: null, screen: null, gesture: "flow.json" });
+    expect(takeFiles(t, folders)).toEqual({ midi: "take.mid", audio: null, screen: null, gesture: "flow.json", addons: [] });
+  });
+});
+
+describe("sounds another piece added to a take (lanes/<piece>.json)", () => {
+  const cushion = {
+    format: "mtilt-take-lanes", formatVersion: 1, piece: "cushion", call: "4f0c",
+    lanes: [
+      { id: "cushion-dry", kind: "audio", name: "Cushion input (dry)", file: "cushion-dry.wav", role: "input", start: 0, seconds: 8 },
+      { id: "cushion-wet", kind: "audio", name: "Cushion (wet)", file: "cushion-wet.wav", role: "wet", start: 0.25, seconds: 8 },
+    ],
+  };
+  const names = ["take.json", "take.mid", "take.wav", "lanes/cushion.json", "cushion-wet.wav", "cushion-dry.wav"];
+
+  it("finds the lanes files in a take's folder, for Vane's takes and the suite's", () => {
+    const vane = { source: "vane", folderName: "A" }, mtilt = { source: "mtilt", folderName: "A", lanes: [], midiFile: "take.mid" };
+    const folders = new Map([["A", [...names, "lanes/notes.txt", "lanes/cushion-2.json"]]]);
+    expect(takeFiles(vane, folders).addons).toEqual(["lanes/cushion-2.json", "lanes/cushion.json"]);
+    expect(takeFiles(mtilt, folders).addons).toEqual(["lanes/cushion-2.json", "lanes/cushion.json"]);
+  });
+
+  it("reads Cushion's wet and dry sound, wet first, with where each begins", () => {
+    expect(addonSounds(JSON.stringify(cushion), names)).toEqual([
+      { name: "Cushion (wet)", file: "cushion-wet.wav", role: "wet", start: 0.25, piece: "cushion" },
+      { name: "Cushion input (dry)", file: "cushion-dry.wav", role: "input", start: 0, piece: "cushion" },
+    ]);
+  });
+
+  it("leaves out a sound whose file isn't there, or that points out of the take's folder", () => {
+    const odd = { ...cushion, lanes: [...cushion.lanes, { id: "x", kind: "audio", file: "../elsewhere.wav", role: "wet" }, { id: "y", kind: "audio", file: "sub/a.wav" }] };
+    expect(addonSounds(JSON.stringify(odd), ["cushion-dry.wav", "../elsewhere.wav", "sub/a.wav"]).map((x) => x.file)).toEqual(["cushion-dry.wav"]);
+  });
+
+  it("names a sound that has no name by its piece and role", () => {
+    const bare = { ...cushion, lanes: [{ id: "w", kind: "audio", file: "cushion-wet.wav", role: "wet" }] };
+    expect(addonSounds(JSON.stringify(bare), names)[0].name).toBe("Cushion (wet)");
+  });
+
+  it("reads nothing from what isn't a lanes file", () => {
+    for (const t of ["", "{", "null", JSON.stringify({ format: "mtilt-take", lanes: cushion.lanes })]) expect(addonSounds(t, names)).toEqual([]);
+  });
+});
+
+describe("the sample take's made-up Cushion answer", () => {
+  it("reads as Cushion's wet and dry sound", () => {
+    const dir = new URL("./samples/Takes/Twirl/2026-12-13 18-30-00 Two rings/", import.meta.url);
+    const text = readFileSync(fileURLToPath(new URL("lanes/cushion.json", dir)), "utf8");
+    const sounds = addonSounds(text, ["take.json", "take.mid", "cushion-wet.wav", "cushion-dry.wav"]);
+    expect(sounds.map((x) => [x.name, x.role])).toEqual([["Cushion (wet)", "wet"], ["Cushion input (dry)", "input"]]);
+    for (const x of sounds) expect(readFileSync(fileURLToPath(new URL(x.file, dir))).subarray(0, 4).toString()).toBe("RIFF");
   });
 });

@@ -30,7 +30,7 @@ export function folderNameOf(path) {
 /** The pieces by their library app id, as their names are written. */
 const PIECES = {
   twirl: "Twirl", drawnqurve: "DrawnQurve", "rnd-companion": "RND Companion", vane: "Vane", gloriarp: "GloriArp",
-  consort: "Consort", serpe: "Serpe", proggenie: "ProgGenie", midicurator: "MIDIcurator", pitchfold: "PitchFold",
+  consort: "Consort", cushion: "Cushion", serpe: "Serpe", proggenie: "ProgGenie", midicurator: "MIDIcurator", pitchfold: "PitchFold",
 };
 export const pieceName = (id) => PIECES[id] || str(id);
 
@@ -141,15 +141,33 @@ export function takeFiles(take, folders) {
   const names = folders.get(take.folderName);
   if (!names) return null;
   const has = (n) => !!n && names.includes(n);
+  const addons = names.filter((n) => /^lanes\/[^/]+\.json$/.test(n)).sort();   // other pieces' lanes (LIBRARY_SPEC §8.1)
   if (take.source === "mtilt") {
     const audio = take.lanes.filter((l) => l.kind === "audio" && has(l.file));
     const main = audio.find((l) => l.role === "main") || audio.find((l) => l.role !== "input");
     const video = take.lanes.find((l) => l.kind === "video" && has(l.file));
     const gesture = take.lanes.find((l) => l.kind === "gesture" && has(l.file));
-    return { midi: has(take.midiFile) ? take.midiFile : null, audio: main ? main.file : null, screen: video ? video.file : null, gesture: gesture ? gesture.file : null };
+    return { midi: has(take.midiFile) ? take.midiFile : null, audio: main ? main.file : null, screen: video ? video.file : null, gesture: gesture ? gesture.file : null, addons };
   }
   if (!has("take.mid")) return null;
-  return { midi: "take.mid", audio: has("take.wav") ? "take.wav" : null };
+  return { midi: "take.mid", audio: has("take.wav") ? "take.wav" : null, addons };
+}
+
+/**
+ * The sounds another piece added to a take (LIBRARY_SPEC §8.1): Cushion's wet sound and the dry sound it
+ * heard, from its lanes/cushion.json. `text` is that file's text, `names` the take folder's file names (a
+ * sound whose file isn't there is left out). Returns [{ name, file, role, start, piece }], wet sounds first,
+ * or [] when the file isn't one of these. `start` is where the sound begins in the take, in seconds.
+ */
+export function addonSounds(text, names) {
+  let o;
+  try { o = JSON.parse(text); } catch { return []; }
+  if (!o || typeof o !== "object" || o.format !== "mtilt-take-lanes" || !Array.isArray(o.lanes)) return [];
+  const piece = str(o.piece), rank = (r) => (r === "wet" ? 0 : r === "input" ? 2 : 1);
+  return o.lanes
+    .filter((l) => l && typeof l === "object" && l.kind === "audio" && str(l.file) && !/[\\/]|^\.\.?$/.test(l.file) && names.includes(l.file))
+    .map((l) => ({ name: str(l.name) || `${pieceName(piece) || "Another piece"} (${str(l.role) || "sound"})`, file: l.file, role: str(l.role), start: Math.max(0, num(l.start)), piece }))
+    .sort((a, b) => rank(a.role) - rank(b.role));
 }
 
 /** A GloriArp take's MIDI file, as bytes, from its base64 text. */

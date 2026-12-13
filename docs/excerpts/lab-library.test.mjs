@@ -95,6 +95,30 @@ describe("the Take Player's library section", () => {
     expect(rows()[0].getAttribute("aria-current")).toBe("true");
   });
 
+  it("brings the sounds Cushion added to a Vane take, from the take's lanes folder", async () => {
+    const lanes = JSON.stringify({ format: "mtilt-take-lanes", formatVersion: 1, piece: "cushion", lanes: [
+      { id: "cushion-wet", kind: "audio", name: "Cushion (wet)", file: "cushion-wet.wav", role: "wet", start: 0, seconds: 12 },
+      { id: "cushion-dry", kind: "audio", name: "Cushion input (dry)", file: "cushion-dry.wav", role: "input", start: 0, seconds: 12 } ] });
+    rows()[0].click();
+    await settle();
+    const before = mount.mock.calls.length;
+    pick($("takes-input"), [
+      file("Takes/2026-12-12 14-08-20 Frankensax/take.json", "{}"),
+      file("Takes/2026-12-12 14-08-20 Frankensax/take.mid", "MThd", "audio/midi"),
+      file("Takes/2026-12-12 14-08-20 Frankensax/take.wav", "RIFF", "audio/wav"),
+      file("Takes/2026-12-12 14-08-20 Frankensax/cushion-wet.wav", "RIFF", "audio/wav"),
+      file("Takes/2026-12-12 14-08-20 Frankensax/cushion-dry.wav", "RIFF", "audio/wav"),
+      file("Takes/2026-12-12 14-08-20 Frankensax/lanes/cushion.json", lanes, "application/json"),
+    ]);
+    await settle();
+    expect(mount.mock.calls.length).toBe(before + 1);
+    const data = mount.mock.calls.at(-1)[1];
+    expect(data.audio).toMatch(/^blob:/);
+    expect(data.sounds.map((x) => [x.name, x.role, x.audioType])).toEqual([["Cushion (wet)", "wet", "audio/wav"], ["Cushion input (dry)", "input", "audio/wav"]]);
+    expect(data.sounds.every((x) => /^blob:/.test(x.audio))).toBe(true);
+    expect($("lib-status").textContent).toContain("with Cushion (wet) and Cushion input (dry)");
+  });
+
   it("plays an mtilt-take from MTILT/Takes, with its piece's name, after asking for that folder", async () => {
     const soundOnly = item({ id: "r1234567", format: "mtilt-take", app: "rnd-companion", title: "RND Companion, Pad", savedAt: "2026-12-10T10:00:00Z",
       payload: { folder: "/Users/someone/Music/MTILT/Takes/RND Companion/2026-12-10 05-00-00 Pad",
