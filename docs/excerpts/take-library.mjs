@@ -99,13 +99,13 @@ export function takesFrom(files) {
 
 const fold = (s) => str(s).toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/♭/g, "b").replace(/♯/g, "#");
 
-/** The takes whose title, Sound, chords or date hold every word of the query. */
-export function searchTakes(takes, query) {
+/** The takes whose title, Sound, chords, date or tags hold every word of the query. `tagsOf(t)` gives a take's tags. */
+export function searchTakes(takes, query, tagsOf = () => []) {
   const words = fold(query).split(/\s+/).filter(Boolean);
   if (!words.length) return takes;
   return takes.filter((t) => {
     const from = t.source === "mtilt" ? [pieceName(t.piece), ...t.lanes.flatMap((l) => [l.kind, l.name])] : [t.source === "gloriarp" ? "gloriarp" : "vane"];
-    const hay = fold([t.title, t.sound, t.chords, t.savedAt.slice(0, 10), ...from].join(" "));
+    const hay = fold([t.title, t.sound, t.chords, t.savedAt.slice(0, 10), ...from, ...tagsOf(t)].join(" "));
     return words.every((w) => hay.includes(w));
   });
 }
@@ -244,3 +244,84 @@ const SETTING_NAMES = {
   walkChords: "the walk's chords", groups: "the groups", ground: "the ground", groundKind: "the ground", groundSeed: "the ground",
   groundPaint: "the ground's paint",
 };
+
+// ── Rating and tagging takes (LIBRARY_SPEC §8.2) ──
+// What the musicker says of a take: a rating (0 for none, else 1 to 5) and tags in their own words. It is
+// kept in the browser, and with the take, as curation.json in its folder, when the page may write there.
+
+/** A take's key for its rating and tags: its library item's id, else its item file's name. */
+export const takeKey = (t) => (t && (t.id || t.file)) || "";
+
+/** Tags as the musicker typed them, tidied: trimmed, spaces folded, no "#", none twice (whatever the case), 40 characters at most. */
+export function tidyTags(list) {
+  const out = [], seen = new Set();
+  for (const raw of Array.isArray(list) ? list : []) {
+    const t = str(raw).replace(/\s+/g, " ").trim().replace(/^#+\s*/, "").slice(0, 40).trim();
+    const k = fold(t);
+    if (t && !seen.has(k)) { seen.add(k); out.push(t); }
+  }
+  return out;
+}
+
+/** Several tags from one line of typing, split at commas. */
+export const splitTags = (line) => tidyTags(str(line).split(","));
+
+/** A rating and tags, tidied; `updatedAt` (ISO time) says which of two copies is newer. */
+export function curation(o) {
+  const x = o && typeof o === "object" ? o : {};
+  const r = Math.round(num(x.rating));
+  return { rating: r >= 1 && r <= 5 ? r : 0, tags: tidyTags(x.tags), updatedAt: str(x.updatedAt) };
+}
+
+/** The newer of two copies of a take's rating and tags (the browser's and the take folder's). */
+export function newerCuration(a, b) {
+  if (!a) return b ? curation(b) : null;
+  if (!b) return curation(a);
+  return curation(str(b.updatedAt) > str(a.updatedAt) ? b : a);
+}
+
+/** A take folder's curation.json, read; null when it isn't one. */
+export function readCuration(text) {
+  let o;
+  try { o = JSON.parse(text); } catch { return null; }
+  return o && typeof o === "object" && o.format === "mtilt-take-curation" ? curation(o) : null;
+}
+
+/** The text of a take folder's curation.json. */
+export function curationText(c) {
+  const x = curation(c);
+  return JSON.stringify({ format: "mtilt-take-curation", formatVersion: 1, rating: x.rating, tags: x.tags, updatedAt: x.updatedAt }, null, 2) + "\n";
+}
+
+/** Whether a rating and tags say anything (no rating and no tags: nothing to keep). */
+export const isCurated = (c) => !!c && (c.rating > 0 || c.tags.length > 0);
+
+/**
+ * The takes rated at least `minRating` and tagged with every tag in `tags` (whatever the case), and the
+ * best rated first when `sort` is "rating" (newest first among equals, as they came). `of(t)` gives a
+ * take's rating and tags.
+ */
+export function filterTakes(takes, { minRating = 0, tags = [], sort = "newest" } = {}, of = () => null) {
+  const want = tags.map(fold);
+  const out = takes.filter((t) => {
+    const c = of(t) || { rating: 0, tags: [] };
+    if (c.rating < minRating) return false;
+    const has = new Set(c.tags.map(fold));
+    return want.every((w) => has.has(w));
+  });
+  if (sort === "rating") return out.map((t, i) => ({ t, i, r: (of(t) || {}).rating || 0 })).sort((a, b) => b.r - a.r || a.i - b.i).map((x) => x.t);
+  return out;
+}
+
+/** Every tag on these takes with how many takes have it, most used first, then by name. */
+export function tagCounts(takes, of = () => null) {
+  const n = new Map();
+  for (const t of takes) for (const tag of (of(t) || { tags: [] }).tags) {
+    const k = fold(tag), e = n.get(k);
+    if (e) e.count++; else n.set(k, { tag, count: 1 });
+  }
+  return [...n.values()].sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
+}
+
+/** A rating as stars, for a take's row: "★★★☆☆", or "" for none. */
+export const stars = (r) => (r > 0 ? "★".repeat(r) + "☆".repeat(5 - r) : "");

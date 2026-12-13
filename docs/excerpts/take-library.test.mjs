@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { folderNameOf, takeEntry, takesFrom, searchTakes, describeTake, takeFiles, smfBytes, pieceName, flowMarks, addonSounds } from "./take-library.mjs";
+import { folderNameOf, takeEntry, takesFrom, searchTakes, describeTake, takeFiles, smfBytes, pieceName, flowMarks, addonSounds,
+  takeKey, tidyTags, splitTags, curation, newerCuration, readCuration, curationText, isCurated, filterTakes, tagCounts, stars } from "./take-library.mjs";
 
 // The item Vane's Keep writes (Vane, Source/Takes/SuiteLibrary.h), as it came out of the plugin's code.
 const vane = (over = {}) => JSON.stringify({
@@ -214,5 +215,67 @@ describe("the sample take's made-up Cushion answer", () => {
     const sounds = addonSounds(text, ["take.json", "take.mid", "cushion-wet.wav", "cushion-dry.wav"]);
     expect(sounds.map((x) => [x.name, x.role])).toEqual([["Cushion (wet)", "wet"], ["Cushion input (dry)", "input"]]);
     for (const x of sounds) expect(readFileSync(fileURLToPath(new URL(x.file, dir))).subarray(0, 4).toString()).toBe("RIFF");
+  });
+});
+
+describe("rating and tagging takes", () => {
+  const take = (id, savedAt) => ({ id, file: `${id}.json`, title: id, savedAt, source: "vane", sound: "", chords: "" });
+  const a = take("a", "2026-12-13T10:00:00Z"), b = take("b", "2026-12-12T10:00:00Z"), c = take("c", "2026-12-11T10:00:00Z");
+  const cur = { a: curation({ rating: 3, tags: ["warm", "bridge"] }), b: curation({ rating: 5, tags: ["Warm"] }), c: curation({}) };
+  const of = (t) => cur[t.id];
+
+  it("keys a take by its item's id, else its file", () => {
+    expect(takeKey(a)).toBe("a");
+    expect(takeKey({ file: "x.json" })).toBe("x.json");
+  });
+
+  it("tidies tags: trimmed, no #, spaces folded, none twice whatever the case", () => {
+    expect(tidyTags(["  warm ", "#Warm", "bridge   idea", "", 3, "x".repeat(50)])).toEqual(["warm", "bridge idea", "x".repeat(40)]);
+    expect(splitTags("warm, bridge idea ,, #solo")).toEqual(["warm", "bridge idea", "solo"]);
+  });
+
+  it("keeps a rating from 1 to 5, else none", () => {
+    expect([0, 1, 4.6, 5, 6, -2, "3", null].map((r) => curation({ rating: r }).rating)).toEqual([0, 1, 5, 5, 0, 0, 0, 0]);
+  });
+
+  it("takes the newer of the browser's copy and the folder's", () => {
+    const old = { rating: 2, tags: [], updatedAt: "2026-12-13T10:00:00Z" }, now = { rating: 4, tags: ["x"], updatedAt: "2026-12-13T11:00:00Z" };
+    expect(newerCuration(old, now).rating).toBe(4);
+    expect(newerCuration(now, old).rating).toBe(4);
+    expect(newerCuration(null, old).rating).toBe(2);
+    expect(newerCuration(null, null)).toBeNull();
+  });
+
+  it("writes and reads a take folder's curation.json", () => {
+    const text = curationText({ rating: 4, tags: ["warm", "warm"], updatedAt: "2026-12-13T11:00:00Z" });
+    expect(JSON.parse(text)).toEqual({ format: "mtilt-take-curation", formatVersion: 1, rating: 4, tags: ["warm"], updatedAt: "2026-12-13T11:00:00Z" });
+    expect(readCuration(text)).toEqual({ rating: 4, tags: ["warm"], updatedAt: "2026-12-13T11:00:00Z" });
+    for (const t of ["", "{", JSON.stringify({ rating: 4 })]) expect(readCuration(t)).toBeNull();
+    expect(isCurated(curation({}))).toBe(false);
+    expect(isCurated(curation({ tags: ["x"] }))).toBe(true);
+  });
+
+  it("filters by rating and by every tag chosen, whatever the case", () => {
+    expect(filterTakes([a, b, c], { minRating: 4 }, of)).toEqual([b]);
+    expect(filterTakes([a, b, c], { tags: ["WARM"] }, of)).toEqual([a, b]);
+    expect(filterTakes([a, b, c], { tags: ["warm", "bridge"] }, of)).toEqual([a]);
+    expect(filterTakes([a, b, c], {}, of)).toEqual([a, b, c]);
+  });
+
+  it("puts the best rated first on request, newest first among equals", () => {
+    expect(filterTakes([a, b, c], { sort: "rating" }, of)).toEqual([b, a, c]);
+  });
+
+  it("counts the tags, most used first", () => {
+    expect(tagCounts([a, b, c], of)).toEqual([{ tag: "warm", count: 2 }, { tag: "bridge", count: 1 }]);
+  });
+
+  it("finds takes by their tags too", () => {
+    expect(searchTakes([a, b, c], "bridge", (t) => of(t).tags)).toEqual([a]);
+  });
+
+  it("shows a rating as stars", () => {
+    expect(stars(3)).toBe("★★★☆☆");
+    expect(stars(0)).toBe("");
   });
 });
