@@ -2354,21 +2354,45 @@ function harmonyAt(b) {
   }
   return { shift: state.walk ? walkShift(walkStep(b)) : 0, resolve: false, phase: -1 };
 }
-/** The chord Walk (or Arc) is on at beat b: the home chord's three tones moved by
- *  the shift (the tones fits lands on, the Drone's notes), named when they're
- *  12-note pitches ("Am/C": A minor over C), by scale step otherwise. */
-const CHORD_SHAPES = [["", [0, 4, 7]], ["m", [0, 3, 7]], ["dim", [0, 3, 6]], ["aug", [0, 4, 8]], ["sus4", [0, 5, 7]], ["sus2", [0, 2, 7]], ["5", [0, 7]], ["(no 5)", [0, 4]], ["m(no 5)", [0, 3]]];
-function chordLabel(b) {
-  const h = harmonyAt(b), n = stepCount(), tones = [0, 2, 4].filter((k) => k < n).map((k) => h.shift + k);
-  const midis = tones.map((d) => midiForDegree(d)), step = `step ${mod(h.shift, n) + 1} of ${n}`;
-  if (midis.some((m) => Math.abs(m - Math.round(m)) > 0.2)) return `chord on ${step}`;
-  const pcs = [...new Set(midis.map((m) => mod(Math.round(m), 12)))], bass = mod(Math.round(midis[0]), 12);
+/* Chord names as the suite stores them (packages/theory, canonicalChordSymbol:
+ * the library's chords facet, MIDIcurator, Consort): C, Am, Bdim, C+, Csus4,
+ * C5, G7, Cmaj7, Dm7, Bm7♭5, Bdim7, CmM7, C6, Cadd9, C9…, accidentals in
+ * Unicode, a slash for another bass ("Am/C": A minor over C). Twirl imports
+ * nothing, so the shapes are copied here, from C; a test holds each to the
+ * suite's own spelling and notes. The two without a fifth are Twirl's own
+ * (scale-step triads on a five-note grid). Names show in the readout, with
+ * the page's note names (Do, Ré… in French). */
+const CHORD_SHAPES = [
+  ["", [0, 4, 7]], ["m", [0, 3, 7]], ["dim", [0, 3, 6]], ["+", [0, 4, 8]], ["sus4", [0, 5, 7]], ["sus2", [0, 2, 7]], ["5", [0, 7]],
+  ["7", [0, 4, 7, 10]], ["maj7", [0, 4, 7, 11]], ["m7", [0, 3, 7, 10]], ["m7♭5", [0, 3, 6, 10]], ["dim7", [0, 3, 6, 9]], ["mM7", [0, 3, 7, 11]],
+  ["6", [0, 4, 7, 9]], ["m6", [0, 3, 7, 9]], ["7sus4", [0, 5, 7, 10]], ["7♯5", [0, 4, 8, 10]], ["7♭5", [0, 4, 6, 10]], ["7no5", [0, 4, 10]],
+  ["add9", [0, 2, 4, 7]], ["madd9", [0, 2, 3, 7]], ["9", [0, 2, 4, 7, 10]], ["maj9", [0, 2, 4, 7, 11]], ["m9", [0, 2, 3, 7, 10]], ["69", [0, 2, 4, 7, 9]],
+  ["(no 5)", [0, 4]], ["m(no 5)", [0, 3]],
+];
+/** Pitch classes (and the lowest one) → { root, suffix }, the bass tried first as root; null if no shape fits. */
+function chordRoot(pcs, bass) {
   for (const r of [bass, ...pcs.filter((p) => p !== bass)]) {
     const iv = pcs.map((p) => mod(p - r, 12)).sort((a, b) => a - b).join(",");
     const hit = CHORD_SHAPES.find(([, sh]) => sh.join(",") === iv);
-    if (hit) return `chord: ${rootName(r)}${hit[0]}${r !== bass ? "/" + rootName(bass) : ""} · ${step}`;
+    if (hit) return { root: r, suffix: hit[0] };
   }
-  return `chord: ${pcs.map((p) => rootName(p)).join("–")} · ${step}`;
+  return null;
+}
+/** "Dm7", "Am/C", or the notes ("C–D♭–F♯") when no shape fits. */
+function chordName(pcs, bass) {
+  const c = chordRoot(pcs, bass);
+  return c ? rootName(c.root) + c.suffix + (c.root !== bass ? "/" + rootName(bass) : "") : pcs.map((p) => rootName(p)).join("–");
+}
+/** The chord Twirl is on at beat b, for the readout: Walk's (or Arc's) — the home chord's
+ *  three tones moved by the shift (the tones fits lands on, the Drone's notes), named when
+ *  they're 12-note pitches, by scale step otherwise. */
+function chordLabel(b) {
+  const h = harmonyAt(b), n = stepCount();
+  const tones = [0, 2, 4].filter((k) => k < n).map((k) => h.shift + k);
+  const midis = tones.map((d) => midiForDegree(d)), step = `step ${mod(h.shift, n) + 1} of ${n}`;
+  if (midis.some((m) => Math.abs(m - Math.round(m)) > 0.2)) return `chord on ${step}`;
+  const pcs = [...new Set(midis.map((m) => mod(Math.round(m), 12)))], bass = mod(Math.round(midis[0]), 12);
+  return `chord: ${chordName(pcs, bass)} · ${step}`;
 }
 function resolveStep(d) {
   const n = stepCount(), r = mod(d, n), home = [0, 2, 4, n].filter((c) => c <= n);

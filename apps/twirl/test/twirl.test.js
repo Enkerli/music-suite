@@ -227,6 +227,22 @@ describe.skipIf(!browser)("Twirl · the suite's shared contracts", () => {
     }));
     for (const [id, ok] of [...r.grids, ...r.tunings]) expect(ok, id).toBe(true);
   });
+
+  it("names chords as the suite stores them (packages/theory: canonicalChordSymbol), with the suite's notes", async () => {
+    const { canonicalChordSymbol, parseChordSymbol } = await import("../../../packages/theory/src/chordSymbol.ts");
+    const { getAllQualities } = await import("../../../packages/theory/src/chords.ts");
+    const byKey = new Map(getAllQualities().map((q) => [q.key, q]));
+    const shapes = await page.evaluate(() => CHORD_SHAPES);
+    expect(shapes.length).toBeGreaterThan(20);
+    for (const [suffix, pcs] of shapes) {
+      if (suffix.includes("no 5")) continue;                          // Twirl's own: scale-step triads with no fifth
+      expect(canonicalChordSymbol("C" + suffix), suffix).toBe("C" + suffix);
+      const q = byKey.get(parseChordSymbol("C" + suffix)?.qualityKey);
+      expect([...(q?.pcs || [])].sort((a, b) => a - b), suffix).toEqual(pcs);
+    }
+    expect(await page.evaluate(() => [chordName([2, 5, 9, 0], 2), chordName([11, 2, 5, 9], 11), chordName([9, 0, 4], 0), chordName([10, 2, 5], 10)]))
+      .toEqual(["Dm7", "Bm7♭5", "Am/C", "B♭"]);
+  });
 });
 
 /* Two still lines crossing at the middle of the sheet, drawn to take the same
