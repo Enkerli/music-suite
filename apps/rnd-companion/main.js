@@ -292,7 +292,7 @@ function mount(host, bridge) {
       libraryPanel),
     logView);
 
-  // ── The shared cluster: theme · MIDI · density · Library · build ─────────
+  // ── The shared cluster: Display and play · MIDI · Library · build ─────────
   let cluster = null;
   const renderCluster = () => {
     cluster?.destroy();

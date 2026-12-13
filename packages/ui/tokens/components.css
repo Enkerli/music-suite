@@ -697,8 +697,8 @@ select.es-control option { background: var(--es-bg-raised); color: var(--es-fg);
    One frame for all ten apps: a chrome bar with named slots — brand
    (left) · optional transport (center, host-owned in plugins) · the
    global-controls cluster (right). The cluster order is fixed
-   everywhere: theme · MIDI · density · Library. Stable identities:
-   #theme-toggle #midi-chip #density-toggle #library-toggle. The
+   everywhere: Display and play · MIDI · Library. Stable identities:
+   #display-toggle #midi-chip #library-toggle. The
    Library slot opens the LibraryBrowser below (Design pass · Q2) — the
    two design efforts converged on that one surface; this block is only
    the surrounding chrome (bar, cluster, popover), not a competing

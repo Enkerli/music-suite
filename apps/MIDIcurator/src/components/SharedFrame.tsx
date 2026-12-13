@@ -1,6 +1,6 @@
 /**
  * The shared frame's chrome as a React island — the framework-agnostic
- * @enkerli/ui global cluster (theme · MIDI · density). Same slots, ids
+ * @enkerli/ui global cluster (Display and play · MIDI). Same slots, ids
  * and behaviour as every suite app. The Library slot lives with
  * @enkerli/ui/library-browser now (Design pass · Q2) — MIDIcurator's
  * ClipBrowser mounts directly in the sidebar (see Sidebar.tsx), so
