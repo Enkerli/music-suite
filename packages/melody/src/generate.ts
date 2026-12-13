@@ -53,6 +53,58 @@ export interface MelodyOptions {
    *  "figures" (each beat from a vocabulary of figures, triplets, dotted rhythms and
    *  syncopations among them; see FIGURES). */
   rhythm?: RhythmStyle;
+  /** How much each candidate line gets habits of its own (how often it keeps going the same way,
+   *  fills a leap, moves by step, and which part of the range it lives in), 0 to 1 (default 1).
+   *  At 0 every line follows the one recipe the generator had before 2026-12-13: same seed, same line. */
+  variety?: number;
+}
+
+/**
+ * One line's own habits. Before these, every line reversed after four moves in five and lived in the
+ * same middle of the range, so lines differed in notes but shared a shape (docs/MELODY_SAMENESS.md).
+ */
+export interface LineHabits {
+  /** Chance that a move of a third or more is followed by a move the other way (gap fill). */
+  fill: number;
+  /** Chance that a step keeps going the same way (a run) rather than turning (a turn or zig-zag). */
+  momentum: number;
+  /** Chance that a move is a step (a second) rather than a third, fourth or fifth. */
+  stepwise: number;
+  /** The part of the range the line lives in, as MIDI notes: a move that would leave it turns around. */
+  window: [number, number];
+  /** Where the idea starts in the window, and where the contrast sits, 0 (bottom) to 1 (top). */
+  start: number;
+  contrast: number;
+}
+
+/** The habits the generator had before lines had their own (variety 0). */
+const RECIPE = { fill: 0.8, momentum: 0.5, stepwise: 0.55, start: 0.4, contrast: 0.65 };
+
+/**
+ * A line's habits, drawn from `rand`, `variety` (0 to 1) of the way from the old single recipe toward
+ * the spread real tunes have: some lines run up and down scales, some turn often, some leap and
+ * fill; some sit in a narrow band (6 to 8 semitones), some in the middle, some use the whole range.
+ */
+export function lineHabits(rand: () => number, range: [number, number], variety = 1): LineHabits {
+  const v = Math.max(0, Math.min(1, variety));
+  const [lo, hi] = range;
+  const toward = (old: number, a: number, b: number) => old + v * (a + rand() * (b - a) - old);
+  const fill = toward(RECIPE.fill, 0.55, 0.92);
+  const momentum = toward(RECIPE.momentum, 0.55, 0.97);
+  const stepwise = toward(RECIPE.stepwise, 0.35, 0.85);
+  const full = hi - lo;
+  const r = rand();
+  // Notes stray a semitone or two past the window (chord tones on strong beats, approaches),
+  // so a narrow window is drawn a little under the 8 semitones a narrow line stays within.
+  const kind = r < 0.3 ? "narrow" : r < 0.7 ? "middle" : "wide";
+  const band = kind === "narrow" ? 5 + rand() * 2 : kind === "middle" ? 9 + rand() * 4 : full;
+  const width = Math.round(full + v * (Math.min(full, band) - full));
+  const bottom = lo + Math.round(rand() * (full - width));
+  // A wide line sets out low and puts its contrast near the top, so it uses the room it has.
+  const start = kind === "wide" ? toward(RECIPE.start, 0.1, 0.3) : toward(RECIPE.start, 0.15, 0.6);
+  const contrast = Math.min(0.95, Math.max(start + 0.1,
+    kind === "wide" ? toward(RECIPE.contrast, 0.75, 0.95) : toward(RECIPE.contrast, 0.45, 0.9)));
+  return { fill, momentum, stepwise, window: [bottom, bottom + width], start, contrast };
 }
 
 export type RhythmStyle = "eighths" | "figures";
@@ -72,6 +124,8 @@ export interface GeneratedMelody {
   notes: MelodyNote[];
   form: FormName;
   cell: Cell;
+  /** The line's own habits (absent at variety 0, where every line has the old recipe's). */
+  habits?: LineHabits;
   roles: string[];
   features: Record<string, number>;
   cost: number;
@@ -96,10 +150,13 @@ export function defaultMelodyWeights(): Record<string, number> {
     perBar: 0,           // notes per bar: neutral until a taste pushes it either way
   };
   const buckets: Record<string, number> = {
-    "steps@few": 1, "steps@some": 0, "steps@most": 0.3,
+    // Light on purpose for span, a share of steps and syncopation: tunes differ most on these,
+    // and a heavy default pulled every line to the middle (docs/MELODY_SAMENESS.md). A taste
+    // that cares learns its own.
+    "steps@few": 1, "steps@some": 0, "steps@most": 0.1,
     "density@sparse": 0.4, "density@medium": 0, "density@busy": 0.5,
-    "sync@none": 0.4, "sync@some": 0, "sync@lots": 0.6,
-    "span@narrow": 0.8, "span@middle": 0, "span@wide": 0.4,
+    "sync@none": 0.2, "sync@some": 0, "sync@lots": 0.6,
+    "span@narrow": 0.25, "span@middle": 0, "span@wide": 0.15,
     "climax@early": 0.6, "climax@golden": 0, "climax@end": 0.4,
     "cadence@root": 0, "cadence@third": 0.1, "cadence@fifth": 0.4, "cadence@other": 1,
     "form@aaba": 0, "form@abab": 0, "form@sentence": 0, "form@abac": 0.1,
@@ -163,7 +220,7 @@ function weightedPick(rand: () => number, weights: number[]): number {
 // ─── Generation ─────────────────────────────────────────────────────────────
 
 /** A one-bar cell: onsets favour strong slots (Barlow indispensability), the contour mostly steps. */
-export function makeCell(rand: () => number, slotsPerBar: number, density: number): Cell {
+export function makeCell(rand: () => number, slotsPerBar: number, density: number, habits?: LineHabits): Cell {
   const k = Math.max(2, Math.min(slotsPerBar - 1, Math.round(density + (rand() - 0.5) * 2)));
   const ind = barlowIndispensabilityTable(slotsPerBar);
   const max = Math.max(...ind);
@@ -176,16 +233,38 @@ export function makeCell(rand: () => number, slotsPerBar: number, density: numbe
     rest.splice(j, 1);
   }
   onsets.sort((a, b) => a - b);
+  return { onsets, steps: cellSteps(rand, onsets.length - 1, habits) };
+}
+
+/**
+ * The contour between a cell's notes, in scale steps. Without habits, the old recipe, draw for draw:
+ * a step 55% of the time, and after a third or more, the other way four times in five, otherwise a
+ * coin toss (which is what made so many lines zig-zag). With habits, a step keeps going the same way
+ * as often as the line's momentum says.
+ */
+function cellSteps(rand: () => number, n: number, habits?: LineHabits): number[] {
   const steps: number[] = [];
   let prev = 0;
-  for (let i = 1; i < onsets.length; i++) {
+  for (let i = 0; i < n; i++) {
     const r = rand();
-    const size = r < 0.55 ? 1 : r < 0.8 ? 2 : r < 0.92 ? 3 : 4;
-    const dir = Math.abs(prev) >= 2 && rand() < 0.8 ? -Math.sign(prev) : rand() < 0.5 ? 1 : -1;
-    prev = size * dir;
+    if (!habits) {
+      const size = r < 0.55 ? 1 : r < 0.8 ? 2 : r < 0.92 ? 3 : 4;
+      const dir = Math.abs(prev) >= 2 && rand() < 0.8 ? -Math.sign(prev) : rand() < 0.5 ? 1 : -1;
+      prev = size * dir;
+    } else {
+      const sw = habits.stepwise, rest = 1 - sw; // the rest in the old proportions: 25, 12 and 8
+      const size = r < sw ? 1 : r < sw + rest * (25 / 45) ? 2 : r < sw + rest * (37 / 45) ? 3 : 4;
+      const t = rand();
+      // Only a real leap (a fourth or more) asks to be filled; a third keeps going like a step,
+      // so arpeggios and scale runs can carry on instead of turning at every other note.
+      const dir = prev === 0 ? (t < 0.5 ? 1 : -1)
+        : Math.abs(prev) >= 3 ? (t < habits.fill ? -Math.sign(prev) : Math.sign(prev))
+        : (t < habits.momentum ? Math.sign(prev) : -Math.sign(prev));
+      prev = size * dir;
+    }
     steps.push(prev);
   }
-  return { onsets, steps };
+  return steps;
 }
 
 /**
@@ -210,7 +289,7 @@ export const FIGURES: readonly { id: string; beats: number; onsets: number[]; we
  * likelier. Sometimes the bar anticipates the next one: its last note is the last beat's
  * offbeat and it leaves its own downbeat empty, so a cell heard twice ties across the bar line.
  */
-export function makeFigureCell(rand: () => number, beatsPerBar: number, density: number): Cell {
+export function makeFigureCell(rand: () => number, beatsPerBar: number, density: number, habits?: LineHabits): Cell {
   const perBeat = Math.max(0.25, density / beatsPerBar);
   const anticipate = beatsPerBar >= 2 && rand() < 0.25;
   const onsets: number[] = [];
@@ -227,16 +306,7 @@ export function makeFigureCell(rand: () => number, beatsPerBar: number, density:
   if (anticipate) onsets.push((beatsPerBar - 1) * GRID + 6);
   if (onsets.length < 2) onsets.push(Math.floor(beatsPerBar / 2) * GRID); // at least two notes: add the half bar
   const sorted = [...new Set(onsets)].sort((a, b) => a - b);
-  const steps: number[] = [];
-  let prev = 0;
-  for (let i = 1; i < sorted.length; i++) {
-    const r = rand();
-    const size = r < 0.55 ? 1 : r < 0.8 ? 2 : r < 0.92 ? 3 : 4;
-    const dir = Math.abs(prev) >= 2 && rand() < 0.8 ? -Math.sign(prev) : rand() < 0.5 ? 1 : -1;
-    prev = size * dir;
-    steps.push(prev);
-  }
-  return { onsets: sorted, steps, grid: GRID };
+  return { onsets: sorted, steps: cellSteps(rand, sorted.length - 1, habits), grid: GRID };
 }
 
 /** A cell (eighths or figures) on the generator's GRID. */
@@ -271,6 +341,10 @@ interface Ctx {
   strongEvery: number;
   /** Figures: a weak note just before a bar line, held across it, takes the next bar's chord. */
   anticipate: boolean;
+  /** The line's soft register (habits.window): a move that would leave it turns around. */
+  window?: [number, number];
+  /** The line's habits.momentum: where the idea is joined to its own echo, keep going or turn. */
+  momentum?: number;
 }
 
 /** Rhythm (absolute slots) and steps for one unit, from a cell and a role. */
@@ -288,7 +362,9 @@ function unitPlan(cell: Cell, role: Role, u: number, c: Ctx, contrast: Cell): { 
   }
   const m = Math.max(1, Math.ceil(src.onsets.length / 2));
   const ending = src.onsets.slice(0, m);
-  const steps = [...src.steps, c.rand() < 0.5 ? 1 : -1, ...src.steps.slice(0, m - 1)];
+  const t = c.rand(), lastDir = Math.sign(src.steps[src.steps.length - 1] ?? 1) || 1;
+  const join = c.momentum === undefined ? (t < 0.5 ? 1 : -1) : t < c.momentum ? lastDir : -lastDir;
+  const steps = [...src.steps, join, ...src.steps.slice(0, m - 1)];
   if (role === "a2" && steps.length) steps[steps.length - 1] = -steps[steps.length - 1]!; // the answer turns the ending around
   return { slots: [...src.onsets.map((s) => base + s), ...ending.map((s) => base + c.slotsPerBar + s)], steps };
 }
@@ -297,6 +373,7 @@ function realizeUnit(
   plan: { slots: number[]; steps: number[] }, start: number, c: Ctx,
 ): number[] {
   const pitches: number[] = [];
+  let mirror = 1; // after the line meets an edge of its window, the rest of the idea runs upside down
   plan.slots.forEach((slot, j) => {
     let tick = slot * c.slotTicks;
     let strong = slot % c.strongEvery === 0;
@@ -307,11 +384,25 @@ function realizeUnit(
     }
     const chord = chordAt(c.frames, tick);
     let p: number;
-    if (j === 0) p = nearestChordTone(start, chord, 0);
-    else {
-      const s = plan.steps[j - 1] ?? 0;
+    const win = c.window;
+    if (j === 0) {
+      // Begin inside the window, leaning toward its middle when the start sits at an edge.
+      const s0 = win ? Math.max(win[0], Math.min(win[1], start)) : start;
+      p = nearestChordTone(s0, chord, win ? Math.sign((win[0] + win[1]) / 2 - s0) : 0);
+    } else {
+      let s = (plan.steps[j - 1] ?? 0) * mirror;
       p = moveSteps(pitches[j - 1]!, s, scaleOf(chord));
-      if (strong) p = nearestChordTone(p, chord, Math.sign(s));
+      if (c.window && ((s > 0 && p > c.window[1]) || (s < 0 && p < c.window[0]))) {
+        // Turn at the edge and stay turned, so a run comes back down as a run instead of
+        // bouncing off the edge note by note.
+        mirror = -mirror; s = -s;
+        p = moveSteps(pitches[j - 1]!, s, scaleOf(chord));
+      }
+      if (strong) {
+        const q = nearestChordTone(p, chord, Math.sign(s));
+        // A chord tone past the window's edge gives way to the nearest one back inside it.
+        p = win && (q > win[1] || q < win[0]) ? nearestChordTone(p, chord, -Math.sign(s)) : q;
+      }
     }
     pitches.push(fold(p, c.lo, c.hi));
   });
@@ -338,18 +429,22 @@ export function generateOne(frames: readonly Frame[], opts: MelodyOptions, seed:
   const forms = Object.keys(FORMS) as FormName[];
   const form = opts.form ?? forms[Math.floor(rand() * forms.length)]!;
   const density = opts.density ?? 3.5;
+  // A line's habits come from a stream of their own, so at variety 0 the main draws are as they
+  // always were: the same seed, the same line.
+  const variety = opts.variety ?? 1;
+  const habits = variety > 0 ? lineHabits(rng((seed ^ 0x5bd1e995) >>> 0), [lo, hi], variety) : undefined;
   const c: Ctx = {
     frames, tpb, slotTicks, slotsPerBar, unitBars, lo, hi, chromatic: opts.chromatic ?? 0.25, rand,
-    strongEvery: 2 * GRID, anticipate: figures,
+    strongEvery: 2 * GRID, anticipate: figures, ...(habits && { window: habits.window, momentum: habits.momentum }),
   };
-  // The same draws, in the same order, as ever for eighths: a seed keeps its line.
-  const make = (d: number) => onGrid(figures ? makeFigureCell(rand, bpb, d) : makeCell(rand, bpb * 2, d));
+  const make = (d: number) => onGrid(figures ? makeFigureCell(rand, bpb, d, habits) : makeCell(rand, bpb * 2, d, habits));
   const cell = make(density + (rand() - 0.5));
   const contrast = make(density + (rand() < 0.5 ? -1.2 : 1.2));
   const roles = rolesFor(form, units);
 
   const notes: MelodyNote[] = [];
-  let aStart = Math.round(lo + (hi - lo) * 0.4);
+  const [wLo, wHi] = habits?.window ?? [lo, hi];
+  let aStart = Math.round(wLo + (wHi - wLo) * (habits?.start ?? RECIPE.start));
   let aRoot = chordAt(frames, 0).rootPc;
   let last = aStart;
   roles.forEach((role, u) => {
@@ -362,7 +457,7 @@ export function generateOne(frames: readonly Frame[], opts: MelodyOptions, seed:
       const d = mod12(firstChord.rootPc - aRoot);
       start = aStart + (d > 6 ? d - 12 : d); // sequence: the idea moved with the harmony
     } else if (role === "frag") start = last + (rand() < 0.5 ? 2 : -2);
-    else start = Math.round(lo + (hi - lo) * 0.65); // contrast sits higher: the climax region
+    else start = Math.round(wLo + (wHi - wLo) * (habits?.contrast ?? RECIPE.contrast)); // contrast sits higher: the climax region
     const pitches = realizeUnit(plan, start, c);
     if (u === 0) aStart = pitches[0]!;
     const unitEnd = ((u + 1) * unitBars * slotsPerBar) * slotTicks;
@@ -389,7 +484,7 @@ export function generateOne(frames: readonly Frame[], opts: MelodyOptions, seed:
   });
   const features = melodyFeatures(notes, frames, { ticksPerBeat: tpb, beatsPerBar: bpb, range: [lo, hi] });
   features[`form@${form}`] = 1;
-  return { notes, form, cell, roles, features, cost: 0 };
+  return { notes, form, cell, ...(habits && { habits }), roles, features, cost: 0 };
 }
 
 // ─── Features (of any line: generated, played or downloaded) ────────────────

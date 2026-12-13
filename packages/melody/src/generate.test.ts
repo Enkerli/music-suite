@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { framesFromLeadsheet, createPreferenceModel, effectiveWeights, lineAndChords, arrange } from "@enkerli/arrange";
 import { intervalsAbove, mod12 } from "@enkerli/theory";
 import {
-  generateMelody, melodyVersions, learnMelodyChoice, learnFromExample, melodyFeatures, defaultMelodyWeights,
+  generateMelody, melodyVersions, learnMelodyChoice, learnFromExample, melodyFeatures, defaultMelodyWeights, lineHabits,
 } from "./index.js";
 
 const EIGHT = framesFromLeadsheet("Dm7 | G7 | Cmaj7 | A7 | Dm7 | G7 | Cmaj7 | Cmaj7");
@@ -144,5 +144,71 @@ describe("rhythm: figures", () => {
       expect(r.trace.notes.map((t) => t.tick)).toEqual(m.notes.map((n) => n.startTick));
       for (const p of r.parts) for (const n of p.notes) expect(m.notes.some((x) => x.startTick === n.startTick)).toBe(true);
     }
+  });
+});
+
+describe("line habits (variety)", () => {
+  const RANGE: [number, number] = [62, 79];
+  // A small seeded stream, so the test doesn't lean on the generator's own.
+  const stream = (seed: number) => { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32); };
+  const turns = (pitches: number[]) => {
+    const dirs = pitches.slice(1).map((p, i) => Math.sign(p - pitches[i]!)).filter((d) => d !== 0);
+    let zig = 0, grams = 0;
+    for (let i = 0; i + 3 < dirs.length; i++, grams++) if (dirs[i] !== dirs[i + 1] && dirs[i + 1] !== dirs[i + 2] && dirs[i + 2] !== dirs[i + 3]) zig++;
+    return zig / Math.max(1, grams);
+  };
+
+  it("variety 0 gives the old recipe and the whole range", () => {
+    const h = lineHabits(stream(1), RANGE, 0);
+    expect(h.window).toEqual(RANGE);
+    expect(h.fill).toBeCloseTo(0.8);
+    expect(h.momentum).toBeCloseTo(0.5);
+    expect(h.start).toBeCloseTo(0.4);
+  });
+
+  it("habits stay in their ranges, and the window inside the range", () => {
+    for (let seed = 1; seed <= 300; seed++) {
+      const h = lineHabits(stream(seed), RANGE);
+      for (const x of [h.fill, h.momentum, h.stepwise, h.start, h.contrast]) {
+        expect(x).toBeGreaterThan(0);
+        expect(x).toBeLessThan(1);
+      }
+      expect(h.contrast).toBeGreaterThan(h.start);
+      expect(h.window[0]).toBeGreaterThanOrEqual(RANGE[0]);
+      expect(h.window[1]).toBeLessThanOrEqual(RANGE[1]);
+      expect(h.window[1] - h.window[0]).toBeGreaterThanOrEqual(5);
+    }
+  });
+
+  it("variety 0 writes the lines the generator wrote before habits (frozen 2026-12-13)", () => {
+    const one = (seed: number) => generateMelody(EIGHT, { seed, tries: 1, variety: 0 }).notes;
+    expect(one(1).map((n) => n.pitch)).toEqual([69, 67, 64, 62, 65, 64, 72, 76, 69, 67, 67, 69, 69, 67, 64, 62, 71, 72, 72, 76, 69, 67, 67, 72]);
+    expect(one(2).map((n) => n.pitch)).toEqual([69, 72, 72, 74, 77, 72, 75, 76, 69, 72, 72, 71, 67, 72, 74, 72]);
+    expect(one(2).map((n) => n.startTick)).toEqual([0, 720, 960, 1920, 2640, 3840, 5040, 5760, 7680, 8400, 8640, 9600, 10320, 11520, 12720, 13440]);
+    expect(generateMelody(EIGHT, { seed: 1, tries: 1, variety: 0 }).habits).toBeUndefined();
+  });
+
+  it("with habits, lines turn at every note less often and spread their ranges wider", () => {
+    const lines = (variety: number) => Array.from({ length: 60 }, (_, i) => generateMelody(EIGHT, { seed: i + 1, tries: 1, variety }).notes.map((n) => n.pitch));
+    const span = (ps: number[]) => Math.max(...ps) - Math.min(...ps);
+    const sd = (xs: number[]) => { const m = xs.reduce((a, b) => a + b, 0) / xs.length; return Math.sqrt(xs.reduce((a, b) => a + (b - m) ** 2, 0) / xs.length); };
+    const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+    const [old, now] = [lines(0), lines(1)];
+    expect(mean(now.map(turns))).toBeLessThan(mean(old.map(turns)));
+    expect(sd(now.map(span))).toBeGreaterThan(sd(old.map(span)));
+  });
+
+  it("a line in a narrow window spans less than one in a wide window", () => {
+    const narrow: number[] = [], wide: number[] = [];
+    for (let seed = 1; seed <= 200; seed++) {
+      const m = generateMelody(EIGHT, { seed, tries: 1 });
+      const [a, b] = m.habits!.window, ps = m.notes.map((n) => n.pitch), span = Math.max(...ps) - Math.min(...ps);
+      if (b - a <= 7) narrow.push(span);
+      else if (b - a >= 14) wide.push(span);
+    }
+    const mean = (xs: number[]) => xs.reduce((x, y) => x + y, 0) / xs.length;
+    expect(narrow.length).toBeGreaterThan(20);
+    expect(wide.length).toBeGreaterThan(20);
+    expect(mean(wide) - mean(narrow)).toBeGreaterThan(3);
   });
 });
