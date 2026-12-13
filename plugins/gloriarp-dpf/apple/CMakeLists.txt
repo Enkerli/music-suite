@@ -130,7 +130,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
         AU_MANUFACTURER "Enke"
         DEVELOPMENT_TEAM "${GLORIARP_IOS_TEAM}"
         ICON_ASSET_CATALOG "${CMAKE_CURRENT_SOURCE_DIR}/Assets.xcassets"   # Resources/icon.png
-        EXTRA_INFO_PLIST_ENTRIES "${GLORIARP_SCENE_PLIST}")
+        EXTRA_INFO_PLIST_ENTRIES "${GLORIARP_SCENE_PLIST}${ENKERLI_SUITE_ICLOUD_PLIST}")
     # The AUv3 shows GloriArp's icon too (in AUM and other hosts), as the app does.
     target_sources(gloriarp_auv3 PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/Assets.xcassets")
     set_target_properties(gloriarp_auv3 PROPERTIES XCODE_ATTRIBUTE_ASSETCATALOG_COMPILER_APPICON_NAME "AppIcon")

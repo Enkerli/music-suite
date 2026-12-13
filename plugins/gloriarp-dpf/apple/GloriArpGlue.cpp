@@ -17,12 +17,17 @@
 
 #include "ClapGlue.hpp"
 #include "../../../packages/library/native/SuiteLibraryApple.h"
+#include "../../../packages/library/native/SuiteLibraryCloud.h"
 
 struct GloriArpGlue : enkerli::dpf::GlueDefaults {
     using Page = GloriArpPageAccess;
     static constexpr unsigned width = 620, height = 460;
     static Page*& lastCreated() { return gloriarpLastCreated(); }
-    static void beforeCreate() { enkerliSuiteLibraryUseAppGroup(); }   // the iPad's shared library folder
+    static void beforeCreate()
+    {
+        enkerliSuiteLibraryUseAppGroup();   // the iPad's shared library folder
+        enkerliSuiteLibraryUseICloud();     // and, in the app, the suite's iCloud folder
+    }
 };
 
 ENKERLI_DPF_GLUE(GloriArpGlue, gloriarp)

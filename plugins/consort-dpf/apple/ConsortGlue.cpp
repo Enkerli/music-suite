@@ -24,6 +24,7 @@
 
 #include "ClapGlue.hpp"
 #include "../../../packages/library/native/SuiteLibraryApple.h"
+#include "../../../packages/library/native/SuiteLibraryCloud.h"
 
 #include <algorithm>
 #include <cstring>
@@ -85,6 +86,7 @@ struct ConsortGlue : enkerli::dpf::GlueDefaults {
     {
         consortReadJuceAUv3State();
         enkerliSuiteLibraryUseAppGroup();   // the iPad's shared library folder
+        enkerliSuiteLibraryUseICloud();     // and, in the app, the suite's iCloud folder
     }
 
     static const void* extension(const clap_plugin_t* const plugin, const char* const id,

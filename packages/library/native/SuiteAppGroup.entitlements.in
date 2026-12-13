@@ -1,13 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- The suite's iPad apps and AUv3s share one App Group, so the suite library
-     is one folder for all of them (SuiteLibraryApple.mm). Made by CMake from
-     ENKERLI_APP_GROUP (packages/library/native/SuiteAppGroup.cmake). -->
+     is one folder for all of them (SuiteLibraryApple.mm); the apps also keep it
+     in step with the suite's iCloud folder (SuiteLibraryCloud.mm). Made by CMake
+     from ENKERLI_APP_GROUP and ENKERLI_ICLOUD_CONTAINER
+     (packages/library/native/SuiteAppGroup.cmake). -->
 <plist version="1.0">
 <dict>
-	<key>com.apple.security.application-groups</key>
-	<array>
-		<string>@ENKERLI_APP_GROUP@</string>
-	</array>
+	@ENKERLI_SUITE_ENTITLEMENTS@
 </dict>
 </plist>
