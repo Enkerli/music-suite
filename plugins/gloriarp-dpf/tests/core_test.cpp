@@ -4,6 +4,7 @@
 
 #include "../core/GloriArpCore.hpp"
 
+#include <array>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -162,6 +163,30 @@ int main()
             CHECK(bars[0].notes[0].pitch == 60);
             CHECK(bars[1].notes.size() == 1 && bars[1].notes[0].pitch == 64);
         }
+    }
+
+    // 4b. Slides: a note with a glide sends portamento (CC65, CC5) just before it; one without sends none.
+    {
+        GloriArpCore core;
+        NullShell shell;
+        bool ok = false;
+        const Json clip = Json::parse(R"({"lengthQ":4,"notes":[{"start":0,"len":1,"pitch":60,"vel":90,"ch":2,"glide":0},{"start":1,"len":1,"pitch":62,"vel":90,"ch":2,"glide":120},{"start":2,"len":1,"pitch":64,"vel":90,"ch":2}]})", &ok);
+        CHECK(ok);
+        core.handle("gloriarpSetClip", clip, shell);
+        Json s = Json::object(); s.set("playing", Json::boolean(true));
+        core.handle("gloriarpSettings", s, shell);
+        Host host;
+        host.run(core, 3.9);                   // one time round, short of the loop's next first note
+        std::vector<std::array<int, 3>> seq; // status, data1, data2 of controllers and ons, in order
+        for (auto& e : host.heard)
+            if ((e.data[0] & 0xF0) == 0xB0 || ((e.data[0] & 0xF0) == 0x90 && e.data[2] > 0))
+                seq.push_back({ e.data[0], e.data[1], e.data[2] });
+        const std::vector<std::array<int, 3>> want = {
+            { 0xB1, 65, 0 }, { 0x91, 60, 90 },                       // no slide: portamento off
+            { 0xB1, 65, 127 }, { 0xB1, 5, 8 }, { 0x91, 62, 90 },     // slides in, 120 ms
+            { 0x91, 64, 90 },                                         // no glide given: nothing sent
+        };
+        CHECK(seq == want);
     }
 
     // 4. Play: the page's take loops with the host on its channel; Play off ends its notes.
