@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { framesFromLeadsheet, createPreferenceModel, effectiveWeights, lineAndChords, arrange } from "@enkerli/arrange";
 import { intervalsAbove, mod12 } from "@enkerli/theory";
 import {
-  generateMelody, melodyVersions, learnMelodyChoice, learnFromExample, melodyFeatures, defaultMelodyWeights,
+  generateMelody, melodyVersions, learnMelodyChoice, learnFromExample, melodyFeatures, defaultMelodyWeights, lineHabits, pickDevelopment,
 } from "./index.js";
 
 const EIGHT = framesFromLeadsheet("Dm7 | G7 | Cmaj7 | A7 | Dm7 | G7 | Cmaj7 | Cmaj7");
@@ -144,5 +144,130 @@ describe("rhythm: figures", () => {
       expect(r.trace.notes.map((t) => t.tick)).toEqual(m.notes.map((n) => n.startTick));
       for (const p of r.parts) for (const n of p.notes) expect(m.notes.some((x) => x.startTick === n.startTick)).toBe(true);
     }
+  });
+});
+
+describe("line habits (variety)", () => {
+  const RANGE: [number, number] = [62, 79];
+  // A small seeded stream, so the test doesn't lean on the generator's own.
+  const stream = (seed: number) => { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32); };
+  const turns = (pitches: number[]) => {
+    const dirs = pitches.slice(1).map((p, i) => Math.sign(p - pitches[i]!)).filter((d) => d !== 0);
+    let zig = 0, grams = 0;
+    for (let i = 0; i + 3 < dirs.length; i++, grams++) if (dirs[i] !== dirs[i + 1] && dirs[i + 1] !== dirs[i + 2] && dirs[i + 2] !== dirs[i + 3]) zig++;
+    return zig / Math.max(1, grams);
+  };
+
+  it("variety 0 gives the old recipe and the whole range", () => {
+    const h = lineHabits(stream(1), RANGE, 0);
+    expect(h.window).toEqual(RANGE);
+    expect(h.fill).toBeCloseTo(0.8);
+    expect(h.momentum).toBeCloseTo(0.5);
+    expect(h.start).toBeCloseTo(0.4);
+    expect(h.repeat).toBe(0);
+  });
+
+  it("with habits, lines repeat notes more often, as tunes do", () => {
+    const share = (variety: number) => {
+      let rep = 0, moves = 0;
+      for (let seed = 1; seed <= 60; seed++) {
+        const ps = generateMelody(EIGHT, { seed, tries: 1, variety }).notes.map((n) => n.pitch);
+        for (let i = 1; i < ps.length; i++, moves++) if (ps[i] === ps[i - 1]) rep++;
+      }
+      return rep / moves;
+    };
+    expect(share(1)).toBeGreaterThan(share(0) + 0.08);
+  });
+
+  it("habits stay in their ranges, and the window inside the range", () => {
+    for (let seed = 1; seed <= 300; seed++) {
+      const h = lineHabits(stream(seed), RANGE);
+      for (const x of [h.fill, h.momentum, h.stepwise, h.start, h.contrast]) {
+        expect(x).toBeGreaterThan(0);
+        expect(x).toBeLessThan(1);
+      }
+      expect(h.contrast).toBeGreaterThan(h.start);
+      expect(h.repeat).toBeGreaterThanOrEqual(0);
+      expect(h.repeat).toBeLessThanOrEqual(0.4);
+      expect(h.window[0]).toBeGreaterThanOrEqual(RANGE[0]);
+      expect(h.window[1]).toBeLessThanOrEqual(RANGE[1]);
+      expect(h.window[1] - h.window[0]).toBeGreaterThanOrEqual(5);
+    }
+  });
+
+  it("variety 0 writes the lines the generator wrote before habits (frozen 2026-12-13)", () => {
+    const one = (seed: number) => generateMelody(EIGHT, { seed, tries: 1, variety: 0 }).notes;
+    expect(one(1).map((n) => n.pitch)).toEqual([69, 67, 64, 62, 65, 64, 72, 76, 69, 67, 67, 69, 69, 67, 64, 62, 71, 72, 72, 76, 69, 67, 67, 72]);
+    expect(one(2).map((n) => n.pitch)).toEqual([69, 72, 72, 74, 77, 72, 75, 76, 69, 72, 72, 71, 67, 72, 74, 72]);
+    expect(one(2).map((n) => n.startTick)).toEqual([0, 720, 960, 1920, 2640, 3840, 5040, 5760, 7680, 8400, 8640, 9600, 10320, 11520, 12720, 13440]);
+    expect(generateMelody(EIGHT, { seed: 1, tries: 1, variety: 0 }).habits).toBeUndefined();
+  });
+
+  it("with habits, lines turn at every note less often and spread their ranges wider", () => {
+    const lines = (variety: number) => Array.from({ length: 60 }, (_, i) => generateMelody(EIGHT, { seed: i + 1, tries: 1, variety }).notes.map((n) => n.pitch));
+    const span = (ps: number[]) => Math.max(...ps) - Math.min(...ps);
+    const sd = (xs: number[]) => { const m = xs.reduce((a, b) => a + b, 0) / xs.length; return Math.sqrt(xs.reduce((a, b) => a + (b - m) ** 2, 0) / xs.length); };
+    const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+    const [old, now] = [lines(0), lines(1)];
+    expect(mean(now.map(turns))).toBeLessThan(mean(old.map(turns)));
+    expect(sd(now.map(span))).toBeGreaterThan(sd(old.map(span)));
+  });
+
+  it("a line in a narrow window spans less than one in a wide window", () => {
+    const narrow: number[] = [], wide: number[] = [];
+    for (let seed = 1; seed <= 200; seed++) {
+      const m = generateMelody(EIGHT, { seed, tries: 1 });
+      const [a, b] = m.habits!.window, ps = m.notes.map((n) => n.pitch), span = Math.max(...ps) - Math.min(...ps);
+      if (b - a <= 7) narrow.push(span);
+      else if (b - a >= 14) wide.push(span);
+    }
+    const mean = (xs: number[]) => xs.reduce((x, y) => x + y, 0) / xs.length;
+    expect(narrow.length).toBeGreaterThan(20);
+    expect(wide.length).toBeGreaterThan(20);
+    expect(mean(wide) - mean(narrow)).toBeGreaterThan(3);
+  });
+});
+
+describe("a second idea (development)", () => {
+  const stream = (seed: number) => { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32); };
+
+  it("variety 0 always echoes; variety 1 mostly brings a second idea", () => {
+    const r = stream(7);
+    for (let i = 0; i < 50; i++) expect(pickDevelopment(r, 0)).toBe("echo");
+    const counts: Record<string, number> = {};
+    for (let i = 0; i < 2000; i++) { const d = pickDevelopment(r, 1); counts[d] = (counts[d] ?? 0) + 1; }
+    for (const d of ["echo", "answer", "invert", "retime"]) expect(counts[d]).toBeGreaterThan(200);
+    expect(counts.echo!).toBeLessThan(600);
+  });
+
+  it("every development keeps the line in range, in order and filling the progression", () => {
+    const seen = new Set<string>();
+    for (const f of [EIGHT, FOUR]) for (const rhythm of ["eighths", "figures"] as const) for (let seed = 1; seed <= 60; seed++) {
+      const m = generateMelody(f, { seed, tries: 1, rhythm });
+      seen.add(m.development!);
+      if (m.development !== "echo") expect(m.answer).toBeDefined();
+      for (let i = 0; i < m.notes.length; i++) {
+        const n = m.notes[i]!;
+        expect(n.pitch).toBeGreaterThanOrEqual(62);
+        expect(n.pitch).toBeLessThanOrEqual(79);
+        if (i) expect(m.notes[i - 1]!.startTick + m.notes[i - 1]!.durationTicks).toBeLessThanOrEqual(n.startTick);
+      }
+      const last = m.notes[m.notes.length - 1]!;
+      expect(last.startTick + last.durationTicks).toBe(f[f.length - 1]!.end);
+    }
+    expect([...seen].sort()).toEqual(["answer", "echo", "invert", "retime"]);
+  });
+
+  it("an answer or a retimed bar takes the second idea's rhythm", () => {
+    const barTicks = 4 * 480, slotTicks = 480 / 12;
+    let checked = 0;
+    for (let seed = 1; seed <= 80 && checked < 5; seed++) {
+      const m = generateMelody(EIGHT, { seed, tries: 1 });
+      if ((m.development !== "answer" && m.development !== "retime") || m.roles[0] !== "a") continue;
+      const bar2 = m.notes.filter((n) => n.startTick >= barTicks && n.startTick < 2 * barTicks).map((n) => n.startTick - barTicks);
+      expect(bar2.every((t) => m.answer!.onsets.includes(t / slotTicks))).toBe(true);
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(0);
   });
 });

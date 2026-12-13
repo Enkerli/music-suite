@@ -15,7 +15,7 @@ import {
 } from "@enkerli/theory";
 
 // Spelled roots — C♯ and D♭ are different choices on purpose (see
-// music-suite CONVENTIONS.md): once the root is named, every chord tone
+// mtilt-suite CONVENTIONS.md): once the root is named, every chord tone
 // follows structurally. G♯'s major third is B♯; A♭'s is C.
 const ROOTS = [
   "C", "C♯", "D♭", "D", "D♯", "E♭", "E", "F",

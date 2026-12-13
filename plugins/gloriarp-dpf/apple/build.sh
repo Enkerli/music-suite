@@ -1,7 +1,8 @@
 #!/bin/bash
 # GloriArp on Apple platforms, in one go (apple/CMakeLists.txt does the work).
 #
-#   apple/build.sh                macOS: CLAP, VST3, AUv2, installed in ~/Library/Audio/Plug-Ins
+#   apple/build.sh                macOS: CLAP, VST3, AUv2, installed in ~/Library/Audio/Plug-Ins,
+#                                 and GloriArp.app, built in build-mac/
 #   apple/build.sh --no-install   macOS, built only (build-mac/)
 #   apple/build.sh --ios          iPadOS: the app with its AUv3, signed, installed on the iPad
 #
@@ -20,7 +21,7 @@ for a in "$@"; do
   case "$a" in
     --no-install) INSTALL=0 ;;
     --ios) IOS=1 ;;
-    -h|--help) sed -n '2,13p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,14p' "$0"; exit 0 ;;
     *) echo "unknown option: $a" >&2; exit 2 ;;
   esac
 done
@@ -45,6 +46,8 @@ if [ $IOS = 0 ]; then
   else
     echo "  built in $B"
   fi
+  APP="$(find "$B" -maxdepth 3 -name GloriArp.app -not -path '*/CMakeFiles/*' | head -1)"
+  [ -n "$APP" ] && echo "  built $APP (copy it to /Applications to keep it)"
   exit 0
 fi
 

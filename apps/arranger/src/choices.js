@@ -10,6 +10,8 @@
  *
  *   pickChoice()     one pick as a Choice: the dimension it decides, every version offered with its
  *                    features as traits, the one kept, and the context (key, metre, tune, texture…)
+ *   spanChoice()     a mark on part of the picked version ("keep this bit", "not this bit"): the stretch
+ *                    with its own features as traits, the rest of the line's beside it
  *   choiceItem()     that choice as a library item (kind "choice-log", local only, license NOASSERTION)
  *   keepChoice()     where it goes: in the plugin, a new file in the suite library folder through the
  *                    shell (enkerliLibrarySave); in a browser, a running log on this device, which the
@@ -24,7 +26,7 @@
  * Chords follow the suite's stored spelling (canonicalChordText: "D-7 | G7" is kept as "Dm7 | G7"), so a
  * chord pick here and a progression saved by ProgGenie can be matched by the same text.
  */
-import { fromVersionPick, emptyLog, wrapChoiceLog, unwrapChoiceLog, itemFileName, serializeItem } from "@enkerli/learner";
+import { fromVersionPick, fromSpanMark, emptyLog, wrapChoiceLog, unwrapChoiceLog, itemFileName, serializeItem } from "@enkerli/learner";
 import { canonicalChordText } from "@enkerli/theory";
 
 /** What each of the stage's picks decides, in the choice record's words (choice.ts DIMENSIONS). */
@@ -107,10 +109,25 @@ export function pickChoice(kind, versions, picked, context = {}, at = new Date()
   return fromVersionPick("consort", dimension, offered, offered[picked].id, context, at);
 }
 
+/**
+ * A mark on part of one version as a choice record: `span` is { start, end, ticksPerBeat, label } in the
+ * version's ticks, `keep` true for "keep this bit" and false for "not this bit", and `features` the
+ * { span, rest } that @enkerli/melody's spanFeatures gives (the stretch's own, and the rest of the line's).
+ * Null when there is no such version or the stretch is empty.
+ */
+export function spanChoice(kind, versions, picked, span, keep, features, context = {}, at = new Date().toISOString()) {
+  const dimension = PICK_DIMENSION[kind];
+  if (!dimension || !Array.isArray(versions) || !(picked >= 0 && picked < versions.length)) return null;
+  if (!span || !(span.end > span.start)) return null;
+  const of = optionsOf(kind, versions)[picked].id;
+  const traits = traitsOf(features?.span), rest = traitsOf(features?.rest);
+  return fromSpanMark("consort", dimension, of, span, !!keep, { ...(traits ? { traits } : {}), ...(rest ? { rest } : {}), context, at });
+}
+
 /** One choice as a library item: a choice log of one, named for what was picked and in which tune. */
 export function choiceItem(choice, kind) {
   const what = PICK_WORDS[kind] ?? choice.dimension;
-  const name = `Consort ${what} pick${choice.context?.idea ? `, ${choice.context.idea}` : ""}`;
+  const name = `Consort ${what} ${choice.span ? "mark" : "pick"}${choice.context?.idea ? `, ${choice.context.idea}` : ""}`;
   return wrapChoiceLog({ ...emptyLog(choice.context?.idea), choices: [choice] }, { name, app: "consort", savedAt: choice.at });
 }
 

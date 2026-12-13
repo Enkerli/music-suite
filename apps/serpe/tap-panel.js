@@ -21,8 +21,9 @@
 
    While Serpe plays, every tap ALSO lands on Serpe's own loop: its phase
    from Serpe's 1 (the scheduler's loopClock), folded onto the playing grid
-   across passes. That reading shows as its own lane, which "Keep as lane"
-   adds to the pattern. The free reading (first tap = your 1) carries on
+   across passes. That reading shows as its own lane ON TOP of the pattern's
+   lanes on the stage (TapLaneView, below), while it is being recorded, and
+   "Keep as lane" adds it to the pattern. The free reading (first tap = your 1) carries on
    beside it.
 
    Two ways out: "Use this pattern" replaces what is on stage (and sets the
@@ -35,15 +36,11 @@ const { useState, useRef, useEffect, createElement: h } = React;
 
 export function TapPanel({ group, onUse, onAddLane, tapFeel, setTapFeel, inPlugin,
                           midiTapRef, midiTaps, setMidiTaps, midiAvailable, midiInName,
-                          midiBlocked, midiInChan, multiChan, playing, loopClock, onTap }) {
+                          midiBlocked, midiInChan, multiChan, playing, loopClock, setLoop, onTap }) {
   const [times, setTimes] = useState([]);
   const [result, setResult] = useState(null);
   const [altN, setAltN] = useState(null);       // which grid the musicker picked
   const padRef = useRef(null);
-  // Taps placed on Serpe's playing loop: { n, cycleMs, phases }. Starts over
-  // when the loop's length changes (another pattern on stage).
-  const [loop, setLoop] = useState(null);
-  const [loopX, setLoopX] = useState(1);        // grid: the loop's steps, or twice as fine
 
   const tap = (stamp) => {
     const t = Number.isFinite(stamp) && stamp > 0 ? stamp : performance.now();
@@ -89,14 +86,6 @@ export function TapPanel({ group, onUse, onAddLane, tapFeel, setTapFeel, inPlugi
     onAddLane({ upi: tapNotation(chosen.steps), steps: chosen.steps });
   };
 
-  const loopN = loop ? loop.n * loopX : 0;
-  const folded = loop && loop.phases.length ? foldOnLoop(loop.phases, loopN, loop.cycleMs) : null;
-  const keepLoop = () => {
-    if (!folded || !onAddLane) return;
-    onAddLane({ upi: tapNotation(folded.steps), steps: folded.steps });
-    setLoop(null);                              // the next lane starts fresh
-  };
-
   const span = times.length > 1 ? times[times.length - 1] - times[0] : 0;
   const peak = chosen && chosen.ok ? Math.max(1, ...chosen.feelMs.map(Math.abs)) : 1;
 
@@ -133,30 +122,9 @@ export function TapPanel({ group, onUse, onAddLane, tapFeel, setTapFeel, inPlugi
 
     result && !result.ok && h('p', { className: 'note tap-msg' }, result.reason),
 
-    // On Serpe's loop: the 1 is Serpe's, at the left edge.
-    playing && !folded && h('p', { className: 'note tap-msg' },
-      "Serpe is playing, so your taps also land on its loop, counted from Serpe's 1."),
-    folded && h('div', { className: 'tap-result' },
-      h('p', { className: 'es-eyebrow', style: { margin: '10px 0 4px' } }, "On Serpe's loop"),
-      h('div', { className: 'loop-lane', role: 'img',
-        'aria-label': `Your taps on Serpe's loop: ${folded.steps.map((x) => (x ? 'x' : '.')).join('')}` },
-        folded.steps.map((on, k) => h('i', { key: 'c' + k,
-          className: 'loop-cell' + (on ? ' on' : ''),
-          style: { left: (k / loopN * 100) + '%', width: (100 / loopN) + '%' },
-          title: on ? `step ${k}: ${folded.counts[k]} tap${folded.counts[k] === 1 ? '' : 's'}, ${folded.feelMs[k] >= 0 ? '+' : ''}${folded.feelMs[k].toFixed(0)} ms` : `step ${k}` })),
-        loop.phases.map((p, i) => h('b', { key: 't' + i, className: 'loop-tap', style: { left: (p * 100) + '%' } }))),
-      h('p', { className: 'tap-heard' },
-        h('b', { className: 'es-num' }, tapNotation(folded.steps)),
-        ` · ${loop.phases.length} tap${loop.phases.length === 1 ? '' : 's'} over ${loopN} steps`),
-      loop.n * 2 <= 64 && h('div', { className: 'upi-chips', role: 'group', 'aria-label': 'Loop grid' },
-        h('span', { style: { fontSize: 11, color: 'var(--es-fg-muted)' } }, 'Grid:'),
-        [1, 2].map((x) => h('button', { key: x, type: 'button',
-          className: 'upi-chip' + (loopX === x ? ' on' : ''), 'aria-pressed': loopX === x,
-          onClick: () => setLoopX(x) }, h('b', null, loop.n * x), ' steps'))),
-      h('div', { className: 'tap-actions' },
-        onAddLane && h('button', { type: 'button', className: 'es-btn es-small es-primary', onClick: keepLoop,
-          title: 'Add these taps to the pattern as one more lane' }, 'Keep as lane'),
-        h('button', { type: 'button', className: 'es-btn es-small ghost', onClick: () => setLoop(null) }, 'Clear'))),
+    playing && h('p', { className: 'note tap-msg' },
+      "Serpe is playing, so your taps also land on its loop, counted from Serpe's 1. They show above the pattern."),
+
 
     chosen && chosen.ok && h('div', { className: 'tap-result' },
       h('p', { className: 'tap-heard' },
@@ -193,4 +161,39 @@ export function TapPanel({ group, onUse, onAddLane, tapFeel, setTapFeel, inPlugi
         inPlugin
           ? 'The plugin plays the pattern straight for now; your feel plays in the web version.'
           : 'Replaces the push/pull walk while the tapped pattern is on stage alone. Change the pattern, or add lanes, and it steps aside.')));
+}
+
+/* ── The tap lane on the stage ─────────────────────────────────────────────
+   Taps on Serpe's loop, drawn as one more lane ON TOP of the pattern's own
+   lanes while they are being recorded: same cells as a poly lane, so with the
+   loop's grid it lines up step for step with lane 1, and a thin mark for
+   every tap at the exact point it landed. Keep adds it to the pattern. */
+export function TapLaneView({ loop, loopX, setLoopX, setLoop, onKeep, playhead }) {
+  if (!loop || !loop.phases.length) return null;
+  const n = loop.n * loopX;
+  const f = foldOnLoop(loop.phases, n, loop.cycleMs);
+  const keep = () => { onKeep({ upi: tapNotation(f.steps), steps: f.steps }); setLoop(null); };
+  const ph = playhead != null && playhead >= 0 ? (playhead % loop.n) * loopX : -1;
+  return h('div', { className: 'viz tap-lane-viz' },
+    h('div', { className: 'poly-lane tap-lane' },
+      h('div', { className: 'poly-lane-head' },
+        h('span', { className: 'tap-rec', 'aria-hidden': true }, '\u25CF'),
+        h('span', { className: 'poly-label' }, 'your taps'),
+        h('span', { className: 'poly-src es-num' }, tapNotation(f.steps)),
+        h('span', { className: 'poly-meta' },
+          `${loop.phases.length} tap${loop.phases.length === 1 ? '' : 's'} on Serpe's loop`),
+        loop.n * 2 <= 64 && h('div', { className: 'seg', role: 'group', 'aria-label': 'Tap lane grid' },
+          [1, 2].map((x) => h('button', { key: x, 'aria-pressed': loopX === x, onClick: () => setLoopX(x),
+            title: x === 1 ? 'The loop\u2019s own steps' : 'Twice as fine' }, `${loop.n * x}`))),
+        h('button', { type: 'button', className: 'es-btn es-small es-primary', onClick: keep,
+          title: 'Add these taps to the pattern as one more lane' }, 'Keep as lane'),
+        h('button', { type: 'button', className: 'es-btn es-small ghost', onClick: () => setLoop(null) }, 'Clear')),
+      h('div', { className: 'tap-lane-cells', role: 'img',
+        'aria-label': `Your taps on Serpe's loop: ${f.steps.map((x) => (x ? 'x' : '.')).join('')} over ${n} steps` },
+        h('div', { className: 'poly-cells' },
+          f.steps.map((on, k) => h('span', { key: k,
+            className: 'poly-cell' + (on ? ' on' : '') + (k === ph ? ' ph' : ''),
+            title: on ? `step ${k}: ${f.counts[k]} tap${f.counts[k] === 1 ? '' : 's'}, ${f.feelMs[k] >= 0 ? '+' : ''}${f.feelMs[k].toFixed(0)} ms` : `step ${k}` }))),
+        loop.phases.map((p, i) => h('b', { key: i, className: 'loop-tap',
+          style: { left: (p * 100).toFixed(3) + '%' } })))));
 }

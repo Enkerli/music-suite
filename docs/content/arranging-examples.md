@@ -1,6 +1,6 @@
 # Arrangements from lead sheets: four examples
 
-The arranger ([ARRANGE.md](https://github.com/Enkerli/music-suite/blob/main/docs/ARRANGE.md)) takes a line and its chords and writes a section around it. Until now, the
+The arranger ([ARRANGE.md](https://github.com/Enkerli/mtilt-suite/blob/main/docs/ARRANGE.md)) takes a line and its chords and writes a section around it. Until now, the
 line and the chords had to be typed, and what came out was MIDI. Now both ends are MusicXML, the format notation
 programs share:
 
@@ -9,7 +9,7 @@ programs share:
 
 Four public-domain lead sheets from [OpenEWLD](https://github.com/00sapo/OpenEWLD) (a cleaned-up part of the old
 Wikifonia archive) went through `msuite arrange`. The files are in
-[`examples/arrangements/`](https://github.com/Enkerli/music-suite/tree/main/examples/arrangements). The MusicXML opens
+[`examples/arrangements/`](https://github.com/Enkerli/mtilt-suite/tree/main/examples/arrangements). The MusicXML opens
 in MuseScore, Dorico, Finale or Sibelius. The MIDI plays the same notes, one track per part, and the trace says why
 each chord was voiced as it was.
 
@@ -20,10 +20,10 @@ listening.
 
 | Tune | Section | Files | What to look at |
 |---|---|---|---|
-| **Sweet Georgia Brown** (Bernie, Pinkard, Casey, 1925), 32 bars | five saxophones | [MusicXML](https://github.com/Enkerli/music-suite/blob/main/examples/arrangements/sweet-georgia-brown.sax-soli.musicxml) · [MIDI](https://github.com/Enkerli/music-suite/blob/main/examples/arrangements/sweet-georgia-brown.sax-soli.mid) · [trace](https://github.com/Enkerli/music-suite/blob/main/examples/arrangements/sweet-georgia-brown.sax-soli.trace.json) | The parts are transposed: altos and baritone in D, tenors in G, for a tune in F. The chord symbols are in the alto's key. The voicings: drop 2 on 52 notes, close on 36, drop 2 and 4 on 6, a five-note voicing on 1, approach chords on 3. The baritone plays the root throughout, except under one approach chord, where it plays that chord's root |
-| **Let Me Call You Sweetheart** (Friedman, 1910), 32 bars in 3/4 | barbershop quartet | [MusicXML](https://github.com/Enkerli/music-suite/blob/main/examples/arrangements/let-me-call-you-sweetheart.barbershop.musicxml) · [MIDI](https://github.com/Enkerli/music-suite/blob/main/examples/arrangements/let-me-call-you-sweetheart.barbershop.mid) · [trace](https://github.com/Enkerli/music-suite/blob/main/examples/arrangements/let-me-call-you-sweetheart.barbershop.trace.json) | Barbershop's usual clefs: tenor and lead in the treble clef an octave down, baritone and bass in the bass clef. The tenor sits above the lead, the baritone moves around it, and the dominant sevenths are complete |
-| **O Sacred Head, Now Wounded** (Hassler, 1601), 17 bars with a pickup | choir (SATB) | [MusicXML](https://github.com/Enkerli/music-suite/blob/main/examples/arrangements/o-sacred-head.satb.musicxml) · [MIDI](https://github.com/Enkerli/music-suite/blob/main/examples/arrangements/o-sacred-head.satb.mid) · [trace](https://github.com/Enkerli/music-suite/blob/main/examples/arrangements/o-sacred-head.satb.trace.json) | The tune Bach set many times, so the result can be compared with his settings (below). It has 45 chord symbols in 17 bars, nearly one per beat |
-| **Shenandoah** (traditional), 21 bars with a pickup | choir (SATB) | [MusicXML](https://github.com/Enkerli/music-suite/blob/main/examples/arrangements/shenandoah.satb.musicxml) · [MIDI](https://github.com/Enkerli/music-suite/blob/main/examples/arrangements/shenandoah.satb.mid) · [trace](https://github.com/Enkerli/music-suite/blob/main/examples/arrangements/shenandoah.satb.trace.json) | Slow chords under long notes: the inner voices hold for bars at a time |
+| **Sweet Georgia Brown** (Bernie, Pinkard, Casey, 1925), 32 bars | five saxophones | [MusicXML](https://github.com/Enkerli/mtilt-suite/blob/main/examples/arrangements/sweet-georgia-brown.sax-soli.musicxml) · [MIDI](https://github.com/Enkerli/mtilt-suite/blob/main/examples/arrangements/sweet-georgia-brown.sax-soli.mid) · [trace](https://github.com/Enkerli/mtilt-suite/blob/main/examples/arrangements/sweet-georgia-brown.sax-soli.trace.json) | The parts are transposed: altos and baritone in D, tenors in G, for a tune in F. The chord symbols are in the alto's key. The voicings: drop 2 on 52 notes, close on 36, drop 2 and 4 on 6, a five-note voicing on 1, approach chords on 3. The baritone plays the root throughout, except under one approach chord, where it plays that chord's root |
+| **Let Me Call You Sweetheart** (Friedman, 1910), 32 bars in 3/4 | barbershop quartet | [MusicXML](https://github.com/Enkerli/mtilt-suite/blob/main/examples/arrangements/let-me-call-you-sweetheart.barbershop.musicxml) · [MIDI](https://github.com/Enkerli/mtilt-suite/blob/main/examples/arrangements/let-me-call-you-sweetheart.barbershop.mid) · [trace](https://github.com/Enkerli/mtilt-suite/blob/main/examples/arrangements/let-me-call-you-sweetheart.barbershop.trace.json) | Barbershop's usual clefs: tenor and lead in the treble clef an octave down, baritone and bass in the bass clef. The tenor sits above the lead, the baritone moves around it, and the dominant sevenths are complete |
+| **O Sacred Head, Now Wounded** (Hassler, 1601), 17 bars with a pickup | choir (SATB) | [MusicXML](https://github.com/Enkerli/mtilt-suite/blob/main/examples/arrangements/o-sacred-head.satb.musicxml) · [MIDI](https://github.com/Enkerli/mtilt-suite/blob/main/examples/arrangements/o-sacred-head.satb.mid) · [trace](https://github.com/Enkerli/mtilt-suite/blob/main/examples/arrangements/o-sacred-head.satb.trace.json) | The tune Bach set many times, so the result can be compared with his settings (below). It has 45 chord symbols in 17 bars, nearly one per beat |
+| **Shenandoah** (traditional), 21 bars with a pickup | choir (SATB) | [MusicXML](https://github.com/Enkerli/mtilt-suite/blob/main/examples/arrangements/shenandoah.satb.musicxml) · [MIDI](https://github.com/Enkerli/mtilt-suite/blob/main/examples/arrangements/shenandoah.satb.mid) · [trace](https://github.com/Enkerli/mtilt-suite/blob/main/examples/arrangements/shenandoah.satb.trace.json) | Slow chords under long notes: the inner voices hold for bars at a time |
 
 The first bars of each (drawn by [Verovio](https://www.verovio.org) from the MusicXML):
 
@@ -81,14 +81,14 @@ What the table says:
 
 How it was measured: the four lines are cut wherever any voice moves. Each measure is counted over those slices.
 The chords are named on each beat by the theory package's chord finder. Everything is in
-[`compare-chorales.mjs`](https://github.com/Enkerli/music-suite/blob/main/examples/arrangements/compare-chorales.mjs).
+[`compare-chorales.mjs`](https://github.com/Enkerli/mtilt-suite/blob/main/examples/arrangements/compare-chorales.mjs).
 Bach's settings come from [music21](https://github.com/cuthbertLab/music21)'s corpus and are not in this
 repository: BWV 135.6, 153.5, 161.6, 244.15, 244.17, 244.44, 244.54, 244.62, 248.5, 270 and 271. One tune and eleven
 settings is a small sample. The script also prints a row for each setting.
 
 ## How the scores are written
 
-The writer is `@enkerli/musicxml` ([`packages/musicxml`](https://github.com/Enkerli/music-suite/tree/main/packages/musicxml)).
+The writer is `@enkerli/musicxml` ([`packages/musicxml`](https://github.com/Enkerli/mtilt-suite/tree/main/packages/musicxml)).
 
 - **Transposing parts.** A saxophone part is written in its own key and at its written pitch, and it carries its
   transposition. A notation program can then show it at concert pitch too.

@@ -80,7 +80,7 @@ same kind of named costs.
 
 ### What you can tweak
 
-**On the [Consort page](https://enkerli.github.io/music-suite/apps/arranger/)** (`apps/arranger`, or the Consort
+**On the [Consort page](https://enkerli.github.io/mtilt-suite/apps/arranger/)** (`apps/arranger`, or the Consort
 plugin, which is the same page):
 
 | Step | Controls |

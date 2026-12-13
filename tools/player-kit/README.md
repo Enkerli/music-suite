@@ -1,7 +1,7 @@
 # Player Kit: excerpt pages
 
 Turns a recording into a page under `docs/excerpts/<slug>/`, published with the rest of the site at
-`https://enkerli.github.io/music-suite/excerpts/`. Each page shows what was played (the notes, and the
+`https://enkerli.github.io/mtilt-suite/excerpts/`. Each page shows what was played (the notes, and the
 breath as CC2) against what came out, on one time line, and links back to the suite tool that made it.
 
 What a page can hold, from least to most:

@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { checkChoice, unwrapChoiceLog, profile } from "@enkerli/learner";
 import { validateEnvelope } from "@enkerli/library";
 import {
-  PICK_DIMENSION, pickChoice, pickContext, choiceItem, keepChoice, browserChoiceLog, browserChoiceItem,
+  PICK_DIMENSION, pickChoice, spanChoice, pickContext, choiceItem, keepChoice, browserChoiceLog, browserChoiceItem,
   tonicPitchClass, choicesFromItemText, BROWSER_LOG, BROWSER_LOG_MAX,
 } from "./choices.js";
 import { checkMessage } from "./bridge-contract.js";
@@ -93,6 +93,34 @@ describe("pickContext: where the pick was made", () => {
     const here = pickContext({ tune: { title: "One" }, tonic: "C", mode: "major" });
     const top = profile([a, b], "line", here, { now: new Date(AT) })[0];
     expect(top.id).toBe("melody A");
+  });
+});
+
+describe("spanChoice: a mark on part of the picked melody", () => {
+  const span = { start: 3840, end: 7680, ticksPerBeat: 480, label: "bars 3–4" };
+  const features = { span: { leaps: 0.5, perBar: 4 }, rest: { leaps: 0.1, perBar: NaN } };
+  it("keep: the stretch is liked, named by its melody and bars, the rest's traits beside it", () => {
+    const c = spanChoice("melody", melodyVersions, 1, span, true, features, pickContext({ tune: { title: "Blue Room" } }), AT);
+    expect(checkChoice(c)).toEqual([]);
+    expect(c).toMatchObject({ app: "consort", dimension: "line", signal: "like", kept: "melody B, bars 3–4" });
+    expect(c.offered).toEqual([{ id: "melody B, bars 3–4", traits: { leaps: 0.5, perBar: 4 } }]);
+    expect(c.span).toEqual({ of: "melody B", start: 3840, end: 7680, ticksPerBeat: 480, rest: { leaps: 0.1 } });
+    expect(choiceItem(c, "melody").title).toBe("Consort melody mark, Blue Room");
+  });
+  it("not this bit: a cut, nothing kept", () => {
+    const c = spanChoice("melody", melodyVersions, 0, span, false, features, {}, AT);
+    expect(checkChoice(c)).toEqual([]);
+    expect(c).toMatchObject({ signal: "cut", kept: null });
+  });
+  it("no such version, or an empty stretch: no record", () => {
+    expect(spanChoice("melody", melodyVersions, 5, span, true, features, {}, AT)).toBeNull();
+    expect(spanChoice("melody", melodyVersions, 0, { ...span, end: span.start }, true, features, {}, AT)).toBeNull();
+  });
+  it("goes where picks go", () => {
+    const storage = memoryStorage();
+    const c = spanChoice("melody", melodyVersions, 0, span, true, features, {}, AT);
+    expect(keepChoice(c, "melody", { storage })).toBe("device");
+    expect(browserChoiceLog(storage)).toEqual([c]);
   });
 });
 

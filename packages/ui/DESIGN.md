@@ -43,8 +43,9 @@ on their own; this package makes the convergence official.
   encoding (the pitch-class palette and dimension colors are always
   paired with text/shape).
 - **Personas** (docs/personas.md): every screen names which of the six
-  it serves; the rig player gets a density toggle, the facilitator gets
-  precise labels and screen-reader-meaningful structure.
+  it serves; the rig player gets Compact spacing in the Display and play
+  panel, the facilitator gets precise labels and screen-reader-meaningful
+  structure.
 - **Localization-readiness**: no user-facing strings concatenated from
   fragments; no text baked into canvas/SVG without an accessible
   equivalent; layouts tolerate +35% string growth; MIDIcurator's i18next
@@ -54,10 +55,12 @@ on their own; this package makes the convergence official.
   `data-theme` forced).
 - **Shared frame mounted** (design audit 2026-07-19, D2 — added after
   Workspace shipped without it): every app mounts the global cluster
-  (`@enkerli/ui/global-cluster`) with at minimum the theme slot; theme is
-  `initTheme()` + the `enkerli.theme` key (never a hardcoded
-  `data-theme` in markup); a density target is wired unless the app has
-  a documented reason not to. MIDI/Library/build-id slots as applicable.
+  (`@enkerli/ui/global-cluster`), whose first slot is always the Display
+  and play panel; the app calls `initTheme()` at start, which applies all
+  of its options from `enkerli.prefs.v1` (`@enkerli/ui/prefs`; never a
+  hardcoded `data-theme` in markup). `densityTarget` is still accepted and
+  gets `.es-dense` under Compact spacing. MIDI/Library/build-id slots as
+  applicable.
 - **One destructive idiom** (design audit 2026-07-19, D1): recoverable
   item deletes use **optimistic delete + undo toast**
   (`@enkerli/ui/toast` — the shipped pattern in library-browser, Vane,

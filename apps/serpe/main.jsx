@@ -42,7 +42,7 @@ import { createGlobalCluster } from '@enkerli/ui/global-cluster';
 import { createLibraryBrowser } from '@enkerli/ui/library-browser';
 import { toast } from '@enkerli/ui/toast';
 import { midiName } from '@enkerli/ui/range-slider'; // C4 = 60, the suite rule
-import { TapPanel } from './tap-panel.js';
+import { TapPanel, TapLaneView } from './tap-panel.js';
 import { tapFeelScales, appendLane } from './engine/tap-feel.js';
 import { isOwnPort, takeEcho, onListenChannel, hitGate } from './engine/midi-guard.js';
 import { keepMemory, rememberHit, rememberTap, rememberPattern, rememberPlay, keepWindow, keepTake, takeZip,
@@ -615,10 +615,15 @@ function SerpeApp() {
   const loopClock = useRef(null);
   // Keep (engine/keep.js): Serpe remembers the last two minutes of
   // what it played, the taps given to Tap it in and each pattern on stage, and
-  // Keep turns any stretch of that into a take. The plugin's C++ engine plays
-  // its own notes, so Keep is the web version's for now.
+  // Keep turns any stretch of that into a take. In the plugin the C++ engine
+  // remembers the notes it plays, and Keep asks it for them (keepNow below).
   const keepMem = useRef(keepMemory());
   const [keepReach, setKeepReach] = useState(() => (KEEP_REACHES.includes(LS.get('keepReach', '')) ? LS.get('keepReach', '') : 'since-change'));
+  // Taps placed on that loop ({ n, cycleMs, phases }), shown as a lane on top
+  // of the pattern while they are recorded; starts over when the loop's
+  // length changes. loopX: the loop's own grid, or twice as fine.
+  const [tapLoop, setTapLoop] = useState(null);
+  const [tapLoopX, setTapLoopX] = useState(1);
   // One listening channel (1 by default, 0 = all), and one hit per moment:
   // a note copied onto every channel, or a chord, counts once.
   const [midiInChan, setMidiInChan] = useState(() => LS.get('midiInChan', 1));
@@ -720,6 +725,14 @@ function SerpeApp() {
       setLsMin(p.longShort.min); setLsMax(p.longShort.max); setLsDepth(p.longShort.depth);
     }
     if (p.microtiming) { setPdDepth(p.microtiming.depth); setPdSeed(p.microtiming.seed); }
+  }
+
+  // Tap it in: keep what's on stage and add the tap as one more poly lane.
+  // The Accents field folds into lane 1 (poly lanes carry accents inline),
+  // and the tempo stays: the existing pattern sets the clock.
+  function addTapLane({ upi }) {
+    const base = upiText.trim() ? fullUPI() : '';
+    resetProgressive(); setAccText(''); setUpiText(appendLane(base, upi));
   }
 
   // The full engine string: the Accents field prepends as {…} unless the
@@ -1647,6 +1660,10 @@ function SerpeApp() {
           h('div', { className: 'upi-chips' }, chips.map(([v, t]) =>
             h('button', { key: v, className: 'upi-chip', onClick: () => applyChip(v) }, h('b', null, v), ' ' + t)))),
 
+        // The tap lane being recorded sits on top of the pattern's own lanes.
+        h(TapLaneView, { loop: tapLoop, loopX: tapLoopX, setLoopX: setTapLoopX, setLoop: setTapLoop,
+          onKeep: addTapLane, playhead: playing ? (poly ? lanePh[0] : playhead) : -1 }),
+
         poly
         ? h(PolyLanesPanel, { poly: withPrecessedAccents(sounding.poly, laneAccOff), lanePh, lanePolys, setLanePoly,
             polyLock, setPolyLock: v => {
@@ -1695,19 +1712,13 @@ function SerpeApp() {
               loadPattern(upi);
               if (bpm != null && !synced) { setTempo(bpm); LS.set('tempo', bpm); if (juceAvailable()) sendBPM(bpm); }
             },
-            // Keep what's on stage; the tap becomes one more poly lane. The
-            // Accents field folds into lane 1 (poly lanes carry accents
-            // inline), and the tempo stays: the existing pattern sets the clock.
-            onAddLane: ({ upi }) => {
-              const base = upiText.trim() ? fullUPI() : '';
-              resetProgressive(); setAccText(''); setUpiText(appendLane(base, upi));
-            },
+            onAddLane: addTapLane,
             midiTapRef, midiTaps,
             setMidiTaps: (v) => { setMidiTaps(v); LS.set('midiTaps', v); },
             midiAvailable: runtime === 'webapp' && !midiErr && midiSupported(),
             midiInName: (midiPorts.inputs.find((p) => p.id === midiInId) || {}).name || '',
             midiBlocked: ownPort && !hearOwnPort, midiInChan, multiChan,
-            playing: playing && !cfg.host, loopClock,
+            playing: playing && !cfg.host, loopClock, setLoop: setTapLoop,
             // Keep: taps on the pad count as what you played (MIDI taps are remembered where they arrive).
             onTap: (t) => {
               // An event's timeStamp is on the performance.now() timeline in browsers; anything else is stamped now.

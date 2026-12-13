@@ -5,6 +5,8 @@
  * redraws only the playhead lines, never the whole page.
  *   state: { id: what plays ("m0", "a2", "c1"…) or null, tick: where it is or null, cue: start tick }
  */
+import { beatAt } from "@enkerli/ui/playback";
+
 let state = { id: null, tick: null, cue: 0 };
 const subs = new Set();
 
@@ -58,8 +60,7 @@ export function fromTick(notes, from) {
  * running), moved on by the time since it came, wrapped to the clip's length. null when not running.
  */
 export function pluginTick({ beat, at, bpm }, now, lengthBeats, ticksPerBeat) {
-  if (!(beat >= 0)) return null;
-  let b = beat + Math.max(0, now - at) / 60000 * (bpm > 0 ? bpm : 120);
-  if (lengthBeats > 0) b %= lengthBeats;
-  return b * ticksPerBeat;
+  // The suite's shared glide (@enkerli/ui/playback), also used by GloriArp's page.
+  const b = beatAt({ playing: true, beat, at, bpm }, now, lengthBeats);
+  return b === null ? null : b * ticksPerBeat;
 }
