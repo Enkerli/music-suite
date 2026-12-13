@@ -1,0 +1,172 @@
+% Twirl's own tunes: public-domain melodies from many places, for the Music box.
+% Each tune's sources and rights are in TUNES.md, beside this file.
+% The abc here is CC0-1.0, like the rest of the repo. tools/twirl-tunes.mjs
+% copies this file into index.html; a test fails if the page's copy differs.
+
+X:1
+T:Echigo Jishi
+T:越後獅子
+O:Japan
+S:Nagai and Obata, Seiyo gakufu Nihon zokkyokushu (Osaka, 1895), via the Mutopia Project (CC0)
+M:2/4
+L:1/8
+Q:1/4=90
+K:C
+A A B A | B A B c | e c B A | F3 z | F A B A | F3 E | F A F E | D D D E |
+F E B, D | E3 z | D D2 E | F F2 E | A A B A | B2 c e | ^f f2 e | c c c e |
+^f f2 e | c e/ c/ B A | B c e A | c B A F | E3 F | A B c2 | e2 c B | A2 A F |
+A3 B | c B A F | E3 E | B c c B | c e c B | A B c A | F A/ F/ E D | E F A/ A/ A/ A/ |
+B B c c/ c/ | B c/ B/ A B/ A/ | F E D D | z E F A | F E B, B,/ B,/ | B, D E2 | z c e2 | c B A B |
+c A F2 | E D E A | F3 E | F F/ F/ E D | D E z B3/4 A/4 | F2 F2 | E2 z2 |]
+
+X:2
+T:Riukiu-Bushi
+T:Ryukyu-bushi
+O:Japan (Okinawa)
+S:Nagai and Obata, Seiyo gakufu Nihon zokkyokushu (Osaka, 1895), via the Mutopia Project (CC0)
+M:2/4
+L:1/8
+Q:1/4=70
+K:C
+|: G, F G G/ G/ | G, F G G/ G/ | G, F G G/ G/ | G A c d/ c/ | D A G A | F D F G | c A A G | F G D3/2 C/ |
+D F G G/ F/ | G A C c/ c/ | c d/ d/ c A | G G z A | z c z d | z A c c | C d/ d/ d d | c A G A |
+c A G/ G/ A/ G/ | G, F G G/ G/ | G, F G A/ G/ | G, F G c/ c/ | c A G/ G/ A/ G/ :| G, F G2 |]
+
+X:3
+T:Sakura Sakura
+T:さくら さくら
+O:Japan
+S:Written for Twirl from the traditional melody
+M:4/4
+L:1/8
+K:Am
+A2A2 B4 | A2A2 B4 | A2B2 c2B2 | A2BA F4 | E2C2 E2F2 | E2EC B,4 | A2B2 c2B2 | A2BA F4 |
+E2C2 E2F2 | E2EC B,4 | A2A2 B4 | A2A2 B4 | E2F2 BA F2 | E8 |]
+
+X:4
+T:Arirang
+T:아리랑
+O:Korea
+S:Written for Twirl from the traditional melody
+M:3/4
+L:1/8
+K:G
+D3 E DE | G3 A GA | B2 (3ABA GE | D3 E DE | G3 A GA | BA GE DE | G3 A G2 | G6 ||
+d4 d2 | d2 B2 A2 | B2 (3ABA GE | D3 E DE | G3 A GA | BA GE DE | G3 A G2 | G6 |]
+
+X:5
+T:Mo Li Hua (opening)
+T:茉莉花
+O:China (Jiangsu)
+S:Written for Twirl from the traditional melody: its first four phrases
+M:2/4
+L:1/16
+K:C
+E2EG A2cA | G2GA G4 | E2EG A2cA | G2GA G4 | G2G2 G2EG | A2A2 G4 | E2DE G2ED | C2CD C4 |]
+
+X:6
+T:Sarali varisai 1
+T:சரளி வரிசை
+R:exercise
+O:India (Carnatic)
+S:Written for Twirl: the first exercise attributed to Purandara Dasa (16th century), in raga Mayamalavagowla on C
+M:4/4
+L:1/16
+K:C
+C4 _D4 E4 F4 | G4 _A4 B4 c4 | c4 B4 _A4 G4 | F4 E4 _D4 C4 |
+C2_D2E2F2 G2_A2B2c2 | c2B2_A2G2 F2E2_D2C2 | C_DEF G_ABc cB_AG FE_DC | C16 |]
+
+X:7
+T:Korobeiniki
+T:Коробейники
+O:Russia
+S:Written for Twirl from the traditional melody (Nekrasov's poem, 1861)
+M:4/4
+L:1/8
+K:Am
+E2 B,C D2 CB, | A,2 A,C E2 DC | B,3 C D2 E2 | C2 A,2 A,4 |
+z D2 F A2 GF | E3 C E2 DC | B,2 B,C D2 E2 | C2 A,2 A,4 |]
+
+X:8
+T:Kalinka
+T:Калинка
+O:Russia
+S:Written for Twirl from Ivan Larionov's song (1860)
+M:2/4
+L:1/8
+K:Em
+B2 |: A2 FG | A2 FG | A2 GF | E2 BB | A>G FG | A2 FG | A2 GF | E2 :| e4 | d4 ||
+Bd cB/A/ | G2 D2 | Bd cB/A/ | G2 D2 | E2 EF | AG FE | D2 D2 | D2 d2 |
+Bd AB | G2 D2 | Bd AB | G2 D2 | E2 EF | AG FE | d2 c2 | B4 |]
+
+X:9
+T:Shchedryk
+T:Щедрик
+O:Ukraine
+S:Written for Twirl: the four-note figure of Leontovych's setting (1916) of the folk carol
+M:3/4
+L:1/8
+K:Gm
+B2 AB G2 | B2 AB G2 | B2 AB G2 | B2 AB G2 | B2 AB G2 | B2 AB G2 | B2 AB G2 | G6 |]
+
+X:10
+T:The Water of Tyne
+R:air
+O:England (Northumberland)
+S:English County Songs (1893), arr. Fuller Maitland, via the Mutopia Project (CC0)
+M:6/8
+L:1/8
+K:D
+A | A F F A F E | D D3/2 D/ D2 E/ F/ | G G F E F A | B B3/2 B/ A2 F/ E/ |
+D d d d e f | d A3/2 B/ B2 c/ d/ | A F A A3/2 F/ E | D D3/2 D/ D2 |]
+
+X:11
+T:Oats and Beans
+O:England
+S:English County Songs (1893), arr. Broadwood, via the Mutopia Project (CC0)
+M:6/8
+L:1/8
+K:C
+G2 G E2 C | F2 A G2 G | G2 G E2 C | F F A G3 | c2 c B2 B | A2 A G2 G | F2 F E2 E | D D D C3 |
+G2 G E2 C | D3 C3 |]
+
+X:12
+T:Red Apple Rag
+R:rag
+O:USA
+S:Transcribed by ear for the Mutopia Project (CC0)
+M:4/4
+L:1/8
+K:G
+B, A, |: G, A, B, C D F G A | B d B A G E D B, | C B, C D E G c d | e g e d c4 |
+D E F G A ^c d e | f a f e d f e d | g b g e d B A F |[1 G F A F G E D B, :|[2 G F A F G A B c ||
+|: d g2 d g4 | b a g b a g e d | c d c d e c e f | g e f g a g e c |
+d c d e f d f g | a b a g f d e f | g b g e d B A F |[1 G F A F G A B c :|[2 G F A F G4 |]
+
+X:13
+T:Tryggare kan ingen vara
+R:hymn
+O:Sweden
+S:Swedish folk melody, via the Mutopia Project (CC0)
+M:3/4
+L:1/8
+K:D
+D E | F2 F2 A F | F2 E2 E F | G2 B2 A G | G2 F2 D D | B2 B2 d B | B2 A2 F A | A2 G2 C E | E2 D2 |]
+
+X:14
+T:Aamulla varhain
+O:Finland
+S:Finnish folk song, via the Mutopia Project (CC0)
+M:4/4
+L:1/8
+K:F#m
+|: F2 FF F2 E^D | E2 EE E2 C2 | F2 GG AA GG | C2 ^E2 F4 | AAAA AA GF | G G2 G G2 C2 | A2 GG G2 FF | C2 ^E^E F4 :|
+
+X:15
+T:Taivas on sininen ja valkoinen
+O:Finland
+S:Finnish folk song, via the Mutopia Project (CC0)
+M:4/4
+L:1/8
+K:Am
+A,2 A,C EEED | CB,A,^G, A,2CD | E2E2 F2ED | E4 E2z2 | E2E2 B2A2 | GFED E2A,B, | CDED C2B,B, | A,4 A,2z2 |]
