@@ -58,6 +58,8 @@ import {
 } from "./SettingsPanel.jsx";
 import { Lineage, Meters, HeldBadge, Trace, InView } from "./Stage.jsx";
 import { StartStrip, loadStartHidden, saveStartHidden } from "./Start.jsx";
+import { itemFileName, serializeItem } from "@enkerli/learner";
+import { chordPick, melodyPick, arrangementPick, loadPendingChoices, savePendingChoices, choiceLogItem } from "./choices.js";
 import { profileChanges, previewWords, appliedWords } from "./profile-words.js";
 import { headlineOf, metersOf, measuresOf, compareWords, roleLines, batchHeadlines } from "./words.js";
 
@@ -267,6 +269,9 @@ export default function App() {
   const [aVersions, setAVersions] = useState([]);
   const [aPick, setAPick] = useState(null);
   const [aLearned, setALearned] = useState(false);
+  // Picks as choice records (choices.js), waiting on this device until kept from the Keep menu.
+  const [pendingChoices, setPendingChoices] = useState(loadPendingChoices);
+  useEffect(() => { savePendingChoices(pendingChoices); }, [pendingChoices]);
   /** The arrangement batch's seed: every remake uses it (§2). */
   const [aSeed, setASeed] = useState(1);
   /** What the stage shows: the versions waiting for a choice (§6.1). */
@@ -729,7 +734,23 @@ export default function App() {
   const tasteOf = { chords: chordModel, melody: melodyModel, arrangement: lines ? counterModel : arrangeModel };
   const tasteName = { chords: "chord", melody: "melody", arrangement: lines ? "counterpoint" : "voicing" };
 
+  // ── Picks as choice records (docs/SMALL_LOCAL_MODEL.md): a new pick in a batch of two or more ──
+  /** The context Consort knows for a pick: the key, the tune, the ensemble, the harmony language. */
+  const choiceContext = (extra = {}) => ({ tonicPc: tonicPc(ASCII_TONIC(tonic)), mode, idea: tune?.title ?? "", sectionId, language, ...extra });
+  function noteChoice(choice) {
+    if (choice) setPendingChoices((list) => [...list, choice]);
+  }
+  /** Keep the waiting choices as one local-only choice-log library item, as a file for now. */
+  function keepChoices() {
+    if (!pendingChoices.length) return;
+    const item = choiceLogItem(pendingChoices, { idea: tune?.title ?? "" });
+    save(itemFileName(item), serializeItem(item), "application/json");
+    setPendingChoices([]);
+    say(`Kept ${item.facets.choices} choice${item.facets.choices === 1 ? "" : "s"} as “${item.title}”, a choice log for the suite library. It stays on this device.`);
+  }
+
   function pickMelody(i) {
+    if (i !== mPick) noteChoice(melodyPick(mVersions, i, choiceContext()));
     let taught = "";
     if (!mLearned && mVersions.length > 1) {
       const m = learnMelodyChoice(melodyModel, mVersions, i);
@@ -742,6 +763,7 @@ export default function App() {
   }
 
   function pickArrangement(i) {
+    if (i !== aPick) noteChoice(arrangementPick(aVersions, i, choiceContext(), { counter: !!lines }));
     let taught = "";
     if (!aLearned && aVersions.length > 1) {
       const m = lines ? learnCounterChoice(counterModel, aVersions, i) : learnFromChoice(arrangeModel, aVersions, i);
@@ -773,6 +795,10 @@ export default function App() {
   /** The picked chords become the bars, and the line the melody, arranged at once. */
   function pickChords(i) {
     const v = cVersions[i];
+    if (i !== cPick) {
+      const k = v.suggestion.key;
+      noteChoice(chordPick(cVersions, i, choiceContext({ tonicPc: tonicPc(k.tonic), mode: k.mode, language: cLine.style ?? language, idea: tune?.title ?? cLine.source ?? "" })));
+    }
     let taught = "";
     if (!cLearned && cVersions.length > 1) {
       const m = learnChordChoice(chordModel, cVersions, i, cLine.style ?? language);
@@ -1617,6 +1643,7 @@ export default function App() {
         </div>
         <span className="ar-head-extra"><KeepMenu {...{
           frames, mPick, aPick, cVersions, lines, chordModel, melodyModel, arrangeModel, counterModel, armedReset, prefs, setPrefs,
+          choices: pendingChoices.length, onKeepChoices: keepChoices,
           onAll: downloadAll, onChords: () => saveMidi(chordsFile()), onMelody: () => saveMidi(melodyFile(mPick)),
           onMidi: () => saveMidi(arrangementFile(aPick)), onScore: () => saveScore(arrangementScoreFile(aPick)), onSvp: () => saveSvp(arrangementSvpFile(aPick)),
           onLeadsheet: () => saveScore(leadsheetScoreFile(mPick)), onSession: () => save(`Consort ${stampOf()} - ${tune?.title ?? keyLabel()}.consort.json`.replace(/[/\\:*?"<>|]/g, "-"), JSON.stringify(sessionState(), null, 2), "application/json"),
@@ -2042,6 +2069,13 @@ function KeepMenu(p) {
             <FileButton label="Import a taste" accept=".json,application/json" patterns="*.json" onFile={p.onImportTaste} small />
             <FileButton label="Learn from a tune (MIDI with its chords)" accept=".mid,.midi,audio/midi" patterns="*.mid;*.midi" onFile={p.onLearn} small />
             <button type="button" className={`es-btn es-small${p.armedReset ? " ar-armed" : ""}`} onClick={p.onReset}>{p.armedReset ? "Tap again to reset all four" : "Reset tastes"}</button>
+          </div>
+        </div>
+        <div className="ar-keep-group">
+          <h3 className="es-eyebrow">Your choices</h3>
+          <p className="ar-note">{p.choices ? `${p.choices} pick${p.choices === 1 ? "" : "s"} waiting` : "No picks waiting"}: each pick between versions, with what else was offered, for the suite's small local model to learn from. Kept on this device only.</p>
+          <div className="ar-row">
+            <button type="button" className="es-btn es-small" disabled={!p.choices} onClick={p.onKeepChoices}>{p.choices ? `Keep these choices (${p.choices})` : "Keep these choices"}</button>
           </div>
         </div>
       </div>
