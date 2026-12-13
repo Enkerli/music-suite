@@ -68,6 +68,7 @@ rules. Where to find things:
 | Drawing; colours by voice; the grid layer (the ground, the lines); View → Layers; sharpness | 11, 13 | `frame`, `voiceColours`, `strokePath`, `drawGridCached`, `drawGround`, `shown`, `adaptQuality`, `diagReport` |
 | Scenes, codes, toys, files | 12–12c | `serialize`, `packScene`, `encodeScene`, `collection` |
 | Controls, settings, Copy, takes, keys, messages | 13 | `syncInspector`, `copySettings`, `toggleRecording`, `KEYS`, `toast` |
+| Keep: takes that reach back (memory, worklet, mtilt-take files) | 13 | `keepPoll`, `keepTake`, `keepWindow`, `keepFlow`, `keepMidi`, `keepZip` |
 | First frame | 14 | `boot` |
 
 ## Saving and sharing
@@ -78,6 +79,16 @@ lasts until the page closes unless saved as WAV). **Codes** carry any of these
 as text (`twirl:s1.…` a sheet, `t1` a toy, `a1` everything, `f1` a take):
 deflated JSON in base64url. **Download everything** saves the same data as
 readable JSON; **Open a file** brings it back.
+
+**Keep** (beside ● Rec, or K) needs no Rec: from the first sound on, Twirl
+remembers the last two minutes (what you did, the notes, and in a browser the
+sound), and Keep cuts a take out of that, as far back as Takes → "Keep reaches
+back" says (to your last change by default; whole bars). The take joins Takes
+and is saved as an **mtilt-take** (`docs/LIBRARY_SPEC.md` §8): a .zip laid out
+like `~/Music/MTILT` (`Takes/Twirl/<date> Take n/` with `take.json`,
+`take.mid` with a track per voice, `flow.json`, `out.wav`; and
+`Library/items/<id>.json`), for the Take Player. In the plugin a take has what
+you did and the notes, not the sound (the plugin makes it).
 
 Old work keeps opening: new fields go at the *end* of a loop's packed row, so
 older codes simply lack them, and the tests check that they still open.

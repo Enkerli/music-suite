@@ -352,3 +352,10 @@ finds the take folder among the folders opened, and plays `take.mid` with
 the `main` audio and the video. Other audio lanes, gesture and curve lanes
 are kept by the format and not drawn yet. A sample take, with its library
 item, is in `docs/excerpts/samples/`.
+
+**What writes it today.** Twirl's Keep (`apps/twirl/index.html`, "Keep"):
+note lanes per voice on the channels its MIDI uses (Pluck, Bell, Blip, and
+Drums for drums and shakers), a `gesture` lane for its playflow
+(`flow.json`, which Twirl replays), and the sound as `out.wav` (`main`) in a
+browser. A web page can't write into `~/Music/MTILT`, so it hands over a .zip
+laid out like it (`Takes/…`, `Library/items/…`) to unzip there.
