@@ -28,7 +28,8 @@
  * Documents/Library); an iPad app hands it over with setMirrorDir()
  * (SuiteLibraryCloud.mm); ENKERLI_LIBRARY_MIRROR_DIR names any folder, on any
  * platform. Listing and saving mirror; a file named .no-mirror in the library
- * folder turns it off on that device.
+ * folder turns it off on that device. Items marked local-only (takes, choice
+ * logs, learned styles: "localOnly": true) never go into the mirror.
  *
  * This is the one source for the whole suite: plain C++17 and
  * std::filesystem, no framework. The DPF shells include it from here; each
@@ -180,8 +181,52 @@ inline bool isOnlyInTheCloud(const fs::path& file)
 #endif
 }
 
-/** Copies the items of `otherItems` that `dir` doesn't have yet. Returns how many. */
-inline int copyNewItemsInto(const fs::path& otherItems, const fs::path& dir)
+/**
+ * Whether an item's text marks it local-only ("localOnly": true in its
+ * facets, docs/LIBRARY_SPEC.md §4): takes, choice logs and learned styles stay
+ * on the device that made them, so the mirror never carries them. Read
+ * loosely, so that any "localOnly": true in the file counts: a wrong yes only
+ * keeps an item at home.
+ */
+inline bool isLocalOnlyText(const std::string& text)
+{
+    static const std::string key = "\"localOnly\"";
+    for (size_t at = text.find(key); at != std::string::npos; at = text.find(key, at + 1))
+    {
+        size_t i = at + key.size();
+        auto skipSpace = [&] { while (i < text.size() && (text[i] == ' ' || text[i] == '\t' || text[i] == '\n' || text[i] == '\r')) ++i; };
+        skipSpace();
+        if (i >= text.size() || text[i] != ':')
+            continue;
+        ++i;
+        skipSpace();
+        if (text.compare(i, 4, "true") == 0)
+            return true;
+    }
+    return false;
+}
+
+/** A whole file's text, or false when it can't be read. */
+inline bool readWholeFile(const fs::path& file, std::string& text)
+{
+    std::FILE* f = std::fopen(file.string().c_str(), "rb");
+    if (f == nullptr)
+        return false;
+    char buf[16384];
+    size_t n;
+    while ((n = std::fread(buf, 1, sizeof buf, f)) > 0)
+        text.append(buf, n);
+    const bool ok = ! std::ferror(f);
+    std::fclose(f);
+    return ok;
+}
+
+/**
+ * Copies the items of `otherItems` that `dir` doesn't have yet. Returns how
+ * many. With `keepLocalOnly`, items marked local-only are left where they are
+ * (the mirror, both ways).
+ */
+inline int copyNewItemsInto(const fs::path& otherItems, const fs::path& dir, bool keepLocalOnly = false)
 {
     std::error_code ec;
     if (otherItems.empty() || dir.empty() || ! fs::is_directory(otherItems, ec)
@@ -196,16 +241,9 @@ inline int copyNewItemsInto(const fs::path& otherItems, const fs::path& dir)
             || isOnlyInTheCloud(it->path()))
             continue;
         std::string text, error;
-        std::FILE* f = std::fopen(it->path().string().c_str(), "rb");
-        if (f == nullptr)
+        if (! readWholeFile(it->path(), text) || (keepLocalOnly && isLocalOnlyText(text)))
             continue;
-        char buf[16384];
-        size_t n;
-        while ((n = std::fread(buf, 1, sizeof buf, f)) > 0)
-            text.append(buf, n);
-        const bool ok = ! std::ferror(f);
-        std::fclose(f);
-        if (ok && writeNewItemIn(dir, name, text, error))
+        if (writeNewItemIn(dir, name, text, error))
             ++copied;
     }
     return copied;
@@ -308,10 +346,45 @@ inline fs::path mirrorDir()
 }
 
 /**
+ * Takes out of the mirror the local-only items this device also has: copies
+ * an earlier build put there, before local-only items were kept home. One
+ * that only the mirror has is left for the device that made it, which has the
+ * item too and takes it out the same way. Returns how many it took out.
+ */
+inline int takeLocalOnlyOutOfMirror(const fs::path& mirrorItems, const fs::path& items)
+{
+    std::error_code ec;
+    if (! fs::is_directory(mirrorItems, ec) || fs::equivalent(mirrorItems, items, ec))
+        return 0;
+    std::vector<fs::path> out;
+    for (fs::directory_iterator it(mirrorItems, ec), end; ! ec && it != end; it.increment(ec))
+    {
+        const std::string name = it->path().filename().string();
+        std::error_code fileEc;
+        if (! safeFileName(name) || ! it->is_regular_file(fileEc) || ! fs::exists(items / name, fileEc)
+            || isOnlyInTheCloud(it->path()))
+            continue;
+        std::string here;
+        if (readWholeFile(items / name, here) && isLocalOnlyText(here))
+            out.push_back(it->path());
+    }
+    int taken = 0;
+    for (const auto& file : out)
+    {
+        std::error_code removeEc;
+        if (fs::remove(file, removeEc))
+            ++taken;
+    }
+    return taken;
+}
+
+/**
  * Brings the library and the mirror folder in step: each gets the items it
- * lacks. Nothing is replaced or deleted (an item deleted on one side comes
- * back from the other; delete it in both). Off when there is no mirror folder,
- * or a .no-mirror file in the library folder. Returns how many items it copied.
+ * lacks, except local-only ones (takes, choice logs, learned styles), which
+ * never go into the mirror nor come out of it. Nothing else is replaced or
+ * deleted (an item deleted on one side comes back from the other; delete it
+ * in both). Off when there is no mirror folder, or a .no-mirror file in the
+ * library folder. Returns how many items it copied.
  */
 inline int mirrorNow()
 {
@@ -322,8 +395,9 @@ inline int mirrorNow()
     std::error_code ec;
     if (mirror.empty() || dir.empty() || fs::exists(dir / ".no-mirror", ec))
         return 0;
-    const int in = copyNewItemsInto(mirror / "items", dir / "items");
-    return in + copyNewItemsInto(dir / "items", mirror / "items");
+    takeLocalOnlyOutOfMirror(mirror / "items", dir / "items");
+    const int in = copyNewItemsInto(mirror / "items", dir / "items", true);
+    return in + copyNewItemsInto(dir / "items", mirror / "items", true);
 }
 
 /** The .json files in items/, sorted by name (after mirroring). Empty when the folder isn't there. */
