@@ -48,6 +48,15 @@ describe("createTransport — direction doubles as play", () => {
     expect(b.getAttribute("aria-label")).toBe("Pause");
   });
 
+  it("a plugin the host starts gets no buttons, only the state and the clock", () => {
+    const host = document.createElement("div");
+    createTransport(host, { directions: [], state: initialPlayState({ external: true }), clock: { source: "host", bpm: 96 } });
+    expect(host.querySelectorAll(".es-transport-btn").length).toBe(0);
+    expect(host.querySelector(".es-transport-seg").hidden).toBe(true);
+    expect(host.querySelector(".es-transport-word").textContent).toBe("Ready");
+    expect(host.querySelector(".es-badge").textContent).toBe("Host, 96 BPM");
+  });
+
   it("says the held pause in full for screen readers", () => {
     const host = document.createElement("div");
     let s = initialPlayState({ external: true });

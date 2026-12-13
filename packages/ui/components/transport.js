@@ -212,6 +212,8 @@ export function createTransport(el, opts = {}) {
     const status = playStatus(s.state);
     const plain = buttons.size === 1;
     root.dataset.status = status;
+    // No directions (a plugin under a host that starts and stops it): no buttons to show.
+    seg.hidden = buttons.size === 0;
     for (const [dir, b] of buttons) {
       const active = dir === s.direction || plain;
       b.classList.toggle("es-active", active);
