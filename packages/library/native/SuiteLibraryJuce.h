@@ -15,9 +15,10 @@
  *
  * This is the one source. Each JUCE plugin repo carries a byte-identical
  * copy as Source/SuiteLibraryJuce.h, next to its copy of SuiteLibrary.hpp.
- * Its editor wires each message it uses to one call, answering with the
- * name in the table: listing(v), load(v), and save(v, "<its app>") so a
- * save must be the plugin's own item. (The wiring is written out in the
+ * Its processor calls useAppGroup() once, so the iPad app and its AUv3 share
+ * the suite's folder. Its editor wires each message it uses to one call,
+ * answering with the name in the table: listing(v), load(v), and
+ * save(v, "<its app>") so a save must be the plugin's own item. (The wiring is written out in the
  * editor, not here, so that the suite's bridge audit sees which messages
  * each plugin really answers: MIDIcurator's PluginEditor.h is an example.)
  *
@@ -67,6 +68,34 @@ inline juce::StringArray strings (const juce::var& o, const char* key)
             if (v.isString())
                 out.add (v.toString());
     return out;
+}
+
+/**
+ * On iPadOS, keeps the library in the suite's App Group folder, the one place
+ * every suite app and AUv3 can all reach (enkerli-juce's EnkerliPlugin.cmake
+ * puts the group in their entitlements and defines ENKERLI_APP_GROUP). Items
+ * this app kept in its own folder before are copied in, none replaced. Call
+ * it when the plugin is made, before the library is used. Returns whether
+ * the shared folder is in use; elsewhere, or without the group, it does
+ * nothing and returns false.
+ */
+inline bool useAppGroup()
+{
+   #if JUCE_IOS && defined (ENKERLI_APP_GROUP)
+    static const bool inUse = []
+    {
+        const auto container = juce::File::getContainerForSecurityApplicationGroupIdentifier (ENKERLI_APP_GROUP);
+        if (! container.isDirectory())
+            return false;   // not entitled (an unsigned build): the app's own folder, as before
+        const auto own = lib::itemsDir();
+        lib::setSharedContainer (container.getFullPathName().toStdString());
+        lib::copyNewItemsFrom (own);
+        return true;
+    }();
+    return inUse;
+   #else
+    return false;
+   #endif
 }
 
 /** enkerliLibrary {dir, items}, newest first, kept to the request's kinds and formats when it names them. */

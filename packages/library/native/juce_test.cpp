@@ -43,6 +43,9 @@ int main()
     tmp.deleteRecursively();
     lib::setLibraryDir (tmp.getFullPathName().toStdString());
 
+    CHECK (! sj::useAppGroup(), "off the iPad there is no App Group to use");
+    CHECK (sj::libraryFolder() == tmp, "and the folder stays where it was");
+
     auto empty = sj::listing();
     CHECK (empty["dir"].toString() == tmp.getFullPathName(), "the listing names the folder");
     CHECK (empty["items"].getArray() != nullptr && empty["items"].getArray()->isEmpty(), "an empty library lists nothing");
