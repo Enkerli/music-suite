@@ -30,6 +30,10 @@
     "./piano-roll": "./components/piano-roll.js",
     "./pitch-class-colors": "./components/pitch-class-colors.js",
     "./pitch-grid": "./components/pitch-grid.js",
+    "./prefs": {
+      "types": "./prefs.d.ts",
+      "default": "./prefs.js"
+    },
     "./range-slider": "./components/range-slider.js",
     "./rhythm-views": "./components/rhythm-views.js",
     "./section": "./components/section.js",
@@ -48,6 +52,8 @@
     "icons",
     "theme.js",
     "theme.d.ts",
+    "prefs.js",
+    "prefs.d.ts",
     "components",
     "naming.js",
     "naming.d.ts",
