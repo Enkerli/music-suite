@@ -758,3 +758,35 @@ describe("slides in a saved .mid file", () => {
     ]);
   });
 });
+
+describe("its own clock, where no host gives a transport", () => {
+  it("is off at 120 bpm until the page turns it on, and comes back from the session", () => {
+    const h = fakeHost();
+    const c = new Controller(h);
+    c.receive("gloriarpSession", { settings: {}, ui: null, live: null, pending: [], clip: null });
+    expect(c.settings).toMatchObject({ clock: false, clockBpm: 120 });
+    expect(c.transport).toMatchObject({ host: true, clock: false });
+    c.setSettings({ clock: true, clockBpm: 96 });
+    expect(h.last("gloriarpSettings")).toMatchObject({ clock: true, clockBpm: 96 });
+    c.receive("transport", { playing: true, bar: 2, bpm: 96, host: false, clock: true });
+    expect(c.transport).toMatchObject({ host: false, clock: true, bar: 2 });
+
+    const again = new Controller(fakeHost());
+    again.receive("gloriarpSession", { settings: h.last("gloriarpSettings"), ui: null, live: null, pending: [], clip: null });
+    expect(again.settings).toMatchObject({ clock: true, clockBpm: 96 });
+  });
+
+  it("notes when each report came, for the playhead, and asks for a restart", () => {
+    const h = fakeHost();
+    const c = new Controller(h);
+    let ms = 1000;
+    c.clock = () => ms;
+    c.receive("transport", { playing: true, beat: 2.5, bpm: 120, host: false, clock: true });
+    expect(c.transport).toMatchObject({ beat: 2.5, at: 1000 });
+    ms = 1100;
+    c.receive("transport", { beat: 2.7 });
+    expect(c.transport.at).toBe(1100);
+    c.restartClock();
+    expect(h.sent.some((m) => m.id === "gloriarpRestartClock")).toBe(true);
+  });
+});
