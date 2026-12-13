@@ -11,7 +11,9 @@ Consort is built on [DPF](https://github.com/DISTRHO/DPF), by the route
 
 - **Linux:** DPF's own JACK, LV2, CLAP and VST3, with the page in DPF's web view.
 - **macOS:** DPF's CLAP, wrapped by [clap-wrapper](https://github.com/free-audio/clap-wrapper) into CLAP,
-  VST3 and AUv2 (`aumi`, a MIDI processor), with the page in WKWebView.
+  VST3 and AUv2 (`aumi`, a MIDI processor), with the page in WKWebView; and
+  **Consort.app**, clap-wrapper's standalone around the same CLAP: Consort without a DAW, its MIDI in
+  and out picked in its Audio/MIDI settings (or its own virtual port), playing on its own clock.
 - **iPad:** the AUv3, inside an app that is also a standalone Consort.
 
 Until 2026-12-07 Consort was a JUCE plug-in (`plugins/arranger`, on

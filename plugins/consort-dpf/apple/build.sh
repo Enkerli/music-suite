@@ -1,7 +1,8 @@
 #!/bin/bash
 # Consort on Apple platforms, in one go (apple/CMakeLists.txt does the work).
 #
-#   apple/build.sh                macOS: CLAP, VST3, AUv2, installed in ~/Library/Audio/Plug-Ins
+#   apple/build.sh                macOS: CLAP, VST3, AUv2, installed in ~/Library/Audio/Plug-Ins,
+#                                 and Consort.app, built in build-mac/
 #   apple/build.sh --no-install   macOS, built only (build-mac/)
 #   apple/build.sh --ios          iPadOS: the app with its AUv3, signed, installed on the iPad
 #
@@ -37,6 +38,8 @@ if [ $IOS = 0 ]; then
     killall -9 AudioComponentRegistrar 2>/dev/null || true
     echo "  installed Consort.clap, Consort.vst3, Consort.component"
   fi
+  APP="$(find "$B" -maxdepth 3 -name Consort.app -not -path '*/CMakeFiles/*' | head -1)"
+  [ -n "$APP" ] && echo "  built $APP (copy it to /Applications to keep it)"
   exit 0
 fi
 

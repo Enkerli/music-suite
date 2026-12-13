@@ -1,7 +1,7 @@
 # Consort on Apple platforms: DPF's CLAP (the MIDI and the state, without
 # DPF's UI), a window of our own (ConsortGlue.cpp, ConsortPageApple.mm), and
 # clap-wrapper for the formats, as Twirl (twirl-dpf) does:
-#   macOS:  CLAP, VST3, AUv2 (a MIDI processor, aumi)
+#   macOS:  CLAP, VST3, AUv2 (a MIDI processor, aumi), and Consort.app
 #   iPadOS: the AUv3, in an app that is also a standalone Consort (-G Xcode)
 #
 #   cmake -S apple -B build-mac && cmake --build build-mac --config Release
@@ -89,6 +89,33 @@ else()
     set(CONSORT_FORMATS CLAP VST3 AUV2)
 endif()
 
+# ── The Mac app: Consort without a DAW ───────────────────────────────────────
+# clap-wrapper's standalone (CoreAudio and CoreMIDI) around the same CLAP: a
+# window with the page, MIDI in and out picked in its Audio/MIDI settings, and
+# Consort's own clock (consortFreeRun) in place of a host's transport. Its icon
+# is Resources/icon.png, made into an .icns here with macOS's own sips and
+# iconutil. The iPad's app is further down.
+set(CONSORT_STANDALONE "")
+set(CONSORT_ICNS "")
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    set(CONSORT_STANDALONE STANDALONE_CONFIGURATIONS standalone "Consort" "com.enkerli.arranger")
+    set(_iconset "${CMAKE_CURRENT_BINARY_DIR}/Consort.iconset")
+    set(CONSORT_ICNS "${CMAKE_CURRENT_BINARY_DIR}/Consort.icns")
+    file(MAKE_DIRECTORY "${_iconset}")
+    foreach(_px 16 32 128 256 512)
+        math(EXPR _px2 "${_px} * 2")
+        execute_process(COMMAND sips -z ${_px} ${_px} "${CONSORT_ROOT}/Resources/icon.png"
+                        --out "${_iconset}/icon_${_px}x${_px}.png" OUTPUT_QUIET ERROR_QUIET)
+        execute_process(COMMAND sips -z ${_px2} ${_px2} "${CONSORT_ROOT}/Resources/icon.png"
+                        --out "${_iconset}/icon_${_px}x${_px}@2x.png" OUTPUT_QUIET ERROR_QUIET)
+    endforeach()
+    execute_process(COMMAND iconutil -c icns "${_iconset}" -o "${CONSORT_ICNS}" RESULT_VARIABLE _icns_failed)
+    if(_icns_failed OR NOT EXISTS "${CONSORT_ICNS}")
+        message(WARNING "Consort.icns not made (sips or iconutil failed): the Mac app gets the default icon")
+        set(CONSORT_ICNS "")
+    endif()
+endif()
+
 make_clapfirst_plugins(
     TARGET_NAME consort
     IMPL_TARGET consort-impl
@@ -101,7 +128,10 @@ make_clapfirst_plugins(
     AUV2_MANUFACTURER_NAME "Enkerli"
     AUV2_MANUFACTURER_CODE "Enke"
     AUV2_SUBTYPE_CODE "Arrg"
-    AUV2_INSTRUMENT_TYPE "aumi")
+    AUV2_INSTRUMENT_TYPE "aumi"
+    STANDALONE_MACOS_ICON "${CONSORT_ICNS}"
+    STANDALONE_WINDOW_SIZE "980x760"   # the page's own size (ConsortPageApple.hpp)
+    ${CONSORT_STANDALONE})
 
 # Sessions the JUCE build saved. The AU keeps its state where JUCE did, under
 # "jucePluginState" (clap-wrapper's JUCE format), and reads it from there. The
