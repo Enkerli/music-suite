@@ -43,7 +43,7 @@ import { toast } from '@enkerli/ui/toast';
 import { midiName } from '@enkerli/ui/range-slider'; // C4 = 60, the suite rule
 import { TapPanel } from './tap-panel.js';
 import { tapFeelScales, appendLane } from './engine/tap-feel.js';
-import { isOwnPort, takeEcho } from './engine/midi-guard.js';
+import { isOwnPort, takeEcho, onListenChannel, hitGate } from './engine/midi-guard.js';
 
 // ── theme: the ONE shared mechanism (shared frame) ──
 // Serpe used to persist its own 'serpe.theme'; migrate it to the suite-wide
@@ -609,6 +609,11 @@ function SerpeApp() {
   // ({ start, cycleMs, n }, performance.now() timeline), null when stopped.
   // Tap it in reads it to place taps on the loop.
   const loopClock = useRef(null);
+  // One listening channel (1 by default, 0 = all), and one hit per moment:
+  // a note copied onto every channel, or a chord, counts once.
+  const [midiInChan, setMidiInChan] = useState(() => LS.get('midiInChan', 1));
+  const hitGateRef = useRef({});
+  const [multiChan, setMultiChan] = useState(false);   // the input sends each note on several channels
 
   const live = useRef({});
   // What is SOUNDING — see engine/sounding.js for why this is one named source
@@ -619,7 +624,7 @@ function SerpeApp() {
   live.current = { ...sounding,
                    accentPattern, accText, editAccent, tempo, group, swing, waOn, waVol,
                    midiNote, accVel, unaccVel, accPitch, midiChan, midiInId, midiOutId,
-                   polyUi, polyLock, drumKit, midiAdvance, pdDepth, pdSeed, pdCycle, tapFeel, ownPort, hearOwnPort };
+                   polyUi, polyLock, drumKit, midiAdvance, pdDepth, pdSeed, pdCycle, tapFeel, ownPort, hearOwnPort, midiInChan };
 
   // Notes we've sent out recently, so we can drop their echo when the same port
   // is routed back into our input (e.g. IAC In == Out) — otherwise each output
@@ -639,6 +644,10 @@ function SerpeApp() {
       if (!L.hearOwnPort) return;
       if (takeEcho(sentEcho.current, e, performance.now())) return;
     }
+    if (!onListenChannel(L.midiInChan, e.channel)) return;
+    const gate = hitGate(hitGateRef.current, e, performance.now());
+    if (gate.spread) setMultiChan(true);
+    if (!gate.hit) return;
     // Tap it in is listening: the note is a tap, stamped on arrival (the
     // bridge's note events carry no timestamp). See tap-panel.js.
     if (midiTapRef.current) { midiTapRef.current(performance.now()); return; }
@@ -1594,7 +1603,7 @@ function SerpeApp() {
             setMidiTaps: (v) => { setMidiTaps(v); LS.set('midiTaps', v); },
             midiAvailable: runtime === 'webapp' && !midiErr && midiSupported(),
             midiInName: (midiPorts.inputs.find((p) => p.id === midiInId) || {}).name || '',
-            midiBlocked: ownPort && !hearOwnPort,
+            midiBlocked: ownPort && !hearOwnPort, midiInChan, multiChan,
             playing: playing && !cfg.host, loopClock })),
 
         // Generators
@@ -1748,7 +1757,12 @@ function SerpeApp() {
               [[36, 'kick'], [38, 'snare'], [42, 'hat'], [60, 'middle C']].map(([v, t]) => h('option', { key: v, value: v }, `${midiName(v)} (${v}), ${t}`)))),
           h(Field, { label: 'MIDI channel' },
             h('select', { className: 'es-control', value: midiChan, onChange: e => setMidiChan(+e.target.value) },
-              [1, 2, 3, 10].map(v => h('option', { key: v, value: v }, v))))),
+              [1, 2, 3, 10].map(v => h('option', { key: v, value: v }, v)))),
+          runtime === 'webapp' && h(Field, { label: 'Listen on channel' },
+            h('select', { className: 'es-control', value: midiInChan,
+              title: 'Notes from the MIDI input count only on this channel. A note arriving on several channels at once counts once either way.',
+              onChange: e => { const v = +e.target.value; setMidiInChan(v); LS.set('midiInChan', v); setMultiChan(false); } },
+              [...Array.from({ length: 16 }, (_, i) => [i + 1, String(i + 1)]), [0, 'all']].map(([v, t]) => h('option', { key: v, value: v }, t))))),
 
         // Patterns: presets / library / history — available everywhere (web,
         // plugin, standalone). Was mistakenly gated on cfg.web, which also

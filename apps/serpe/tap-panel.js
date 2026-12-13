@@ -35,7 +35,7 @@ const { useState, useRef, useEffect, createElement: h } = React;
 
 export function TapPanel({ group, onUse, onAddLane, tapFeel, setTapFeel, inPlugin,
                           midiTapRef, midiTaps, setMidiTaps, midiAvailable, midiInName,
-                          midiBlocked, playing, loopClock }) {
+                          midiBlocked, midiInChan, multiChan, playing, loopClock }) {
   const [times, setTimes] = useState([]);
   const [result, setResult] = useState(null);
   const [altN, setAltN] = useState(null);       // which grid the musicker picked
@@ -124,7 +124,8 @@ export function TapPanel({ group, onUse, onAddLane, tapFeel, setTapFeel, inPlugi
       h('span', { className: 'note', style: { display: 'block', fontSize: 11, color: 'var(--es-fg-muted)' } },
         !midiTaps ? 'Any key or pad on your MIDI input counts as a tap.'
           : midiBlocked ? `${midiInName || 'This input'} is the port Serpe plays to, so its notes are ignored. Choose another input, or turn on "hear the port Serpe plays to" under Timing & output.`
-          : midiInName ? `Listening to ${midiInName}. While this is on, notes don't change Serpe's pitch or advance the pattern.`
+          : midiInName ? `Listening to ${midiInName} on ${midiInChan ? `channel ${midiInChan}` : 'all channels'}. While this is on, notes don't change Serpe's pitch or advance the pattern.`
+            + (multiChan ? ' Your input sends each note on several channels at once; Serpe counts it once.' : '')
           : 'Choose a MIDI input with the MIDI button at the top first.')),
     h('div', { className: 'tap-actions' },
       h('button', { type: 'button', className: 'es-btn es-small es-primary', disabled: times.length < 3, onClick: finish }, 'Done'),
