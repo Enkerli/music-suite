@@ -157,7 +157,9 @@ export function captureTaps(times, opts = {}) {
     const isMultiple = f.n % best.n === 0 && f.onsetSteps.every((k, i) => k === best.onsetSteps[i] * (f.n / best.n));
     if (isMultiple) continue;
     if (alts.some((a) => a.n % f.n === 0 || f.n % a.n === 0)) continue;
-    alts.push({ n: f.n, steps: f.steps, rmsMs: f.rmsMs, fit: gridFit(f.rmsMs, cycleMs / f.n) });
+    const fit = gridFit(f.rmsMs, cycleMs / f.n);
+    if (fit.label === "rough") continue;   // no better than guessing: not a reading
+    alts.push({ n: f.n, steps: f.steps, rmsMs: f.rmsMs, fit });
   }
 
   return {
