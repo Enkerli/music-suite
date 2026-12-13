@@ -152,6 +152,10 @@ Each stage ships something and can be the last.
    scene delegate, entitlements, icons, `build.sh`) and Twirl's DPF patches into a repo of their own, with
    Twirl as its first user; Twirl must build as before. Add the bridge backend to `enkerli-bridge.js`, so
    a page doesn't know which framework hosts it.
+   *Begun 2026-12-13, in music-suite rather than a repository of its own:*
+   [`plugins/enkerli-dpf`](../plugins/enkerli-dpf) holds the glue, the CLAP entry, the scene delegate,
+   the page embedding and the DPF patches, and Twirl, Consort and GloriArp build on it. Its README says
+   what is not there yet.
 1. **Flue on DPF, beside Flue on JUCE** (about a week). Under a test identity (another name, codes and
    bundle ID, as Vane's `VANE_PRODUCT_NAME` allows), so both load in one host. LV2 and CLAP on Linux,
    CLAP, VST3 and AUv2 on macOS, the AUv3 on the iPad. Measure size and build time both ways. Run it on a

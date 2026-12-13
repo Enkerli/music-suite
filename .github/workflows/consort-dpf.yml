@@ -1,12 +1,14 @@
 # Consort on DPF (plugins/consort-dpf), with the JUCE Consort's identity (the JUCE build is retired). Linux: DPF's own JACK, LV2, CLAP and VST3, the core
 # tests (plain, ASan/UBSan, TSan) and the built CLAP through a minimal host. macOS: DPF's CLAP wrapped by
-# clap-wrapper (CLAP, VST3, AUv2 aumi), and the same host test on that CLAP.
+# clap-wrapper (CLAP, VST3, AUv2 aumi), and the same host test on that CLAP. iPadOS: the app with its AUv3,
+# for the simulator, unsigned (as gloriarp-dpf.yml does). The glue, entry, scene delegate and DPF fixes are
+# enkerli-dpf's (plugins/enkerli-dpf), so that folder is watched too.
 name: consort-dpf
 on:
   push:
-    paths: [ "plugins/consort-dpf/**", ".github/workflows/consort-dpf.yml" ]
+    paths: [ "plugins/consort-dpf/**", "plugins/enkerli-dpf/**", ".github/workflows/consort-dpf.yml" ]
   pull_request:
-    paths: [ "plugins/consort-dpf/**", ".github/workflows/consort-dpf.yml" ]
+    paths: [ "plugins/consort-dpf/**", "plugins/enkerli-dpf/**", ".github/workflows/consort-dpf.yml" ]
   workflow_dispatch:
 
 jobs:
@@ -69,3 +71,26 @@ jobs:
           name: consort-macos
           retention-days: 14
           path: plugins/consort-dpf/mac-bundles/*.zip
+
+  ipados:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: plugins/consort-dpf
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Build (simulator, unsigned)
+        run: |
+          make patch
+          cmake -S apple -B build-ios -G Xcode -DCMAKE_SYSTEM_NAME=iOS
+          xcodebuild -project build-ios/Consort.xcodeproj -target consort_ios_host -configuration Release \
+                     -sdk iphonesimulator CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+                     -quiet
+      - name: Check the app holds its AUv3, and names its scene
+        run: |
+          APP=build-ios/Release-iphonesimulator/Consort.app
+          test -d "$APP/PlugIns/Consort.appex"
+          plutil -p "$APP/PlugIns/Consort.appex/Info.plist" | grep -E '"(type|subtype|manufacturer)"'
+          plutil -p "$APP/Info.plist" | grep '"UISceneDelegateClassName" => "ConsortSceneDelegate"'

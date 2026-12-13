@@ -8,12 +8,12 @@ include dpf/Makefile.base.mk
 
 all: patch dgl plugins gen
 
-# DPF at Twirl's pin, with Twirl's fixes in patches/ (until they're upstream).
+# DPF at Twirl's pin, with the suite's DPF fixes (../enkerli-dpf/patches,
+# until they're upstream). GloriArp builds against this same DPF.
+ENKERLI_DPF = ../enkerli-dpf
+
 patch:
-	@for p in patches/*.patch; do \
-	  if git -C dpf apply --reverse --check ../$$p 2>/dev/null; then :; \
-	  else echo "applying $$p"; git -C dpf apply ../$$p; fi; \
-	done
+	@$(ENKERLI_DPF)/patch-dpf.sh dpf
 
 dgl: patch
 	$(MAKE) -C dpf/dgl USE_WEB_VIEW=true

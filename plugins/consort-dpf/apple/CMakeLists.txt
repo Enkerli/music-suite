@@ -41,6 +41,9 @@ if(NOT EXISTS "${DPF}/distrho/DistrhoPluginMain.cpp")
     message(FATAL_ERROR "DPF not found at ${DPF}: git submodule update --init --recursive plugins/consort-dpf/dpf")
 endif()
 
+# ── enkerli-dpf: the glue, entry, scene and page helpers the DPF plugins share
+include("${SUITE_ROOT}/plugins/enkerli-dpf/apple/EnkerliDpf.cmake")
+
 # ── clap-wrapper ─────────────────────────────────────────────────────────────
 set(CLAP_WRAPPER_DOWNLOAD_DEPENDENCIES TRUE CACHE BOOL "")
 if(EXISTS "${SUITE_ROOT}/../clap-wrapper/CMakeLists.txt")
@@ -56,12 +59,8 @@ set(CONSORT_PAGE "${CONSORT_ROOT}/WebUI/index.html")
 if(NOT EXISTS "${CONSORT_PAGE}")
     message(FATAL_ERROR "Consort's page not found at ${CONSORT_PAGE} (node plugins/consort-dpf/WebUI/build.mjs makes it)")
 endif()
-add_custom_command(
-    OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/consort_page.c"
-    COMMAND "${CMAKE_COMMAND}" -DIN=${CONSORT_PAGE} -DOUT=${CMAKE_CURRENT_BINARY_DIR}/consort_page.c
-            -P "${CMAKE_CURRENT_SOURCE_DIR}/embed.cmake"
-    DEPENDS "${CONSORT_PAGE}" "${CMAKE_CURRENT_SOURCE_DIR}/embed.cmake"
-    COMMENT "Building Consort's page in")
+enkerli_dpf_embed_page(consort "${CONSORT_PAGE}" CONSORT_PAGE_C)   # consort_page_html[]
+enkerli_dpf_entry_source(consort CONSORT_ENTRY)                     # exports clap_entry
 
 # ── The plugin: DPF's CLAP and the window ────────────────────────────────────
 add_library(consort-impl STATIC
@@ -70,12 +69,12 @@ add_library(consort-impl STATIC
     "${CONSORT_SRC}/ConsortPageApple.mm"
     ConsortGlue.cpp
     ConsortJuceAUv3.mm
-    "${CMAKE_CURRENT_BINARY_DIR}/consort_page.c")
+    "${CONSORT_PAGE_C}")
 target_include_directories(consort-impl PRIVATE "${CONSORT_SRC}" "${DPF}/distrho")
 target_compile_definitions(consort-impl PRIVATE CONSORT_APPLE=1 DISTRHO_PLUGIN_TARGET_CLAP=1)
-# DPF's entry, renamed: ConsortGlue.cpp wraps it, and ConsortEntry.cpp is the one exported.
-set_source_files_properties("${DPF}/distrho/DistrhoPluginMain.cpp" PROPERTIES
-    COMPILE_DEFINITIONS "clap_entry=consort_dpf_clap_entry")
+# DPF's entry, renamed (consort_dpf_clap_entry): ConsortGlue.cpp wraps it, and
+# the entry from enkerli_dpf_entry_source is the one exported.
+enkerli_dpf_glue(consort-impl consort "${DPF}")
 set_source_files_properties(ConsortJuceAUv3.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 set_source_files_properties("${CONSORT_SRC}/ConsortPageApple.mm" PROPERTIES COMPILE_OPTIONS "-fobjc-arc"
     COMPILE_DEFINITIONS "CONSORT_APP_BUNDLE_ID=\"${CONSORT_BUNDLE_ID}\"")   # the iPad app's (below)
@@ -94,7 +93,7 @@ make_clapfirst_plugins(
     TARGET_NAME consort
     IMPL_TARGET consort-impl
     OUTPUT_NAME "Consort"
-    ENTRY_SOURCE ConsortEntry.cpp
+    ENTRY_SOURCE "${CONSORT_ENTRY}"
     BUNDLE_IDENTIFIER "${CONSORT_BUNDLE_ID}"
     BUNDLE_VERSION ${PROJECT_VERSION}
     COPY_AFTER_BUILD ${CONSORT_INSTALL}
@@ -119,8 +118,9 @@ endif()
 # ── The iPad's app: holds the AUv3, and is a standalone Consort ──────────────
 if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
     add_executable(consort_ios_host)
-    # ConsortSceneDelegate.m: iPadOS 27 stops apps without a scene at launch.
-    target_sources(consort_ios_host PRIVATE ConsortEntry.cpp ConsortSceneDelegate.m)
+    # ConsortSceneDelegate (enkerli-dpf): iPadOS 27 stops apps without a scene at launch.
+    target_sources(consort_ios_host PRIVATE "${CONSORT_ENTRY}")
+    enkerli_dpf_ios_scene(consort_ios_host ConsortSceneDelegate CONSORT_SCENE_PLIST)
     target_link_libraries(consort_ios_host PRIVATE consort-impl)
     target_add_auv3_standalone_ios_wrapper(
         TARGET consort_ios_host
@@ -133,8 +133,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
         AU_MANUFACTURER "Enke"
         DEVELOPMENT_TEAM "${CONSORT_IOS_TEAM}"
         ICON_ASSET_CATALOG "${CMAKE_CURRENT_SOURCE_DIR}/Assets.xcassets"   # Resources/icon.png
-        EXTRA_INFO_PLIST_ENTRIES
-            "<key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/><key>UISceneConfigurations</key><dict><key>UIWindowSceneSessionRoleApplication</key><array><dict><key>UISceneConfigurationName</key><string>Default Configuration</string><key>UISceneDelegateClassName</key><string>ConsortSceneDelegate</string></dict></array></dict></dict>")
+        EXTRA_INFO_PLIST_ENTRIES "${CONSORT_SCENE_PLIST}")
     # The AUv3 shows Consort's icon too (in AUM and other hosts), as the app does.
     target_sources(consort_auv3 PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/Assets.xcassets")
     set_target_properties(consort_auv3 PROPERTIES XCODE_ATTRIBUTE_ASSETCATALOG_COMPILER_APPICON_NAME "AppIcon")
