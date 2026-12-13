@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // The chord lane in the player itself: chords.js and player.js on a page, a small take, and what the
 // reader gets (the lane's heading, its description, the chord in "Now", the names drawn on the lane).
-import { describe, it, expect, beforeAll, afterEach, vi } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -138,5 +138,53 @@ describe("the player's expression lane", () => {
     expect(textOn(roll(root))).toEqual(expect.arrayContaining(["CC2", "breath"]));
     expect(roll(root).getAttribute("aria-label")).toBe("Piano roll: 2 notes; below it, Breath (CC2)");
     expect(root.querySelector(".vp-legend").textContent).toContain("Breath (CC2)");
+  });
+});
+
+// A take's gesture lane (Twirl's "What you did"): a row per who changed the sheet, on the MIDI's time line.
+describe("the player's marks lane", () => {
+  // A lane as wide as on a laptop (happy-dom lays nothing out), so the names have room.
+  let rect;
+  beforeAll(() => {
+    rect = HTMLCanvasElement.prototype.getBoundingClientRect;
+    HTMLCanvasElement.prototype.getBoundingClientRect = function () { return this.classList.contains("vp-marks") ? { width: 900, height: 48, left: 0, top: 0 } : rect.call(this); };
+  });
+  afterAll(() => { HTMLCanvasElement.prototype.getBoundingClientRect = rect; });
+  const marks = { name: "What you did", summary: "2 changes by you; 1 change by the loops on their own", rows: [
+    { name: "What you did", short: "you", marks: [{ t: 0.5, text: "drew a loop" }, { t: 1.2, text: "changed tempo 90" }] },
+    { name: "The loops on their own", short: "loops", marks: [{ t: 0.8, text: "moved 2 loops" }] },
+  ] };
+  const mount = async (data) => {
+    files = { "take.mid": smf([[0, 2, 60], [2, 2, 64]]), "take.wav": new Uint8Array([0x52, 0x49, 0x46, 0x46]) };
+    const root = document.createElement("div"); document.body.append(root);
+    const api = window.VanePlayer.mount(root, { midi: "take.mid", audio: "take.wav", audioType: "audio/wav", seconds: 4, ...data });
+    await vi.waitFor(() => { if (!api.state.base) throw Error("not loaded"); });
+    window.dispatchEvent(new Event("resize")); root.querySelector(".vp-seek").dispatchEvent(new Event("input"));
+    return { root, api };
+  };
+
+  it("shows what you did and what the loops did, named, and says it in words", async () => {
+    const { root } = await mount({ marks });
+    const lane = root.querySelector(".vp-lane-marks");
+    expect(lane.querySelector(".vp-marks-head").textContent).toBe("What you did: 2 changes by you; 1 change by the loops on their own");
+    const cv = lane.querySelector("canvas.vp-marks");
+    expect(cv.getAttribute("aria-label")).toBe("What you did: 2 changes by you; 1 change by the loops on their own. Yours: drew a loop at 1 s, changed tempo 90 at 1 s");
+    expect(textOn(cv)).toEqual(expect.arrayContaining(["you", "loops", "drew a loop", "changed tempo 90"]));
+    expect(textOn(cv)).not.toContain("moved 2 loops");   // the loops' own changes are named only at the playhead
+  });
+
+  it("follows the MIDI when it's moved", async () => {
+    const { root, api } = await mount({ marks });
+    api.setTiming(1, api.state.base.bpm);
+    drawn.clear();
+    root.querySelector(".vp-seek").dispatchEvent(new Event("input"));
+    // at 0 s, nothing has changed yet once the MIDI starts a second later
+    expect(root.querySelector(".vp-now-did").textContent).toBe("");
+  });
+
+  it("isn't there when the take has no gesture lane", async () => {
+    const { root } = await mount({});
+    expect(root.querySelector(".vp-lane-marks")).toBeNull();
+    expect(root.querySelector(".vp-now-did")).toBeNull();
   });
 });

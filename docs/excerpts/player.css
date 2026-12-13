@@ -105,3 +105,8 @@ p.vp-hint { margin: 4px 0 0; }
 .vp-views canvas.vp-chords[hidden] { display: none; }
 .vp-now-chord { font-family: var(--sans); color: var(--ink); font-weight: 700; margin-right: 4px; }
 .vp-now-chord:empty { display: none; }
+/* The marks lane (a take's gesture lane): a row per who changed the sheet, each change a tick. */
+.vp-lane-marks { margin: 0 0 6px; }
+.vp-views canvas.vp-marks { height: 24px; }
+.vp-now-did { font-family: var(--sans); color: var(--muted); margin-left: 10px; }
+.vp-now-did:empty { display: none; }

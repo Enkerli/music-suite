@@ -363,6 +363,42 @@
     playhead(c, x(t), 0, h, th, big);
   }
 
+  // ── The marks lane: a take's gesture lane (what changed on the sheet, and when), a row per who did it,
+  // each change a tick named as far as there's room, the latest one at the playhead lit.
+  // rows: [{ name, short, marks: [{ t, text }] }], t already on the MIDI's time line.
+  function drawMarks(c, w, h, rows, total, t, th, big = 1) {
+    c.fillStyle = th["vp-plot"]; c.fillRect(0, 0, w, h);
+    c.fillStyle = th["vp-cc-bg"]; c.fillRect(LEFT, 0, w - LEFT - RIGHT, h);
+    const rh = h / Math.max(1, rows.length), fs = 11 * big, x = (time) => xOf(time, w, total);
+    rows.forEach((row, r) => {
+      const y0 = r * rh, mid = y0 + rh / 2, yours = row.short === "you" || rows.length === 1, col = yours ? th.accent : th.muted;
+      c.font = `${fs}px system-ui, sans-serif`; c.fillStyle = th.muted; c.fillText(row.short || "", 4, mid + fs * 0.36);
+      if (r) { c.fillStyle = th["vp-grid"]; c.fillRect(LEFT, y0, w - LEFT - RIGHT, 1); }
+      const now = lastMark(row.marks, t);
+      row.marks.forEach((m, i) => {
+        const x0 = x(m.t), lit = m === now, next = row.marks[i + 1];
+        c.fillStyle = col; c.globalAlpha = lit || yours ? 1 : 0.6;
+        c.fillRect(x0 - (lit ? 1.5 : 0.75) * big, y0 + 3 * big, (lit ? 3 : 1.5) * big, rh - 6 * big);
+        c.globalAlpha = 1;
+        if (!yours && !lit) return;   // the loops' own changes are many: named only at the playhead
+        // the name, cut where the next change begins
+        const room = (next ? x(next.t) : w - RIGHT) - x0 - 8 * big;
+        if (room < 18 * big) return;
+        c.save(); c.beginPath(); c.rect(x0 + 4 * big, y0, room, rh); c.clip();
+        c.font = `${lit ? 600 : 400} ${fs}px system-ui, sans-serif`; c.fillStyle = th.ink;
+        c.fillText(m.text, x0 + 5 * big, mid + fs * 0.36);
+        c.restore();
+      });
+    });
+    playhead(c, x(t), 0, h, th, big);
+  }
+  /** The last mark at or before time t (the change that holds now), or null. */
+  function lastMark(marks, t) {
+    let found = null;
+    for (const m of marks) { if (m.t <= t + 1e-6) found = m; else break; }
+    return found;
+  }
+
   function drawWave(c, w, h, wave, total, t, th, colour, big = 1) {
     c.fillStyle = th["vp-plot"]; c.fillRect(0, 0, w, h);
     c.fillStyle = th["vp-cc-bg"]; c.fillRect(LEFT, 0, w - LEFT - RIGHT, h);
@@ -630,9 +666,16 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
     const chordsCv = el("canvas", { class: "vp-chords", role: "img", "aria-label": "Chords" });
     const chordsHead = el("span", { class: "vp-chords-from" });
     const chordLaneEl = el("div", { class: "vp-lane vp-lane-chords", hidden: true }, el("div", { class: "vp-lane-head" }, chordsHead), chordsCv);
+    // The marks lane (a take's gesture lane: data.marks), when the take has one.
+    const marksIn = data.marks && Array.isArray(data.marks.rows) && data.marks.rows.length ? data.marks : null;
+    const marksCv = marksIn ? el("canvas", { class: "vp-marks", role: "img", style: `height: ${24 * marksIn.rows.length}px` }) : null;
+    const marksLaneEl = marksIn ? el("div", { class: "vp-lane vp-lane-marks" },
+      el("div", { class: "vp-lane-head" }, el("span", { class: "vp-marks-head", text: `${marksIn.name || "What changed"}${marksIn.summary ? `: ${marksIn.summary}` : ""}` })), marksCv) : null;
+    const nowDid = el("span", { class: "vp-now-did" });
     const nowChord = el("b", { class: "vp-now-chord" });
     nowRow.firstChild.insertBefore(nowChord, nowNotes);
-    const views = el("div", { class: "vp-views" }, screen, nowRow, partKey, spanCv, spanKey, chordLaneEl, roll, outLane, ...partLanes, inLane);
+    if (marksIn) nowRow.firstChild.append(nowDid);
+    const views = el("div", { class: "vp-views" }, screen, nowRow, partKey, spanCv, spanKey, chordLaneEl, marksLaneEl, roll, outLane, ...partLanes, inLane);
 
     const play = el("button", { class: "vp-play", type: "button", disabled: true, text: "▶ Play" });
     const stop = el("button", { type: "button", disabled: true, text: "■ Stop" });
@@ -702,6 +745,7 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
       s.labels = labels.checked;
       const sp = fit(spanCv); drawSpan(sp.c, sp.w, sp.h, s, now(), th);
       if (s.lane?.spans.length) { const ch = fit(chordsCv); drawChords(ch.c, ch.w, ch.h, s, now(), th); }
+      if (marksCv) { const mk = fit(marksCv); drawMarks(mk.c, mk.w, mk.h, markRows(), s.total, now(), th); }
       const r = fit(roll); drawRoll(r.c, r.w, r.h, s, now(), th);
       const o = fit(outWave); drawWave(o.c, o.w, o.h, s.out, s.total, now(), th, clockPart >= 0 && s.base?.parts.length > 1 ? th[VOICES[clockPart % VOICES.length]] : th["vp-wave"]);
       for (const pa of partAudio) { const c = fit(pa.cv); drawWave(c.c, c.w, c.h, pa.wave, s.total, now(), th, th[VOICES[pa.i % VOICES.length]]); }
@@ -713,6 +757,7 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
         const playing = s.midi ? sounding(s.midi, now()) : [], text = playing.length ? playing.map((p) => p.text).join(" · ") : "—";
         const chord = s.lane ? chordAtTime(s.lane.spans, now()) : null, chordText = chord ? chord.name + " " : "";
         if (nowNotes.textContent !== text || nowChord.textContent !== chordText) { nowChord.textContent = chordText; nowNotes.textContent = text; nowNotes.parentNode.title = chordText + text; }
+        if (marksIn) { const did = nowDidText(); if (nowDid.textContent !== did) nowDid.textContent = did; }
         seek.setAttribute("aria-valuetext", `${words(now())} of ${words(s.total)}${chord ? ", chord " + chord.name : ""}${playing.length ? ", " + playing.map((p) => p.text).join(", ") : ""}`);
       }
       seek.value = now();
@@ -732,6 +777,28 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
     }
     const followers = () => [s.inp ? voice : null, screen, ...partAudio.map((p) => (p.el.src ? p.el : null))].filter(Boolean);
     const setTotal = () => { s.total = Math.max(1, Number.isFinite(audio.duration) ? audio.duration : 0, s.out?.duration || 0, s.midi ? (s.out && clockUrl0 ? s.midi.last : s.midi.duration) : 0); seek.max = s.total; redraw(); };
+
+    // The marks on the MIDI's time line: they follow its offset and tempo, as the notes do.
+    let marksAt = null, marksKey = "";
+    function markRows() {
+      const k = s.base && s.bpm ? s.base.bpm / s.bpm : 1, key = k + "/" + s.off;
+      if (marksKey !== key) { marksKey = key; marksAt = marksIn.rows.map((r) => ({ ...r, marks: r.marks.map((m) => ({ ...m, t: m.t * k + s.off })) })); }
+      return marksAt;
+    }
+    // In "Now": the change you made last, for a few seconds after it (else the loops' own, if they're all there is).
+    function nowDidText() {
+      const rows = markRows(), t = now();
+      for (const r of rows) {
+        const m = lastMark(r.marks, t);
+        if (m && t - m.t < 3) return rows.length > 1 ? `${r.short === "you" ? "You" : "The loops"}: ${m.text}` : m.text;
+      }
+      return "";
+    }
+    if (marksCv) {
+      const yours = marksIn.rows[0].marks, more = yours.length > 24 ? `, and ${yours.length - 24} more` : "";
+      marksCv.setAttribute("aria-label", `${marksIn.name || "What changed"}${marksIn.summary ? `: ${marksIn.summary}` : ""}` +
+        (yours.length ? `. ${marksIn.rows.length > 1 ? "Yours: " : ""}${yours.slice(0, 24).map((m) => `${m.text} at ${words(m.t)}`).join(", ")}${more}` : ""));
+    }
 
     // The MIDI as heard: offset, tempo, hidden parts.
     function view() {
@@ -828,7 +895,7 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
     audio.addEventListener("durationchange", setTotal);
 
     // Click or drag on any lane to move the playhead.
-    for (const cv of [roll, chordsCv, outWave, inWave, ...partAudio.map((p) => p.cv)]) {
+    for (const cv of [roll, chordsCv, marksCv, outWave, inWave, ...partAudio.map((p) => p.cv)].filter(Boolean)) {
       cv.addEventListener("pointerdown", (e) => {
         const go = (ev) => { const r = cv.getBoundingClientRect(); audio.currentTime = tOf(ev.clientX - r.left, r.width, s.total); follow(); redraw(); };
         go(e); cv.setPointerCapture(e.pointerId);
