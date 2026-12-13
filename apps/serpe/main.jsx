@@ -41,6 +41,8 @@ import { createGlobalCluster } from '@enkerli/ui/global-cluster';
 import { createLibraryBrowser } from '@enkerli/ui/library-browser';
 import { toast } from '@enkerli/ui/toast';
 import { midiName } from '@enkerli/ui/range-slider'; // C4 = 60, the suite rule
+import { TapPanel } from './tap-panel.js';
+import { tapFeelScales } from './engine/tap-feel.js';
 
 // ── theme: the ONE shared mechanism (shared frame) ──
 // Serpe used to persist its own 'serpe.theme'; migrate it to the suite-wide
@@ -411,6 +413,9 @@ function SerpeApp() {
   // Microtiming (Keil participatory discrepancies): push/pull around the beat.
   const [pdDepth, setPdDepth] = useState(+LS.get('pdDepth', 0));
   const [pdSeed, setPdSeed] = useState(1);
+  // Tap it in (tap-panel.js): the feel captured from the musicker's own taps,
+  // tied to the exact pattern it was tapped on. null until something is tapped.
+  const [tapFeel, setTapFeel] = useState(null);
   const [pdCycle, setPdCycle] = useState(0);   // bumped each cycle so passes differ
   useEffect(() => { LS.set('lsMin', lsMin); LS.set('lsMax', lsMax); LS.set('lsDepth', lsDepth);
                     LS.set('pdDepth', pdDepth); },
@@ -601,7 +606,7 @@ function SerpeApp() {
   live.current = { ...sounding,
                    accentPattern, accText, editAccent, tempo, group, swing, waOn, waVol,
                    midiNote, accVel, unaccVel, accPitch, midiChan, midiInId, midiOutId,
-                   polyUi, polyLock, drumKit, midiAdvance, pdDepth, pdSeed, pdCycle };
+                   polyUi, polyLock, drumKit, midiAdvance, pdDepth, pdSeed, pdCycle, tapFeel };
 
   // Notes we've sent out recently, so we can drop their echo when the same port
   // is routed back into our input (e.g. IAC In == Out) — otherwise each output
@@ -1006,6 +1011,12 @@ function SerpeApp() {
   function stepDur(idx) {
     const L = live.current; const grp = L.group || 4;
     const base = (60 / L.tempo) / grp; const s = L.swing / 100 * 0.5;
+    // A tapped feel (Tap it in) already holds whatever swing the musicker
+    // played, so it replaces both swing and the push/pull walk while the
+    // tapped pattern is on stage. Same differenced-displacement scales as the
+    // walk, so the cycle keeps its length.
+    const tf = tapFeelScales(L.tapFeel, L.steps);
+    if (tf) return base * 1000 * (tf[idx % tf.length] ?? 1);
     let ms = (s <= 0) ? base * 1000 : base * (idx % 2 === 0 ? 1 + s : 1 - s) * 1000;
     // Microtiming rides ON TOP of swing: swing is a fixed, repeating subdivision;
     // push/pull is a correlated walk that differs per cycle. Applied as a scale
@@ -1616,6 +1627,14 @@ function SerpeApp() {
           h('div', { className: 'indisp' }, steps.map((on, i) =>
             h('div', { key: i, className: 'b' + (on ? ' on' : ''), style: { height: (10 + weights[i] * 46) + 'px' }, title: `step ${i} · weight ${weights[i].toFixed(2)}` }))),
           steps.length <= 16 && h('div', { className: 'indisp-x' }, steps.map((_, i) => h('span', { key: i }, i)))),
+
+        // Tap it in — play a rhythm in instead of typing it (tap-panel.js).
+        h(Section, { title: 'Tap it in', open: true },
+          h(TapPanel, { group, tapFeel, setTapFeel, inPlugin: !cfg.web,
+            onUse: ({ upi, bpm }) => {
+              loadPattern(upi);
+              if (bpm != null && !synced) { setTempo(bpm); LS.set('tempo', bpm); if (juceAvailable()) sendBPM(bpm); }
+            } })),
 
         // Durations — makes the long/short reading playable (dynamicDurations).
         !poly && h(Section, { title: 'Feel (push/pull & durations)' },

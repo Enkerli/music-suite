@@ -1,0 +1,115 @@
+/* ── Tap it in ─────────────────────────────────────────────────────────────
+   Play a rhythm in instead of typing it. Tap one cycle, starting on YOUR 1,
+   then tap that 1 again to close the loop. Serpe finds the grid, writes the
+   pattern into the UPI field, sets the tempo to the speed you tapped, and can
+   play the rhythm back with your own push and pull (the per-onset distance
+   from the grid), not a generated walk.
+
+   The first tap is the 1 by definition. That is the point, not a limitation:
+   two musickers can tap the same ring from different places and both be
+   right (MTILT "Same count, different feel").
+
+   Input: pointer (mouse, touch, pen) on the pad, or any key except Enter and
+   Escape while the pad has focus. Enter finishes, Escape starts over. Times
+   come from the event's own timeStamp, which is on the performance.now()
+   timeline and is closer to the physical tap than reading the clock in the
+   handler. */
+import { captureTaps, tappedTempo } from '@enkerli/upi';
+import { tapNotation, feelKey } from './engine/tap-feel.js';
+
+const { useState, useRef, createElement: h } = React;
+
+export function TapPanel({ group, onUse, tapFeel, setTapFeel, inPlugin }) {
+  const [times, setTimes] = useState([]);
+  const [result, setResult] = useState(null);
+  const [altN, setAltN] = useState(null);       // which grid the musicker picked
+  const padRef = useRef(null);
+
+  const tap = (stamp) => {
+    const t = Number.isFinite(stamp) && stamp > 0 ? stamp : performance.now();
+    setResult(null); setAltN(null);
+    setTimes((prev) => {
+      // A pause longer than 4 s means a new attempt, not a very slow rhythm.
+      if (prev.length && t - prev[prev.length - 1] > 4000) return [t];
+      return [...prev, t];
+    });
+  };
+  const finish = () => { setResult(captureTaps(times)); setAltN(null); };
+  const reset = () => { setTimes([]); setResult(null); setAltN(null); padRef.current?.focus(); };
+
+  // The reading on stage: the best grid, or the alternative the musicker chose.
+  const chosen = result && result.ok
+    ? (altN == null ? result : (() => {
+        const a = result.alternatives.find((x) => x.n === altN);
+        return a ? captureTaps(times, { minSteps: a.n, maxSteps: a.n }) : result;
+      })())
+    : null;
+
+  const use = () => {
+    if (!chosen || !chosen.ok) return;
+    const bpm = tappedTempo(chosen.cycleMs, chosen.n, group || 4);
+    onUse({ upi: tapNotation(chosen.steps), steps: chosen.steps, bpm: bpm == null ? null : Math.round(bpm) });
+    setTapFeel({ on: tapFeel ? tapFeel.on : true, key: feelKey(chosen.steps),
+                 feelSteps: chosen.feelSteps, feelMs: chosen.feelMs, n: chosen.n });
+  };
+
+  const span = times.length > 1 ? times[times.length - 1] - times[0] : 0;
+  const peak = chosen && chosen.ok ? Math.max(1, ...chosen.feelMs.map(Math.abs)) : 1;
+
+  return h('div', { className: 'tap-panel' },
+    h('p', { className: 'note', style: { fontSize: 12, color: 'var(--es-fg-muted)', margin: '0 0 8px' } },
+      'Tap one cycle of a rhythm, starting on your 1. Then tap your 1 again to close the loop, and press Done.'),
+    h('button', {
+      ref: padRef, type: 'button', className: 'tap-pad' + (times.length ? ' live' : ''),
+      'aria-label': 'Tap pad: tap your rhythm here',
+      onPointerDown: (e) => { e.preventDefault(); padRef.current?.focus(); tap(e.timeStamp); },
+      onKeyDown: (e) => {
+        if (e.repeat) return;
+        if (e.key === 'Enter') { e.preventDefault(); finish(); return; }
+        if (e.key === 'Escape') { e.preventDefault(); reset(); return; }
+        if (e.key === 'Tab' || e.metaKey || e.ctrlKey || e.altKey) return;
+        e.preventDefault(); tap(e.timeStamp);
+      },
+    },
+      times.length === 0 ? 'Tap here' : `${times.length} tap${times.length === 1 ? '' : 's'}`,
+      span > 0 && h('span', { className: 'tap-dots', 'aria-hidden': true },
+        times.map((t, i) => h('i', { key: i, style: { left: ((t - times[0]) / span * 100) + '%' } })))),
+    h('div', { className: 'tap-actions' },
+      h('button', { type: 'button', className: 'es-btn es-small es-primary', disabled: times.length < 3, onClick: finish }, 'Done'),
+      h('button', { type: 'button', className: 'es-btn es-small ghost', disabled: !times.length, onClick: reset }, 'Start over')),
+
+    result && !result.ok && h('p', { className: 'note tap-msg' }, result.reason),
+
+    chosen && chosen.ok && h('div', { className: 'tap-result' },
+      h('p', { className: 'tap-heard' },
+        'Heard ', h('b', { className: 'es-num' }, tapNotation(chosen.steps)),
+        ` · ${chosen.taps} onsets in ${chosen.n} steps · ${chosen.fit.label} fit · cycle ${Math.round(chosen.cycleMs)} ms`),
+      (result.alternatives.length > 0) && h('div', { className: 'upi-chips', role: 'group', 'aria-label': 'Other grids' },
+        h('span', { style: { fontSize: 11, color: 'var(--es-fg-muted)' } }, 'Also heard as:'),
+        [{ n: result.n, fit: result.fit }, ...result.alternatives].map((a) =>
+          h('button', { key: a.n, type: 'button',
+            className: 'upi-chip' + ((altN == null ? result.n : altN) === a.n ? ' on' : ''),
+            'aria-pressed': (altN == null ? result.n : altN) === a.n,
+            onClick: () => setAltN(a.n === result.n ? null : a.n) },
+            h('b', null, a.n), ` steps · ${a.fit.label}`))),
+      h('p', { className: 'es-eyebrow', style: { margin: '10px 0 4px' } }, 'Your feel: early and late against the grid'),
+      h('div', { className: 'pd-lane' }, chosen.onsets.map(({ step, ms }) =>
+        h('div', { key: step, className: 'pd-mark' + (ms < -0.5 ? ' early' : ms > 0.5 ? ' late' : ''),
+          title: `onset at step ${step}: ${ms >= 0 ? '+' : ''}${ms.toFixed(1)} ms`,
+          style: { left: (step / chosen.n * 100) + '%',
+                   transform: `translateX(${Math.max(-14, Math.min(14, ms / peak * 14))}px)` } }))),
+      h('code', { className: 'ls-durs' },
+        chosen.onsets.map(({ ms }) => (ms >= 0 ? '+' : '') + ms.toFixed(0)).join('  ') + ' ms'),
+      h('div', { className: 'tap-actions' },
+        h('button', { type: 'button', className: 'es-btn es-small es-primary', onClick: use }, 'Use this pattern')),
+      ),
+
+    tapFeel && h('label', { className: 'tap-feel-toggle' },
+      h('input', { type: 'checkbox', checked: !!tapFeel.on,
+        onChange: (e) => setTapFeel({ ...tapFeel, on: e.target.checked }) }),
+      ' Play with my feel',
+      h('span', { className: 'note', style: { display: 'block', fontSize: 11, color: 'var(--es-fg-muted)' } },
+        inPlugin
+          ? 'The plugin plays the pattern straight for now; your feel plays in the web version.'
+          : 'Replaces the push/pull walk while the tapped pattern is on stage. Change the pattern and it steps aside.')));
+}
