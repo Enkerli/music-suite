@@ -45,6 +45,13 @@ describe("Serpe's memory", () => {
     expect(m.changes.map((c) => c.t)).toEqual([0, 20]);
     expect(lastPatternChange(m)).toBe(null);   // a tempo change isn't a new pattern
   });
+  it("takes a change that settles over a render or two as one change", () => {
+    const m = keepMemory();
+    rememberPattern(m, { t: 0, upi: "E(5,8)", label: "E(5,8)", tempo: 120 });
+    rememberPattern(m, { t: 1000, upi: "a=E(3,8) / b=E(5,8)", label: "E(5,8)", tempo: 120 });
+    rememberPattern(m, { t: 1009, upi: "a=E(3,8) / b=E(5,8)", label: "a=E(3,8) / b=E(5,8)", tempo: 120 });
+    expect(m.changes.map((c) => [c.t, c.label])).toEqual([[0, "E(5,8)"], [1000, "a=E(3,8) / b=E(5,8)"]]);
+  });
 });
 
 describe("how far back Keep reaches", () => {
@@ -87,8 +94,9 @@ describe("a kept Serpe take", () => {
     expect(text(mid.slice(0, 4))).toBe("MThd");
     expect(mid[11]).toBe(5);                                   // the conductor and four tracks
     const s = text(mid);
-    expect(s).toContain("E(3,8)");
-    expect(s).toContain("kick=E(3,8) / hat=E(5,8)");
+    expect(s).toContain("Pattern: E(3,8)");             // not "E(3,8)" alone, which reads as an E chord
+    expect(s).toContain("Pattern: kick=E(3,8) / hat=E(5,8)");
+    expect(mid.includes(0x9e)).toBe(true);                // taps go on channel 15 (0x9E), not the chord channel
     expect(s).toContain("Your taps");
   });
 

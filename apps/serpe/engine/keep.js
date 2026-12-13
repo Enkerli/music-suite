@@ -11,8 +11,9 @@
      or MIDI note), as a notes lane, so what you played against Serpe is kept
      beside what Serpe played;
    - "Patterns": each pattern on stage, as a marker in take.mid at the moment
-     it went on stage, with its full UPI (patterns typed, generated, tapped
+     it went on stage ("Pattern: " and its full UPI (patterns typed, generated, tapped
      in, or reached through scenes and progressive notation);
+     the prefix keeps a UPI such as E(3,8) from reading as a chord;
    - "Patterns as played" (state/patterns.json): each of those patterns with
      its UPI, tempo, grouping and swing, and what Serpe reads in it (family,
      recognised rhythms, feet, layers). Serpe's own pattern list keeps only
@@ -64,11 +65,17 @@ export function rememberTap(mem, tap, secs = KEEP_SECS) {
   mem.taps.push(tap);
   return forget(mem, tap.t, secs);
 }
-/** What is on stage: { t, upi, label, tempo, group, swing }. Only a real change is kept. */
+/** What is on stage: { t, upi, label, tempo, group, swing }. Only a real change is kept, and a change
+ *  that comes within 50 ms of the last one finishes it (the page settles over a render or two). */
 export function rememberPattern(mem, c) {
+  const same = (a) => a && a.upi === c.upi && a.label === c.label && a.tempo === c.tempo && a.group === c.group && a.swing === c.swing;
   const last = mem.changes.at(-1);
-  const same = last && last.upi === c.upi && last.label === c.label && last.tempo === c.tempo && last.group === c.group && last.swing === c.swing;
-  if (!same) mem.changes.push({ ...c });
+  if (last && c.t - last.t < 50 && mem.changes.length > 1) {
+    mem.changes.pop();
+    if (!same(mem.changes.at(-1))) mem.changes.push({ ...c, t: last.t });
+    return mem;
+  }
+  if (!same(last)) mem.changes.push({ ...c });
   return mem;
 }
 /** Play pressed (Serpe's own transport). */
@@ -198,7 +205,8 @@ export function takeStamp(d) {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}-${p(d.getMinutes())}-${p(d.getSeconds())}`;
 }
 
-const TAP_NOTE = 37, TAP_CH = 16;   // side stick, on a channel of its own
+// Side stick, on channel 15: 16 is the suite's chord channel, which the Take Player reads chords from.
+const TAP_NOTE = 37, TAP_CH = 15;
 
 /**
  * Everything a Keep hands over: the take's files and the library items, in one zip's worth.
@@ -239,7 +247,8 @@ export function keepTake({ mem, w, when, reach, describe = () => ({}), id, title
       tempo: c.tempo, group: c.group, swing: c.swing, family: d.family, readings: d.readings || [], feet: d.feet || [], layers: d.layers || [] };
   });
   const markers = [];
-  patterns.forEach((p, i) => { if (i === 0 || p.upi !== patterns[i - 1].upi) markers.push({ b: at(from + p.at * 1000), text: p.upi }); });
+  // The "Pattern: " prefix keeps a UPI such as "E(3,8)" from reading as an E chord.
+  patterns.forEach((p, i) => { if (i === 0 || p.upi !== patterns[i - 1].upi) markers.push({ b: at(from + p.at * 1000), text: `Pattern: ${p.upi}` }); });
   if (markers.length) lanes.push({ id: 'patterns', kind: 'markers', name: 'Patterns' });
   if (patterns.length) lanes.push({ id: 'patterns-played', kind: 'seed', name: 'Patterns as played', file: 'state/patterns.json' });
 
