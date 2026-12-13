@@ -758,3 +758,21 @@ describe("slides in a saved .mid file", () => {
     ]);
   });
 });
+
+describe("its own clock, where no host gives a transport", () => {
+  it("is off at 120 bpm until the page turns it on, and comes back from the session", () => {
+    const h = fakeHost();
+    const c = new Controller(h);
+    c.receive("gloriarpSession", { settings: {}, ui: null, live: null, pending: [], clip: null });
+    expect(c.settings).toMatchObject({ clock: false, clockBpm: 120 });
+    expect(c.transport).toMatchObject({ host: true, clock: false });
+    c.setSettings({ clock: true, clockBpm: 96 });
+    expect(h.last("gloriarpSettings")).toMatchObject({ clock: true, clockBpm: 96 });
+    c.receive("transport", { playing: true, bar: 2, bpm: 96, host: false, clock: true });
+    expect(c.transport).toMatchObject({ host: false, clock: true, bar: 2 });
+
+    const again = new Controller(fakeHost());
+    again.receive("gloriarpSession", { settings: h.last("gloriarpSettings"), ui: null, live: null, pending: [], clip: null });
+    expect(again.settings).toMatchObject({ clock: true, clockBpm: 96 });
+  });
+});

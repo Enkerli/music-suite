@@ -87,6 +87,10 @@ export interface Settings {
   tapBase: number;
   /** Follow at once: a chord on the chord channel chooses its memorized chord at once, as a tap does. */
   steer: boolean;
+  /** Its own clock, where no host gives a transport (the Mac and iPad apps): 4/4 from bar 1. */
+  clock: boolean;
+  /** The clock's tempo, 20-400. */
+  clockBpm: number;
 }
 
 /**
@@ -172,7 +176,7 @@ export const ROUNDS = [1, 2, 4, 8];
 
 export const DEFAULT_SETTINGS: Settings = {
   listening: true, playing: false, patternChannel: 0, chordChannel: 16, thru: true,
-  tapping: false, tapChannel: 15, tapBase: 36, steer: false,
+  tapping: false, tapChannel: 15, tapBase: 36, steer: false, clock: false, clockBpm: 120,
 };
 export const DEFAULT_UI: UiState = {
   source: "learned", progression: "Dm7 | G7 | Cmaj7 | A7", follow: false, learnOver: "",
@@ -232,7 +236,8 @@ export class Controller {
   private chordBars: CapturedBar[] = [];
   private followed = "";
   private sinceTake = 0;
-  transport = { playing: false, bar: -1, bpm: 120, beat: -1, hearing: 0, slot: REST_SLOT };
+  /** host: a host gives a transport (false in the apps); clock: its own clock runs. */
+  transport = { playing: false, bar: -1, bpm: 120, beat: -1, hearing: 0, slot: REST_SLOT, host: true, clock: false };
   /** The loop last made, as sent (or not) to the plugin. */
   private lastLoop: LoopClip | null = null;
   /** Choices from taps, not yet kept in the library. */

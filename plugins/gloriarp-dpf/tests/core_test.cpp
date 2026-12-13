@@ -31,6 +31,7 @@ struct Host
     static constexpr uint32_t kBlock = 480;
     double q = 0.0;
     bool playing = true;
+    bool hostless = false;   // no transport at all, as in the Mac and iPad apps
     int num = 4, den = 4;
     enkerli::EventBlock out;
     std::vector<enkerli::MidiEvent> heard;   // everything the core sent out
@@ -64,6 +65,7 @@ struct Host
             hb.startQ = hb.index * barLen;
             hb.lengthQ = barLen;
             hb.num = num; hb.den = den;
+            if (hostless) { t = enkerli::Transport {}; hb = HostBar {}; }
             out.clear();
             core.process(t, hb, kRate, kBlock, in, n, out);
             for (uint32_t i = 0; i < out.size(); ++i)
@@ -497,6 +499,55 @@ int main()
         restored.restoreSession(saved);
         CHECK(restored.slotForChord((uint16_t) g7) == 2 && restored.slotForChord((uint16_t) dm9) == 1);
         (void) c;
+    }
+
+    // 9. No host transport (the apps): nothing is learned or played until its own clock runs;
+    //     then bars are learned in 4/4 from bar 1 and the take plays; a stop ends its notes.
+    {
+        GloriArpCore core;
+        NullShell shell;
+        Host host;
+        host.hostless = true;
+        bool ok = false;
+        const Json clip = Json::parse(R"({"lengthQ":4,"notes":[{"start":0,"len":0.5,"pitch":60,"vel":90,"ch":3}]})", &ok);
+        CHECK(ok);
+        core.handle("gloriarpSetClip", clip, shell);
+        Json s = Json::object(); s.set("playing", Json::boolean(true));
+        core.handle("gloriarpSettings", s, shell);
+        std::vector<std::array<double, 4>> ev;
+        for (int k = 0; k < 4; ++k) { ev.push_back(on(k, 1, 60 + k)); ev.push_back(off(k + 0.25, 1, 60 + k)); }
+        host.run(core, 4.0, ev);
+        CHECK(core.pendingBars().empty());
+        CHECK(host.heard.empty());
+
+        // Its own clock at 120 bpm, the test host's pace, so the events land where they would under a host.
+        s = Json::object();
+        s.set("clock", Json::boolean(true));
+        s.set("clockBpm", Json::number(120));
+        core.handle("gloriarpSettings", s, shell);
+        CHECK(core.clockOn() && core.clockBpm() == 120.0);
+        host.q = 0.0;
+        host.run(core, 10.0, [] {
+            std::vector<std::array<double, 4>> e;
+            for (int b = 0; b < 2; ++b)
+                for (int k = 0; k < 4; ++k) { e.push_back(on(b * 4.0 + k, 1, 60 + k)); e.push_back(off(b * 4.0 + k + 0.25, 1, 60 + k)); }
+            return e;
+        }());
+        const auto bars = core.pendingBars();
+        CHECK(bars.size() == 2);
+        if (bars.size() == 2)
+            CHECK(bars[0].index == 0 && bars[1].index == 1 && bars[0].notes.size() == 4 && bars[0].num == 4 && bars[0].den == 4);
+        int ons = 0;
+        for (auto& e : host.heard) ons += (e.data[0] & 0xF0) == 0x90 && e.data[2] > 0 && e.data[1] == 60 && (e.data[0] & 0x0F) == 2;
+        CHECK(ons == 3);                       // the take's note at quarters 0, 4 and 8
+
+        // The setting travels in the session; a stop ends the notes.
+        CHECK(core.sessionState().find("\"clock\":true") != std::string::npos);
+        s.set("clock", Json::boolean(false));
+        core.handle("gloriarpSettings", s, shell);
+        host.heard.clear();
+        host.run(core, 14.0);
+        for (auto& e : host.heard) CHECK((e.data[0] & 0xF0) != 0x90 || e.data[2] == 0);
     }
 
     if (failures == 0)

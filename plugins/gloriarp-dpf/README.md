@@ -23,7 +23,9 @@ shared glue and DPF fixes in [enkerli-dpf](../enkerli-dpf).
   installs them in `~/Library/Audio/Plug-Ins`. Beside them, **GloriArp.app**:
   clap-wrapper's standalone around the same CLAP, GloriArp without a DAW, its
   MIDI in and out picked in its Audio/MIDI settings (or its own virtual port).
-  It has no host transport.
+  No host gives it a transport, so the page shows **Run its own clock** and a
+  tempo: 4/4, from bar 1 each time it starts, for learning and playing takes.
+  The switch shows wherever GloriArp gets no transport at all.
 - **Linux:** JACK, LV2, CLAP and VST3 (`make`, then `make install`).
 - **iPad:** an AUv3 (`aumi`), in an app that is also a standalone GloriArp,
   as Consort's is. `apple/build.sh --ios` builds, signs and installs it.

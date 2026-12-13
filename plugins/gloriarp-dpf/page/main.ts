@@ -45,6 +45,9 @@ for (const m of MODES) {
 const listen = $<HTMLInputElement>("listen");
 const play = $<HTMLInputElement>("play");
 const thru = $<HTMLInputElement>("thru");
+const clockRow = $("clockRow");
+const clock = $<HTMLInputElement>("clock");
+const clockBpm = $<HTMLInputElement>("clockBpm");
 const follow = $<HTMLInputElement>("follow");
 const evolve = $<HTMLInputElement>("evolve");
 const progression = $<HTMLInputElement>("progression");
@@ -108,6 +111,11 @@ const noteName = (n: number) => `${NOTE_NAMES[n % 12]}${octaveOf(n)}`;
 listen.onchange = () => c.setSettings({ listening: listen.checked });
 play.onchange = () => c.setSettings({ playing: play.checked });
 thru.onchange = () => c.setSettings({ thru: thru.checked });
+clock.onchange = () => c.setSettings({ clock: clock.checked });
+clockBpm.onchange = () => {
+  const bpm = Number(clockBpm.value);
+  if (Number.isFinite(bpm) && bpm > 0) c.setSettings({ clockBpm: Math.min(400, Math.max(20, Math.round(bpm))) });
+};
 patternCh.onchange = () => c.setSettings({ patternChannel: Number(patternCh.value) });
 chordCh.onchange = () => c.setSettings({ chordChannel: Number(chordCh.value) });
 follow.onchange = () => c.setUi({ follow: follow.checked });
@@ -204,6 +212,8 @@ function draw() {
   listen.checked = c.settings.listening;
   play.checked = c.settings.playing;
   thru.checked = c.settings.thru;
+  clock.checked = c.settings.clock;
+  set(clockBpm, String(c.settings.clockBpm));
   set(patternCh, String(c.settings.patternChannel));
   set(chordCh, String(c.settings.chordChannel));
   for (const r of sources) r.checked = r.value === c.ui.source;
@@ -257,9 +267,11 @@ function draw() {
 
   const t = c.transport;
   const hearing = c.settings.listening && t.hearing > 0;
+  // No host transport (the apps): its own clock's switch and tempo show.
+  clockRow.style.display = t.host ? "none" : "";
   $("transport").textContent = t.playing
-    ? `Bar ${t.bar + 1} · ${Math.round(t.bpm)} bpm${hearing ? " · hearing notes" : ""}`
-    : "The host is stopped.";
+    ? `Bar ${t.bar + 1} · ${Math.round(t.bpm)} bpm${t.host ? "" : " · its own clock"}${hearing ? " · hearing notes" : ""}`
+    : t.host ? "The host is stopped." : "The clock is stopped.";
   $("message").textContent = c.message;
 }
 

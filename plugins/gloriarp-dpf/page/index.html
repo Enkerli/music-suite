@@ -51,6 +51,10 @@
     <label><input type="checkbox" id="thru" /> Pass input through</label>
     <span id="transport" class="muted"></span>
   </div>
+  <div class="row" id="clockRow" style="display:none">
+    <label title="No host gives GloriArp a transport here, so it keeps its own time: 4/4, from bar 1 each time it starts"><input type="checkbox" id="clock" /> Run its own clock</label>
+    <label>Tempo <input type="number" id="clockBpm" min="20" max="400" step="1" style="width:4.5em" /> bpm</label>
+  </div>
   <div class="row">
     <label>Learn from channel <select id="patternCh"></select></label>
     <label>Chord channel <select id="chordCh"></select></label>

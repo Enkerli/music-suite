@@ -97,7 +97,8 @@ endif()
 # ── The Mac app: GloriArp without a DAW ──────────────────────────────────────
 # clap-wrapper's standalone (CoreAudio and CoreMIDI) around the same CLAP: a
 # window with the page, MIDI in and out picked in its Audio/MIDI settings or its
-# own virtual port. It gives no transport, as the iPad's app does not. Its icon
+# own virtual port. It gives no transport, so GloriArp runs its own clock there
+# (GloriArpCore's setClock, the page's "Run its own clock"). Its icon
 # is Resources/icon.png, made into an .icns here with macOS's own sips and
 # iconutil, as for Consort.app.
 set(GLORIARP_STANDALONE "")
