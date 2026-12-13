@@ -271,3 +271,84 @@ What the others need next, smallest first:
 
 Non-goals, permanently: cloud sync, accounts, telemetry, DRM, and any
 "store." A library is the musician's own material, described well.
+
+## 8. Takes from every piece: `mtilt-take` (2026-12-13, draft v1)
+
+A take is what a piece kept of a stretch of playing, from Twirl, DrawnQurve,
+RND Companion, Vane or any piece after them. Every piece keeps its takes in
+one format, so the Take Player opens all of them the same way. It is the
+first step toward Keep that reaches back, so no piece needs a record button.
+Vane's `vane-take` and GloriArp's `learner-take` keep working as they are;
+a piece moves to `mtilt-take` when it next touches its takes.
+
+**Where the files are.** Like Vane's, a take's files sit in a folder of
+their own, outside the library, and the library holds one small item that
+announces it:
+
+```
+~/Music/MTILT/Takes/<Piece>/<yyyy-mm-dd hh-mm-ss> <name>/
+  take.json     the manifest below (always)
+  take.mid      type 1, one track per MIDI lane (when any lane is MIDI)
+  <stem>.wav    one file per audio lane (the sound, the input, an app's own audio)
+  screen.mp4    a video lane (a screen capture, RND Companion's camera)
+  flow.json     gesture lanes that aren't MIDI (Twirl's playflow, a drawn curve)
+  state/        what the piece needs to play it again (a preset, a seed)
+```
+
+On the iPad the folder is the app's own `Documents/Takes/<Piece>/…` until
+the App Group exists. A piece never writes over a take; keeping again makes
+a new folder.
+
+**The library item.** `kind: "clip"`, `format: "mtilt-take"`,
+`formatVersion: 1`, `app` the piece that kept it. `payload.folder` is the
+take folder's full path and `payload.take` is a copy of `take.json`, so the
+library can be searched without opening any take folder. Facets: `piece`,
+`seconds`, `bpm` and `meter` when the take followed a clock, `notes`,
+`lanes` (the lane kinds, comma-separated, e.g. `notes,curve,audio`), `keep`
+(how far back Keep reached), `localOnly: true`. Tags include `take`.
+
+**The manifest, `take.json`.** Schema:
+[schemas/mtilt-take.schema.json](schemas/mtilt-take.schema.json).
+
+```jsonc
+{
+  "format": "mtilt-take", "formatVersion": 1,
+  "piece": "twirl", "title": "Two rings", "when": "2026-12-13T23:30:00Z",
+  "seconds": 8,
+  "clock": { "bpm": 120, "meter": "4/4", "followed": true },   // left out when no clock was followed
+  "keep": { "reach": "since-change" },          // since-change | bars (with "bars": n) | since-play | everything
+  "files": { "midi": "take.mid" },
+  "lanes": [
+    { "id": "ring-1", "kind": "notes", "name": "Ring 1", "track": 1 },
+    { "id": "ring-2", "kind": "notes", "name": "Ring 2", "track": 2 },
+    { "id": "out", "kind": "audio", "name": "Sound", "file": "out.wav", "role": "main" }
+  ]
+}
+```
+
+Lane kinds, and where each one's data is:
+
+| Kind | What | Where |
+|---|---|---|
+| `notes` | notes, with bend, pressure and slide per note | a track of `take.mid` (`track`) |
+| `breath`, `expression`, `pressure`, `slide` | a controller that shapes the notes | `take.mid`: `track`, and `cc` where it is a controller |
+| `curve` | a control curve that isn't expression (a DrawnQurve qurve as played) | `take.mid` (`track`, `cc`) or `flow.json` (`file`) |
+| `gesture` | movement in the piece itself (Twirl's rings, a drawn path) | `flow.json` (`file`) |
+| `chords` | chord names over time | marker events (meta 0x06) in `take.mid` |
+| `markers` | named moments (a scene change, a preset change) | marker events in `take.mid` |
+| `audio` | sound: `role` is `main` (the piece's sound, the take's clock), `stem`, or `input` | a WAV (`file`) |
+| `video` | a screen or camera | an MP4 (`file`) |
+| `seed` | what replays the setup: a preset, a seed, a state | `state/…` (`file`) |
+
+The rule that keeps the player plain: **a lane is listed only when it holds
+something.** A take without breath has no breath lane, in the manifest or
+on screen. Times are in seconds from the start of the take; when the piece
+followed a clock, `take.mid` carries its tempo and metre so beats and bars
+line up too. `when` is the moment Keep was pressed, as absolute ISO 8601.
+
+**What reads it today.** The Take Player's library section
+(`docs/excerpts/lab.html`, `take-library.mjs`) lists `mtilt-take` items,
+finds the take folder among the folders opened, and plays `take.mid` with
+the `main` audio and the video. Other audio lanes, gesture and curve lanes
+are kept by the format and not drawn yet. A sample take, with its library
+item, is in `docs/excerpts/samples/`.

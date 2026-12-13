@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://enkerli.github.io/music-suite/schemas/mtilt-take.schema.json",
+  "title": "MTILT take manifest (take.json)",
+  "description": "One take kept by a piece of the suite: its files and its lanes. A lane is listed only when it holds something. See docs/LIBRARY_SPEC.md §8. The library item for a take is a 'clip' envelope (library-item.schema.json) with format 'mtilt-take' whose payload.take is this manifest and payload.folder the take folder's path.",
+  "type": "object",
+  "required": ["format", "formatVersion", "piece", "when", "seconds", "lanes"],
+  "properties": {
+    "format": { "const": "mtilt-take" },
+    "formatVersion": { "const": 1 },
+    "piece": {
+      "type": "string",
+      "description": "The piece that kept the take, by its library app id: 'twirl', 'drawnqurve', 'rnd-companion', 'vane'…"
+    },
+    "title": { "type": "string", "description": "The name given when keeping, if any." },
+    "when": { "type": "string", "format": "date-time", "description": "When Keep was pressed, absolute ISO 8601." },
+    "seconds": { "type": "number", "exclusiveMinimum": 0 },
+    "clock": {
+      "type": "object",
+      "description": "Left out when the piece followed no clock.",
+      "properties": {
+        "bpm": { "type": "number", "exclusiveMinimum": 0 },
+        "meter": { "type": "string", "pattern": "^[0-9]+/[0-9]+$" },
+        "followed": { "type": "boolean", "description": "True when the take followed a host's or a shared clock." }
+      }
+    },
+    "keep": {
+      "type": "object",
+      "description": "How far back Keep reached.",
+      "required": ["reach"],
+      "properties": {
+        "reach": { "enum": ["since-change", "bars", "since-play", "everything"] },
+        "bars": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "files": {
+      "type": "object",
+      "properties": {
+        "midi": { "type": "string", "description": "The take's MIDI file, type 1 with a track per MIDI lane. Usually take.mid." }
+      }
+    },
+    "lanes": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/lane" }
+    }
+  },
+  "$defs": {
+    "lane": {
+      "type": "object",
+      "required": ["id", "kind"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "kind": {
+          "enum": ["notes", "breath", "expression", "pressure", "slide", "curve", "gesture", "chords", "markers", "audio", "video", "seed"]
+        },
+        "name": { "type": "string" },
+        "track": { "type": "integer", "minimum": 0, "description": "Track of the MIDI file holding the lane." },
+        "cc": { "type": "integer", "minimum": 0, "maximum": 127 },
+        "file": { "type": "string", "description": "A file in the take folder (or in state/) holding the lane." },
+        "role": { "enum": ["main", "stem", "input"], "description": "For audio: main is the piece's sound and the take's clock." }
+      },
+      "allOf": [
+        { "if": { "properties": { "kind": { "enum": ["audio", "video", "gesture", "seed"] } } }, "then": { "required": ["file"] } }
+      ]
+    }
+  }
+}
