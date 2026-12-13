@@ -276,6 +276,10 @@ span.ar-part-role { grid-column: 3 / 5; text-align: end; }
 .ar-layer .ar-field > select.es-control { width: 100%; text-overflow: ellipsis; }
 /* Narrow: a menu opens as a panel across the window, whatever button opened it. */
 .ar-w-narrow .ar-menu-panel { position: fixed; left: 12px; right: 12px; top: var(--es-space-6); width: auto; max-height: calc(100vh - 2 * var(--es-space-6) - var(--es-touch-target)); }
+/* Medium (the plugin's default 980 x 760 window, iPad): the header wraps, so Keep or Preferences can land at the
+   left of its second row, where a panel anchored to the button's right edge opens off the window. Open it centred
+   near the top instead, whichever button opened it. */
+.ar-w-medium .ar-menu-panel { position: fixed; left: 0; right: 0; top: var(--es-space-6); margin: 0 auto; max-height: calc(100vh - 2 * var(--es-space-6)); }
 
 /* A pressed view toggle says so in more than colour (DESIGN.md: no colour-only encoding). */
 .ar-stage-tools .es-btn[aria-pressed="true"]::before { content: "✓ "; }
