@@ -388,6 +388,92 @@ int main()
         CHECK(core.sessionState().find("\"tapChannel\":15") != std::string::npos);
     }
 
+    // 8. Follow at once: a chord on the chord channel chooses the memorized chord with the
+    //    same pitch classes, at once; one the map lacks goes to the page, and the core
+    //    switches to it when the page's map brings it.
+    {
+        GloriArpCore core;
+        NullShell shell;
+        core.handle("uiReady", Json(), shell);
+        bool ok = false;
+        // Group 0 plays C (60), group 1 D (62), group 2 E (64), each held 3.5 quarters from 0.
+        const Json clip = Json::parse(R"({"lengthQ":4,"notes":[{"start":0,"len":3.5,"pitch":60,"vel":90,"ch":1,"group":0},{"start":0,"len":3.5,"pitch":62,"vel":90,"ch":1,"group":1},{"start":0,"len":3.5,"pitch":64,"vel":90,"ch":1,"group":2}]})", &ok);
+        CHECK(ok);
+        core.handle("gloriarpSetClip", clip, shell);
+        Json s = Json::object();
+        s.set("playing", Json::boolean(true));
+        s.set("tapping", Json::boolean(true));
+        s.set("steer", Json::boolean(true));
+        core.handle("gloriarpSettings", s, shell);
+        CHECK(core.steering());
+        // Slot 0 is Cmaj7 (C E G B), slot 1 is Dm7 (D F A C) and, as an alias, D F A C E (a D-9 voicing).
+        const int cmaj7 = (1 << 0) | (1 << 4) | (1 << 7) | (1 << 11);
+        const int dm7 = (1 << 2) | (1 << 5) | (1 << 9) | (1 << 0);
+        const int dm9 = dm7 | (1 << 4);
+        const int g7 = (1 << 7) | (1 << 11) | (1 << 2) | (1 << 5);
+        auto map = [](std::vector<std::pair<int, int>> entries) {
+            Json a = Json::array();
+            for (auto [m, sl] : entries) { Json e = Json::object(); e.set("mask", Json::number(m)); e.set("slot", Json::number(sl)); a.push(std::move(e)); }
+            Json o = Json::object(); o.set("entries", std::move(a)); return o;
+        };
+        core.handle("gloriarpChordMap", map({ { cmaj7, 0 }, { dm7, 1 }, { dm9, 1 } }), shell);
+        CHECK(core.slotForChord((uint16_t) dm9) == 1 && core.slotForChord((uint16_t) g7) == -1);
+
+        Host host;
+        host.run(core, 1.0);
+        // Dm7 struck on channel 16 at quarter 1.5, mid-bar: D sounds within the block, without waiting for the bar.
+        host.heard.clear();
+        host.run(core, 2.0, { on(1.5, 16, 38), on(1.5, 16, 53), on(1.5, 16, 57), on(1.5, 16, 60) });
+        bool d = false, c = false;
+        for (auto& e : host.heard) { const bool isOn = (e.data[0] & 0xF0) == 0x90 && e.data[2] > 0; d |= isOn && e.data[1] == 62; c |= isOn && e.data[1] == 60 && e.data[0] == 0x90; }
+        CHECK(core.slot() == 1);
+        CHECK(d);
+        CHECK(core.heldChord() == dm7);
+
+        // Letting go keeps the groove on Dm7.
+        host.run(core, 2.5, { off(2.0, 16, 38), off(2.0, 16, 53), off(2.0, 16, 57), off(2.0, 16, 60) });
+        CHECK(core.slot() == 1 && core.heldChord() == 0);
+
+        // G7 isn't memorized: nothing changes yet, and the page hears of it, with its bass.
+        shell.sent.clear();
+        host.run(core, 3.0, { on(2.6, 16, 43), on(2.6, 16, 53), on(2.6, 16, 59), on(2.6, 16, 62) });
+        CHECK(core.slot() == 1);
+        core.service();
+        core.idle(shell);
+        bool told = false;
+        for (auto& m : shell.sent) told |= m.first == std::string("gloriarpChordHeard") && m.second.find("\"mask\":" + std::to_string(g7)) != std::string::npos && m.second.find("\"bass\":43") != std::string::npos;
+        CHECK(told);
+        shell.sent.clear();
+        core.idle(shell);
+        bool again = false;
+        for (auto& m : shell.sent) again |= m.first == std::string("gloriarpChordHeard");
+        CHECK(! again);   // told once
+
+        // The page memorizes G7 in slot 2 and sends the map: the held G7 sounds at once.
+        core.handle("gloriarpChordMap", map({ { cmaj7, 0 }, { dm7, 1 }, { dm9, 1 }, { g7, 2 } }), shell);
+        CHECK(core.slot() == 2);
+        host.heard.clear();
+        host.run(core, 3.5);
+        bool e64 = false;
+        for (auto& e : host.heard) e64 |= (e.data[0] & 0xF0) == 0x90 && e.data[2] > 0 && e.data[1] == 64;
+        CHECK(e64);
+
+        // With Follow at once off, the chord channel steers nothing.
+        host.run(core, 3.7, { off(3.6, 16, 43), off(3.6, 16, 53), off(3.6, 16, 59), off(3.6, 16, 62) });
+        s.set("steer", Json::boolean(false));
+        core.handle("gloriarpSettings", s, shell);
+        host.run(core, 4.5, { on(4.0, 16, 36), on(4.0, 16, 52), on(4.0, 16, 55), on(4.0, 16, 59) });
+        CHECK(core.slot() == 2);
+
+        // The setting and the map travel in the session.
+        const std::string saved = core.sessionState();
+        CHECK(saved.find("\"steer\":false") != std::string::npos);
+        GloriArpCore restored;
+        restored.restoreSession(saved);
+        CHECK(restored.slotForChord((uint16_t) g7) == 2 && restored.slotForChord((uint16_t) dm9) == 1);
+        (void) c;
+    }
+
     if (failures == 0)
         std::printf("gloriarp core: all checks passed\n");
     return failures == 0 ? 0 : 1;

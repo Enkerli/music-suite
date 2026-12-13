@@ -24,7 +24,15 @@
  *     new chord sounds in the same groove without waiting for the page.
  *     Each tap is kept, with when it came, for the page's choice records.
  *     Tap notes are never learned and never pass through.
- *   - the session: { "v": 1, "settings": …, "ui": …, "live": …, "pending": […], "clip": … }.
+ *   - STEER: with Tap to play and Follow at once on, a chord on the chord
+ *     channel chooses the memorized chord with the same pitch classes, at
+ *     once, as a tap does: ProgGenie (or a keyboard) steers the groove
+ *     without waiting for a bar to finish. The page sends a map from
+ *     pitch-class sets to slots, aliases included (a D-9 voicing and Dm9).
+ *     A chord the map doesn't have goes to the page, which memorizes it,
+ *     renders its loop and sends the map again; the core then switches to
+ *     it. Letting go of the chord keeps the groove on it, as a held chord.
+ *   - the session: { "v": 1, "settings": …, "ui": …, "live": …, "pending": […], "clip": …, "chordMap": […] }.
  *
  * Threads: process() is the audio thread's and never locks, allocates or
  * frees; it only writes a ring. service() (a worker thread, about 50 times a
@@ -114,6 +122,7 @@ public:
     static constexpr int kSlots = 8;             // memorized chords
     static constexpr int kRestSlot = 8;          // the ninth tap note: play nothing
     static constexpr size_t kMaxTaps = 4096;     // taps kept for the page
+    static constexpr size_t kMapSize = 32;       // pitch-class sets the chord channel can steer by
 
     // ── Settings (any thread; the audio thread reads them) ─────────────────
 
@@ -126,6 +135,7 @@ public:
         fTapping.store(on, std::memory_order_relaxed);
         updateGroup();
     }
+    void setSteering(bool on) noexcept { fSteering.store(on, std::memory_order_relaxed); }
     void setTapChannel(int ch) noexcept { fTapChannel.store(std::clamp(ch, 1, 16), std::memory_order_relaxed); }
     void setTapBase(int note) noexcept { fTapBase.store(std::clamp(note, 0, 127 - kSlots), std::memory_order_relaxed); }
     void setPlaying(bool on)
@@ -141,6 +151,56 @@ public:
     int chordChannel() const noexcept { return fChordChannel.load(std::memory_order_relaxed); }
     bool thru() const noexcept { return fThru.load(std::memory_order_relaxed); }
     bool tapping() const noexcept { return fTapping.load(std::memory_order_relaxed); }
+    bool steering() const noexcept { return fSteering.load(std::memory_order_relaxed); }
+    /** The chord-channel notes held now, as a pitch-class set (bit 0 = C). */
+    uint16_t heldChord() const noexcept { return fHeldMask.load(std::memory_order_relaxed); }
+
+    /** The memorized chord a pitch-class set steers to (0-7), or -1. Lock-free: the audio thread calls it. */
+    int slotForChord(uint16_t mask) const noexcept
+    {
+        if (mask == 0)
+            return -1;
+        for (const auto& e : fChordMap)
+        {
+            const uint32_t v = e.load(std::memory_order_relaxed);
+            if (v == 0)
+                break;
+            if ((uint16_t) (v >> 8) == mask)
+                return (int) (v & 0xFF) - 1;
+        }
+        return -1;
+    }
+
+    /**
+     * The page's map from pitch-class sets to slots: [{ "mask": 0-4095, "slot": 0-7 }].
+     * Then the chord held now is matched again, so a chord that had to be
+     * memorized first sounds as soon as its loop is in.
+     */
+    void setChordMap(const Json& entries)
+    {
+        size_t i = 0;
+        for (const Json& e : entries.items())
+        {
+            if (i >= kMapSize)
+                break;
+            const int mask = (int) e.number("mask", 0.0), s = (int) e.number("slot", -1.0);
+            if (mask <= 0 || mask > 0xFFF || s < 0 || s >= kSlots)
+                continue;
+            fChordMap[i++].store(((uint32_t) mask << 8) | (uint32_t) (s + 1), std::memory_order_relaxed);
+        }
+        for (size_t k = i; k < kMapSize; ++k)
+            fChordMap[k].store(0, std::memory_order_relaxed);
+        {
+            const std::lock_guard<std::mutex> lock(fMutex);
+            fChordMapJson = entries.isArray() ? entries : Json::array();
+        }
+        if (tapping() && steering())
+        {
+            const int s = slotForChord(heldChord());
+            if (s >= 0)
+                choose(s);
+        }
+    }
     int tapChannel() const noexcept { return fTapChannel.load(std::memory_order_relaxed); }
     int tapBase() const noexcept { return fTapBase.load(std::memory_order_relaxed); }
     /** The memorized chord playing now (0-7), kRestSlot for a rest. */
@@ -195,6 +255,7 @@ public:
         if (id == "gloriarpLearned") { acknowledge((uint64_t) p.number("upTo", 0.0)); return true; }
         if (id == "gloriarpSetClip") { setClip(p); return true; }
         if (id == "gloriarpTap") { tapFromPage((int) p.number("slot", -1.0)); return true; }
+        if (id == "gloriarpChordMap") { setChordMap(p.get("entries")); return true; }
         if (id == "gloriarpTapsKept")
         {
             // The page has the first `count` taps (all of them when it gives no count);
@@ -328,6 +389,9 @@ public:
         std::string taps;
         if (unsentTaps(taps))
             shell.emit("gloriarpTaps", taps);
+        std::string heard;
+        if (unsentChord(heard))
+            shell.emit("gloriarpChordHeard", heard);
         Json t = Json::object();
         t.set("playing", Json::boolean(fHostPlaying.load(std::memory_order_relaxed)));
         t.set("bar", Json::number(fHostBar.load(std::memory_order_relaxed)));
@@ -353,6 +417,7 @@ public:
             pending.push(barJson(b));
         s.set("pending", std::move(pending));
         s.set("clip", fClip);
+        s.set("chordMap", fChordMapJson);
         return s.dump();
     }
 
@@ -365,16 +430,19 @@ public:
         if (! ok || ! s.isObject())
             return;
         applySettings(s.get("settings"));
-        const std::lock_guard<std::mutex> lock(fMutex);
-        fUi = s.get("ui");
-        fLive = s.get("live");
-        fPending.clear();
-        for (const Json& b : s.get("pending").items())
-            fPending.push_back(barFromJson(b));
-        fSerial = fPending.empty() ? fSerial : std::max(fSerial, fPending.back().serial);
-        fSentUpTo = 0;
-        fClip = s.get("clip");
-        applyPlayback();
+        {
+            const std::lock_guard<std::mutex> lock(fMutex);
+            fUi = s.get("ui");
+            fLive = s.get("live");
+            fPending.clear();
+            for (const Json& b : s.get("pending").items())
+                fPending.push_back(barFromJson(b));
+            fSerial = fPending.empty() ? fSerial : std::max(fSerial, fPending.back().serial);
+            fSentUpTo = 0;
+            fClip = s.get("clip");
+            applyPlayback();
+        }
+        setChordMap(s.get("chordMap"));
     }
 
     // ── Bars (non-real-time) ───────────────────────────────────────────────
@@ -389,6 +457,11 @@ public:
         {
             if (e.kind == kTap)
                 taps.push_back(Tap { e.pitch, e.q });
+            else if (e.kind == kChord)
+            {
+                const std::lock_guard<std::mutex> lock(fMutex);
+                fHeardChord = { (uint16_t) e.bar, (int) e.pitch, true };
+            }
             else
                 consume(e, finished);
         }
@@ -420,6 +493,7 @@ public:
         fHostPlaying.store(hostPlaying, std::memory_order_relaxed);
         fLastPpq.store(t.ppq, std::memory_order_relaxed);
         readTaps(t, sampleRate, in, inCount);
+        steer(in, inCount);
         capture(t, hb, sampleRate, in, inCount, hostPlaying);
         fScheduler.process(t, sampleRate, frames, out);
         out.sort();
@@ -430,7 +504,7 @@ public:
 private:
     // ── The ring: audio thread → service() ─────────────────────────────────
 
-    enum Kind : uint8_t { kOn, kOff, kBar, kStop, kTap };
+    enum Kind : uint8_t { kOn, kOff, kBar, kStop, kTap, kChord };
 
     struct Event
     {
@@ -489,6 +563,74 @@ private:
             e.pitch = (uint8_t) s;
             e.q = t.ppq + m.frame * qPerFrame;
             push(e);
+        }
+    }
+
+    /**
+     * The chord channel steering (Follow at once): keeps which of its notes
+     * are held, and when a block brings a new note, chooses the memorized
+     * chord with the same pitch classes. A chord the map doesn't have goes to
+     * the page once the block after it brings no more notes (a chord's notes
+     * can straddle two blocks), with its lowest note as the bass.
+     */
+    void steer(const InEvent* in, uint32_t inCount) noexcept
+    {
+        const int chords = chordChannel();
+        bool struck = false;
+        for (uint32_t i = 0; i < inCount; ++i)
+        {
+            const InEvent& m = in[i];
+            if (m.size < 3 || chords == 0 || (m.data[0] & 0x0F) + 1 != chords)
+                continue;
+            const int status = m.data[0] & 0xF0;
+            const uint8_t pitch = m.data[1] & 0x7F;
+            if (status == 0x90 && m.data[2] > 0)
+            {
+                if (fHeldCount[pitch] < 255)
+                    ++fHeldCount[pitch];
+                struck = true;
+            }
+            else if ((status == 0x80 || status == 0x90) && fHeldCount[pitch] > 0)
+                --fHeldCount[pitch];
+        }
+        uint16_t mask = 0;
+        int low = -1;
+        for (int p = 0; p < 128; ++p)
+            if (fHeldCount[p] > 0)
+            {
+                mask |= (uint16_t) (1u << (p % 12));
+                if (low < 0)
+                    low = p;
+            }
+        fHeldMask.store(mask, std::memory_order_relaxed);
+        if (! tapping() || ! steering())
+        {
+            fMissPending = false;
+            return;
+        }
+        if (struck)
+        {
+            const int s = slotForChord(mask);
+            if (s >= 0)
+            {
+                choose(s);
+                fMissPending = false;
+            }
+            else
+                fMissPending = mask != 0;
+            return;
+        }
+        if (fMissPending)
+        {
+            fMissPending = false;
+            if (mask != 0 && slotForChord(mask) < 0)
+            {
+                Event e {};
+                e.kind = kChord;
+                e.bar = (int) mask;
+                e.pitch = (uint8_t) std::max(0, low);
+                push(e);
+            }
         }
     }
 
@@ -630,7 +772,8 @@ private:
         switch (e.kind)
         {
         case kTap:
-            return; // service() takes taps before they get here
+        case kChord:
+            return; // service() takes taps and heard chords before they get here
         case kStop:
             // The host stopped (or listening did): a bar cut short is not a bar to learn.
             fOpen.clear();
@@ -743,6 +886,7 @@ private:
         s.set("tapping", Json::boolean(tapping()));
         s.set("tapChannel", Json::number(tapChannel()));
         s.set("tapBase", Json::number(tapBase()));
+        s.set("steer", Json::boolean(steering()));
         return s;
     }
 
@@ -756,6 +900,7 @@ private:
         setThru(s.flag("thru", thru()));
         setTapChannel((int) s.number("tapChannel", tapChannel()));
         setTapBase((int) s.number("tapBase", tapBase()));
+        setSteering(s.flag("steer", steering()));
         setTapping(s.flag("tapping", tapping()));
         setPlaying(s.flag("playing", playing()));
     }
@@ -824,6 +969,20 @@ private:
         }
     }
 
+    /** The last chord heard that the map didn't have, once, for the page. */
+    bool unsentChord(std::string& payload)
+    {
+        const std::lock_guard<std::mutex> lock(fMutex);
+        if (! fHeardChord.unsent)
+            return false;
+        fHeardChord.unsent = false;
+        Json o = Json::object();
+        o.set("mask", Json::number(fHeardChord.mask));
+        o.set("bass", Json::number(fHeardChord.bass));
+        payload = o.dump();
+        return true;
+    }
+
     /** A tap's choice: which group of the clip plays (any thread). */
     void choose(int s) noexcept
     {
@@ -882,19 +1041,25 @@ private:
     enkerli::ClipScheduler fScheduler;
 
     mutable std::mutex fMutex;
-    Json fUi, fLive, fClip;
+    Json fUi, fLive, fClip, fChordMapJson = Json::array();
+    struct HeardChord { uint16_t mask = 0; int bass = 0; bool unsent = false; };
+    HeardChord fHeardChord;
     std::deque<Bar> fPending;
     std::deque<Tap> fTaps;
     size_t fTapsSent = 0;
     uint64_t fSerial = 0, fSentUpTo = 0;
     bool fPageReady = false;
 
-    std::atomic<bool> fListening { true }, fPlaying { false }, fThru { true }, fTapping { false };
+    std::atomic<bool> fListening { true }, fPlaying { false }, fThru { true }, fTapping { false }, fSteering { false };
+    std::array<std::atomic<uint32_t>, kMapSize> fChordMap {};   // (mask << 8) | (slot + 1); 0 ends the list
+    std::atomic<uint16_t> fHeldMask { 0 };
     std::atomic<int> fPatternChannel { 0 }, fChordChannel { 16 }, fTapChannel { 15 }, fTapBase { 36 };
     std::atomic<int> fSlot { kRestSlot };     // nothing until the first tap
     std::atomic<double> fLastPpq { 0.0 };
 
     // Audio thread only.
+    std::array<uint8_t, 128> fHeldCount {};   // chord-channel notes held, by pitch
+    bool fMissPending = false;
     bool fWasCapturing = false;
     int fLastBar = -1;
     // Service thread only.
