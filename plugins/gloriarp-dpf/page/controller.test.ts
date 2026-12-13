@@ -616,6 +616,14 @@ describe("tap to play: one loop per memorized chord, and taps as choices", () =>
     expect(JSON.parse(h.last("gloriarpLibrarySave").text).payload.choices).toHaveLength(4);
   });
 
+  it("Pocket and Slides set by hand are steering choices too, each about what it shapes", () => {
+    const { c } = session({ memory: ["D7"], idea: "shuffle" }, { tapping: true });
+    c.setSlider("pocket", 1);
+    c.setSlider("slide", 0);
+    expect(c.ui).toMatchObject({ pocket: 1, slide: 0 });
+    expect(c.choices.map((x) => [x.dimension, x.kept])).toEqual([["rhythm", "deep in the pocket"], ["expression", "detached"]]);
+  });
+
   it("a slider value out of range is clamped; one that isn't a number is ignored", () => {
     const { c } = session({}, {});
     c.setSlider("wander", 3);

@@ -245,7 +245,7 @@ name, kept so saved pages and tests stay valid. A new piece uses
 
 | Piece | What it writes | Into | Since |
 |---|---|---|---|
-| GloriArp | models and styles (`style-model`), takes (`clip`, `learner-take`), choice logs: taps, and Variation and Wander set by hand, when you press Keep these choices | the folder | 2026-12 (sliders 2026-12-13) |
+| GloriArp | models and styles (`style-model`), takes (`clip`, `learner-take`), choice logs: taps, and Variation, Wander, Pocket and Slides set by hand, when you press Keep these choices | the folder | 2026-12 (sliders 2026-12-13) |
 | Consort | a choice log per pick: chords (`progression`), melody and counterlines (`line`), arrangement (`voicing`) | the folder (plugin); this device (browser) | 2026-12-13 |
 | Vane | takes | its own `SuiteLibrary.h` | 2026-12 |
 | ProgGenie (Progression Studio) | Tap to play's choice logs, progressions, patches, curation profiles; in the plugin, *Save to library* also writes the progression (`progression`) | its web library (`proggenie.library.v1`); the folder too from the plugin (progression-studio-plugin branch `claude/suite-library-write`) | 2026-12-13 (folder) |

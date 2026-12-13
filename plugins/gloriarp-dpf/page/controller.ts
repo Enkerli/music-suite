@@ -30,8 +30,8 @@
  * tap channel, or one of the page's pads) switches the group in the plugin,
  * without waiting for the page. The taps come back here and become choice
  * records (@enkerli/learner's fromTap): how long each chord was held, and
- * whether you came back to it. Variation and Wander, set by hand, join them
- * as steering choices (fromSlider): where each slider settled, toward which
+ * whether you came back to it. Variation, Wander, Pocket and Slides, set by
+ * hand, join them as steering choices (fromSlider): where each slider settled, toward which
  * end. Keep these choices saves them all to the suite library as a
  * local-only choice log.
  *
@@ -58,11 +58,17 @@ import { createSMF } from "@enkerli/midi";
 import { serializeModel as serializeStyleModel, looksLikeModel, validateModel, type StyleModel } from "@enkerli/accompaniment";
 import { detectChord, prettyChordText } from "@enkerli/theory";
 
-/** The two sliders that steer how a take is played, and the ends each runs between (low, high). */
-export type SliderName = "variation" | "wander";
+/** The sliders that steer how a take is played, and the ends each runs between (low, high). */
+export type SliderName = "variation" | "wander" | "pocket" | "slide";
 export const SLIDER_ENDS: Readonly<Record<SliderName, [string, string]>> = {
   variation: ["close to what it learned", "loose"],
   wander: ["in the order learned", "wandering"],
+  pocket: ["on the grid", "deep in the pocket"],
+  slide: ["detached", "sliding"],
+};
+/** What each slider's choice is about (choice.ts DIMENSIONS): Slides shapes articulation, the rest how it moves. */
+const SLIDER_DIMENSION: Readonly<Record<SliderName, "rhythm" | "expression">> = {
+  variation: "rhythm", wander: "rhythm", pocket: "rhythm", slide: "expression",
 };
 
 export interface Settings {
@@ -1004,7 +1010,7 @@ export class Controller {
   }
 
   /**
-   * Variation or Wander set by hand. The setting changes as setUi would
+   * Variation, Wander, Pocket or Slides set by hand. The setting changes as setUi would
    * change it, and becomes a steering choice beside the taps: a slider runs
    * between two ends (SLIDER_ENDS), so its position says which end is wanted
    * and how strongly (the middle says neither). Moving the same slider again,
@@ -1018,7 +1024,7 @@ export class Controller {
     const v = Math.max(0, Math.min(1, value));
     this.setUi({ [name]: v } as Partial<UiState>);
     const toward = SLIDER_ENDS[name];
-    const c = fromSlider("gloriarp", "rhythm", toward, v * 2 - 1, { context: this.choiceContext(), at: this.now().toISOString() });
+    const c = fromSlider("gloriarp", SLIDER_DIMENSION[name], toward, v * 2 - 1, { context: this.choiceContext(), at: this.now().toISOString() });
     // A tap closes into a choice only when the next one comes, so "nothing in
     // between" is tracked here rather than read off the last choice.
     if (this.settling === name && this.choices.length) this.choices[this.choices.length - 1] = c;
