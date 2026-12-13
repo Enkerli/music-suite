@@ -136,6 +136,9 @@ bool consortIsStandaloneApp()
 {
 #if TARGET_OS_IPHONE && defined(CONSORT_APP_BUNDLE_ID)
     return [NSBundle.mainBundle.bundleIdentifier isEqualToString:@CONSORT_APP_BUNDLE_ID];
+#elif defined(CONSORT_APP_BUNDLE_ID)
+    // The Mac app (clap-wrapper's standalone) is the plugin's bundle id plus ".standalone".
+    return [NSBundle.mainBundle.bundleIdentifier isEqualToString:@CONSORT_APP_BUNDLE_ID ".standalone"];
 #else
     return false;
 #endif

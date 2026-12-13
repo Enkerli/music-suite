@@ -143,6 +143,7 @@ details.ar-note ul { margin: var(--es-space-1) 0 0; padding-left: 1.2em; }
    Narrow (<700): one column, the layers in a sheet opened from the tab bar at the bottom. */
 .ar-brand { margin: 0; font-size: var(--es-text-lg); color: var(--es-fg); margin-right: auto; }
 .ar-transport { display: flex; align-items: center; gap: var(--es-space-2); flex-wrap: wrap; }
+.ar-shared-transport { display: contents; }
 .ar-tempo input { width: 4.5rem; }
 .ar-inline { display: inline-flex; align-items: center; gap: var(--es-space-1); }
 .ar-work { display: grid; gap: var(--es-space-3); align-items: start; min-width: 0; }

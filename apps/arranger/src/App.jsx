@@ -19,6 +19,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createGlobalCluster } from "@enkerli/ui/global-cluster";
 import { toast } from "@enkerli/ui/toast";
+import { createTransport, clockText } from "@enkerli/ui/transport";
 import table from "@enkerli/proggen/data/transitions.json";
 import { generateLabels, realizeLabel } from "@enkerli/proggen";
 import { createMultiTrackSMF, readSmfNotes, writeSvp } from "@enkerli/midi";
@@ -502,6 +503,12 @@ export default function App() {
   const stop = () => {
     if (inPlugin) { bridge.send("consortAudition", { on: false }); setPlaying(null); return; }
     player.current?.stop(); player.current = null; setPlaying(null);
+  };
+  /** Pause that holds (the suite's shared playback): stop, and the next Play starts where this one was. */
+  const pause = () => {
+    const at = playhead.get().tick;
+    stop();
+    if (at !== null && at >= 0) playhead.set({ cue: Math.round(at) });
   };
   const nowPlaying = useRef(null);
   const transportAt = useRef({ beat: -1, at: 0, bpm: 120 });
@@ -1450,10 +1457,14 @@ export default function App() {
   const pickIndex = (i) => (onStage === "arrangement" ? pickArrangement(i) : onStage === "melody" ? pickMelody(i) : pickChords(i));
   const stagePick = onStage === "arrangement" ? aPick : onStage === "melody" ? mPick : cPick;
   const transportIndex = stagePick ?? (width === "narrow" ? step : 0);
-  // Keys: 1-6 play a version (A/B at the same spot), Space plays or stops, Enter picks the focused card, C compares (§6.2).
+  // Keys: 1-6 play a version (A/B at the same spot), Space plays or pauses (Shift+Space: from the start), Enter picks the focused card, C compares (§6.2).
   const keys = useRef(null);
   const toggleCompare = () => setCompare((c) => { say(c.on ? "Compare off: every version shown." : "Compare: tick two versions to see them side by side."); return { on: !c.on, sel: [] }; });
-  keys.current = { toggleCompare, playIndex, pickIndex, onStage, transportIndex, playing, stop, count: stageCount[onStage], undo };
+  /** The header's Play and Pause, and Space: play the stage's version from the cue, or pause where it is. */
+  const playOrPause = () => (playing ? pause() : stageCount[onStage] ? playIndex(transportIndex) : say(nothingToPlay));
+  /** Shift+Space: back to the start, playing. */
+  const startOver = () => { seek(0, true); if (!playing && stageCount[onStage]) playIndex(transportIndex); };
+  keys.current = { toggleCompare, playIndex, pickIndex, onStage, transportIndex, playing, stop, playOrPause, startOver, count: stageCount[onStage], undo };
   useEffect(() => {
     const on = (e) => {
       const t = e.target;
@@ -1465,7 +1476,7 @@ export default function App() {
       if (e.ctrlKey || e.metaKey || e.altKey || t.closest?.("input, select, textarea, [contenteditable]")) return;
       const k = keys.current;
       if (/^[1-6]$/.test(e.key) && Number(e.key) <= k.count) { e.preventDefault(); k.playIndex(Number(e.key) - 1); return; }
-      if (e.key === " " && !t.closest?.("button, a, summary, [role=radio]")) { e.preventDefault(); if (k.playing) k.stop(); else k.playIndex(k.transportIndex); return; }
+      if (e.key === " " && !t.closest?.("button, a, summary, [role=radio]")) { e.preventDefault(); if (e.shiftKey) k.startOver(); else k.playOrPause(); return; }
       if (e.key === "Enter" && t.dataset?.card !== undefined) { e.preventDefault(); k.pickIndex(Number(t.dataset.card)); return; }
       if ((e.key === "c" || e.key === "C") && k.onStage === "arrangement" && !t.closest?.("button")) k.toggleCompare();
     };
@@ -1631,10 +1642,9 @@ export default function App() {
           describe={describeProfile} pickerRef={profilePicker}
           onRevertAll={() => { if (profile) commit((s) => applyProfile(s, profile)); }} onDefaults={startFromDefaults} />
         <div className="ar-transport" role="group" aria-label="Transport">
-          {/* aria-disabled, not disabled: it stays focusable and a press says why (review rank 1; touch has no tooltips) */}
-          <button type="button" className="es-btn" aria-pressed={!!playing} aria-disabled={!stageCount[onStage] && !playing}
-            title={!stageCount[onStage] && !playing ? nothingToPlay : undefined}
-            onClick={() => (playing ? stop() : stageCount[onStage] ? playIndex(transportIndex) : say(nothingToPlay))}>{playing ? "■ Stop" : "▶ Play"}</button>
+          {/* The suite's shared Play and Pause: its state in words and where it is. Always pressable: with nothing to play, a press says why (review rank 1; touch has no tooltips) */}
+          <SharedTransport playing={!!playing} waiting={inPlugin && !!playing && host?.audition === "waiting"}
+            beatsPerBar={bars.barTicks / TPB} unavailable={!stageCount[onStage] && !playing ? nothingToPlay : null} onToggle={playOrPause} />
           {width === "narrow" && (
             <button type="button" className="es-btn ar-head-more" aria-expanded={headOpen} aria-label="Tempo, Played, sound and theme"
               onClick={() => setHeadOpen((x) => !x)}>⋯</button>
@@ -2050,9 +2060,47 @@ function PickButton({ picked, teaches, taste, count, onPick, label = "This one",
   );
 }
 
+/**
+ * Play and Pause, the suite's shared control (@enkerli/ui/transport): one button, the state in words
+ * (Playing, Paused, Ready while it waits for the host), and where it is ("Bar 3, beat 2"), from the
+ * playhead store, redrawn once a beat. Paused, it shows where the next Play starts (the cue).
+ * The tempo and the host chip stay the page's own (clock: null).
+ */
+function SharedTransport({ playing, waiting, beatsPerBar, unavailable, onToggle }) {
+  const el = useRef(null);
+  const ctl = useRef(null);
+  const toggle = useRef(onToggle);
+  toggle.current = onToggle;
+  const bpb = useRef(beatsPerBar);
+  bpb.current = beatsPerBar;
+  useEffect(() => {
+    ctl.current = createTransport(el.current, { label: "Transport", directions: ["forward"], clock: null, onToggle: () => toggle.current() });
+    let last;
+    const where = () => {
+      const s = playhead.get();
+      const tick = s.tick ?? (s.cue > 0 ? s.cue : null);
+      const beat = tick === null ? null : Math.floor(tick / TPB + 1e-9);
+      if (beat !== last) { last = beat; ctl.current?.update({ position: beat, beatsPerBar: bpb.current }); }
+    };
+    where();
+    const off = playhead.subscribe(where);
+    return () => { off(); ctl.current?.destroy(); ctl.current = null; };
+  }, []);
+  useEffect(() => {
+    ctl.current?.update({
+      beatsPerBar, unavailable,
+      state: { external: waiting, clockRunning: playing && !waiting, userPaused: false, started: 0 },
+    });
+  }, [playing, waiting, beatsPerBar, unavailable]);
+  return <span ref={el} className="ar-shared-transport" />;
+}
+
 /** The plugin's host, in the header (§8): its tempo and transport, and how an audition plays while it is stopped. */
 function HostChip({ host, playing, bpm, waitForHost, setWaitForHost, onStop }) {
-  const words = host && host.bpm > 0 ? `Host ${Math.round(host.bpm)} bpm · ${host.playing ? "playing" : "stopped"}` : host ? "No host transport" : "Host…";
+  // The clock in the suite's shared words ("Host, 96 BPM", "Own clock"), then the host's state.
+  const words = host && host.bpm > 0 && host.playing ? clockText({ source: "host", bpm: host.bpm })
+    : host && host.bpm > 0 ? `${clockText({ source: "host", bpm: host.bpm })}, stopped`
+    : host ? clockText({ source: "own" }) : "Host…";
   return (
     <details className="ar-menu ar-host">
       <summary className="es-btn es-small">{words}{playing && host?.audition === "waiting" ? " · waiting" : ""}</summary>
