@@ -20,6 +20,16 @@
  * when set: the tests use these, and so can anyone who keeps the library
  * somewhere else.)
  *
+ * The mirror (docs/LIBRARY_SPEC.md §8): the library can be kept in step with a
+ * second folder that some sync carries between devices, the suite's iCloud
+ * folder. Each side gets the items it lacks, both ways; nothing is replaced or
+ * deleted. On a Mac the plugins find the iCloud folder themselves, once an
+ * iPad app has made it (~/Library/Mobile Documents/iCloud~com~enkerli~mtilt/
+ * Documents/Library); an iPad app hands it over with setMirrorDir()
+ * (SuiteLibraryCloud.mm); ENKERLI_LIBRARY_MIRROR_DIR names any folder, on any
+ * platform. Listing and saving mirror; a file named .no-mirror in the library
+ * folder turns it off on that device.
+ *
  * This is the one source for the whole suite: plain C++17 and
  * std::filesystem, no framework. The DPF shells include it from here; each
  * JUCE plugin repo carries a byte-identical copy as Source/SuiteLibrary.hpp
@@ -44,6 +54,11 @@
 #include <string>
 #include <system_error>
 #include <vector>
+
+#if defined(__APPLE__)
+ #include <TargetConditionals.h>
+ #include <sys/stat.h>
+#endif
 
 namespace enkerli {
 namespace suitelib {
@@ -148,6 +163,23 @@ inline bool writeNewItemIn(const fs::path& dir, const std::string& name, const s
     return true;
 }
 
+/**
+ * Whether a file's contents are in the cloud and not on this device (a Mac
+ * set to Optimize Mac Storage): reading it would wait for a download, so a
+ * copy leaves it for later. (On an iPad such an item shows as a hidden
+ * .name.icloud file instead, which is never an item name.)
+ */
+inline bool isOnlyInTheCloud(const fs::path& file)
+{
+#if defined(__APPLE__) && defined(SF_DATALESS)
+    struct stat st {};
+    return ::stat(file.c_str(), &st) == 0 && (st.st_flags & SF_DATALESS) != 0;
+#else
+    (void) file;
+    return false;
+#endif
+}
+
 /** Copies the items of `otherItems` that `dir` doesn't have yet. Returns how many. */
 inline int copyNewItemsInto(const fs::path& otherItems, const fs::path& dir)
 {
@@ -160,7 +192,8 @@ inline int copyNewItemsInto(const fs::path& otherItems, const fs::path& dir)
     {
         const std::string name = it->path().filename().string();
         std::error_code fileEc;
-        if (! safeFileName(name) || ! it->is_regular_file(fileEc) || fs::exists(dir / name, fileEc))
+        if (! safeFileName(name) || ! it->is_regular_file(fileEc) || fs::exists(dir / name, fileEc)
+            || isOnlyInTheCloud(it->path()))
             continue;
         std::string text, error;
         std::FILE* f = std::fopen(it->path().string().c_str(), "rb");
@@ -220,9 +253,83 @@ inline fs::path libraryDir()
 
 inline fs::path itemsDir() { const fs::path d = libraryDir(); return d.empty() ? d : d / "items"; }
 
-/** The .json files in items/, sorted by name. Empty when the folder isn't there. */
+/** The mirror folder set in code (an iPad app's iCloud folder), behind a lock: it is set from another thread. */
+inline std::mutex& mirrorLock()
+{
+    static std::mutex lock;
+    return lock;
+}
+inline fs::path& mirrorDirSlot()
+{
+    static fs::path slot;
+    return slot;
+}
+
+/**
+ * The folder to keep the library in step with (a library folder: the items are
+ * in its items/): an iPad app's iCloud folder, once it has found it. An empty
+ * path turns it off again.
+ */
+inline void setMirrorDir(const fs::path& dir)
+{
+    const std::lock_guard<std::mutex> hold(mirrorLock());
+    mirrorDirSlot() = dir;
+}
+
+/** The suite's iCloud container, as a Mac names its folder under ~/Library/Mobile Documents. */
+inline const char* iCloudFolderName() { return "iCloud~com~enkerli~mtilt"; }
+
+/**
+ * The mirror folder, if there is one: one set in code, else
+ * ENKERLI_LIBRARY_MIRROR_DIR, else on a Mac the suite's iCloud folder when an
+ * iPad app has made it and the library is in its usual place. Empty when none.
+ */
+inline fs::path mirrorDir()
+{
+    {
+        const std::lock_guard<std::mutex> hold(mirrorLock());
+        if (! mirrorDirSlot().empty())
+            return mirrorDirSlot();
+    }
+    const std::string over = env("ENKERLI_LIBRARY_MIRROR_DIR");
+    if (! over.empty())
+        return fs::path(over);
+#if defined(__APPLE__) && ! TARGET_OS_IPHONE
+    if (libraryDirSlot().empty() && sharedContainerSlot().empty() && env("ENKERLI_LIBRARY_DIR").empty())
+    {
+        const std::string home = env("HOME");
+        std::error_code ec;
+        const fs::path container = home.empty() ? fs::path() : fs::path(home) / "Library" / "Mobile Documents" / iCloudFolderName();
+        if (! container.empty() && fs::is_directory(container, ec))
+            return container / "Documents" / "Library";
+    }
+#endif
+    return {};
+}
+
+/**
+ * Brings the library and the mirror folder in step: each gets the items it
+ * lacks. Nothing is replaced or deleted (an item deleted on one side comes
+ * back from the other; delete it in both). Off when there is no mirror folder,
+ * or a .no-mirror file in the library folder. Returns how many items it copied.
+ */
+inline int mirrorNow()
+{
+    static std::mutex busy;
+    const std::lock_guard<std::mutex> hold(busy);
+    const fs::path mirror = mirrorDir();
+    const fs::path dir = libraryDir();
+    std::error_code ec;
+    if (mirror.empty() || dir.empty() || fs::exists(dir / ".no-mirror", ec))
+        return 0;
+    const int in = copyNewItemsInto(mirror / "items", dir / "items");
+    return in + copyNewItemsInto(dir / "items", mirror / "items");
+}
+
+/** The .json files in items/, sorted by name (after mirroring). Empty when the folder isn't there. */
 inline std::vector<std::string> listItemFiles()
 {
+    mirrorNow();
     std::vector<std::string> out;
     const fs::path dir = itemsDir();
     std::error_code ec;
@@ -258,7 +365,10 @@ inline bool readItem(const std::string& name, std::string& text, std::string& er
 /** Writes a new item file. Never replaces one: an existing name is an error. */
 inline bool writeNewItem(const std::string& name, const std::string& text, std::string& error)
 {
-    return writeNewItemIn(itemsDir(), name, text, error);
+    if (! writeNewItemIn(itemsDir(), name, text, error))
+        return false;
+    mirrorNow();
+    return true;
 }
 
 /**

@@ -129,6 +129,42 @@ int main(int argc, char** argv)
         lib::setSharedContainer(fs::path());
     }
 
+    // The mirror: the library and a second folder (the iCloud one) kept in step, both ways, nothing replaced.
+    {
+        lib::setSharedContainer(fs::path());
+        const fs::path here = tmp / "here", cloud = tmp / "cloud";
+        lib::setLibraryDir(here);
+        CHECK(lib::mirrorDir().empty() && lib::mirrorNow() == 0, "no mirror folder, no mirroring");
+        std::string err, text;
+        CHECK(lib::writeNewItem("mine-55555555.json", "{\"mine\":1}", err), "an item saved before the mirror");
+        fs::create_directories(cloud / "items");
+        std::ofstream(cloud / "items" / "theirs-66666666.json") << "{\"theirs\":1}";
+        std::ofstream(cloud / "items" / "both-77777777.json") << "cloud copy";
+        std::ofstream(cloud / "items" / ".evicted-88888888.json.icloud") << "";
+        CHECK(lib::writeNewItem("both-77777777.json", "local copy", err), "both sides have one");
+        setenv("ENKERLI_LIBRARY_MIRROR_DIR", cloud.string().c_str(), 1);
+        CHECK(lib::mirrorDir() == cloud, "ENKERLI_LIBRARY_MIRROR_DIR names it");
+        unsetenv("ENKERLI_LIBRARY_MIRROR_DIR");
+        lib::setMirrorDir(cloud);
+        CHECK(lib::listItemFiles() == std::vector<std::string>({ "both-77777777.json", "mine-55555555.json", "theirs-66666666.json" }),
+              "listing brings in what the mirror has");
+        CHECK(lib::readItem("theirs-66666666.json", text, err) && text == "{\"theirs\":1}", "whole");
+        CHECK(fs::exists(cloud / "items" / "mine-55555555.json"), "and sends what it lacks");
+        CHECK(lib::readItem("both-77777777.json", text, err) && text == "local copy", "an item both have stays as it was here");
+        { std::ifstream f(cloud / "items" / "both-77777777.json"); std::stringstream b; b << f.rdbuf(); CHECK(b.str() == "cloud copy", "and there"); }
+        CHECK(! fs::exists(here / "items" / ".evicted-88888888.json.icloud"), "an iPad's placeholder isn't copied");
+        CHECK(lib::writeNewItem("new-99999999.json", "{}", err) && fs::exists(cloud / "items" / "new-99999999.json"), "a save goes to the mirror too");
+        CHECK(lib::mirrorNow() == 0, "in step: nothing to copy");
+        std::ofstream(here / ".no-mirror") << "";
+        std::ofstream(cloud / "items" / "later-12121212.json") << "{}";
+        CHECK(lib::mirrorNow() == 0 && ! fs::exists(here / "items" / "later-12121212.json"), ".no-mirror turns it off");
+        fs::remove(here / ".no-mirror");
+        CHECK(lib::mirrorNow() == 1, "and without it, on again");
+        lib::setMirrorDir(fs::path());
+        CHECK(lib::mirrorDir().empty(), "an empty mirror folder turns it off");
+        lib::setLibraryDir(fs::path());
+    }
+
     fs::remove_all(tmp);
 
     std::printf("suite library: %d checks, %d failures\n", checks, failures);
