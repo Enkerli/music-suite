@@ -369,3 +369,21 @@ so a dorian tune keeps its mode on a major sheet. The random Music box toy
 still plays the built-in tunes. Not yet: the plugin's webview can't reach
 the library folder (twirl-dpf sends only its own folder), nothing writes
 abc into the library yet, and only Alex's Mac has played one (in Brave, 12-12).
+
+**Twirl's own tunes** (Alex: "We should find diverse Public Domain tunes to
+add to Twirl's internal 'library'."). Until a book is opened, the Tunes tab
+lists 15 public-domain tunes from 11 places: Japan (Echigo Jishi,
+Riukiu-Bushi, Sakura Sakura), Korea (Arirang), China (the opening of Mo Li
+Hua), India (the first sarali varisai, in Mayamalavagowla), Russia
+(Korobeiniki, Kalinka), Ukraine (Shchedryk's four-note figure), England (The
+Water of Tyne, Oats and Beans), the USA (Red Apple Rag), Sweden (Tryggare kan
+ingen vara) and Finland (Aamulla varhain, Taivas on sininen ja valkoinen).
+Each shows where it's from in place of a file; "Twirl's own tunes" brings
+them back after a book. Nine are melody lines converted from Mutopia
+editions marked CC0; six were written for Twirl from the melody. They live in
+`tunes/twirl-tunes.abc`, copied into the page by `tools/twirl-tunes.mjs`;
+`tunes/TUNES.md` keeps each one's source and why it's free, and a test checks
+that every tune has its row there. Left out: corpora that are free to read but
+not to reuse (non-commercial terms, unclear status, licences with extra
+conditions), and CC BY editions (this repo is CC0). Gaps to fill: Africa,
+the Middle East, Latin America, Oceania, Indigenous musics.
