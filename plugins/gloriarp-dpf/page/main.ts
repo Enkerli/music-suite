@@ -76,6 +76,8 @@ const idea = $<HTMLInputElement>("idea");
 for (let i = 1; i <= 16; i++) tapCh.add(new Option(String(i), String(i)));
 tapOn.onchange = () => c.setSettings({ tapping: tapOn.checked });
 tapCh.onchange = () => c.setSettings({ tapChannel: Number(tapCh.value) });
+const steerOn = $<HTMLInputElement>("steerOn");
+steerOn.onchange = () => c.setSettings({ steer: steerOn.checked });
 tapBase.onchange = () => {
   const n = Math.round(Number(tapBase.value));
   if (n >= 0 && n <= 127 - SLOTS) c.setSettings({ tapBase: n });
@@ -249,6 +251,8 @@ function draw() {
 function drawTapping(drums: boolean) {
   const on = c.settings.tapping;
   tapOn.checked = on;
+  steerOn.checked = c.settings.steer;
+  steerOn.disabled = !on || drums;
   set(tapCh, String(c.settings.tapChannel));
   set(tapBase, String(c.settings.tapBase));
   set(memory, c.ui.memory.join(" "));
@@ -270,8 +274,12 @@ function drawTapping(drums: boolean) {
     : drums
       ? "Drums have no chords: the first pad plays the take and Rest stops it."
       : !c.ui.memory.length
-        ? "Add the chords to tap, or take them from the chords played over."
-        : `Pads ${noteName(base)} to ${noteName(base + SLOTS - 1)} on channel ${c.settings.tapChannel} choose a chord; ${noteName(base + SLOTS)} rests. Nothing plays until the first tap.`;
+        ? c.settings.steer && c.settings.chordChannel
+          ? `Play a chord on channel ${c.settings.chordChannel}, or add the chords to tap.`
+          : "Add the chords to tap, or take them from the chords played over."
+        : `Pads ${noteName(base)} to ${noteName(base + SLOTS - 1)} on channel ${c.settings.tapChannel} choose a chord; ${noteName(base + SLOTS)} rests.`
+          + (c.settings.steer && c.settings.chordChannel ? ` A chord on channel ${c.settings.chordChannel} chooses at once too.` : "")
+          + " Nothing plays until the first tap.";
 }
 
 /** The styles to play: the library's GloriArp styles, and one opened from a file. */

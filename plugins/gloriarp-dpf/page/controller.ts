@@ -11,16 +11,17 @@
  *   gloriarpBars    { bars: [bar] }                                bars heard since
  *   transport      { playing, bar, bpm, beat, hearing, slot }     10 times a second
  *   gloriarpTaps   { taps: [{slot, q}] }                          taps since (Tap to play)
+ *   gloriarpChordHeard { mask, bass }                              a chord on the chord channel no memorized chord matches (Follow at once)
  *   fileOpened     { name, b64 }                                  after enkerliOpenFile
  *   gloriarpLibrary      { dir, items: [{file, id, kind, format, title, savedAt, facets}] }   GloriArp's models, styles and takes in the suite library
  *   gloriarpLibrarySaved { file, ok, error? }                       after gloriarpLibrarySave
  *   gloriarpLibraryItem  { file, text | error }                     after gloriarpLibraryLoad
  * Page → plugin:
- *   uiReady, gloriarpSettings {listening, playing, patternChannel, chordChannel, thru, tapping, tapChannel, tapBase},
+ *   uiReady, gloriarpSettings {listening, playing, patternChannel, chordChannel, thru, tapping, tapChannel, tapBase, steer},
  *   gloriarpUi {…}, gloriarpLive {mode, models, heard}, gloriarpLearned {upTo},
  *   gloriarpSetClip {notes, lengthQ}, enkerliSaveFile {name, b64}, enkerliOpenFile {patterns},
  *   gloriarpLibraryList, gloriarpLibrarySave {file, text}, gloriarpLibraryLoad {file},
- *   gloriarpTap {slot}, gloriarpTapsKept {count}
+ *   gloriarpTap {slot}, gloriarpTapsKept {count}, gloriarpChordMap {entries: [{mask, slot}]}
  *
  * Tap to play: with tapping on, the page renders one loop per memorized
  * chord (ui.memory, up to eight), each over that chord alone with the same
@@ -31,6 +32,17 @@
  * records (@enkerli/learner's fromTap): how long each chord was held, and
  * whether you came back to it. Keep these choices saves them to the suite
  * library as a local-only choice log.
+ *
+ * Follow at once (settings.steer, with tapping on): a chord struck on the
+ * chord channel switches the groove at once, as a tap does, so ProgGenie's
+ * Tap to play (or a keyboard) can steer GloriArp mid-bar. The page sends the
+ * plugin a chord map, each memorized chord's pitch-class set with its slot,
+ * plus the sets heard before that were read as one of them. A chord the map
+ * doesn't know comes back as gloriarpChordHeard: the page names it, adds it
+ * to the chords to tap (in place of the one chosen longest ago when all
+ * eight are full), makes the loops again and sends the map, and the plugin
+ * switches to it if it is still held. Steered chords are not taps, so they
+ * make no choice records: ProgGenie keeps those.
  */
 
 import {
@@ -42,7 +54,7 @@ import {
 } from "@enkerli/learner";
 import { createSMF } from "@enkerli/midi";
 import { serializeModel as serializeStyleModel, looksLikeModel, validateModel, type StyleModel } from "@enkerli/accompaniment";
-import { prettyChordText } from "@enkerli/theory";
+import { detectChord, prettyChordText } from "@enkerli/theory";
 
 export interface Settings {
   listening: boolean;
@@ -58,6 +70,8 @@ export interface Settings {
   tapChannel: number;
   /** The note that chooses the first chord; the next seven choose the others, the one after them rests. */
   tapBase: number;
+  /** Follow at once: a chord on the chord channel chooses its memorized chord at once, as a tap does. */
+  steer: boolean;
 }
 
 /**
@@ -110,7 +124,17 @@ export interface UiState {
   memory: string[];
   /** What the taps are takes of, for the choice records ("verse groove", say). */
   idea: string;
+  /** Chords heard on the chord channel (as pitch-class sets) that steer to a memorized chord with other notes. */
+  heardAs: HeardAs[];
 }
+
+/** A pitch-class set heard on the chord channel (bit 0 is C) and the memorized chord it steers to. */
+export interface HeardAs { mask: number; chord: string }
+
+/** How many heard sets the page remembers. */
+export const HEARD_AS = 24;
+/** How many entries the plugin's chord map holds. */
+export const CHORD_MAP = 32;
 
 /** Chords a tap can choose. */
 export const SLOTS = 8;
@@ -122,12 +146,12 @@ export const ROUNDS = [1, 2, 4, 8];
 
 export const DEFAULT_SETTINGS: Settings = {
   listening: true, playing: false, patternChannel: 0, chordChannel: 16, thru: true,
-  tapping: false, tapChannel: 15, tapBase: 36,
+  tapping: false, tapChannel: 15, tapBase: 36, steer: false,
 };
 export const DEFAULT_UI: UiState = {
   source: "learned", progression: "Dm7 | G7 | Cmaj7 | A7", follow: false, learnOver: "",
   bars: 4, seed: 1, variation: 0.25, wander: 0.5, rounds: 4, outChannel: 0, evolve: true, names: {}, takeName: "",
-  style: null, keepTakes: true, theme: "light", memory: [], idea: "",
+  style: null, keepTakes: true, theme: "light", memory: [], idea: "", heardAs: [],
 };
 
 /** Something GloriArp saved in the suite library, as the plugin lists it (no payload). */
@@ -214,7 +238,10 @@ export class Controller {
   receive(id: string, p: any): void {
     if (id === "gloriarpSession") this.restore(p);
     else if (id === "gloriarpBars") this.learnBars(p?.bars ?? []);
-    else if (id === "transport") { this.transport = { ...this.transport, ...p }; }
+    else if (id === "transport") {
+      this.transport = { ...this.transport, ...p };
+      if (this.transport.slot < REST_SLOT) this.used(this.transport.slot);
+    }
     else if (id === "fileOpened") this.openFile(p?.name ?? "", p?.b64 ?? "");
     else if (id === "gloriarpLibrary") {
       this.library = Array.isArray(p?.items) ? p.items : [];
@@ -223,6 +250,7 @@ export class Controller {
       this.message = p?.ok ? `Saved ${this.describeFile(p.file)} to the suite library.` : `Couldn't save to the library: ${p?.error ?? "unknown error"}`;
     } else if (id === "gloriarpLibraryItem") this.libraryItem(p?.file ?? "", p?.text, p?.error);
     else if (id === "gloriarpTaps") this.takeTaps(Array.isArray(p?.taps) ? p.taps : []);
+    else if (id === "gloriarpChordHeard") this.chordHeard(Number(p?.mask), Number(p?.bass));
     this.onChange();
   }
 
@@ -242,6 +270,9 @@ export class Controller {
     if (this.ui.theme !== "light" && this.ui.theme !== "dark") this.ui.theme = DEFAULT_UI.theme;
     this.ui.memory = Array.isArray(this.ui.memory) ? this.ui.memory.filter((x) => typeof x === "string").slice(0, SLOTS) : [];
     if (typeof this.ui.idea !== "string") this.ui.idea = "";
+    this.ui.heardAs = Array.isArray(this.ui.heardAs)
+      ? this.ui.heardAs.filter((h) => h && Number.isInteger(h.mask) && h.mask > 0 && h.mask < 4096 && typeof h.chord === "string").slice(-HEARD_AS)
+      : [];
     this.ui.progression = prettyChordText(String(this.ui.progression ?? DEFAULT_UI.progression));
     this.ui.learnOver = prettyChordText(String(this.ui.learnOver ?? ""));
     const live = p?.live && typeof p.live === "object" ? p.live as Partial<LiveState> : undefined;
@@ -253,6 +284,7 @@ export class Controller {
     if (pending.length) this.learnBars(pending, { quiet: true });
     // A session with nothing new keeps its take as it was saved (the plugin already plays it).
     else if (p?.clip && (this.ui.source === "replay" ? this.heard.length : this.ui.source === "style" ? this.ui.style : this.session.model())) this.retake({ send: false });
+    this.sendChordMap();
   }
 
   private learnBars(bars: WireBar[], opts: { quiet?: boolean } = {}): void {
@@ -326,6 +358,7 @@ export class Controller {
     this.host.send("gloriarpSettings", this.settings);
     // The loop's notes are grouped by chord only while tapping.
     if (this.settings.tapping !== was) this.retake();
+    if (patch.steer) this.sendChordMap();
     this.onChange();
   }
 
@@ -343,6 +376,7 @@ export class Controller {
     this.ui = { ...this.ui, ...p };
     this.host.send("gloriarpUi", this.ui);
     if (opts.retake !== false) this.retake({ isNew: !!opts.isNew });
+    if (p.memory !== undefined || p.heardAs !== undefined) this.sendChordMap();
     this.onChange();
   }
 
@@ -889,6 +923,7 @@ export class Controller {
       const q = Number(t.q);
       if (!Number.isInteger(slot) || slot < 0 || slot > REST_SLOT || !Number.isFinite(q)) continue;
       this.closeTap(q);
+      if (slot < REST_SLOT) this.used(slot);
       const chord = slot < REST_SLOT ? (this.ui.memory[slot] ?? "").trim() : "";
       const len = this.lastLoop?.lengthQ ?? 0;
       this.lastTap = chord
@@ -934,6 +969,104 @@ export class Controller {
     this.tapTake++;
     this.onChange();
     return item;
+  }
+
+  // ── Follow at once ───────────────────────────────────────────────────────
+
+  /**
+   * The chord map for the plugin: each memorized chord's pitch-class set
+   * with its slot, then the sets heard as one of them. The first entry for
+   * a set wins; the plugin holds 32.
+   */
+  chordMap(): Array<{ mask: number; slot: number }> {
+    const entries: Array<{ mask: number; slot: number }> = [];
+    const seen = new Set<number>();
+    const add = (mask: number, slot: number) => {
+      if (mask > 0 && !seen.has(mask) && entries.length < CHORD_MAP) { seen.add(mask); entries.push({ mask, slot }); }
+    };
+    const slots = this.memorySlots();
+    for (const { slot, chord } of slots) add(chordMask(chord), slot);
+    for (const h of [...this.ui.heardAs].reverse()) {
+      const m = slots.find((s) => s.chord === h.chord);
+      if (m) add(h.mask, m.slot);
+    }
+    return entries;
+  }
+
+  private sendChordMap(): void {
+    this.host.send("gloriarpChordMap", { entries: this.chordMap() });
+  }
+
+  /** When each slot was last chosen (by a tap, a steer or the pads), to know which to give up. */
+  private slotUsed: number[] = [];
+  private useClock = 0;
+  private used(slot: number): void {
+    if (this.slotUsed[slot] !== this.useClock) this.slotUsed[slot] = ++this.useClock;
+  }
+
+  /**
+   * A chord on the chord channel that the chord map doesn't know. A set
+   * that reads as a memorized chord steers to it from now on, and so, when
+   * all eight pads are full, does one that holds a memorized chord on the
+   * same root (Dm9 plays as Dm7); any other chord joins the chords to tap,
+   * in place of the one chosen longest ago (never the one playing) when all
+   * eight are full. Either way the plugin gets the new map, and switches if
+   * the chord is still held.
+   */
+  private chordHeard(mask: number, bass: number): void {
+    if (!this.settings.tapping || !this.settings.steer || this.session.mode === "drums") return;
+    if (!Number.isInteger(mask) || mask <= 0 || mask >= 4096) return;
+    const pcs = Array.from({ length: 12 }, (_, pc) => pc).filter((pc) => mask & (1 << pc));
+    const low = Number.isInteger(bass) && bass >= 0 && bass < 128 ? bass : 48 + pcs[0];
+    const pitches = [low, ...pcs.map((pc) => low + 1 + ((((pc - low - 1) % 12) + 12) % 12))];
+    const match = detectChord(pitches);
+    // The detected name, or the same without its added notes or bass if that doesn't read back.
+    const names = match ? [
+      match.symbol,
+      `${match.rootName}${match.quality.displayName}${match.bassName ? `/${match.bassName}` : ""}`,
+      `${match.rootName}${match.quality.displayName}`,
+    ].map((x) => prettyChordText(x)) : [];
+    const symbol = names.find((x) => tryChord(x)) ?? "";
+    const parsed = symbol ? tryChord(symbol) : null;
+    if (!match || !parsed) { this.message = "Heard a chord on the chord channel that I couldn't name."; return; }
+    const slots = this.memorySlots();
+    const sets = new Set([mask, pcsMask(parsed.pcs), pcsMask(match.templatePcs)]);
+    const full = slots.length >= SLOTS;
+    // The same chord by name or notes; with all eight pads full, also a memorized chord on the same root that the heard one contains (Dm7 for Dm9).
+    const same = slots.find((s) => s.chord === symbol) ?? slots.find((s) => sets.has(chordMask(s.chord)))
+      ?? (full ? slots.find((s) => {
+        const c = tryChord(s.chord);
+        if (!c || c.rootPc !== parsed.rootPc) return false;
+        const m = pcsMask(c.pcs);
+        return (m & mask) === m;
+      }) : undefined);
+    const heardAs = (chord: string) => mask === chordMask(chord) ? this.ui.heardAs
+      : [...this.ui.heardAs.filter((h) => h.mask !== mask), { mask, chord }].slice(-HEARD_AS);
+    if (same) {
+      this.setUi({ heardAs: heardAs(same.chord) }, { retake: false });
+      this.message = `Heard ${symbol} on the chord channel: it plays as ${same.chord}.`;
+      return;
+    }
+    const memory = [...this.ui.memory];
+    let slot = memory.findIndex((c) => !c.trim());
+    if (slot < 0 && memory.length < SLOTS) slot = memory.length;
+    let replaced = "";
+    if (slot < 0) {
+      const playing = this.transport.slot;
+      slot = 0;
+      let oldest = Infinity;
+      for (let i = 0; i < SLOTS; i++) {
+        const when = this.slotUsed[i] ?? 0;
+        if (i !== playing && when < oldest) { oldest = when; slot = i; }
+      }
+      replaced = memory[slot];
+    }
+    memory[slot] = symbol;
+    this.slotUsed[slot] = ++this.useClock;
+    this.setUi({ memory, heardAs: heardAs(symbol) });
+    this.message = replaced
+      ? `Heard ${symbol} on the chord channel: it takes ${replaced}'s pad.`
+      : `Heard ${symbol} on the chord channel: added it to the chords to tap.`;
   }
 
   private followedText(): string {
@@ -986,4 +1119,17 @@ export function readStyleText(text: string): { title: string; model: StyleModel 
   const model = item ? x.payload : x;
   if (!looksLikeModel(model) || !validateModel(model).ok) return null;
   return { title: item && typeof x.title === "string" ? x.title : "", model: model as StyleModel };
+}
+
+/** A pitch-class set as a mask (bit 0 is C). */
+export function pcsMask(pcs: number[]): number {
+  let m = 0;
+  for (const pc of pcs) m |= 1 << (((pc % 12) + 12) % 12);
+  return m;
+}
+
+/** A chord symbol's pitch-class set as a mask, or 0 when it can't be read. */
+export function chordMask(symbol: string): number {
+  const c = tryChord(symbol);
+  return c ? pcsMask(c.pcs) : 0;
 }

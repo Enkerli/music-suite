@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { readSmfNotes } from "@enkerli/midi";
 import { looksLikeModel, validateModel } from "@enkerli/accompaniment";
 import type { CapturedBar, CapturedNote } from "@enkerli/learner";
-import { Controller, fromBase64, toBase64 } from "./controller";
+import { Controller, chordMask, fromBase64, pcsMask, toBase64 } from "./controller";
 
 const FUNKA = join(__dirname, "../../../funka");
 const WEBUI = join(__dirname, "../WebUI/index.html");
@@ -547,5 +547,100 @@ describe("tap to play: one loop per memorized chord, and taps as choices", () =>
     c3.receive("gloriarpSession", { settings: {}, ui: { memory: "D7", idea: 3 }, live: null, pending: [], clip: null });
     expect(c3.ui.memory).toEqual([]);
     expect(c3.ui.idea).toBe("");
+  });
+});
+
+describe("follow at once: chords on the chord channel steer the groove", () => {
+  const n = (start: number, pitch: number): CapturedNote => ({ start, len: 0.9, pitch, vel: 90, ch: 1 });
+  const C7 = chordTones([48, 52, 55, 58]);
+  const heard = [
+    { serial: 1, index: 0, num: 4, den: 4, notes: [n(0, 36), n(1.5, 43), n(2, 36), n(3, 43)], chordNotes: C7 },
+    { serial: 2, index: 1, num: 4, den: 4, notes: [n(0, 36), n(1.5, 43), n(2, 36), n(3, 43)], chordNotes: C7 },
+  ];
+  const session = (ui: object = {}, settings: object = {}) => {
+    const h = fakeHost();
+    const c = new Controller(h);
+    c.receive("gloriarpSession", {
+      settings: { tapping: true, steer: true, ...settings }, ui: { source: "replay", progression: "C7", bars: 2, rounds: 1, variation: 0, wander: 0, ...ui }, live: null, pending: [], clip: null,
+    });
+    c.setMode("bass");
+    c.receive("gloriarpBars", { bars: heard });
+    return { h, c };
+  };
+  const mask = (...pcs: number[]) => pcsMask(pcs);
+  const Dm7 = mask(2, 5, 9, 0), G7 = mask(7, 11, 2, 5), Cmaj7 = mask(0, 4, 7, 11);
+
+  it("sends the plugin each memorized chord's notes with its pad", () => {
+    const { h, c } = session({ memory: ["Dm7", "G7", "", "Cmaj7"] });
+    expect(chordMask("Dm7")).toBe(Dm7);
+    expect(h.last("gloriarpChordMap")).toEqual({ entries: [{ mask: Dm7, slot: 0 }, { mask: G7, slot: 1 }, { mask: Cmaj7, slot: 3 }] });
+    c.setMemory("G7 Dm7");
+    expect(h.last("gloriarpChordMap").entries).toEqual([{ mask: G7, slot: 0 }, { mask: Dm7, slot: 1 }]);
+    c.setSettings({ steer: false });
+    expect(h.last("gloriarpSettings")).toMatchObject({ steer: false });
+  });
+
+  it("adds a chord it hasn't memorized, makes its loop, and maps it", () => {
+    const { h, c } = session({ memory: ["Dm7", "G7"] });
+    const clips = () => h.sent.filter((m) => m.id === "gloriarpSetClip").length;
+    const before = clips();
+    c.receive("gloriarpChordHeard", { mask: Cmaj7, bass: 48 });
+    expect(c.ui.memory.slice(0, 2)).toEqual(["Dm7", "G7"]);
+    expect(chordMask(c.ui.memory[2]!)).toBe(Cmaj7);
+    expect(clips()).toBe(before + 1);
+    expect([...new Set(h.last("gloriarpSetClip").notes.map((x: any) => x.group))].sort()).toEqual([0, 1, 2]);
+    // The map goes after the clip, so the plugin has the loop to switch to.
+    const ids = h.sent.map((m) => m.id);
+    expect(ids.lastIndexOf("gloriarpChordMap")).toBeGreaterThan(ids.lastIndexOf("gloriarpSetClip"));
+    expect(h.last("gloriarpChordMap").entries).toContainEqual({ mask: Cmaj7, slot: 2 });
+    expect(c.message).toMatch(/added it/);
+  });
+
+  it("adds a richer chord as its own pad, but with all eight full plays it as the one it holds", () => {
+    const Dm9 = mask(2, 5, 9, 0, 4);
+    const roomy = session({ memory: ["Dm7", "G7"] });
+    roomy.c.receive("gloriarpChordHeard", { mask: Dm9, bass: 38 });
+    expect(roomy.c.ui.memory).toEqual(["Dm7", "G7", "D-9"]);
+    const { h, c } = session({ memory: ["C7", "Dm7", "E7", "F7", "G7", "A7", "B7", "C∆7"] });
+    c.receive("gloriarpChordHeard", { mask: Dm9, bass: 38 });
+    expect(c.ui.memory[1]).toBe("Dm7");                       // no pad given up
+    expect(c.ui.heardAs).toEqual([{ mask: Dm9, chord: "Dm7" }]);
+    expect(h.last("gloriarpChordMap").entries).toContainEqual({ mask: Dm9, slot: 1 });
+    expect(c.message).toMatch(/plays as Dm7/);
+    // It stays with Dm7 when the pads move.
+    c.setMemory("Dm7 G7");
+    expect(h.last("gloriarpChordMap").entries).toContainEqual({ mask: Dm9, slot: 0 });
+    // And with the session.
+    c.setSettings({ steer: true });
+    const c2 = new Controller(fakeHost());
+    c2.receive("gloriarpSession", { settings: h.last("gloriarpSettings"), ui: h.last("gloriarpUi"), live: null, pending: [], clip: null });
+    expect(c2.ui.heardAs).toEqual([{ mask: Dm9, chord: "Dm7" }]);
+    expect(c2.settings.steer).toBe(true);
+  });
+
+  it("with all eight pads full, gives up the one chosen longest ago, never the one playing", () => {
+    const { c } = session({ memory: ["C7", "D7", "E7", "F7", "G7", "A7", "B7", "Dm7"] });
+    c.receive("gloriarpTaps", { taps: [{ slot: 0, q: 0 }, { slot: 2, q: 1 }, { slot: 3, q: 2 }, { slot: 4, q: 3 }, { slot: 5, q: 4 }, { slot: 6, q: 5 }, { slot: 7, q: 6 }] });
+    c.receive("transport", { slot: 1 });    // D7 playing now, and chosen last
+    c.receive("gloriarpChordHeard", { mask: Cmaj7, bass: 48 });
+    expect(chordMask(c.ui.memory[0]!)).toBe(Cmaj7);              // C7 was chosen longest ago
+    expect(c.message).toMatch(/C7's pad/);
+    c.receive("transport", { slot: 2 });
+    c.receive("gloriarpChordHeard", { mask: mask(1, 5, 8), bass: 49 });   // D♭
+    expect(chordMask(c.ui.memory[3]!)).toBe(mask(1, 5, 8));      // F7 next; E7 is playing
+  });
+
+  it("does nothing with Follow at once off, for drums, or for a single note", () => {
+    const off = session({ memory: ["Dm7"] }, { steer: false });
+    off.c.receive("gloriarpChordHeard", { mask: Cmaj7, bass: 48 });
+    expect(off.c.ui.memory).toEqual(["Dm7"]);
+    const one = session({ memory: ["Dm7"] });
+    one.c.receive("gloriarpChordHeard", { mask: mask(0), bass: 48 });
+    expect(one.c.ui.memory).toEqual(["Dm7"]);
+    expect(one.c.message).toMatch(/couldn't name/);
+    const drums = session({ memory: ["Dm7"] });
+    drums.c.setMode("drums");
+    drums.c.receive("gloriarpChordHeard", { mask: Cmaj7, bass: 48 });
+    expect(drums.c.ui.memory).toEqual(["Dm7"]);
   });
 });
