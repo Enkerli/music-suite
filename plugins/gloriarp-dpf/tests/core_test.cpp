@@ -577,6 +577,53 @@ int main()
         if (after.size() == learnedBefore + 2) CHECK(after.back().index == 0);
     }
 
+    // 10. Direction on its own clock: reverse plays the take back to front, the setting travels
+    //      in the session and the page's transport, and a restart begins reverse at the end.
+    {
+        GloriArpCore core;
+        NullShell shell;
+        Host host;
+        host.hostless = true;
+        bool ok = false;
+        const Json clip = Json::parse(R"({"lengthQ":4,"notes":[{"start":0,"len":0.5,"pitch":60,"vel":90,"ch":3},)"
+                                      R"({"start":1,"len":0.5,"pitch":64,"vel":90,"ch":3},)"
+                                      R"({"start":2,"len":0.5,"pitch":67,"vel":90,"ch":3}]})", &ok);
+        CHECK(ok);
+        core.handle("gloriarpSetClip", clip, shell);
+        Json s = Json::object();
+        s.set("playing", Json::boolean(true));
+        s.set("direction", Json::string("reverse"));
+        s.set("clock", Json::boolean(true));
+        s.set("clockBpm", Json::number(120));
+        core.handle("gloriarpSettings", s, shell);
+        CHECK(core.direction() == "reverse");
+        CHECK(core.sessionState().find("\"direction\":\"reverse\"") != std::string::npos);
+        host.run(core, 4.0);
+        std::vector<int> order;
+        for (auto& e : host.heard)
+            if ((e.data[0] & 0xF0) == 0x90 && e.data[2] > 0) order.push_back(e.data[1]);
+        CHECK((order == std::vector<int> { 67, 64, 60 }));
+
+        // The page hears where it is going: travel runs on, the place in the clip runs back.
+        core.handle("uiReady", Json::object(), shell);
+        shell.sent.clear();
+        core.handle("gloriarpRestartClock", Json::object(), shell);
+        host.q = 0.0;
+        host.run(core, 0.5);
+        core.idle(shell);
+        std::string transport;
+        for (auto& m : shell.sent) if (m.first == "transport") transport = m.second;
+        Json tj = Json::parse(transport, &ok);
+        CHECK(ok && tj.get("direction").isString() && tj.get("direction").asString() == "reverse");
+        CHECK(ok && std::fabs(tj.number("travel", -1) - 0.5) < 0.1);
+        CHECK(ok && std::fabs(tj.number("beat", -1) - 3.5) < 0.1);
+
+        // A restored session keeps the direction.
+        GloriArpCore restored;
+        restored.restoreSession(core.sessionState());
+        CHECK(restored.direction() == "reverse");
+    }
+
     if (failures == 0)
         std::printf("gloriarp core: all checks passed\n");
     return failures == 0 ? 0 : 1;

@@ -148,7 +148,15 @@ public:
     /** Its own clock, for where no host gives a transport (the Mac and iPad apps): 4/4 at clockBpm, from bar 1.
      *  A pause holds its place (the suite's shared playback: docs, @enkerli/ui/playback); restartClock() goes back to bar 1. */
     void setClock(bool on) noexcept { fClockOn.store(on, std::memory_order_relaxed); }
-    void restartClock() noexcept { fClockRewind.store(true, std::memory_order_relaxed); }
+    void restartClock() noexcept
+    {
+        fClockRewind.store(true, std::memory_order_relaxed);
+        fScheduler.rewind();
+    }
+    /** Which way the kept clip plays (DrawnQurve's three: forward, reverse, pingpong). A turn keeps its place on
+     *  its own clock; under a host it follows the host's position. */
+    void setDirection(const std::string& name) { fScheduler.setDirection(enkerli::directionFromName(name)); }
+    std::string direction() const { return enkerli::directionName(fScheduler.direction()); }
     void setClockBpm(double bpm) noexcept { if (bpm > 0.0) fClockBpm.store(std::clamp(bpm, 20.0, 400.0), std::memory_order_relaxed); }
     bool clockOn() const noexcept { return fClockOn.load(std::memory_order_relaxed); }
     double clockBpm() const noexcept { return fClockBpm.load(std::memory_order_relaxed); }
@@ -406,6 +414,8 @@ public:
         t.set("bar", Json::number(fHostBar.load(std::memory_order_relaxed)));
         t.set("bpm", Json::number(fScheduler.runningBpm()));
         t.set("beat", Json::number(fScheduler.clipBeat()));
+        t.set("travel", Json::number(fScheduler.travelBeat()));
+        t.set("direction", Json::string(direction()));
         t.set("hearing", Json::number(fHeard.load(std::memory_order_relaxed)));
         t.set("slot", Json::number(slot()));
         t.set("host", Json::boolean(! fHostless.load(std::memory_order_relaxed)));
@@ -530,6 +540,7 @@ private:
         const int bar = (int) std::floor(fClockQ / 4.0);
         t.valid = true;
         t.playing = true;
+        t.own = true;
         t.bpm = bpm;
         t.ppq = fClockQ;
         hb.valid = true;
@@ -928,6 +939,7 @@ private:
         s.set("steer", Json::boolean(steering()));
         s.set("clock", Json::boolean(clockOn()));
         s.set("clockBpm", Json::number(clockBpm()));
+        s.set("direction", Json::string(direction()));
         return s;
     }
 
@@ -944,6 +956,9 @@ private:
         setSteering(s.flag("steer", steering()));
         setClockBpm(s.number("clockBpm", clockBpm()));
         setClock(s.flag("clock", clockOn()));
+        const Json& dir = s.get("direction");
+        if (dir.isString())
+            setDirection(dir.asString());
         setTapping(s.flag("tapping", tapping()));
         setPlaying(s.flag("playing", playing()));
     }
