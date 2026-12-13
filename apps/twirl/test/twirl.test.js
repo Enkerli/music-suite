@@ -2815,7 +2815,7 @@ describe.skipIf(!browser)("Twirl · the Music box plays abc tunes (the Tunes tab
     expect(r.steps).toEqual(r.want);
     expect(r).toMatchObject({ beats: 32, msg: "Music box: Drowsy Maggie" });
     // Finding: by rhythm.
-    await page.evaluate(() => { abcBook.push(...abcBook.slice(0, 2), ...abcBook.slice(0, 2)); renderTunes(); });
+    await page.evaluate(() => { abcBook.push(...abcBook, ...abcBook); renderTunes();   // 9: the search box shows from 8 });
     await page.fill("#tunesFind", "reel");
     expect(await page.$$eval("#tuneList .tune strong", (els) => [...new Set(els.map((e) => e.textContent))])).toEqual(["Drowsy Maggie"]);
     // A tune with no body: a message, and no loop.
