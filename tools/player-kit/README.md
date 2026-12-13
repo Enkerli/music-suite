@@ -23,6 +23,21 @@ Play view does: one cell per note over the range, and for each sounding note a m
 as wide as its pressure or the breath (whichever is stronger), with a dot as high as its slide. MPE voices keep
 one colour (Vane's voice colours) across the span, the roll and the lane, where slide is dashed.
 
+## Grid view
+
+**View** at the top of the player switches between **Lanes** (the span and the roll) and **Grid**, offered
+whenever the take has notes. The grid lights the notes as they sound on an isomorphic layout, where each step
+across or up is always the same interval, so a chord or a run keeps its shape wherever it sits:
+
+- **Hex, harmonic table:** right a major third, up-right a fifth, up-left a minor third.
+- **Hex, Wicki-Hayden:** right a whole tone, up-right a fifth, up-left a fourth.
+- **Square, in fourths:** right a semitone, up a fourth.
+
+The grid takes the fewest rows that hold every note of the take (all parts, so hiding one moves nothing).
+Parts and MPE voices keep their colours as a dot in the lit cell. The chord lane, the gesture lane and the
+sound stay under it, for seeking. The player remembers the view and the layout; a page can set `view`
+("lanes" or "grid") and `grid` ("harmonic", "wicki" or "fourths") in its data.
+
 ## Chords
 
 Between the span and the roll, the **chords** lane shows the take's chords in time, one block per chord with
