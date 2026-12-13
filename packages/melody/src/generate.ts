@@ -469,7 +469,7 @@ export function melodyFeatures(
 /** Learning rate for melody picks: a line's features shift by small amounts
  *  between versions (a few notes, a bucket), so each pick moves further than
  *  in the arranger, where whole techniques flip. */
-const MELODY_RATE = 0.4;
+export const MELODY_RATE = 0.4;
 
 function score(w: Record<string, number>, f: Record<string, number>): number {
   let s = 0;

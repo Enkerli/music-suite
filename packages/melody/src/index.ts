@@ -4,3 +4,4 @@
  */
 export * from "./generate.js";
 export * from "./similarity.js";
+export * from "./spans.js";
