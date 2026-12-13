@@ -175,4 +175,82 @@ describe("the Take Player's library section", () => {
     expect(marks.name).toBe("What you did");
     expect(marks.rows.map((r) => [r.short, r.marks.map((m) => `${m.text} at ${m.t}`)])).toEqual([["you", ["drew a loop at 2"]], ["loops", ["erased a loop at 3"]]]);
   });
+
+  // Rating and tagging. The page keeps them in this browser (localStorage), and in the take's folder as
+  // curation.json when the takes folder came from Chromium's picker; the folder input only reads that file.
+  const row = (title) => rows().find((b) => b.querySelector("b").textContent === title);
+  const change = (sel, value) => { sel.value = value; sel.dispatchEvent(new Event("change")); };
+  const addTags = (text) => { $("cur-tag").value = text; $("cur-tag").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); };
+
+  it("rates and tags the chosen take, and shows both in its row", async () => {
+    pick($("lib-input"), [file("Library/items/vane-take-1.json", vaneItem), file("Library/items/gloriarp-take-1.json", gloriItem)]);
+    await settle();
+    expect($("lib-filters").hidden).toBe(false);
+    row("Walking over a ii V").click();
+    await settle();
+    expect($("cur").hidden).toBe(false);
+    expect($("cur-h").textContent).toBe('Rate and tag "Walking over a ii V"');
+    expect($("cur-where").textContent).toBe("Kept in this browser (this take has no folder of its own).");
+    expect($("cur-clear").disabled).toBe(true);
+    const four = $("cur-stars").querySelector('input[value="4"]');
+    four.checked = true; four.dispatchEvent(new Event("change"));
+    addTags("walking, #jazz , Walking");
+    await settle();
+    expect($("cur-tag").value).toBe("");
+    expect([...$("cur-tags").querySelectorAll("li")].map((li) => li.firstChild.textContent)).toEqual(["walking", "jazz"]);
+    const line = row("Walking over a ii V").querySelector(".lab-tagline");
+    expect(line.querySelector(".lab-stars").textContent).toBe("★★★★☆");
+    expect(line.querySelector(".lab-stars").getAttribute("aria-label")).toBe("4 stars");
+    expect(line.textContent).toContain("#walking #jazz");
+    expect(row("Frankensax, 2026-12-12 14:08").querySelector(".lab-tagline")).toBeNull();
+    const kept = JSON.parse(localStorage.getItem("take-player.curation.v1"));
+    expect(kept.g1234567).toMatchObject({ rating: 4, tags: ["walking", "jazz"] });
+  });
+
+  it("finds takes by tag, by rating and by tag chip, and orders them by rating", async () => {
+    $("lib-q").value = "jazz"; $("lib-q").dispatchEvent(new Event("input"));
+    expect(rows().map((b) => b.querySelector("b").textContent)).toEqual(["Walking over a ii V"]);
+    $("lib-q").value = ""; $("lib-q").dispatchEvent(new Event("input"));
+    change($("lib-min"), "3");
+    expect(rows()).toHaveLength(1);
+    expect($("lib-status").textContent).toBe("1 take found.");
+    change($("lib-min"), "0");
+    const chips = [...$("lib-tags").querySelectorAll("button")];
+    expect(chips.map((b) => b.textContent)).toEqual(expect.arrayContaining(["walking (1)", "jazz (1)"]));
+    chips.find((b) => b.textContent === "jazz (1)").click();
+    expect(rows()).toHaveLength(1);
+    expect($("lib-tags").querySelector('[aria-pressed="true"]').textContent).toBe("jazz (1)");
+    $("lib-tags").querySelector('[aria-pressed="true"]').click();
+    expect(rows()).toHaveLength(2);
+    expect(rows()[0].querySelector("b").textContent).toBe("Frankensax, 2026-12-12 14:08");   // newest first
+    change($("lib-sort"), "rating");
+    expect(rows()[0].querySelector("b").textContent).toBe("Walking over a ii V");
+    change($("lib-sort"), "newest");
+  });
+
+  it("removes a tag and clears the rating", async () => {
+    $("cur-tags").querySelector('[aria-label="Remove the tag walking"]').click();
+    await settle();
+    expect([...$("cur-tags").querySelectorAll("li")].map((li) => li.firstChild.textContent)).toEqual(["jazz"]);
+    expect($("cur-clear").disabled).toBe(false);
+    $("cur-clear").click();
+    await settle();
+    expect(row("Walking over a ii V").querySelector(".lab-stars")).toBeNull();
+    expect(row("Walking over a ii V").querySelector(".lab-tagline").textContent).toBe("#jazz");
+    expect($("cur-stars").querySelector("input:checked")).toBeNull();
+  });
+
+  it("reads a take's rating and tags from the curation.json in its folder", async () => {
+    row("Frankensax, 2026-12-12 14:08").click();
+    await settle();
+    const fromFolder = JSON.stringify({ format: "mtilt-take-curation", formatVersion: 1, rating: 5, tags: ["keeper"], updatedAt: "2026-12-13T12:00:00Z" });
+    pick($("takes-input"), [
+      file("Takes/2026-12-12 14-08-20 Frankensax/take.mid", "MThd", "audio/midi"),
+      file("Takes/2026-12-12 14-08-20 Frankensax/curation.json", fromFolder, "application/json"),
+    ]);
+    await settle();
+    expect(row("Frankensax, 2026-12-12 14:08").querySelector(".lab-stars").textContent).toBe("★★★★★");
+    expect(row("Frankensax, 2026-12-12 14:08").querySelector(".lab-tagline").textContent).toContain("#keeper");
+    expect($("cur-where").textContent).toMatch(/^Kept in this browser\. Open the takes folder/);
+  });
 });

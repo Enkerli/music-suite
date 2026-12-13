@@ -13,12 +13,15 @@
 // format (mtilt-take, from Twirl, DrawnQurve, RND Companion and the pieces after them) work like Vane's:
 // their files are in Music/MTILT/Takes/<Piece>/<take>, and the takes folder opened can be MTILT/Takes, a
 // piece's folder in it, or one take's folder.
-import { takesFrom, searchTakes, describeTake, takeFiles, smfBytes, pieceName, flowMarks, addonSounds } from "./take-library.mjs";
+import {
+  takesFrom, searchTakes, describeTake, takeFiles, smfBytes, pieceName, flowMarks, addonSounds,
+  takeKey, splitTags, curation, newerCuration, readCuration, curationText, filterTakes, tagCounts, stars,
+} from "./take-library.mjs";
 
 const $ = (id) => document.getElementById(id);
 const playerRoot = $("player");
 let takes = [], shown = [], current = null;
-let takesDir = null;   // { names: Map<folder, string[]>, file(folder, name): Promise<File> }
+let takesDir = null;   // { names: Map<folder, string[]>, file(folder, name): Promise<File>, write?(folder, name, text): Promise<boolean> }
 const urls = [];
 
 // ── The library folder ──
@@ -38,8 +41,88 @@ $("lib-input").addEventListener("change", async (e) => {
 });
 $("lib-q").addEventListener("input", render);
 
+// ── Rating and tagging (LIBRARY_SPEC §8.2) ──
+// Kept in this browser, by the take's library item; and with the take, in its folder as curation.json, when
+// the takes folder was opened with the folder picker and the browser lets the page write there. The newer
+// copy wins, so a rating given on another computer comes back with the takes folder.
+const STORE_KEY = "take-player.curation.v1";
+const store = (() => { try { return JSON.parse(localStorage.getItem(STORE_KEY)) || {}; } catch { return {}; } })();
+const saveStore = () => { try { localStorage.setItem(STORE_KEY, JSON.stringify(store)); } catch { /* private window: this visit only */ } };
+const fromFolders = new Map();   // take folder name → its curation.json, read when the takes folder opens
+const curOf = (t) => newerCuration(store[takeKey(t)] || null, t.folderName ? fromFolders.get(t.folderName) || null : null) || curation(null);
+const filters = { minRating: 0, tags: [], sort: "newest" };
+$("lib-min").addEventListener("change", (e) => { filters.minRating = +e.target.value; render(); });
+$("lib-sort").addEventListener("change", (e) => { filters.sort = e.target.value; render(); });
+
+async function setCuration(t, change) {
+  const c = { ...curOf(t), ...change, updatedAt: new Date().toISOString() };
+  store[takeKey(t)] = curation(c); saveStore();
+  render(); showCuration();
+  if (!t.folderName || !takesDir?.write || !takesDir.names.has(t.folderName)) return;
+  try {
+    if (await takesDir.write(t.folderName, "curation.json", curationText(c))) fromFolders.set(t.folderName, curation(c));
+    else $("cur-where").textContent = "Kept in this browser: the browser didn't let the page write in the take's folder.";
+  } catch (err) { $("cur-where").textContent = `Kept in this browser; couldn't write it in the take's folder: ${err.message}`; }
+}
+
+// The rating as five stars (a radio group, so arrow keys move through them), and the tags with a way to remove each.
+for (let r = 1; r <= 5; r++) {
+  const id = `cur-star-${r}`, input = document.createElement("input"), label = document.createElement("label");
+  Object.assign(input, { type: "radio", name: "cur-rating", value: String(r), id });
+  input.addEventListener("change", () => current && setCuration(current, { rating: r }));
+  label.htmlFor = id; label.textContent = "★"; label.setAttribute("aria-label", r === 1 ? "1 star" : `${r} stars`);
+  $("cur-stars").append(input, label);
+}
+$("cur-clear").addEventListener("click", () => current && setCuration(current, { rating: 0 }));
+$("cur-tag").addEventListener("keydown", (e) => {
+  if (e.key !== "Enter" || !current) return;
+  e.preventDefault();
+  const add = splitTags(e.target.value);
+  if (!add.length) return;
+  e.target.value = "";
+  setCuration(current, { tags: [...curOf(current).tags, ...add] });
+});
+
+function showCuration() {
+  const t = current, box = $("cur");
+  box.hidden = !t;
+  if (!t) return;
+  const c = curOf(t);
+  $("cur-h").textContent = `Rate and tag "${t.title}"`;
+  for (const input of $("cur-stars").querySelectorAll("input")) {
+    input.checked = +input.value === c.rating;
+    input.nextElementSibling.classList.toggle("lit", +input.value <= c.rating);
+  }
+  $("cur-clear").disabled = !c.rating;
+  $("cur-tags").replaceChildren(...c.tags.map((tag) => {
+    const li = document.createElement("li"), x = document.createElement("button");
+    x.type = "button"; x.textContent = "×"; x.setAttribute("aria-label", `Remove the tag ${tag}`);
+    x.addEventListener("click", () => setCuration(t, { tags: curOf(t).tags.filter((y) => y !== tag) }));
+    li.append(tag, x); return li;
+  }));
+  const folder = t.folderName && takesDir?.names.has(t.folderName);
+  $("cur-where").textContent = !t.folderName ? "Kept in this browser (this take has no folder of its own)."
+    : folder && takesDir.write ? "Kept in this browser, and with the take, in its folder (curation.json)."
+    : "Kept in this browser. Open the takes folder with the button the page offers (in Chromium) to keep them with the take too.";
+}
+
+// The tags to show only some takes by: every tag on the takes, most used first.
+function renderTagFilter() {
+  const all = tagCounts(takes, curOf), box = $("lib-tags");
+  filters.tags = filters.tags.filter((x) => all.some((a) => a.tag.toLowerCase() === x.toLowerCase()));
+  box.hidden = !all.length;
+  box.replaceChildren(...all.map(({ tag, count: n }) => {
+    const b = document.createElement("button"), on = filters.tags.some((x) => x.toLowerCase() === tag.toLowerCase());
+    b.type = "button"; b.className = "lab-chip"; b.textContent = `${tag} (${n})`; b.setAttribute("aria-pressed", String(on));
+    b.addEventListener("click", () => { filters.tags = on ? filters.tags.filter((x) => x.toLowerCase() !== tag.toLowerCase()) : [...filters.tags, tag]; render(); });
+    return b;
+  }));
+}
+
 function render() {
-  shown = searchTakes(takes, $("lib-q").value);
+  renderTagFilter();
+  $("lib-filters").hidden = !takes.length;
+  shown = filterTakes(searchTakes(takes, $("lib-q").value, (t) => curOf(t).tags), filters, curOf);
   const list = $("lib-list");
   list.replaceChildren(...shown.map((t, i) => {
     const b = document.createElement("button");
@@ -47,11 +130,19 @@ function render() {
     b.dataset.i = i;
     if (t === current) b.setAttribute("aria-current", "true");
     const date = t.savedAt ? new Date(t.savedAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "";
+    const c = curOf(t);
     b.append(el("b", t.title), el("span", [describeTake(t), date].filter(Boolean).join(" · ")));
+    if (c.rating || c.tags.length) {
+      const line = el("span", ""); line.className = "lab-tagline";
+      if (c.rating) { const st = el("span", stars(c.rating)); st.className = "lab-stars"; st.setAttribute("aria-label", c.rating === 1 ? "1 star" : `${c.rating} stars`); line.append(st); }
+      if (c.tags.length) line.append((c.rating ? " " : "") + c.tags.map((x) => "#" + x).join(" "));
+      b.append(line);
+    }
     b.addEventListener("click", () => choose(t));
     const li = document.createElement("li"); li.append(b); return li;
   }));
-  if (takes.length && $("lib-q").value) status(shown.length ? `${count(shown.length, "take")} found.` : "No take matches.");
+  const narrowed = $("lib-q").value || filters.minRating || filters.tags.length;
+  if (takes.length && narrowed) status(shown.length ? `${count(shown.length, "take")} found.` : "No take matches.");
 }
 
 // Arrow keys move through the list; Home and End go to its ends.
@@ -68,6 +159,7 @@ $("lib-list").addEventListener("keydown", (e) => {
 async function choose(t) {
   current = t;
   render();
+  showCuration();
   $("takes-need").hidden = true;
   if (t.source === "gloriarp") {
     let bytes;
@@ -152,7 +244,7 @@ $("takes-input").addEventListener("change", (e) => {
     byFolder.get(folder).set(name, f);
   }
   takesDir = { names: new Map([...byFolder].map(([k, v]) => [k, [...v.keys()]])), file: async (d, n) => byFolder.get(d).get(n) };
-  if (current) choose(current);
+  readFolderCurations().then(() => { if (current) choose(current); else render(); });
 });
 $("takes-reopen").addEventListener("click", async () => {
   const h = await recall();
@@ -180,8 +272,27 @@ async function useHandle(h) {
   };
   await visit(h, 0);
   const fileIn = async (d, n) => { const [sub, leaf] = n.includes("/") ? n.split("/") : [null, n]; return (await (sub ? await d.getDirectoryHandle(sub) : d).getFileHandle(leaf)).getFile(); };
-  takesDir = { names, file: async (d, n) => fileIn(dirs.get(d), n) };
-  if (current) choose(current);
+  // Writing a take's curation.json: the browser asks once whether the page may change files in the folder.
+  const write = async (folder, name, text) => {
+    const d = dirs.get(folder);
+    if (!d) return false;
+    if ((await d.queryPermission?.({ mode: "readwrite" })) !== "granted" && (await d.requestPermission?.({ mode: "readwrite" })) !== "granted") return false;
+    const w = await (await d.getFileHandle(name, { create: true })).createWritable();
+    await w.write(text); await w.close();
+    names.set(folder, [...new Set([...names.get(folder), name])]);
+    return true;
+  };
+  takesDir = { names, file: async (d, n) => fileIn(dirs.get(d), n), write };
+  await readFolderCurations();
+  if (current) choose(current); else render();
+}
+
+// Each take folder's curation.json (its rating and tags), read when the takes folder opens.
+async function readFolderCurations() {
+  for (const [folder, files] of takesDir.names) {
+    if (!files.includes("curation.json")) continue;
+    try { const c = readCuration(await (await takesDir.file(folder, "curation.json")).text()); if (c) fromFolders.set(folder, c); } catch { /* unreadable: the browser's copy stands */ }
+  }
 }
 
 // The takes folder is remembered between visits (Chromium keeps folder handles in IndexedDB); the

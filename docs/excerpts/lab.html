@@ -27,6 +27,23 @@
 .lab-takes span { color: var(--muted); font-size: 13px; }
 .lab-hint { font-size: 13px; color: var(--muted); }
 .lab-hint code { font-family: var(--mono); font-size: 12px; }
+.lab-takes .lab-stars { color: var(--accent); letter-spacing: 1px; }
+.lab-takes .lab-tagline { display: block; }
+.lab select { font: inherit; min-height: 36px; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--bg); color: var(--ink); }
+.lab-filter { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.lab .lab-chip { min-height: 32px; padding: 4px 12px; font-size: 13px; font-weight: 500; }
+.lab .lab-chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.lab-cur { border-top: 1px solid var(--border); margin-top: 10px; padding-top: 8px; }
+.lab-cur h3 { font: 600 15px var(--sans); margin: 4px 0 6px; color: var(--ink); }
+.lab-stars-pick { display: inline-flex; gap: 2px; border: 0; margin: 0; padding: 0; }
+.lab-stars-pick legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.lab-stars-pick input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.lab-stars-pick label { font-size: 26px; line-height: 1; padding: 4px; cursor: pointer; color: var(--border-strong); border-radius: 6px; }
+.lab-stars-pick label.lit { color: var(--accent); }
+.lab-stars-pick input:focus-visible + label { outline: 2px solid var(--accent); outline-offset: 1px; }
+.lab-tags-now { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; }
+.lab-tags-now li { display: inline-flex; align-items: center; gap: 2px; background: var(--sunken); border-radius: 999px; padding: 2px 4px 2px 10px; font-size: 13px; }
+.lab .lab-tags-now button { min-height: 28px; padding: 0 8px; border: 0; background: transparent; font-size: 15px; }
 .lab [hidden] { display: none !important; }
 .lab :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 </style>
@@ -50,8 +67,27 @@
       <input id="lib-input" type="file" webkitdirectory multiple hidden>
       <label class="lab-hint" id="lib-search-wrap" hidden>Find <input id="lib-q" type="search" placeholder="Sound, chords, date…" aria-describedby="lib-status"></label>
     </div>
+    <div class="row" id="lib-filters" hidden>
+      <label class="lab-hint">Rated at least <select id="lib-min">
+        <option value="0">any rating</option><option value="1">1 star</option><option value="2">2 stars</option>
+        <option value="3">3 stars</option><option value="4">4 stars</option><option value="5">5 stars</option></select></label>
+      <label class="lab-hint">Order <select id="lib-sort"><option value="newest">newest first</option><option value="rating">best rated first</option></select></label>
+      <div class="lab-filter" id="lib-tags" role="group" aria-label="Show only the takes tagged" hidden></div>
+    </div>
     <p class="lab-hint" id="lib-status" role="status"></p>
     <ul class="lab-takes" id="lib-list" aria-label="Takes in the library" hidden></ul>
+    <section class="lab-cur" id="cur" aria-labelledby="cur-h" hidden>
+      <h3 id="cur-h">Rate and tag this take</h3>
+      <div class="row">
+        <fieldset class="lab-stars-pick" id="cur-stars"><legend>Rating</legend></fieldset>
+        <button type="button" class="lab-chip" id="cur-clear">No rating</button>
+      </div>
+      <div class="row">
+        <label class="lab-hint">Add tags <input id="cur-tag" type="search" placeholder="warm, bridge idea…" aria-describedby="cur-where"></label>
+        <ul class="lab-tags-now" id="cur-tags" aria-label="Its tags"></ul>
+      </div>
+      <p class="lab-hint" id="cur-where"></p>
+    </section>
     <div id="takes-need" class="row" hidden>
       <p class="lab-hint" id="takes-why"></p>
       <button type="button" id="takes-open">Open the takes folder…</button>
