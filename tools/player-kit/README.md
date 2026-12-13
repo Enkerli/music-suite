@@ -26,7 +26,7 @@ one colour (Vane's voice colours) across the span, the roll and the lane, where 
 ## Grid view
 
 **View** at the top of the player switches between **Lanes** (the span and the roll), **Grid** and **TUBS**, offered
-whenever the take has notes. The grid lights the notes as they sound on an isomorphic layout, where each step
+whenever the take has notes, and **Spectrogram**, offered whenever it has recorded sound. The grid lights the notes as they sound on an isomorphic layout, where each step
 across or up is always the same interval, so a chord or a run keeps its shape wherever it sits:
 
 - **Hex, harmonic table:** right a major third, up-right a fifth, up-left a minor third.
@@ -36,7 +36,7 @@ across or up is always the same interval, so a chord or a run keeps its shape wh
 The grid takes the fewest rows that hold every note of the take (all parts, so hiding one moves nothing).
 Parts and MPE voices keep their colours as a dot in the lit cell. The chord lane, the gesture lane and the
 sound stay under it, for seeking. The player remembers the view and the layout; a page can set `view`
-("lanes", "grid" or "tubs") and `grid` ("harmonic", "wicki" or "fourths") in its data.
+("lanes", "grid", "tubs" or "spectrogram") and `grid` ("harmonic", "wicki" or "fourths") in its data.
 
 ## TUBS view
 
@@ -55,6 +55,24 @@ starts, darker the harder it was played. It suits rhythm and loop takes, and it 
 Rows cover every part, so hiding a part dims its rows rather than moving the others. The player remembers
 the box length; a page can set `view: "tubs"` and `tubsStep` ("8", "16", "16t" or "32"), and
 `api.setView("tubs", "8")` does the same from code. The video export still draws the lanes.
+
+## Spectrogram view
+
+**Spectrogram** shows the take's recorded sound as frequencies over time, louder darker, from 40 Hz to 16 kHz
+on a log scale, on the same time line as the lanes (click or drag it to move the playhead). It is worked out
+in the page from the sound that is the clock (the rendered sound, else the first part's audio), the first
+time the view is shown; nothing goes to a server. A MIDI sketch from the built-in synth has no timbre worth
+looking at, so a take without recorded sound doesn't offer the view.
+
+- **Brightness line:** the spectral centroid, the frequency the sound's energy balances on, smoothed over a
+  tenth of a second and left out where the sound is quiet. It is the one timbre descriptor with a clear
+  acoustic correlate (brighter sounds sit higher). The value at the playhead shows top right, and the
+  description under **View** gives the take's usual brightness.
+- The line is on by default and can be switched off, for listening first and looking after; the player
+  remembers the choice, and a page can set `brightness: false`.
+
+Roughness and fullness lines, and a switch between two renderings of the same notes, are planned next to it.
+The video export still draws the lanes.
 
 ## Chords
 
