@@ -35,7 +35,7 @@ const { useState, useRef, useEffect, createElement: h } = React;
 
 export function TapPanel({ group, onUse, onAddLane, tapFeel, setTapFeel, inPlugin,
                           midiTapRef, midiTaps, setMidiTaps, midiAvailable, midiInName,
-                          midiBlocked, playing, loopClock }) {
+                          midiBlocked, playing, loopClock, onTap }) {
   const [times, setTimes] = useState([]);
   const [result, setResult] = useState(null);
   const [altN, setAltN] = useState(null);       // which grid the musicker picked
@@ -106,13 +106,13 @@ export function TapPanel({ group, onUse, onAddLane, tapFeel, setTapFeel, inPlugi
     h('button', {
       ref: padRef, type: 'button', className: 'tap-pad' + (times.length ? ' live' : ''),
       'aria-label': 'Tap pad: tap your rhythm here',
-      onPointerDown: (e) => { e.preventDefault(); padRef.current?.focus(); tap(e.timeStamp); },
+      onPointerDown: (e) => { e.preventDefault(); padRef.current?.focus(); tap(e.timeStamp); onTap?.(e.timeStamp); },
       onKeyDown: (e) => {
         if (e.repeat) return;
         if (e.key === 'Enter') { e.preventDefault(); finish(); return; }
         if (e.key === 'Escape') { e.preventDefault(); reset(); return; }
         if (e.key === 'Tab' || e.metaKey || e.ctrlKey || e.altKey) return;
-        e.preventDefault(); tap(e.timeStamp);
+        e.preventDefault(); tap(e.timeStamp); onTap?.(e.timeStamp);
       },
     },
       times.length === 0 ? 'Tap here' : `${times.length} tap${times.length === 1 ? '' : 's'}`,

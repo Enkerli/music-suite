@@ -44,6 +44,8 @@ import { midiName } from '@enkerli/ui/range-slider'; // C4 = 60, the suite rule
 import { TapPanel } from './tap-panel.js';
 import { tapFeelScales, appendLane } from './engine/tap-feel.js';
 import { isOwnPort, takeEcho } from './engine/midi-guard.js';
+import { keepMemory, rememberHit, rememberTap, rememberPattern, rememberPlay, keepWindow, keepTake, takeZip,
+         KEEP_REACHES, KEEP_REACH_NAMES } from './engine/keep.js';
 
 // ── theme: the ONE shared mechanism (shared frame) ──
 // Serpe used to persist its own 'serpe.theme'; migrate it to the suite-wide
@@ -609,6 +611,12 @@ function SerpeApp() {
   // ({ start, cycleMs, n }, performance.now() timeline), null when stopped.
   // Tap it in reads it to place taps on the loop.
   const loopClock = useRef(null);
+  // Keep (engine/keep.js): the web version remembers the last two minutes of
+  // what it played, the taps given to Tap it in and each pattern on stage, and
+  // Keep turns any stretch of that into a take. The plugin's C++ engine plays
+  // its own notes, so Keep is the web version's for now.
+  const keepMem = useRef(keepMemory());
+  const [keepReach, setKeepReach] = useState(() => (KEEP_REACHES.includes(LS.get('keepReach', '')) ? LS.get('keepReach', '') : 'since-change'));
 
   const live = useRef({});
   // What is SOUNDING — see engine/sounding.js for why this is one named source
@@ -641,7 +649,11 @@ function SerpeApp() {
     }
     // Tap it in is listening: the note is a tap, stamped on arrival (the
     // bridge's note events carry no timestamp). See tap-panel.js.
-    if (midiTapRef.current) { midiTapRef.current(performance.now()); return; }
+    if (midiTapRef.current) {
+      const t = performance.now(), v = e.velocity;
+      rememberTap(keepMem.current, { t, note: e.note, vel: Number.isFinite(v) ? Math.max(1, Math.round(v <= 1 ? v * 127 : v)) : undefined });
+      midiTapRef.current(t); return;
+    }
     setMidiNote(Math.max(0, Math.min(127, e.note)));
     // Advancing the pattern from a note-in is opt-in (Timing & output →
     // "advance on note-in") — the special case, not the default. Without the
@@ -796,6 +808,16 @@ function SerpeApp() {
 
   // parse whenever the text/accents change (debounced-ish via React batching)
   useEffect(() => { parseField(); /* eslint-disable-next-line */ }, [upiText, accText]);
+
+  // Keep remembers each pattern that goes on stage (typed, generated, tapped
+  // in, a scene, a progressive step), with the tempo and feel it played at.
+  useEffect(() => {
+    if (parseErr || !cfg.web) return;
+    const upi = (poly ? upiText : fullUPI()).trim();
+    if (!upi) return;
+    rememberPattern(keepMem.current, { t: performance.now(), upi, label: poly ? upi : (label || upi), tempo, group, swing });
+    // eslint-disable-next-line
+  }, [upiText, accText, parseErr, label, poly, polyTrig, steps, tempo, group, swing]);
 
   // record settled (valid) patterns in history — debounced so mid-typing
   // keystrokes don't pile up; dedups and caps at 16.
@@ -1128,6 +1150,9 @@ function SerpeApp() {
     const delay = Math.max(0, POLY_LAG_MS + laneOffsetMs(lane));
     setTimeout(() => {
       polyClick(laneIdx, accent);
+      rememberHit(keepMem.current, { t: performance.now(), lane: laneIdx, name: lane.label || `Lane ${laneIdx + 1}`, accent,
+        note: Math.max(0, Math.min(127, ui.note ?? laneNote(lane, laneIdx))), ch: ui.chan ?? laneChan(lane, laneIdx),
+        vel: accent ? L.accVel : L.unaccVel, ms: Math.max(30, laneStepMs(lane) * 0.9) });
       if (L.midiOutId) {
         const note = Math.max(0, Math.min(127, ui.note ?? laneNote(lane, laneIdx)));
         const chan = ui.chan ?? laneChan(lane, laneIdx);
@@ -1214,7 +1239,11 @@ function SerpeApp() {
         const k = L.steps.reduce((acc, s) => acc + (s ? 1 : 0), 0);
         setAccentOffset(o => (o + k) % L.accentPattern.length);
       }
-      if (L.steps[next]) { const acc = !!L.accents[next]; click(acc); midiHit(acc, next); }
+      if (L.steps[next]) {
+        const acc = !!L.accents[next]; click(acc); midiHit(acc, next);
+        rememberHit(keepMem.current, { t: performance.now(), lane: 0, name: 'Pattern', accent: acc, ms: Math.max(30, stepDur(next) * 0.9),
+          note: Math.max(0, Math.min(127, L.midiNote + (acc ? L.accPitch : 0))), ch: L.midiChan, vel: acc ? L.accVel : L.unaccVel });
+      }
       timer.current = setTimeout(tick, stepDur(next));
       return next;
     });
@@ -1228,6 +1257,7 @@ function SerpeApp() {
     if (!audioCtx.current) { try { audioCtx.current = new (window.AudioContext || window.webkitAudioContext)(); } catch {} }
     if (audioCtx.current && audioCtx.current.state === 'suspended') audioCtx.current.resume();
     setPlaying(true);
+    rememberPlay(keepMem.current, performance.now());
     if (live.current.poly) polyPlayStart();
     else timer.current = setTimeout(tick, stepDur(0));
   }
@@ -1239,6 +1269,25 @@ function SerpeApp() {
       // Poly lanes may route to their own channels — silence each one.
       if (L.poly) L.poly.lanes.forEach((lane, i) => allMidiNotesOff(laneChan(lane, i)));
     }
+  }
+  // Keep: the stretch of memory asked for becomes a take (engine/keep.js). A
+  // page can't write in ~/Music/MTILT or the suite library folder, so it
+  // hands over one zip with both parts, as Twirl's Keep does.
+  function keepNow() {
+    const now = performance.now(), barMs = 4 * 60000 / (live.current.tempo || 120);
+    const w = keepWindow(keepReach, keepMem.current, now, barMs);
+    const count = (+LS.get('keepCount', 0) || 0) + 1;
+    const newId = () => (crypto.randomUUID ? crypto.randomUUID() : `serpe-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
+    const k = w && keepTake({ mem: keepMem.current, w, when: new Date(), reach: keepReach, count, id: newId,
+      describe: (u) => ({ family: upiFamily(u), ...patternFacets(u) }) });
+    if (!k) { toast({ text: 'Nothing to keep yet: play a little first' }); return; }
+    LS.set('keepCount', count);
+    const zip = new Blob([takeZip(k.files)], { type: 'application/zip' }), a = document.createElement('a');
+    a.href = URL.createObjectURL(zip); a.download = `Serpe ${k.folderName}.zip`;
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    const n = k.patternItems.length;
+    toast({ text: `Kept ${k.take.title}, ${Math.round(k.take.seconds)} s, ${n} pattern${n === 1 ? '' : 's'}${k.taps ? `, ${k.taps} tap${k.taps === 1 ? '' : 's'}` : ''}` });
   }
   function stop() {
     if (cfg.host) { setPlaying(false); sendPlaying(false); return; }  // plugin
@@ -1493,7 +1542,13 @@ function SerpeApp() {
             ? h('svg', { viewBox: '0 0 24 24', fill: 'currentColor', 'aria-hidden': 'true', focusable: 'false' }, h('rect', { x: 6, y: 5, width: 4, height: 14 }), h('rect', { x: 14, y: 5, width: 4, height: 14 }))
             : h('svg', { viewBox: '0 0 24 24', fill: 'currentColor', 'aria-hidden': 'true', focusable: 'false' }, h('path', { d: 'M8 5v14l11-7z' }))),
         h('button', { className: 'tbtn', onClick: stop, title: 'Stop', 'aria-label': 'Stop' },
-          h('svg', { viewBox: '0 0 24 24', fill: 'currentColor', 'aria-hidden': 'true', focusable: 'false' }, h('rect', { x: 6, y: 6, width: 12, height: 12, rx: 2 })))),
+          h('svg', { viewBox: '0 0 24 24', fill: 'currentColor', 'aria-hidden': 'true', focusable: 'false' }, h('rect', { x: 6, y: 6, width: 12, height: 12, rx: 2 }))),
+        // Keep: no record button, Serpe remembers. Web version only for now.
+        cfg.web && h('button', { className: 'tbtn keep', onClick: keepNow, id: 'serpe-keep',
+          title: `Keep ${KEEP_REACH_NAMES[keepReach]} as a take`, 'aria-label': `Keep ${KEEP_REACH_NAMES[keepReach]} as a take` }, 'Keep'),
+        cfg.web && h('select', { className: 'es-control keep-reach', value: keepReach, 'aria-label': 'How far back Keep reaches',
+          onChange: (e) => { setKeepReach(e.target.value); LS.set('keepReach', e.target.value); } },
+          KEEP_REACHES.map((r) => h('option', { key: r, value: r }, KEEP_REACH_NAMES[r])))),
       h('div', { className: 'tempo', style: { opacity: synced ? 0.45 : 1 } },
         h('input', { className: 'es-control', type: 'number', min: 40, max: 240, value: tempo, disabled: synced,
           onChange: e => { const t = Math.max(40, Math.min(240, +e.target.value || 120)); setTempo(t); LS.set('tempo', t); if (juceAvailable()) sendBPM(t); }, 'aria-label': 'Tempo' }),
@@ -1595,7 +1650,13 @@ function SerpeApp() {
             midiAvailable: runtime === 'webapp' && !midiErr && midiSupported(),
             midiInName: (midiPorts.inputs.find((p) => p.id === midiInId) || {}).name || '',
             midiBlocked: ownPort && !hearOwnPort,
-            playing: playing && !cfg.host, loopClock })),
+            playing: playing && !cfg.host, loopClock,
+            // Keep: taps on the pad count as what you played (MIDI taps are remembered where they arrive).
+            onTap: (t) => {
+              // An event's timeStamp is on the performance.now() timeline in browsers; anything else is stamped now.
+              const now = performance.now();
+              rememberTap(keepMem.current, { t: Number.isFinite(t) && Math.abs(t - now) < 5000 ? t : now });
+            } })),
 
         // Generators
         h(Section, { title: 'Generators', open: true },
