@@ -194,7 +194,8 @@ host MIDI ──► core (C++)                         page (TypeScript, web vie
   `main.ts` (the controls). `make page` (or `node WebUI/build.mjs`) builds the
   packages, then bundles the page into one `WebUI/index.html` as a classic
   script, which the bundles carry and which is committed, like Consort's.
-- `core/SuiteLibrary.hpp`: the suite library folder. The page asks the core
+- `../consort-dpf/core/SuiteLibrary.hpp`: the suite library folder, shared
+  with Consort (moved there 2026-12-13, beside the other shared core headers). The page asks the core
   to list, load and save items (`gloriarpLibraryList`, `gloriarpLibraryLoad`,
   `gloriarpLibrarySave`); the core writes a new file each time, refusing a
   name that exists or one that could leave `items/`.

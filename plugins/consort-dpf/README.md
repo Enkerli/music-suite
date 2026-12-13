@@ -76,6 +76,14 @@ class id is DPF's, not JUCE's. Sessions saved with **Consort Next** (`Arrn`,
   notes* (a part keeps its note, tied). Moving one makes the versions again,
   and under each version its shape in numbers: how much sits outside the
   chord, rests, moves with the melody, and is held (docs/ARRANGING_SPEC.md §2).
+- **Your picks, in the suite library.** Each time a pick teaches one of your
+  tastes (the first pick from two or more versions), it is also written to the
+  suite library folder as a choice log: what was offered, which one you kept,
+  and where (the tune, key, metre, texture). It stays on this computer, like
+  the tastes, and it is what MTILT, the small local model, learns from beside
+  GloriArp's taps (docs/LIBRARY_SPEC.md §7). The page asks the core
+  (`enkerliLibrarySave`), which writes a new file in `items/` and never
+  replaces one (`core/SuiteLibrary.hpp`, shared with GloriArp).
 - **Mute and solo.** Each part's name in step 3 has an **M** (mute) and an
   **S** (solo) button. With any part soloed, only the soloed parts are heard;
   otherwise every part but the muted ones. This changes what is heard (the

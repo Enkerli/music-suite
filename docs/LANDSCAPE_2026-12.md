@@ -13,7 +13,7 @@ moving plugins from JUCE to DPF. It builds on [PLAN_2027.md](PLAN_2027.md) (the 
 ## In short
 
 - **The project is one body of work in five threads, not 40 products.** Arranging (Consort and the pieces
-  that feed it), gesture and learning (Twirl, DrawnQurve, fingerings), sound (Vane, Cushion, Frankensax),
+  that feed it), gesture, breath and learning (Twirl, DrawnQurve, fingerings, Flue and the Breath Router), sound (Vane, Cushion, Frankensax),
   the device (mvane yard on the FM-1), and the learning project itself (MTILT). Underneath sit the
   TypeScript packages, the shared library, and two plugin foundations.
 - **13 of the 40 repositories are active or steady; 27 are quiet.** 5 are active, 8 steady, 14 paused,
@@ -64,7 +64,7 @@ moving plugins from JUCE to DPF. It builds on [PLAN_2027.md](PLAN_2027.md) (the 
 ### Five threads
 
 ```
-           GESTURE & LEARNING                              ARRANGING
+           GESTURE, BREATH & LEARNING                      ARRANGING
    Twirl ── DrawnQurve ── Exquisite fingerings     ProgGenie ─┐
         \        |            /                    Serpe ─────┤
          breath curves · Flue · Breath Router      GloriArp ──┼──▶ Consort ──▶ MusicXML · .svp · ABC · MIDI
@@ -148,10 +148,10 @@ knowledge base). Dates are creation and last activity on GitHub; commits are on 
 | Repo | What it is | Dates · commits | Status |
 |---|---|---|---|
 | [enkerli-juce](https://github.com/Enkerli/enkerli-juce) | The JUCE foundation: plugin archetypes, the web-view bridge, the clip scheduler, the validation ladder, `suite-build`, `mac-install`, and since 12-13 a suite installer (`Enkerli Suite.pkg`). A universal (arm64 and x86_64) build was tried and reverted the same day. | 2026-06-11 → 12-13 · 82 | Active |
-| [enkerli-swift](https://github.com/Enkerli/enkerli-swift) | The Swift foundation: theory, the pattern format, a SwiftUI kit, the AU shell and its C++ kernel; `GAPS.md` keeps a build, decide, won't register. | 2026-09-05 → 09-06 · 27 | Paused |
+| [enkerli-swift](https://github.com/Enkerli/enkerli-swift) | The Swift foundation: theory, the pattern format, a SwiftUI kit, the AU shell and its C++ kernel; `GAPS.md` keeps a build, decide, won't register. | 2026-09-05 → 09-06 · 27 | Parked (2026-12-13) |
 | [iPad-AUv3-MIDI-Template](https://github.com/Enkerli/iPad-AUv3-MIDI-Template) | A JUCE iPad AUv3 MIDI template, from before enkerli-juce. | 2025-07-29 · 1 | Record (superseded by enkerli-juce) |
 
-### 3.6 The Swift AUv3 line (built 2026-09-05 and 06, untouched since)
+### 3.6 The Swift AUv3 line (built 2026-09-05 and 06, parked 2026-12-13)
 
 | Repo | Its JUCE or web counterpart | Commits | Note |
 |---|---|---|---|
@@ -166,7 +166,9 @@ knowledge base). Dates are creation and last activity on GitHub; commits are on 
 | [SwiftVane](https://github.com/Enkerli/SwiftVane) | Vane | 2 | Played on a device on 09-06: "limited but working" |
 | [SwiftWorkspace](https://github.com/Enkerli/SwiftWorkspace) | Suite Workspace | 1 | The bus, not the modules |
 
-All ten are **Paused**. They are complete as what `GAPS.md` calls skateboards: each does one thing end to
+**Parked on 2026-12-13.** Alex set the whole Swift line aside (these ten and `enkerli-swift`): nothing
+is being built on it, and the suite's iPad route is the DPF one (Twirl, Consort, GloriArp). Each repo's
+README says what it tried and where it stopped. They are complete as what `GAPS.md` calls skateboards: each does one thing end to
 end, under its own codes and bundle id so it can sit beside the JUCE build and be compared. The suite's
 own docs barely mention them (one line in PLAN_2027), which is the main thing to fix about them (§8).
 
@@ -426,8 +428,8 @@ shape needs from the rest of the project.
 
 | Need | Why | State today |
 |---|---|---|
-| **Every piece writes the choice record** | It is the model's only training signal: what was offered, what was kept, in what context | Drafted in `choice.ts` with adapters for ProgGenie, Consort, Tap to play, sliders and library saves; only Tap to play writes it |
-| **Every piece writes the library** | The model learns from takes, styles, progressions and choice logs together | GloriArp and Vane write; MIDIcurator, ProgGenie and Consort don't yet (§7.4) |
+| **Every piece writes the choice record** | It is the model's only training signal: what was offered, what was kept, in what context | Drafted in `choice.ts` with adapters for ProgGenie, Consort, Tap to play, sliders and library saves. Since 12-13 GloriArp writes taps and its two sliders, and Consort every pick, to the shared folder; ProgGenie keeps Tap to play's logs in its own web library (LIBRARY_SPEC §7) |
+| **Every piece writes the library** | The model learns from takes, styles, progressions and choice logs together | GloriArp and Vane write; Consort writes its picks (12-13); MIDIcurator and ProgGenie don't yet (§7.4, LIBRARY_SPEC §7) |
 | **One library on each device** | A model can't learn from a folder it can't see | macOS, Linux and Windows share one folder; on the iPad each app and its AUv3 are separate |
 | **Engines that run headless** | Learning should continue with the window closed, on a Pi, in a CLI | Consort's engine runs in QuickJS inside its plugin; GloriArp's learning still runs in its page |
 | **The same engine everywhere** | A model trained against the TypeScript engine must meet the same engine in the plugin and on the FM-1 | True for TS and QuickJS; the C ports on the FM-1 and the Swift theory are held to shared vectors |
@@ -468,8 +470,8 @@ device or an ear, though several end in something to try.
 9. **A single status ledger** (this document's §5, as a file that scripts can check against the code where
    possible), and the stale lines fixed: SUITE_MAP's codes, MIDIcurator's roadmap marked historical
    (INVENTORY's Twirl row is fixed with this document). Small.
-10. **A suite page for the Swift line**: what each plugin is, what it does that the JUCE build can't, and
-    its status. Small, and it makes the line visible again.
+10. ~~**A suite page for the Swift line**~~ *Done 2026-12-13: [SWIFT_LINE.md](SWIFT_LINE.md).* What each
+    plugin is, what it does that the JUCE build can't, and its status.
 11. **Prune merged branches** across music-suite, Vane, Serpe and twirl-dpf, keeping any with unmerged
     commits. Small; reversible only through the reflog, so worth listing first.
 12. **README pointers in the superseded repos** (MIDIcurator, PickPCS, Exquisite fingerings) saying where
@@ -494,7 +496,7 @@ These need an ear, hands, a device, an account, a person or a decision. Code can
 
 **Decisions only Alex can take:**
 
-4. **What happens to the Swift line**: keep as a set of skateboards (documented, frozen), grow one or two
+4. ~~**What happens to the Swift line**~~ *Decided 2026-12-13: parked.* The choice was to keep it as a set of skateboards (documented, frozen), grow one or two
    where Swift is the point (SwiftDrawnQurve for Pencil pressure, MelGen for Foundation Models), or archive.
    *(§8.2 item 10 makes the choice easier to see.)*
 5. **JUCE or DPF per plugin**, from the draft in §9.

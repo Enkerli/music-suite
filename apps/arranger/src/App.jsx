@@ -12,7 +12,9 @@
  *
  * Each pick on the stage teaches a taste (chords, melody, voicing, counterpoint), kept on this device and
  * exportable as the files `msuite chords`, `msuite melody`, `msuite arrange` and `msuite counter` read.
- * Nothing leaves the page.
+ * The same pick is also kept as a choice record (choices.js): in the plugin, in the suite library folder on
+ * this computer, for MTILT to learn from; in a browser, on this device, and in the Keep menu's zip.
+ * Nothing leaves the computer.
  */
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createGlobalCluster } from "@enkerli/ui/global-cluster";
@@ -37,6 +39,7 @@ import { midiSchedule, midiOutputs, playMidi, hasWebMidi } from "./midiout.js";
 import { createBridge } from "./bridge.js";
 import { playhead, follow, fromTick, pluginTick } from "./playhead.js";
 import { makeZip } from "./zip.js";
+import { pickChoice, pickContext, keepChoice, browserChoiceItem } from "./choices.js";
 import { svpTracks, SYNTHV_VOICES } from "./synthv.js";
 import { svpLines, svpLine, singerMap, isSvpName } from "./svp-import.js";
 import { ABC_ACCEPT, isAbcName, addAbcFile, searchAbc, abcTuneLine, readAbcSheet, randomTune } from "./abc.js";
@@ -729,12 +732,23 @@ export default function App() {
   const tasteOf = { chords: chordModel, melody: melodyModel, arrangement: lines ? counterModel : arrangeModel };
   const tasteName = { chords: "chord", melody: "melody", arrangement: lines ? "counterpoint" : "voicing" };
 
+  /**
+   * The pick as a choice record for the suite library (choices.js), beside the taste it teaches: the same
+   * moment, kept in the suite's shape so MTILT can learn from it. Called only where a taste learns (a first
+   * pick from two or more), so the record and the taste count the same picks. Returns words for the message.
+   */
+  function noteChoice(kind, versions, i, texture) {
+    const context = pickContext({ tune, tonic, mode, modal, texture, language: kind === "chords" ? (cLine?.style ?? language) : language, chordsFrom: chordsFrom.kind });
+    const where = keepChoice(pickChoice(kind, versions, i, context), kind, { bridge, inPlugin });
+    return where === "library" ? " Noted in the suite library." : "";
+  }
+
   function pickMelody(i) {
     let taught = "";
     if (!mLearned && mVersions.length > 1) {
       const m = learnMelodyChoice(melodyModel, mVersions, i);
       setMelodyModel(m); saveModel("melody", m); setMLearned(true);
-      taught = ` Your melody taste learned from it (${m.choices} pick${m.choices === 1 ? "" : "s"}).`;
+      taught = ` Your melody taste learned from it (${m.choices} pick${m.choices === 1 ? "" : "s"}).` + noteChoice("melody", mVersions, i);
     }
     setMPick(i);
     voice(mVersions[i].melody.notes);
@@ -747,7 +761,8 @@ export default function App() {
       const m = lines ? learnCounterChoice(counterModel, aVersions, i) : learnFromChoice(arrangeModel, aVersions, i);
       if (lines) { setCounterModel(m); saveModel("counter", m); } else { setArrangeModel(m); saveModel("arrange", m); }
       setALearned(true);
-      taught = ` Your ${tasteName.arrangement} taste learned from it (${m.choices} pick${m.choices === 1 ? "" : "s"}).`;
+      taught = ` Your ${tasteName.arrangement} taste learned from it (${m.choices} pick${m.choices === 1 ? "" : "s"}).`
+        + noteChoice(lines ? "counterlines" : "arrangement", aVersions, i, sectionId);
     }
     setAPick(i);
     say(`Version ${i + 1} chosen${inPlugin ? ": it loops with the host's transport" : ""}.${taught} Keep it from the Keep menu.`);
@@ -777,7 +792,7 @@ export default function App() {
     if (!cLearned && cVersions.length > 1) {
       const m = learnChordChoice(chordModel, cVersions, i, cLine.style ?? language);
       setChordModel(m); saveModel("harmonize", m); setCLearned(true);
-      taught = ` Your chord taste learned from it (${m.choices} pick${m.choices === 1 ? "" : "s"}).`;
+      taught = ` Your chord taste learned from it (${m.choices} pick${m.choices === 1 ? "" : "s"}).` + noteChoice("chords", cVersions, i);
     }
     const key = v.suggestion.key;
     setChords(v.suggestion.leadsheet); setSheet(null);
@@ -1150,9 +1165,13 @@ export default function App() {
     }
     const tastes = { chord: chordModel, melody: melodyModel, voicing: arrangeModel, counterpoint: counterModel };
     for (const [k, m] of Object.entries(tastes)) entries.push({ name: `${root}/tastes/${k}-taste.json`, data: serializePreferenceModel(m) });
+    // In a browser the picks are kept on this device (choices.js); the zip carries them as one suite library
+    // item, ready to drop into the library folder. In the plugin they are already in the folder.
+    const picks = inPlugin ? null : browserChoiceItem();
+    if (picks) entries.push({ name: `${root}/choices/consort-picks.choice-log.json`, data: JSON.stringify(picks, null, 1) });
     entries.push({ name: `${root}/session.consort.json`, data: JSON.stringify(sessionState(), null, 2) });
     save(`${root} - ${keyLabel()}, ${bpm} bpm.zip`.replace(/[/\\:*?"<>|]/g, "-"), makeZip(entries), "application/zip");
-    say(`Saved ${files.length} MIDI file${files.length === 1 ? "" : "s"}${scores.length ? `, ${scores.length} score${scores.length === 1 ? "" : "s"} (MusicXML)` : ""}${projects.length ? `, ${projects.length} SynthV project${projects.length === 1 ? "" : "s"}` : ""}, the four tastes and the session, in one zip.`);
+    say(`Saved ${files.length} MIDI file${files.length === 1 ? "" : "s"}${scores.length ? `, ${scores.length} score${scores.length === 1 ? "" : "s"} (MusicXML)` : ""}${projects.length ? `, ${projects.length} SynthV project${projects.length === 1 ? "" : "s"}` : ""}, the four tastes${picks ? `, your ${picks.payload.choices.length} pick${picks.payload.choices.length === 1 ? "" : "s"}` : ""} and the session, in one zip.`);
   }
 
   // ── The session: this piece, kept by the host, or as a .consort.json file in a browser (§10) ──
@@ -1306,6 +1325,9 @@ export default function App() {
         rec.current.events.push(...(d?.events ?? []));
         setHeard(rec.current.events.filter((e) => e.on).length);
       }),
+      // A pick the suite library folder refused (no home folder, a full disk): say so, since the pick was
+      // announced as noted. The taste learned from it all the same.
+      bridge.on("enkerliLibrarySaved", (r) => { if (r && r.ok === false) say(`Couldn't note that pick in the suite library: ${r.error ?? "unknown error"}.`); }),
       bridge.on("fileOpened", ({ name, b64 }) => {
         const bin = atob(b64), bytes = new Uint8Array(bin.length);
         for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
