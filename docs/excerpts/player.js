@@ -398,28 +398,35 @@
   // ── The grid view: the notes as they sound, lit on an isomorphic grid (each step across or up is
   // always the same interval, so a chord or a run keeps its shape wherever it sits). Hex grids in rows,
   // each odd row shifted half a cell right; a square grid in plain rows. right/upRight/up are semitones.
+  // Lying down (as a lane) a grid is wide; standing upright (beside the lanes) it takes the shape in `tall`,
+  // as a controller does on a desk. Exquis upright is the device itself: 11 rows of 6 and 5 (`short`: the
+  // odd rows one cell shorter), semitones across and thirds up, as its user guide says it starts.
   const GRIDS = {
-    harmonic: { name: "Hex, harmonic table", hex: true, right: 4, upRight: 7, cols: 9, about: "right a major third, up-right a fifth, up-left a minor third" },
-    wicki: { name: "Hex, Wicki-Hayden", hex: true, right: 2, upRight: 7, cols: 8, about: "right a whole tone, up-right a fifth, up-left a fourth" },
-    fourths: { name: "Square, in fourths", hex: false, right: 1, up: 5, cols: 12, about: "right a semitone, up a fourth" },
+    exquis: { name: "Hex, Exquis (thirds)", hex: true, right: 1, upRight: 4, cols: 12, short: true, tall: { cols: 6, rows: 11 }, about: "right a semitone, up-right a major third, up-left a minor third, as Exquis starts" },
+    harmonic: { name: "Hex, harmonic table", hex: true, right: 4, upRight: 7, cols: 9, tall: { cols: 5, rows: 9 }, about: "right a major third, up-right a fifth, up-left a minor third" },
+    wicki: { name: "Hex, Wicki-Hayden", hex: true, right: 2, upRight: 7, cols: 8, tall: { cols: 5, rows: 9 }, about: "right a whole tone, up-right a fifth, up-left a fourth" },
+    fourths: { name: "Square, in fourths", hex: false, right: 1, up: 5, cols: 12, tall: { cols: 6, rows: 9 }, about: "right a semitone, up a fourth" },
   };
   const gridPitch = (L, base, c, r) => L.hex ? base + L.right * c + (2 * L.upRight - L.right) * Math.floor(r / 2) + (r % 2 ? L.upRight : 0) : base + L.right * c + L.up * r;
-  /** The grid for a set of notes: the fewest rows (3 to 12) that hold every note, its lowest cell as close
-   *  below the lowest note as it can be. → { id, ...layout, rows, base, cells: [{ c, r, n }], outside: [notes] } */
-  function gridLayout(id, notes) {
-    const L = GRIDS[id] || GRIDS.harmonic, want = [...new Set(notes)].sort((a, b) => a - b);
-    const lo = want.length ? want[0] : 60;
-    const cellsOf = (base, rows) => { const out = []; for (let r = 0; r < rows; r++) for (let c = 0; c < L.cols; c++) out.push({ c, r, n: gridPitch(L, base, c, r) }); return out; };
+  /** The grid for a set of notes: the fewest rows (3 to 12 lying down; from its own height to 16 upright) that
+   *  hold every note, its lowest cell as close below the lowest note as it can be.
+   *  → { id, ...layout, cols, rows, upright, base, cells: [{ c, r, n }], outside: [notes] } */
+  function gridLayout(id, notes, { upright = false } = {}) {
+    const L = GRIDS[id] || GRIDS.exquis, want = [...new Set(notes)].sort((a, b) => a - b);
+    const lo = want.length ? want[0] : 60, up = upright && !!L.tall, cols = up ? L.tall.cols : L.cols, short = up && L.short;
+    const cellsOf = (base, rows) => { const out = []; for (let r = 0; r < rows; r++) for (let c = 0; c < cols - (short && r % 2 ? 1 : 0); c++) out.push({ c, r, n: gridPitch(L, base, c, r) }); return out; };
     let best = null;
-    for (let rows = 3; rows <= 12 && !(best && !best.outside.length); rows++) {
+    for (let rows = up ? L.tall.rows : 3; rows <= (up ? 16 : 12) && !(best && !best.outside.length); rows++) {
       for (let base = lo; base >= lo - 24; base--) {
         const cells = cellsOf(base, rows), has = new Set(cells.map((x) => x.n)), outside = want.filter((n) => !has.has(n));
-        if (!best || outside.length < best.outside.length) best = { ...L, id, rows, base, cells, outside };
+        if (!best || outside.length < best.outside.length) best = { ...L, id, cols, rows, upright: up, base, cells, outside };
         if (!outside.length) break;
       }
     }
     return best;
   }
+  // How tall a grid is for its width (its cells' own proportions).
+  const gridRatio = (g) => g.hex ? (1.5 * g.rows + 0.5) / (Math.sqrt(3) * (g.cols + 0.5)) : g.rows / g.cols;
   // Where each cell sits, and its size, in a w × h box (centred).
   function gridGeometry(g, w, h) {
     if (g.hex) {
@@ -910,7 +917,7 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
     root.replaceChildren();
     // s.base: the MIDI as parsed (parts merged); s.midi: what is drawn and heard against, after the
     // offset, the tempo and the parts hidden. Drawing never offsets again (s.offset stays 0).
-    const s = { base: null, midi: null, total: Math.max(1, data.seconds || 1), offset: 0, off: +data.offset || 0, bpm: +data.bpm || 0, hidden: new Set(), labels: true, out: null, inp: null, show: {} };
+    const s = { base: null, midi: null, total: Math.max(1, data.seconds || 1), offset: 0, off: +data.offset || 0, bpm: +data.bpm || 0, hidden: new Set(), labels: true, out: null, inp: null, show: {}, views: [] };
     const baked = { offset: +data.baked?.offset || 0, bpm: +data.baked?.bpm || 0 };   // what the excerpt tool already did to this MIDI file
     // The take's name: data.title, else (once the MIDI is read) its sequence name, else a plain default.
     // The reader can rename it (Details → Name); the heading, the page title and the downloads follow.
@@ -956,27 +963,41 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
     const nowChord = el("b", { class: "vp-now-chord" });
     nowRow.firstChild.insertBefore(nowChord, nowNotes);
     if (marksIn) nowRow.firstChild.append(nowDid);
-    // The view menu: the lanes (the roll and the span), a grid of the notes or their boxes (TUBS). Offered once the take has notes.
+    // The views: the lanes always, and other views added beside them in the order chosen (remembered, and kept
+    // with a download). The grid can also stand upright on the right of the lanes, since it shows the moment,
+    // not time. A view the take has nothing for is not offered.
     const remembered = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
     const remember = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
-    const viewSel = el("select", { class: "vp-view-sel", "aria-label": "View" }, el("option", { value: "lanes", text: "Lanes" }), el("option", { value: "grid", text: "Grid" }), el("option", { value: "tubs", text: "TUBS" }));
+    const VIEWS = { grid: "Grid", tubs: "TUBS", spectrogram: "Spectrogram" };
+    const addSel = el("select", { class: "vp-add-view", "aria-label": "Add a view" });
     const gridSel = el("select", { class: "vp-grid-sel", "aria-label": "Grid layout" }, ...Object.entries(GRIDS).map(([id, L]) => el("option", { value: id, text: L.name })));
+    const gridPlace = el("select", { class: "vp-grid-place", "aria-label": "Where the grid stands" }, el("option", { value: "side", text: "Upright, beside the lanes" }), el("option", { value: "lane", text: "Lying, as a lane" }));
     const gridAbout = el("span", { class: "vp-hint vp-grid-about" });
-    const gridOpts = el("span", { class: "vp-grid-opts", hidden: true }, el("label", { class: "vp-check" }, "Layout ", gridSel), gridAbout);
+    const gridOpts = el("span", { class: "vp-grid-opts" }, el("label", { class: "vp-check" }, "Layout ", gridSel), gridPlace, gridAbout);
     const tubsSel = el("select", { class: "vp-tubs-step", "aria-label": "Box length" }, ...Object.entries(TUBS_STEPS).map(([id, x]) => el("option", { value: id, text: x.name })));
     const tubsAbout = el("span", { class: "vp-hint vp-tubs-about" });
-    const tubsOpts = el("span", { class: "vp-tubs-opts", hidden: true }, el("label", { class: "vp-check" }, "Box ", tubsSel), tubsAbout);
-    const gridCv = el("canvas", { class: "vp-grid", role: "img", hidden: true });
-    const tubsCv = el("canvas", { class: "vp-tubs", role: "img", hidden: true });
+    const tubsOpts = el("span", { class: "vp-tubs-opts" }, el("label", { class: "vp-check" }, "Box ", tubsSel), tubsAbout);
+    const gridCv = el("canvas", { class: "vp-grid", role: "img" });
+    const tubsCv = el("canvas", { class: "vp-tubs", role: "img" });
     // The spectrogram: offered when the take has recorded sound (not the built-in sketch), worked out when first shown.
     const specLine = el("input", { type: "checkbox", class: "vp-spec-bright" });
     const specAbout = el("span", { class: "vp-hint vp-spec-about" });
-    const specOpts = el("span", { class: "vp-spec-opts", hidden: true }, el("label", { class: "vp-check" }, specLine, "Brightness line"), specAbout);
-    const specCv = el("canvas", { class: "vp-spec", role: "img", hidden: true });
-    let grid = null, tubs = null, spec = null, specBusy = false;
+    const specOpts = el("span", { class: "vp-spec-opts" }, el("label", { class: "vp-check" }, specLine, "Brightness line"), specAbout);
+    const specCv = el("canvas", { class: "vp-spec", role: "img" });
+    let grid = null, tubs = null, spec = null, specBusy = false, gridSide = true;
     const specCache = {};
-    const viewBar = el("div", { class: "vp-viewbar", hidden: true }, el("label", { class: "vp-check" }, "View ", viewSel), gridOpts, tubsOpts, specOpts);
-    const views = el("div", { class: "vp-views" }, viewBar, screen, nowRow, partKey, spanCv, spanKey, gridCv, tubsCv, specCv, chordLaneEl, marksLaneEl, roll, outLane, ...partLanes, inLane);
+    // Each added view in a panel of its own: its name, its options, and buttons to move it or take it away.
+    const panels = {};
+    for (const [id, opts, cv] of [["grid", gridOpts, gridCv], ["tubs", tubsOpts, tubsCv], ["spectrogram", specOpts, specCv]]) {
+      const b = (text, label, cls) => el("button", { type: "button", class: `vp-small ${cls}`, text, "aria-label": label });
+      const up = b("\u2191", `Move ${VIEWS[id]} up`, "vp-view-up"), down = b("\u2193", `Move ${VIEWS[id]} down`, "vp-view-down"), off = b("Remove", `Remove ${VIEWS[id]}`, "vp-view-off");
+      panels[id] = { up, down, off, el: el("section", { class: `vp-addon vp-addon-${id}`, hidden: true, "aria-label": VIEWS[id] },
+        el("div", { class: "vp-addon-head" }, el("b", { class: "vp-addon-name", text: VIEWS[id] }), opts, el("span", { class: "vp-addon-acts" }, up, down, off)), cv) };
+    }
+    const addons = el("div", { class: "vp-addons" }), side = el("div", { class: "vp-side", hidden: true });
+    const viewBar = el("div", { class: "vp-viewbar", hidden: true }, addSel);
+    const lanesCol = el("div", { class: "vp-lanes" }, screen, nowRow, partKey, spanCv, spanKey, chordLaneEl, marksLaneEl, roll, addons, outLane, ...partLanes, inLane);
+    const views = el("div", { class: "vp-views" }, viewBar, el("div", { class: "vp-views-row" }, lanesCol, side));
 
     const play = el("button", { class: "vp-play", type: "button", disabled: true, text: "▶ Play" });
     const stop = el("button", { type: "button", disabled: true, text: "■ Stop" });
@@ -1044,13 +1065,13 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
     const now = () => audio.currentTime || 0;
     function paint() {
       s.labels = labels.checked;
-      if (s.view === "grid") { const g = fit(gridCv); drawGrid(g.c, g.w, g.h, grid, s, now(), th); }
-      else if (s.view === "tubs") { const b = fit(tubsCv); drawTubs(b.c, b.w, b.h, tubs, s, now(), th); }
-      else if (s.view === "spectrogram") { const g = fit(specCv); drawSpectrogram(g.c, g.w, g.h, spec, s, now(), th, specLine.checked, specCache); }
-      else { const sp = fit(spanCv); drawSpan(sp.c, sp.w, sp.h, s, now(), th); }
+      if (shown("grid")) { gridHeight(); const g = fit(gridCv); drawGrid(g.c, g.w, g.h, grid, s, now(), th); }
+      if (shown("tubs")) { const b = fit(tubsCv); drawTubs(b.c, b.w, b.h, tubs, s, now(), th); }
+      if (shown("spectrogram")) { const g = fit(specCv); drawSpectrogram(g.c, g.w, g.h, spec, s, now(), th, specLine.checked, specCache); }
+      { const sp = fit(spanCv); drawSpan(sp.c, sp.w, sp.h, s, now(), th); }
       if (s.lane?.spans.length) { const ch = fit(chordsCv); drawChords(ch.c, ch.w, ch.h, s, now(), th); }
       if (marksCv) { const mk = fit(marksCv); drawMarks(mk.c, mk.w, mk.h, markRows(), s.total, now(), th); }
-      if (!s.view || s.view === "lanes") { const r = fit(roll); drawRoll(r.c, r.w, r.h, s, now(), th); }
+      { const r = fit(roll); drawRoll(r.c, r.w, r.h, s, now(), th); }
       const o = fit(outWave); drawWave(o.c, o.w, o.h, s.out, s.total, now(), th, clockPart >= 0 && s.base?.parts.length > 1 ? th[VOICES[clockPart % VOICES.length]] : th["vp-wave"]);
       for (const pa of partAudio) { const c = fit(pa.cv); drawWave(c.c, c.w, c.h, pa.wave, s.total, now(), th, th[VOICES[pa.i % VOICES.length]]); }
       if (!inLane.hidden) { const i = fit(inWave); drawWave(i.c, i.w, i.h, s.inp, s.total, now(), th, th["vp-wave-in"]); }
@@ -1084,13 +1105,22 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
 
     // The grid: laid out for every note of the take (all parts, so hiding one doesn't move the others).
     function setGrid(id) {
-      if (!GRIDS[id]) id = "harmonic";
+      if (!GRIDS[id]) id = "exquis";
       gridSel.value = id;
-      grid = s.base ? gridLayout(id, s.base.notes.map((n) => n.n)) : null;
+      grid = s.base ? gridLayout(id, s.base.notes.map((n) => n.n), { upright: gridSide }) : null;
       gridAbout.textContent = GRIDS[id].about;
       const out = grid?.outside.length ? ` ${grid.outside.length} of the take's notes fall outside it: ${grid.outside.map(pitch).join(", ")}.` : "";
-      gridCv.setAttribute("aria-label", `Grid of the notes as they sound: ${GRIDS[id].name}, ${GRIDS[id].about}; ${grid ? `${grid.rows} rows of ${grid.cols}` : "empty"}.${out}`);
+      const shape = grid ? `${grid.rows} rows of ${grid.cols}${grid.upright ? ", upright beside the lanes" : ""}` : "empty";
+      gridCv.setAttribute("aria-label", `Grid of the notes as they sound: ${GRIDS[id].name}, ${GRIDS[id].about}; ${shape}.${out}`);
+      gridCv.classList.toggle("vp-grid-up", gridSide);
       redraw();
+    }
+    // The grid's height follows its width and its cells' proportions: all of it upright, within limits lying down.
+    function gridHeight() {
+      const w = gridCv.clientWidth;
+      if (!w || !grid) return;
+      const tall = w * gridRatio(grid), px = `${Math.round(gridSide ? tall : clamp(tall, 120, 300))}px`;
+      if (gridCv.style.height !== px) gridCv.style.height = px;
     }
     // TUBS: laid out for every note of the take too; a hidden part's rows are only dimmed.
     function setTubs(id) {
@@ -1121,18 +1151,61 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
       } catch (e) { specAbout.textContent = "Could not work out the spectrogram: " + e.message; }
       specBusy = false; redraw();
     }
-    function setView(v) {
-      s.view = v === "grid" && grid ? "grid" : v === "tubs" && tubs?.rows.length ? "tubs" : v === "spectrogram" && hasSound ? "spectrogram" : "lanes";
-      viewSel.value = s.view;
-      const g = s.view === "grid", b = s.view === "tubs", f = s.view === "spectrogram";
-      gridCv.hidden = gridOpts.hidden = !g;
-      tubsCv.hidden = tubsOpts.hidden = !b;
-      specCv.hidden = specOpts.hidden = !f;
-      roll.hidden = spanCv.hidden = spanKey.hidden = g || b || f;
-      if (f) ensureSpec();
+    // Which views the take has something for, which are shown, and where.
+    const available = (v) => v === "grid" ? !!grid : v === "tubs" ? !!tubs?.rows.length : v === "spectrogram" ? !!hasSound : false;
+    const shown = (v) => s.views.includes(v) && available(v);
+    const laneViews = () => s.views.filter((v) => !(v === "grid" && gridSide));
+    function layoutViews() {
+      const focus = root.contains(document.activeElement) ? document.activeElement : null;
+      const lanes = laneViews(), upright = gridSide && s.views.includes("grid");
+      for (const [id, p] of Object.entries(panels)) p.el.hidden = !s.views.includes(id);
+      addons.replaceChildren(...lanes.map((v) => panels[v].el), ...Object.keys(panels).filter((v) => !s.views.includes(v)).map((v) => panels[v].el));   // the hidden ones wait at the end
+      side.replaceChildren(...(upright ? [panels.grid.el] : []));
+      side.hidden = !upright;
+      views.classList.toggle("vp-with-side", upright);
+      for (const [id, p] of Object.entries(panels)) {
+        const i = lanes.indexOf(id);
+        p.up.hidden = p.down.hidden = i < 0 || lanes.length < 2;
+        p.up.disabled = i === 0; p.down.disabled = i === lanes.length - 1;
+      }
+      const left = Object.keys(VIEWS).filter((v) => available(v) && !s.views.includes(v));
+      addSel.replaceChildren(el("option", { value: "", text: left.length ? "Add a view\u2026" : "Every view is shown" }), ...left.map((v) => el("option", { value: v, text: VIEWS[v] })));
+      addSel.value = ""; addSel.disabled = !left.length;
+      viewBar.hidden = !Object.keys(VIEWS).some(available);
+      // Focus stays where it was when that button is still there to use, else goes back to the menu.
+      if (focus && !focus.isConnected) addSel.focus();
+      else if (focus && (focus.disabled || focus.hidden)) (focus === addSel ? null : addSel).focus?.();
+      else if (focus && focus !== document.activeElement) focus.focus();
+      if (shown("spectrogram")) ensureSpec();
       redraw();
     }
-    viewSel.onchange = () => { remember("vp-view", viewSel.value); setView(viewSel.value); };
+    /** Shows these views, in this order, beside the lanes (only those the take has something for). */
+    function setViews(list, keep) {
+      s.views = [...new Set(list)].filter(available);
+      if (keep) remember("vp-views", s.views.join(","));
+      layoutViews();
+    }
+    function moveView(v, d) {
+      const lanes = laneViews(), i = lanes.indexOf(v), j = i + d;
+      if (i < 0 || j < 0 || j >= lanes.length) return;
+      [lanes[i], lanes[j]] = [lanes[j], lanes[i]];
+      setViews(gridSide && s.views.includes("grid") ? ["grid", ...lanes] : lanes, true);
+    }
+    function setGridPlace(p, keep) {
+      gridSide = p !== "lane";
+      gridPlace.value = gridSide ? "side" : "lane";
+      if (keep) remember("vp-grid-place", gridPlace.value);
+      gridCv.style.height = "";
+      if (s.base?.notes.length) setGrid(gridSel.value);
+      layoutViews();
+    }
+    addSel.onchange = () => { if (addSel.value) setViews([...s.views, addSel.value], true); };
+    for (const [id, p] of Object.entries(panels)) {
+      p.up.onclick = () => moveView(id, -1);
+      p.down.onclick = () => moveView(id, 1);
+      p.off.onclick = () => setViews(s.views.filter((v) => v !== id), true);
+    }
+    gridPlace.onchange = () => setGridPlace(gridPlace.value, true);
     gridSel.onchange = () => { remember("vp-grid", gridSel.value); setGrid(gridSel.value); };
     tubsSel.onchange = () => { remember("vp-tubs-step", tubsSel.value); setTubs(tubsSel.value); };
     specLine.checked = data.brightness ?? remembered("vp-brightness") !== "off";
@@ -1231,7 +1304,8 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
         guessOut.textContent = `The notes span ${f.midiSpan.toFixed(2)} s, the sound ${f.soundSpan.toFixed(2)} s: ×${f.ratio.toFixed(3)}, so ${+f.bpm.toFixed(2)} BPM (the file says ${+s.base.bpm.toFixed(2)}), MIDI ${f.offset >= 0 ? "+" : "−"}${Math.abs(Math.round(f.offset * 1000))} ms; match ${f.score.toFixed(2)}.`;
       } catch (e) { guessOut.textContent = "Could not fit: " + e.message; }
     };
-    const exportData = () => ({ ...data, title, offset: s.off, bpm: s.base && s.bpm !== s.base.bpm ? s.bpm : undefined, video: null });
+    const exportData = () => ({ ...data, title, offset: s.off, bpm: s.base && s.bpm !== s.base.bpm ? s.bpm : undefined, video: null,
+      view: undefined, views: s.views, gridPlace: gridSide ? "side" : "lane", grid: grid ? gridSel.value : data.grid, tubsStep: tubs ? tubsSel.value : data.tubsStep, brightness: specLine.checked });
     // A file name from the take's name: "Pretty Much (Wet)" → PrettyMuchWet, like the ones on the site.
     const fileStem = () => (title.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/['’]/g, "").split(/[^A-Za-z0-9]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join("") || "Take").slice(0, 60);
     const download = async (btn, make, name) => {
@@ -1287,16 +1361,20 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
         if (!named) { const seq = parsed.length > 1 ? parsed.map((p) => p.name).join(" + ") : nameOf(parsed[0].midi); if (seq) setTitle(seq); }
         fileBpm.textContent = `(the file says ${+s.base.bpm.toFixed(2)}${s.base.tempoChanges ? `, then ${s.base.tempoChanges} tempo change${s.base.tempoChanges > 1 ? "s" : ""}` : ""})`;
         setTiming(s.off, s.bpm || s.base.bpm);
+        gridSide = (data.gridPlace || remembered("vp-grid-place") || "side") !== "lane";
+        gridPlace.value = gridSide ? "side" : "lane";
         if (s.base.notes.length) {   // a take with notes can show them on a grid or in boxes
-          setGrid(data.grid || remembered("vp-grid") || "harmonic");
+          setGrid(data.grid || remembered("vp-grid") || "exquis");
           setTubs(data.tubsStep || remembered("vp-tubs-step") || "16");
         }
-        if (hasSound) viewSel.append(el("option", { value: "spectrogram", text: "Spectrogram" }));
-        if (s.base.notes.length || hasSound) { viewBar.hidden = false; setView(data.view || remembered("vp-view") || "lanes"); }
+        // The views from the page, else the ones chosen last (a page or a choice from before lists one view, or "lanes").
+        const one = (v) => (v && v !== "lanes" ? [v] : []), list = (v) => (Array.isArray(v) ? v : String(v).split(",")).filter(Boolean);
+        const kept = remembered("vp-views");
+        setViews(data.views != null ? list(data.views) : data.view != null ? one(data.view) : kept != null ? list(kept) : one(remembered("vp-view")), false);
         const clockUrl = clockUrl0;
         const outBuf = clockUrl ? await fetchBuf(clockUrl) : await sketchOf(s.midi);
         s.outBuf = outBuf;
-        if (s.view === "spectrogram") ensureSpec();
+        if (shown("spectrogram")) ensureSpec();
         audio.src = URL.createObjectURL(new Blob([outBuf], { type: clockUrl ? (data.audio && data.audioType) || typeOf(clockUrl) : "audio/wav" }));
         const kinds = SOURCES.filter((src) => s.base.has[src.id]);
         const P = s.base.parts;
@@ -1343,12 +1421,18 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
 
     const api = {
       state: s, audio, voice, setTiming, guess: () => guessAlign(s.base, s.out.env, 100), fit: () => fitAlign(s.base, s.out.env, 100),
+      exportData: () => exportData(),   // what a download keeps (the page's data, with the timing and the views as they are now)
       exportHtml: () => exportHtml(exportData()), exportZip: () => exportZip(exportData(), fileStem()), setTitle: (n) => { nameIn.value = n; setTitle(n, true); }, recordVideo: (o) => recordVideo(o),
       // A video frame (1280×720 by default), light palette, drawn off-screen. Used by tools/player-kit/video.mjs.
       frame(t, W = 1280, H = 720) { const cv = document.createElement("canvas"); cv.width = W; cv.height = H; return drawFrame(cv, t); },
       ready: () => !!(s.midi && s.out && (!data.input || s.inp)),
-      // setView("grid", "wicki"), setView("tubs", "8"): the option is the grid's layout or the TUBS box.
-      setView: (v, option) => { if (option) (v === "tubs" ? setTubs : setGrid)(option); setView(v); },
+      // setViews(["spectrogram", "tubs"]): these views beside the lanes, in this order ([]: the lanes alone).
+      // addView("grid", "wicki"), addView("tubs", "8"): the option is the grid's layout or the TUBS box.
+      setViews: (list) => setViews(list, false),
+      addView: (v, option) => { if (option) (v === "tubs" ? setTubs : setGrid)(option); setViews([...s.views, v], false); },
+      removeView: (v) => setViews(s.views.filter((x) => x !== v), false),
+      setView: (v, option) => { if (option) (v === "tubs" ? setTubs : setGrid)(option); setViews(v === "lanes" ? [] : [v], false); },   // one view beside the lanes (as before)
+      setGridPlace: (p) => setGridPlace(p, false),
       spectrum: () => spec,
     };
 
@@ -1459,6 +1543,6 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
       players.push(mount(root, JSON.parse(json.textContent)));
     }
   }
-  window.VanePlayer = { mount, parseMIDI, retime, merge, guessAlign, fitAlign, zip, pageOf, players, gridLayout, GRIDS, tubsLayout, TUBS_STEPS, spectrumOf };
+  window.VanePlayer = { mount, parseMIDI, retime, merge, guessAlign, fitAlign, zip, pageOf, players, gridLayout, gridRatio, GRIDS, tubsLayout, TUBS_STEPS, spectrumOf };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
 })();

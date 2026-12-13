@@ -113,11 +113,26 @@ p.vp-hint { margin: 4px 0 0; }
 
 /* The view menu and the grid view */
 .vp-viewbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 0 4px 6px 44px; }
-.vp-viewbar[hidden], .vp-grid-opts[hidden], .vp-tubs-opts[hidden], .vp-spec-opts[hidden] { display: none; }
+.vp-viewbar[hidden], .vp-addon[hidden], .vp-side[hidden] { display: none; }
+.vp-views select { font: inherit; font-size: 13px; background: var(--raised); color: var(--ink); border: 1px solid var(--border-strong); border-radius: 6px; padding: 3px 6px; min-height: 30px; }
+.vp-add-view:disabled { opacity: .6; }
+/* The lanes, and an upright grid on their right; under them on a narrow screen. */
+.vp-views-row { display: flex; gap: 10px; align-items: flex-start; }
+.vp-lanes { flex: 1 1 auto; min-width: 0; }
+.vp-side { flex: 0 0 clamp(170px, 26%, 250px); position: sticky; top: 8px; }
+@media (max-width: 640px) { .vp-views-row { flex-direction: column; align-items: stretch; } .vp-side { flex-basis: auto; position: static; max-width: 320px; margin: 0 auto; width: 100%; } }
+/* An added view: its name, its options, and its move and remove buttons on one line above it. */
+.vp-addon { margin-top: 8px; border-top: 1px solid var(--border); padding-top: 6px; }
+.vp-side .vp-addon { margin-top: 0; border-top: 0; padding-top: 0; }
+.vp-addon-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 13px; color: var(--ink2); padding: 0 4px 6px 44px; }
+.vp-side .vp-addon-head { padding-left: 0; }
+@media (max-width: 600px) { .vp-viewbar, .vp-addon-head { padding-left: 4px; } }
+.vp-addon-name { color: var(--ink); font-weight: 600; }
+.vp-addon-acts { display: inline-flex; gap: 4px; margin-left: auto; }
+.vp button.vp-view-up, .vp button.vp-view-down { padding: 3px 8px; }
 .vp-grid-opts, .vp-tubs-opts, .vp-spec-opts { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
-.vp-viewbar select { font: inherit; background: var(--raised); color: var(--ink); border: 1px solid var(--border-strong); border-radius: 6px; padding: 3px 6px; min-height: 30px; }
 .vp-grid-about, .vp-tubs-about, .vp-spec-about { font-size: 12px; color: var(--muted); }
-.vp-views canvas.vp-grid { height: 300px; cursor: default; }
+.vp-views canvas.vp-grid { height: 240px; cursor: default; }   /* the player sets the height from the grid's shape */
 .vp-views canvas.vp-tubs { height: 200px; cursor: default; }   /* the player sets the height from the rows */
 .vp-views canvas.vp-spec { height: 260px; }
 .vp-views canvas[hidden], .vp-span-key[hidden] { display: none; }

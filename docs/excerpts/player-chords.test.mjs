@@ -204,11 +204,33 @@ describe("the grid layouts", () => {
     const q = gridLayout("fourths", [60, 61]);
     expect(cell(q, 1, 0) - cell(q, 0, 0)).toBe(1);
     expect(cell(q, 0, 1) - cell(q, 0, 0)).toBe(5);
+    const x = gridLayout("exquis", [60, 64, 67]);
+    expect(cell(x, 1, 0) - cell(x, 0, 0)).toBe(1);   // right: a semitone
+    expect(cell(x, 0, 1) - cell(x, 0, 0)).toBe(4);   // up-right: a major third
+    expect(cell(x, 1, 1) - cell(x, 2, 0)).toBe(3);   // up-left: a minor third
+  });
+  it("stands upright as Exquis does: 11 rows of 6 and 5, semitones across, thirds up", () => {
+    const { gridLayout, gridRatio } = window.VanePlayer;
+    const g = gridLayout("exquis", [60, 64, 67], { upright: true });
+    expect([g.upright, g.cols, g.rows]).toEqual([true, 6, 11]);
+    expect(g.cells.length).toBe(61);
+    expect(g.cells.filter((c) => c.r === 0).length).toBe(6);
+    expect(g.cells.filter((c) => c.r === 1).length).toBe(5);
+    expect(gridRatio(g)).toBeGreaterThan(1);   // taller than wide
+    const lying = gridLayout("exquis", [60, 64, 67]);
+    expect(lying.upright).toBe(false);
+    expect(gridRatio(lying)).toBeLessThan(1);
+    // Every layout can stand upright, and still holds a wide take.
+    for (const id of ["exquis", "harmonic", "wicki", "fourths"]) {
+      const up = gridLayout(id, [36, 48, 60, 64, 67, 72, 84], { upright: true });
+      expect(up.outside, id).toEqual([]);
+      expect(gridRatio(up), id).toBeGreaterThan(1);
+    }
   });
   it("holds every note of a take in as few rows as it can", () => {
     const { gridLayout } = window.VanePlayer;
     const notes = [36, 43, 48, 55, 60, 61, 64, 67, 70, 72, 79, 84];
-    for (const id of ["harmonic", "wicki", "fourths"]) {
+    for (const id of ["exquis", "harmonic", "wicki", "fourths"]) {
       const g = gridLayout(id, notes);
       expect(g.outside, id).toEqual([]);
       expect(g.rows, id).toBeLessThanOrEqual(12);
@@ -236,50 +258,116 @@ describe("the player's grid view", () => {
   };
   const repaint = (root) => root.querySelector(".vp-seek").dispatchEvent(new Event("input"));
 
-  it("is offered for a take with notes, and shows the notes on hex cells instead of the roll", async () => {
+  const add = (root, v) => { const sel = root.querySelector(".vp-add-view"); sel.value = v; sel.dispatchEvent(new Event("change")); };
+  const offered = (root) => [...root.querySelector(".vp-add-view").options].map((o) => o.textContent);
+
+  it("is offered for a take with notes, and stands upright beside the lanes, which stay", async () => {
     const { root } = await mount([[0, 2, 60], [0, 2, 64], [0, 2, 67]]);
-    const bar = root.querySelector(".vp-viewbar"), sel = bar.querySelector(".vp-view-sel");
+    const bar = root.querySelector(".vp-viewbar");
     expect(bar.hidden).toBe(false);
-    expect([...sel.options].map((o) => o.textContent)).toEqual(["Lanes", "Grid", "TUBS"]);
-    expect(sel.value).toBe("lanes");
-    sel.value = "grid"; sel.dispatchEvent(new Event("change"));
+    expect(offered(root)).toEqual(["Add a view\u2026", "Grid", "TUBS"]);
+    add(root, "grid");
     const cv = root.querySelector("canvas.vp-grid"), roll = root.querySelector("canvas.vp-roll");
-    expect(cv.hidden).toBe(false);
-    expect(roll.hidden).toBe(true);
-    expect(root.querySelector(".vp-grid-opts").hidden).toBe(false);
-    expect(cv.getAttribute("aria-label")).toMatch(/^Grid of the notes as they sound: Hex, harmonic table, right a major third/);
+    expect(root.querySelector(".vp-addon-grid").hidden).toBe(false);
+    expect(root.querySelector(".vp-side").contains(cv)).toBe(true);
+    expect(root.querySelector(".vp-side").hidden).toBe(false);
+    expect(roll.hidden).toBe(false);
+    expect(root.querySelector("canvas.vp-span").hidden).toBe(false);
+    expect(offered(root)).toEqual(["Add a view\u2026", "TUBS"]);
+    expect(cv.getAttribute("aria-label")).toMatch(/^Grid of the notes as they sound: Hex, Exquis \(thirds\), right a semitone, up-right a major third.*; 11 rows of 6, upright beside the lanes\.$/);
     drawn.clear(); repaint(root);
     expect(textOn(cv)).toEqual(expect.arrayContaining(["C4", "E", "G"]));
-    expect(textOn(roll)).toEqual([]);
+    expect(textOn(roll).length).toBeGreaterThan(0);
   });
 
-  it("changes layout, and remembers the view and the layout", async () => {
+  it("lies down as a lane on request, and remembers the layout and where it stands", async () => {
     const { root } = await mount([[0, 1, 60], [1, 1, 62]]);
-    const sel = root.querySelector(".vp-view-sel"), lay = root.querySelector(".vp-grid-sel");
-    sel.value = "grid"; sel.dispatchEvent(new Event("change"));
+    add(root, "grid");
+    const lay = root.querySelector(".vp-grid-sel"), place = root.querySelector(".vp-grid-place");
     lay.value = "fourths"; lay.dispatchEvent(new Event("change"));
+    place.value = "lane"; place.dispatchEvent(new Event("change"));
     expect(root.querySelector(".vp-grid-about").textContent).toBe("right a semitone, up a fourth");
-    expect(root.querySelector("canvas.vp-grid").getAttribute("aria-label")).toContain("Square, in fourths");
+    const cv = root.querySelector("canvas.vp-grid");
+    expect(cv.getAttribute("aria-label")).toContain("Square, in fourths");
+    expect(cv.getAttribute("aria-label")).not.toContain("upright");
+    expect(root.querySelector(".vp-addons").contains(cv)).toBe(true);
+    expect(root.querySelector(".vp-side").hidden).toBe(true);
     document.body.replaceChildren();
     const again = await mount([[0, 1, 60]]);
-    expect(again.root.querySelector(".vp-view-sel").value).toBe("grid");
+    expect(again.root.querySelector(".vp-addon-grid").hidden).toBe(false);
     expect(again.root.querySelector(".vp-grid-sel").value).toBe("fourths");
-    expect(again.root.querySelector("canvas.vp-roll").hidden).toBe(true);
+    expect(again.root.querySelector(".vp-grid-place").value).toBe("lane");
+    expect(again.root.querySelector("canvas.vp-roll").hidden).toBe(false);
   });
 
-  it("goes back to the lanes", async () => {
-    const { root, api } = await mount([[0, 1, 60]], { view: "grid" });
-    expect(root.querySelector("canvas.vp-grid").hidden).toBe(false);
+  it("is taken away again, and the menu offers it back", async () => {
+    const { root, api } = await mount([[0, 1, 60]], { view: "grid" });   // a page from before names one view
+    expect(root.querySelector(".vp-addon-grid").hidden).toBe(false);
+    root.querySelector(".vp-addon-grid .vp-view-off").click();
+    expect(root.querySelector(".vp-addon-grid").hidden).toBe(true);
+    expect(offered(root)).toEqual(["Add a view\u2026", "Grid", "TUBS"]);
+    api.setView("grid");
+    expect(api.state.views).toEqual(["grid"]);
     api.setView("lanes");
-    expect(root.querySelector("canvas.vp-grid").hidden).toBe(true);
+    expect(api.state.views).toEqual([]);
     expect(root.querySelector("canvas.vp-roll").hidden).toBe(false);
-    expect(root.querySelector("canvas.vp-span").hidden).toBe(false);
   });
 
   it("isn't offered when the take has no notes", async () => {
     const { root } = await mount([]);
     expect(root.querySelector(".vp-viewbar").hidden).toBe(true);
-    expect(root.querySelector("canvas.vp-grid").hidden).toBe(true);
+    expect(root.querySelector(".vp-addon-grid").hidden).toBe(true);
+  });
+});
+
+describe("views beside the lanes", () => {
+  afterEach(() => { try { localStorage.clear(); } catch {} document.body.replaceChildren(); });
+  const mount = async (notes, data = {}) => {
+    files = { "take.mid": smf(notes) };
+    const root = document.createElement("div"); document.body.append(root);
+    const api = window.VanePlayer.mount(root, { midi: "take.mid", seconds: 4, ...data });
+    await vi.waitFor(() => { if (!api.state.base) throw Error("not loaded"); });
+    return { root, api };
+  };
+  const add = (root, v) => { const sel = root.querySelector(".vp-add-view"); sel.value = v; sel.dispatchEvent(new Event("change")); };
+  const order = (root) => [...root.querySelector(".vp-addons").children].filter((x) => !x.hidden).map((x) => x.getAttribute("aria-label"));
+  const notes = [[0, 0.25, 36, 9], [1, 0.25, 38, 9], [0, 1, 60], [1, 1, 64]];
+
+  it("go in the order they were added, under the roll, and move up and down", async () => {
+    const { root, api } = await mount(notes, { gridPlace: "lane" });
+    add(root, "tubs"); add(root, "grid");
+    expect(order(root)).toEqual(["TUBS", "Grid"]);
+    const tubsUp = root.querySelector(".vp-addon-tubs .vp-view-up"), gridUp = root.querySelector(".vp-addon-grid .vp-view-up");
+    expect(tubsUp.disabled).toBe(true);
+    gridUp.click();
+    expect(order(root)).toEqual(["Grid", "TUBS"]);
+    expect(api.state.views).toEqual(["grid", "tubs"]);
+    expect(localStorage.getItem("vp-views")).toBe("grid,tubs");
+    const lanes = root.querySelector(".vp-lanes"), roll = root.querySelector("canvas.vp-roll");
+    expect(roll.compareDocumentPosition(root.querySelector(".vp-addons")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(lanes.contains(root.querySelector(".vp-addons"))).toBe(true);
+    expect(root.querySelector(".vp-add-view").disabled).toBe(true);   // every view this take has is shown
+  });
+
+  it("keep the upright grid out of the moving: only lanes move", async () => {
+    const { root } = await mount(notes);
+    add(root, "grid"); add(root, "tubs");
+    expect(order(root)).toEqual(["TUBS"]);
+    expect(root.querySelector(".vp-addon-grid .vp-view-up").hidden).toBe(true);
+    expect(root.querySelector(".vp-addon-tubs .vp-view-up").hidden).toBe(true);   // one lane: nothing to move past
+  });
+
+  it("are kept with a download, and come back from it in the same order", async () => {
+    const { root, api } = await mount(notes, { gridPlace: "lane", views: ["tubs", "grid"], grid: "wicki" });
+    expect(api.state.views).toEqual(["tubs", "grid"]);
+    root.querySelector(".vp-addon-grid .vp-view-up").click();
+    const kept = api.exportData();
+    expect(kept.views).toEqual(["grid", "tubs"]);
+    expect([kept.gridPlace, kept.grid, kept.view]).toEqual(["lane", "wicki", undefined]);
+    document.body.replaceChildren();
+    const again = await mount(notes, kept);
+    expect(again.api.state.views).toEqual(["grid", "tubs"]);
+    expect(again.root.querySelector(".vp-grid-place").value).toBe("lane");
   });
 });
 
@@ -345,18 +433,16 @@ describe("the player's TUBS view", () => {
   const repaint = (root) => root.querySelector(".vp-seek").dispatchEvent(new Event("input"));
   const drums = [[0, 0.25, 36, 9], [1, 0.25, 38, 9], [2, 0.25, 36, 9], [3, 0.25, 38, 9]];
 
-  it("is offered beside the grid, and shows the boxes instead of the roll", async () => {
+  const add = (root, v) => { const sel = root.querySelector(".vp-add-view"); sel.value = v; sel.dispatchEvent(new Event("change")); };
+
+  it("is offered beside the grid, and shows the boxes under the roll", async () => {
     const { root } = await mount(drums);
-    const sel = root.querySelector(".vp-view-sel");
-    expect([...sel.options].map((o) => o.textContent)).toEqual(["Lanes", "Grid", "TUBS"]);
-    sel.value = "tubs"; sel.dispatchEvent(new Event("change"));
+    expect([...root.querySelector(".vp-add-view").options].map((o) => o.textContent)).toEqual(["Add a view\u2026", "Grid", "TUBS"]);
+    add(root, "tubs");
     const cv = root.querySelector("canvas.vp-tubs");
-    expect(cv.hidden).toBe(false);
-    expect(root.querySelector("canvas.vp-roll").hidden).toBe(true);
-    expect(root.querySelector("canvas.vp-span").hidden).toBe(true);
-    expect(root.querySelector("canvas.vp-grid").hidden).toBe(true);
-    expect(root.querySelector(".vp-tubs-opts").hidden).toBe(false);
-    expect(root.querySelector(".vp-grid-opts").hidden).toBe(true);
+    expect(root.querySelector(".vp-addon-tubs").hidden).toBe(false);
+    expect(root.querySelector("canvas.vp-roll").hidden).toBe(false);
+    expect(root.querySelector(".vp-addon-grid").hidden).toBe(true);
     expect(root.querySelector(".vp-tubs-about").textContent).toBe("4/4, 16 boxes a bar");
     expect(cv.getAttribute("aria-label")).toMatch(/^Boxes \(TUBS\), a row per voice or drum, a box per 1\/16 step, 16 to a bar in 4\/4: 2 rows \(Snare, Kick\); 4 filled over 1 bar\.$/);
     drawn.clear(); repaint(root);
@@ -365,24 +451,24 @@ describe("the player's TUBS view", () => {
 
   it("changes the box length, and remembers it with the view", async () => {
     const { root } = await mount(drums);
-    const sel = root.querySelector(".vp-view-sel"), box = root.querySelector(".vp-tubs-step");
-    sel.value = "tubs"; sel.dispatchEvent(new Event("change"));
+    add(root, "tubs");
+    const box = root.querySelector(".vp-tubs-step");
     box.value = "8"; box.dispatchEvent(new Event("change"));
     expect(root.querySelector(".vp-tubs-about").textContent).toBe("4/4, 8 boxes a bar");
     document.body.replaceChildren();
     const again = await mount(drums);
-    expect(again.root.querySelector(".vp-view-sel").value).toBe("tubs");
+    expect(again.root.querySelector(".vp-addon-tubs").hidden).toBe(false);
     expect(again.root.querySelector(".vp-tubs-step").value).toBe("8");
   });
 
-  it("is set from the page or the API, and goes back to the lanes", async () => {
+  it("is set from the page or the API, and taken away again", async () => {
     const { root, api } = await mount([[0, 1, 60], [0.1, 1, 64]], { view: "tubs", tubsStep: "32" });
-    expect(root.querySelector("canvas.vp-tubs").hidden).toBe(false);
+    expect(root.querySelector(".vp-addon-tubs").hidden).toBe(false);
     expect(root.querySelector(".vp-tubs-step").value).toBe("32");
-    api.setView("tubs", "16");
+    api.addView("tubs", "16");
     expect(root.querySelector(".vp-tubs-about").textContent).toBe("4/4, 16 boxes a bar; 1 note falls between boxes");
-    api.setView("lanes");
-    expect(root.querySelector("canvas.vp-tubs").hidden).toBe(true);
+    api.removeView("tubs");
+    expect(root.querySelector(".vp-addon-tubs").hidden).toBe(true);
     expect(root.querySelector("canvas.vp-roll").hidden).toBe(false);
   });
 });
@@ -449,18 +535,17 @@ describe("the player's spectrogram view", () => {
 
   it("isn't offered without recorded sound", async () => {
     const { root } = await mount();
-    expect([...root.querySelector(".vp-view-sel").options].map((o) => o.value)).toEqual(["lanes", "grid", "tubs"]);
+    expect([...root.querySelector(".vp-add-view").options].map((o) => o.value)).toEqual(["", "grid", "tubs"]);
   });
 
-  it("shows the sound's frequencies and its brightness line instead of the roll", async () => {
+  it("shows the sound's frequencies and its brightness line, with the lanes still there", async () => {
     const { root, api } = await mount({ audio: "take.wav" });
-    const sel = root.querySelector(".vp-view-sel");
-    expect([...sel.options].map((o) => o.textContent)).toEqual(["Lanes", "Grid", "TUBS", "Spectrogram"]);
+    const sel = root.querySelector(".vp-add-view");
+    expect([...sel.options].map((o) => o.textContent)).toEqual(["Add a view\u2026", "Grid", "TUBS", "Spectrogram"]);
     sel.value = "spectrogram"; sel.dispatchEvent(new Event("change"));
     const cv = root.querySelector("canvas.vp-spec");
-    expect(cv.hidden).toBe(false);
-    expect(root.querySelector("canvas.vp-roll").hidden).toBe(true);
-    expect(root.querySelector(".vp-spec-opts").hidden).toBe(false);
+    expect(root.querySelector(".vp-addon-spectrogram").hidden).toBe(false);
+    expect(root.querySelector("canvas.vp-roll").hidden).toBe(false);
     await vi.waitFor(() => { if (!api.spectrum()) throw Error("not worked out yet"); });
     expect(root.querySelector(".vp-spec-about").textContent).toBe("40 Hz to 16 kHz, log scale; brightness mostly near 1 kHz");
     expect(cv.getAttribute("aria-label")).toMatch(/^Spectrogram of Rendered sound: frequencies from 40 Hz to 16 kHz .* mostly near 1 kHz/);
@@ -479,7 +564,7 @@ describe("the player's spectrogram view", () => {
     expect(textOn(cv).some((t) => t.startsWith("Brightness"))).toBe(false);
     document.body.replaceChildren();
     const again = await mount({ audio: "take.wav" });
-    expect(again.root.querySelector(".vp-view-sel").value).toBe("lanes");   // the view came from the page, not remembered
+    expect(again.api.state.views).toEqual([]);   // the view came from the page, not remembered
     expect(again.root.querySelector(".vp-spec-bright").checked).toBe(false);
   });
 });
