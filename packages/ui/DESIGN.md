@@ -42,10 +42,9 @@ on their own; this package makes the convergence official.
   `prefers-reduced-motion` zeroes the motion tokens; no color-only
   encoding (the pitch-class palette and dimension colors are always
   paired with text/shape).
-- **Personas** (docs/personas.md): every screen names which of the seven
-  it serves; the stage-performer persona gets a density toggle, the
-  educator persona gets precise labels and screen-reader-meaningful
-  structure.
+- **Personas** (docs/personas.md): every screen names which of the six
+  it serves; the rig player gets a density toggle, the facilitator gets
+  precise labels and screen-reader-meaningful structure.
 - **Localization-readiness**: no user-facing strings concatenated from
   fragments; no text baked into canvas/SVG without an accessible
   equivalent; layouts tolerate +35% string growth; MIDIcurator's i18next

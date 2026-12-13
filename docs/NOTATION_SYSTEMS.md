@@ -107,8 +107,8 @@ Authority: `apps/exquisite-fingerings` (grid engine + tests); the shared
 - A fingering is a set of **grid positions** on an isomorphic layout
   (Exquis / Launchpad-style), each carrying a pitch.
 - **Label modes** are the notations a learner switches between over the same
-  positions: **note name** · **pitch class** · **MIDI number** (persona 2,
-  the grid-instrument learner). Left/right-hand parity is part of the model.
+  positions: **note name** · **pitch class** · **MIDI number** (the rig player
+  learning a grid layout). Left/right-hand parity is part of the model.
 - A saved fingering is content ([LIBRARY_SPEC.md](LIBRARY_SPEC.md)); its
   canonical form is the position set + layout identity, not a picture.
 
