@@ -47,6 +47,12 @@ int main(int argc, char** argv)
     lib::setSharedContainer(fs::path());
     unsetenv("ENKERLI_LIBRARY_DIR");
     CHECK(lib::libraryDir() == platform, "an empty container goes back to the default");
+    lib::setLibraryDir(tmp / "code");
+    setenv("ENKERLI_LIBRARY_DIR", (tmp / "over").string().c_str(), 1);
+    CHECK(lib::libraryDir() == tmp / "code" && lib::itemsDir() == tmp / "code" / "items", "a folder set in code wins over everything");
+    lib::setLibraryDir(fs::path());
+    unsetenv("ENKERLI_LIBRARY_DIR");
+    CHECK(lib::libraryDir() == platform, "an empty one goes back to the default");
 
     // Write, read, list: a new file each time, never over one.
     setenv("ENKERLI_LIBRARY_DIR", tmp.string().c_str(), 1);

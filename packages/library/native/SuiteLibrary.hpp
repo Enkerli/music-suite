@@ -10,13 +10,15 @@
  *            folder; until then, the app's own sandbox (the macOS path under
  *            its own HOME), so each app and its AUv3 keep separate folders.
  *
- * (ENKERLI_LIBRARY_DIR, when set, wins: the tests use it, and so can anyone
- * who keeps the library somewhere else.)
+ * (A folder set in code with setLibraryDir() wins; then ENKERLI_LIBRARY_DIR,
+ * when set: the tests use these, and so can anyone who keeps the library
+ * somewhere else.)
  *
- * This is the one copy for the whole suite: plain C++17 and std::filesystem,
- * no framework, so DPF and JUCE shells include the same file. The cases every
- * copy must agree on, with the page's TypeScript, are in vectors.json beside
- * it (checked by tests on both sides).
+ * This is the one source for the whole suite: plain C++17 and
+ * std::filesystem, no framework. The DPF shells include it from here; each
+ * JUCE plugin repo carries a byte-identical copy as Source/SuiteLibrary.hpp
+ * (tools/library-copies.test.mjs checks that). The cases every copy must
+ * agree on, with the pages' TypeScript, are in vectors.json beside it.
  *
  * Items live one per file in items/, each a library envelope with its payload
  * inline. One file per item means two plugins saving at the same moment can't
@@ -47,6 +49,20 @@ inline std::string env(const char* name)
     return v != nullptr ? std::string(v) : std::string();
 }
 
+/** A folder set in code (a test, or a shell that keeps the library elsewhere); empty when none. */
+inline fs::path& libraryDirSlot()
+{
+    static fs::path slot;
+    return slot;
+}
+
+/**
+ * Keeps the library in this folder instead, ahead of everything else
+ * (ENKERLI_LIBRARY_DIR included): for tests, and for a shell that lets the
+ * musicker choose. An empty path goes back to the usual rules.
+ */
+inline void setLibraryDir(const fs::path& dir) { libraryDirSlot() = dir; }
+
 /** The shared container set by the shell (an iPad App Group folder); empty when none. */
 inline fs::path& sharedContainerSlot()
 {
@@ -65,6 +81,8 @@ inline void setSharedContainer(const fs::path& container) { sharedContainerSlot(
 /** The library folder (it may not exist yet). Empty when no home can be found. */
 inline fs::path libraryDir()
 {
+    if (! libraryDirSlot().empty())
+        return libraryDirSlot();
     const std::string over = env("ENKERLI_LIBRARY_DIR");
     if (! over.empty())
         return fs::path(over);
