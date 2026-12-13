@@ -80,7 +80,7 @@ body {
 .ws-btn.ghost { background: transparent; color: var(--es-fg-muted, #6b6559); border-color: var(--es-border, #d8d2c6); }
 .ws-btn:hover { filter: brightness(1.05); }
 .ws-btn:focus-visible, .ws-slider:focus-visible, .ws-select:focus-visible, .ws-text:focus-visible {
-  outline: 2px solid var(--es-focus-ring, #3a6ea5); outline-offset: 2px;
+  outline: var(--es-focus-ring, 2px solid #3a6ea5); outline-offset: 2px;
 }
 
 .ws-controls { display: flex; flex-direction: column; gap: 7px; max-height: 300px; overflow-y: auto; }
@@ -148,7 +148,7 @@ body {
   border-color: var(--es-dim-slide, #a35bbf);
   color: var(--es-accent-fg, #fff);
 }
-.ws-hold-pad:focus-visible { outline: 2px solid var(--es-focus-ring, #3a6ea5); outline-offset: 2px; }
+.ws-hold-pad:focus-visible { outline: var(--es-focus-ring, 2px solid #3a6ea5); outline-offset: 2px; }
 .ws-hold-pad-ring { width: 22px; height: 22px; flex: 0 0 auto; }
 .ws-hold-pad-ring-stroke {
   fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round;

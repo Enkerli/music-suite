@@ -18,7 +18,7 @@ body { margin: 0; background: var(--es-bg); }
 .ar-check { display: inline-flex; gap: var(--es-space-1); align-items: center; color: var(--es-fg-2); min-height: var(--es-ctl-h); }
 .ar-file { position: relative; overflow: hidden; display: inline-flex; align-items: center; }
 .ar-file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
-.ar-file:focus-within { outline: 2px solid var(--es-focus-ring); outline-offset: var(--es-focus-offset); }
+.ar-file:focus-within { outline: var(--es-focus-ring); outline-offset: var(--es-focus-offset); }
 .ar-armed { border-color: var(--es-danger); color: var(--es-danger); }
 .ar-versions { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--es-space-3); }
 .ar-version { border: 1px solid var(--es-border); border-radius: var(--es-radius-md); padding: var(--es-space-2); background: var(--es-bg-raised); display: grid; gap: var(--es-space-2); }
@@ -108,7 +108,7 @@ details.ar-note ul { margin: var(--es-space-1) 0 0; padding-left: 1.2em; }
   color: inherit; font: inherit; cursor: pointer; }
 .ar-abc-tune:hover { background: var(--es-bg-raised); }
 .ar-abc-tune[aria-pressed="true"] { background: var(--es-bg-sunken); box-shadow: inset 3px 0 0 var(--es-accent); }
-.ar-abc-tune:focus-visible { outline: 2px solid var(--es-focus-ring); outline-offset: -2px; }
+.ar-abc-tune:focus-visible { outline: var(--es-focus-ring); outline-offset: -2px; }
 .ar-abc-title { font-weight: 600; }
 .ar-abc-line { color: var(--es-fg-muted); font-size: 0.9em; }
 
@@ -133,7 +133,7 @@ details.ar-note ul { margin: var(--es-space-1) 0 0; padding-left: 1.2em; }
 .ar-grid-chord-hit { fill: transparent; cursor: pointer; }
 .ar-grid-chord-hit:hover { fill: var(--es-accent); opacity: 0.2; }
 .ar-grid-sel { fill: var(--es-accent); fill-opacity: 0.08; stroke: var(--es-accent); stroke-width: 2; vector-effect: non-scaling-stroke; pointer-events: none; }
-.ar-grid-wrap:focus-visible { outline: 2px solid var(--es-focus-ring); outline-offset: 2px; }
+.ar-grid-wrap:focus-visible { outline: var(--es-focus-ring); outline-offset: 2px; }
 .ar-sel-hint { margin: var(--es-space-1) 0 0; }
 
 /* ── The workspace (docs/CONSORT_DESIGN_ANSWERS.md §5, §8) ──
@@ -176,11 +176,11 @@ details.ar-note ul { margin: var(--es-space-1) 0 0; padding-left: 1.2em; }
 .ar-lineage-step:hover:not(:disabled) { border-color: var(--es-border); color: var(--es-fg); }
 .ar-lineage-step[aria-current="step"] { border-color: var(--es-accent); color: var(--es-fg); }
 .ar-lineage-step:disabled { cursor: default; }
-.ar-lineage-step:focus-visible { outline: 2px solid var(--es-focus-ring); outline-offset: var(--es-focus-offset); }
+.ar-lineage-step:focus-visible { outline: var(--es-focus-ring); outline-offset: var(--es-focus-offset); }
 .ar-lineage-kind { color: var(--es-fg-muted); }
 .ar-lineage-arrow, .ar-stale-mark { color: var(--es-fg-muted); }
 .ar-headline { flex: 1 1 14rem; color: var(--es-fg); font-size: var(--es-text-sm); }
-.ar-version:focus-visible { outline: 2px solid var(--es-focus-ring); outline-offset: var(--es-focus-offset); }
+.ar-version:focus-visible { outline: var(--es-focus-ring); outline-offset: var(--es-focus-offset); }
 .ar-stale { border-style: dashed; }
 .ar-dim { opacity: 0.6; transition: opacity var(--es-motion-fast, 120ms); }
 .ar-teaches { color: var(--es-fg-muted); font-weight: normal; }
@@ -223,7 +223,7 @@ details.ar-note ul { margin: var(--es-space-1) 0 0; padding-left: 1.2em; }
 .ar-layer-head { display: flex; align-items: center; gap: var(--es-space-1); padding-right: var(--es-space-2); }
 .ar-layer-title { flex: 1; min-width: 0; display: grid; gap: 2px; text-align: start; font: inherit; color: inherit; background: transparent; border: 0;
   padding: var(--es-space-2) var(--es-space-3); min-height: var(--es-touch-target); cursor: pointer; border-radius: var(--es-radius-md); }
-.ar-layer-title:focus-visible { outline: 2px solid var(--es-focus-ring); outline-offset: -2px; }
+.ar-layer-title:focus-visible { outline: var(--es-focus-ring); outline-offset: -2px; }
 .ar-layer-title .es-eyebrow::before { content: "▸ "; }
 .ar-layer-open .ar-layer-title .es-eyebrow::before { content: "▾ "; }
 .ar-layer-summary { color: var(--es-fg-2); font-size: var(--es-text-sm); overflow: hidden; text-overflow: ellipsis; }
@@ -258,7 +258,7 @@ span.ar-part-role { grid-column: 3 / 5; text-align: end; }
 .ar-tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 31; display: grid; grid-template-columns: repeat(4, 1fr); background: var(--es-bg-raised); border-top: 1px solid var(--es-border); }
 .ar-tab { min-height: var(--es-touch-target); font: inherit; font-size: var(--es-text-sm); color: var(--es-fg-2); background: transparent; border: 0; cursor: pointer; }
 .ar-tab[aria-pressed="true"] { color: var(--es-fg); box-shadow: inset 0 2px 0 var(--es-accent); }
-.ar-tab:focus-visible { outline: 2px solid var(--es-focus-ring); outline-offset: -2px; }
+.ar-tab:focus-visible { outline: var(--es-focus-ring); outline-offset: -2px; }
 .ar-tab-dot { color: var(--es-accent); font-size: 0.7em; margin-left: 2px; vertical-align: super; }
 .ar-w-narrow .ar-status { bottom: var(--es-touch-target); }
 .ar-w-narrow .ar-grid { min-width: 520px; }
@@ -276,6 +276,10 @@ span.ar-part-role { grid-column: 3 / 5; text-align: end; }
 .ar-layer .ar-field > select.es-control { width: 100%; text-overflow: ellipsis; }
 /* Narrow: a menu opens as a panel across the window, whatever button opened it. */
 .ar-w-narrow .ar-menu-panel { position: fixed; left: 12px; right: 12px; top: var(--es-space-6); width: auto; max-height: calc(100vh - 2 * var(--es-space-6) - var(--es-touch-target)); }
+/* Medium (the plugin's default 980 x 760 window, iPad): the header wraps, so Keep or Preferences can land at the
+   left of its second row, where a panel anchored to the button's right edge opens off the window. Open it centred
+   near the top instead, whichever button opened it. */
+.ar-w-medium .ar-menu-panel { position: fixed; left: 0; right: 0; top: var(--es-space-6); margin: 0 auto; max-height: calc(100vh - 2 * var(--es-space-6)); }
 
 /* A pressed view toggle says so in more than colour (DESIGN.md: no colour-only encoding). */
 .ar-stage-tools .es-btn[aria-pressed="true"]::before { content: "✓ "; }
@@ -349,7 +353,7 @@ summary.es-btn::-webkit-details-marker { display: none; }
 .ar-pick-row { display: grid; gap: 2px; width: 100%; text-align: left; font: inherit; color: var(--es-fg-2); cursor: pointer;
   padding: var(--es-space-2); border: 1px solid transparent; border-radius: var(--es-radius-md); background: transparent; }
 .ar-pick-row:hover { border-color: var(--es-border); background: var(--es-bg); }
-.ar-pick-row:focus-visible { outline: 2px solid var(--es-focus-ring); outline-offset: 0; }
+.ar-pick-row:focus-visible { outline: var(--es-focus-ring); outline-offset: 0; }
 .ar-pick-row[aria-pressed="true"] { border-color: var(--es-accent); }
 .ar-pick-row[aria-pressed="true"] .ar-pick-name::before { content: "✓ "; }
 .ar-pick-name { color: var(--es-fg); font-weight: 600; }
