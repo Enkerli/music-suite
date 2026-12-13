@@ -81,7 +81,7 @@ pull request or commit, when it lands.
 | Choice records from ProgGenie's likes and cuts, Consort's version picks and harmonize's taste updates | In progress (only tap to play writes them today) | code: `apps/progression-studio/src/tapChords.js`, GloriArp's page |
 | MIDIcurator writes the shared folder, then ProgGenie saves progressions there | In progress | coordinator, 12-13 |
 | README pointers in MIDIcurator, PickPCS and Exquisite fingerings | In progress; MIDIcurator's is on its main, and that repository is archived (12-13) | MIDIcurator commits 2520927, cb14713 |
-| Pruning merged branches in music-suite, Vane, Serpe and twirl-dpf | In progress; Alex sees the list before anything is deleted | coordinator, 12-13 |
+| Pruning merged branches in mtilt-suite, Vane, Serpe and twirl-dpf | In progress; Alex sees the list before anything is deleted | coordinator, 12-13 |
 | This ledger, SUITE_MAP's codes, MIDIcurator's roadmap | In progress (branch `docs/status-ledger`) | this file |
 
 ## 4. Ideas from the suite's plans

@@ -1,5 +1,5 @@
 /*
- * Consort (music-suite's arranger) on DPF. The page (apps/arranger, built into
+ * Consort (the MTILT Suite's arranger) on DPF. The page (apps/arranger, built into
  * WebUI/index.html) in a web view, and a pure MIDI effect
  * that plays the chosen version with the host (core/ConsortCore.hpp).
  *

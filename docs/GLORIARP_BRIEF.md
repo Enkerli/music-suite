@@ -2,7 +2,7 @@
 ## Coding-agent and designer-agent brief
 
 **Status:** exploratory architecture brief  
-**Target repository:** `Enkerli/music-suite`  
+**Target repository:** `Enkerli/mtilt-suite`  
 **Working name:** **GloriArp**  
 **Product framing:** a chord-aware, corpus-informed accompaniment capability within the MTILT Suite—not necessarily a separate application.
 
@@ -1173,7 +1173,7 @@ The first series is complete when:
 
 ## 24. Suggested coding-agent prompt
 
-You are working in `Enkerli/music-suite`.
+You are working in `Enkerli/mtilt-suite`.
 
 Read, in order:
 

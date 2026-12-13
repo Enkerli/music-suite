@@ -175,7 +175,7 @@ Stated plainly so effort goes where the risk is:
 
 ## 8. Reporting findings
 
-File as GitHub issues on `Enkerli/music-suite` (or, if issues are
+File as GitHub issues on `Enkerli/mtilt-suite` (or, if issues are
 impractical, a single Markdown report following the same fields), one
 finding per issue:
 

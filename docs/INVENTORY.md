@@ -25,7 +25,7 @@ that adds or removes a deliverable. Vocabulary lives in
 Twirl is a plugin too, in its own repo on DPF (`twirl-dpf`: LV2, CLAP, VST3,
 AUv2 and an iPad AUv3 since 2026-12-05; [apps/twirl/ROADMAP.md](../apps/twirl/ROADMAP.md)).
 
-## Webapps (14, on Pages: `…/music-suite/apps/<slug>/`)
+## Webapps (14, on Pages: `…/mtilt-suite/apps/<slug>/`)
 
 workspace · proggenie · midicurator · serpe · pitchfold · vane ·
 drawnqurve · pickpcs · chord-dictionary · exquisite · style-gallery ·
