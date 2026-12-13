@@ -227,7 +227,9 @@ describe.skipIf(!browser)("Twirl · Keep: takes that reach back, without ● Rec
   it("keeps what just played as an mtilt-take: a track per voice, what you did, the sound, its library item", async () => {
     const { page, context, errors } = await openTwirl(browser);
     await page.evaluate(() => { store.set("twirl:keepReach", "everything"); ensureAudio(); });
-    await page.waitForFunction(() => nowBeat() > 5.5, null, { timeout: 15_000 });     // past the first bar line
+    // Past the second bar line: memory can start a little after the first one on a slow machine, and a take
+    // from loops is whole bars once there's a whole bar to keep.
+    await page.waitForFunction(() => nowBeat() > 9.5, null, { timeout: 20_000 });
     const m = await memo(page), r = await keep(page);
     expect(r, m).not.toBeNull();
     expect(r.reach).toBe("everything");
