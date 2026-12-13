@@ -31,7 +31,8 @@ import {
 const SVG = "http://www.w3.org/2000/svg";
 const ICONS = {
   reverse: { w: 16, d: "M10 3L4 8l6 5V3z" },
-  pingpong: { w: 20, d: "M6 3L2 8l4 5V3zm8 0v10l4-5-4-5z" },
+  // Ping-pong: forward then reverse, meeting in the middle (a bow tie), narrower than the arrows beside it.
+  pingpong: { w: 20, d: "M3 4l7 4-7 4V4zm14 0v8l-7-4 7-4z" },
   forward: { w: 16, d: "M6 3l6 5-6 5V3z" },
   pause: { w: 16, d: "M4 3h3v10H4zM9 3h3v10H9z" },
 };
