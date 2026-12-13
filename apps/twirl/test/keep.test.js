@@ -170,3 +170,58 @@ describe("Keep · the files", () => {
       .toEqual({ midi: "take.mid", audio: "out.wav", screen: null });
   });
 });
+
+describe("the sound ring (TwirlKeep, the audio worklet)", () => {
+  // The worklet's class, run in Node with just enough of an AudioWorkletGlobalScope around it.
+  const code = /const KEEP_WORKLET = `([\s\S]*?)`;/.exec(src)[1];
+  function ring({ frames, chunk, rate = 1000 }) {
+    const scope = { currentTime: 0, sampleRate: rate, sent: [] };
+    const Base = class { constructor() { this.port = { postMessage: (m) => scope.sent.push(m), onmessage: null }; } };
+    let Cls = null;
+    new Function("AudioWorkletProcessor", "registerProcessor", "scope", `with (scope) { ${code} }`)(Base, (_, c) => { Cls = c; }, scope);
+    const node = new Cls({ processorOptions: { frames, chunk } });
+    let next = 0;   // the value of the next sample written: 1, 2, 3…
+    const block = () => {
+      const L = Float32Array.from({ length: 128 }, () => ((++next % 30000) + 0.5) / 32767);   // (the ring truncates)
+      node.process([[L, L]], [[new Float32Array(128)]]);
+      scope.currentTime += 128 / rate;
+    };
+    const ask = (from, to) => node.port.onmessage({ data: { id: 1, from, to } });
+    return { node, scope, block, ask, written: () => next };
+  }
+  const assemble = (sent) => {
+    const start = sent.find((m) => m.start), out = new Int16Array(start.total * 2);
+    for (const m of sent) if (m.data) out.set(m.data, m.at * 2);
+    return { out, done: sent.some((m) => m.done), start };
+  };
+
+  it("hands a full ring over a slice per block, oldest first, without losing what the next blocks write over", () => {
+    const r = ring({ frames: 1024, chunk: 100 });
+    for (let b = 0; b < 12; b++) r.block();            // 1536 samples: the ring has wrapped
+    const upto = r.written();
+    r.ask(r.scope.currentTime - 1.024, Infinity);      // everything it holds
+    let blocks = 0;
+    while (!r.scope.sent.some((m) => m.done)) { r.block(); blocks++; }
+    // a slice per block, never the whole take at once; the slice is at least two blocks' worth, so the
+    // copying stays ahead of the writing (here the slice asked for, 100, is less than a block, 128)
+    expect(blocks).toBe(Math.ceil(1024 / 256));
+    for (const m of r.scope.sent) if (m.data) expect(m.data.length).toBeLessThanOrEqual(512);
+    const { out } = assemble(r.scope.sent);
+    const want = Array.from({ length: 1024 }, (_, i) => (upto - 1023 + i) % 30000);
+    expect(Array.from({ length: 1024 }, (_, i) => out[2 * i])).toEqual(want);
+    expect(out[1]).toBe(out[0]);                       // left and right
+  });
+
+  it("cuts out the span asked for, and leaves silence for what was never heard", () => {
+    const r = ring({ frames: 4096, chunk: 64 });
+    for (let b = 0; b < 4; b++) r.block();             // 512 samples heard, 0.512 s at 1000 Hz
+    r.ask(0.512 - 0.6, 0.512 - 0.1);                   // from before the start to 0.1 s ago
+    while (!r.scope.sent.some((m) => m.done)) r.block();
+    const { out, start } = assemble(r.scope.sent);
+    expect(start.total).toBe(500);
+    expect(start.rate).toBe(1000);
+    const left = Array.from({ length: 500 }, (_, i) => out[2 * i]);
+    expect(left.slice(0, 88).every((v) => v === 0)).toBe(true);   // 88 samples before anything was heard
+    expect(left.slice(88)).toEqual(Array.from({ length: 412 }, (_, i) => i + 1));
+  });
+});

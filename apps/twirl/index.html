@@ -7603,10 +7603,14 @@ const KEEP_WORKLET = `class TwirlKeep extends AudioWorkletProcessor {
   constructor(o) {
     super(); const n = o.processorOptions.frames;
     this.n = n; this.l = new Int16Array(n); this.r = new Int16Array(n); this.w = 0; this.have = 0; this.end = 0;
-    this.port.onmessage = (e) => this.give(e.data);
+    this.chunk = o.processorOptions.chunk || 8192; this.jobs = [];
+    this.port.onmessage = (e) => this.ask(e.data);
   }
   process(inputs, outputs) {
+    // A take is handed over a slice per block (oldest first, before this block's sound is written over
+    // it), never all at once: a two-minute copy in one block would take far longer than the block.
     const inp = inputs[0] || [], len = outputs[0] && outputs[0][0] ? outputs[0][0].length : 128, L = inp[0], R = inp[1] || inp[0];
+    if (this.jobs.length) this.give(this.jobs[0], Math.max(this.chunk, 2 * len));   // always well ahead of the writing
     for (let i = 0; i < len; i++) {
       this.l[this.w] = L ? Math.max(-1, Math.min(1, L[i])) * 32767 : 0;
       this.r[this.w] = R ? Math.max(-1, Math.min(1, R[i])) * 32767 : 0;
@@ -7615,11 +7619,18 @@ const KEEP_WORKLET = `class TwirlKeep extends AudioWorkletProcessor {
     this.have = Math.min(this.n, this.have + len); this.end = currentTime + len / sampleRate;
     return true;
   }
-  give({ id, from, to }) {
+  ask({ id, from, to }) {
     const back = Math.max(0, Math.round((this.end - from) * sampleRate)), upto = Math.max(0, Math.round((this.end - Math.min(to, this.end)) * sampleRate));
-    const total = Math.max(0, back - upto), lost = Math.max(0, back - this.have), data = new Int16Array(total * 2);
-    for (let i = lost, k = (this.w - (back - lost) + 2 * this.n) % this.n; i < total; i++, k = (k + 1) % this.n) { data[2 * i] = this.l[k]; data[2 * i + 1] = this.r[k]; }
-    this.port.postMessage({ id, data, rate: sampleRate }, [data.buffer]);
+    const total = Math.max(0, back - upto), lost = Math.min(total, Math.max(0, back - this.have));
+    this.port.postMessage({ id, start: true, total, rate: sampleRate });
+    this.jobs.push({ id, total, i: lost, k: (this.w - (back - lost) + 2 * this.n) % this.n });
+  }
+  give(job, most) {
+    const m = Math.min(most, job.total - job.i), data = new Int16Array(m * 2);
+    for (let j = 0, k = job.k; j < m; j++, k = (k + 1) % this.n) { data[2 * j] = this.l[k]; data[2 * j + 1] = this.r[k]; }
+    this.port.postMessage({ id: job.id, at: job.i, data }, [data.buffer]);
+    job.i += m; job.k = (job.k + m) % this.n;
+    if (job.i >= job.total) { this.jobs.shift(); this.port.postMessage({ id: job.id, done: true }); }
   }
 }
 registerProcessor("twirl-keep", TwirlKeep);`;
@@ -7640,10 +7651,20 @@ async function startKeepRing() {
     const hush = ctx.createGain(); hush.gain.value = 0;          // pulled by the output, heard by no one
     compressor.connect(node); node.connect(hush).connect(ctx.destination);
     const asks = new Map(); let id = 0;
-    node.port.onmessage = (e) => { const f = asks.get(e.data.id); if (f) { asks.delete(e.data.id); f(e.data); } };
+    // The ring answers in slices (see TwirlKeep): put them together here, off the audio thread.
+    node.port.onmessage = (e) => {
+      const m = e.data, a = asks.get(m.id);
+      if (!a) return;
+      a.last = Date.now();
+      if (m.start) { a.data = new Int16Array(m.total * 2); a.rate = m.rate; }
+      else if (m.data && a.data) a.data.set(m.data, m.at * 2);
+      if (m.done) { asks.delete(m.id); clearInterval(a.watch); a.ok({ id: m.id, data: a.data, rate: a.rate }); }
+    };
     keepRing = { ask: (from, to) => new Promise((ok) => {
-      const i = ++id; asks.set(i, ok); node.port.postMessage({ id: i, from, to });
-      setTimeout(() => { if (asks.delete(i)) ok(null); }, 3000);
+      const i = ++id, a = { ok, last: Date.now() };
+      asks.set(i, a); node.port.postMessage({ id: i, from, to });
+      // Given up only when the slices stop coming (two minutes of sound take about two seconds to hand over).
+      a.watch = setInterval(() => { if (Date.now() - a.last > 3000 && asks.delete(i)) { clearInterval(a.watch); ok(null); } }, 500);
     }) };
   } catch (e) { keepRing = false; keepRingWhy = String(e && e.message || e); }
 }
