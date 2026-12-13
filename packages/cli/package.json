@@ -20,6 +20,8 @@
     "@enkerli/control": "*",
     "@enkerli/drumsynth": "*",
     "@enkerli/harmonize": "*",
+    "@enkerli/learner": "*",
+    "@enkerli/library": "*",
     "@enkerli/melody": "*",
     "@enkerli/midi": "*",
     "@enkerli/musicxml": "*",

@@ -34,6 +34,12 @@
     },
     {
       "path": "../harmonize"
+    },
+    {
+      "path": "../library"
+    },
+    {
+      "path": "../learner"
     }
   ],
   "include": [

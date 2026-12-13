@@ -201,6 +201,19 @@ export function fromVersionPick(
 }
 
 /**
+ * A version from an engine that offers several (harmonize's chords, Consort's
+ * melodies, voicings and counterpoint) as an option: its id names it, and its
+ * feature totals, the numbers the engine's own taste learns from, become its
+ * traits, so a learner can generalize past this one batch. Only finite numbers
+ * are kept.
+ */
+export function versionOption(id: string, features?: Record<string, number>): ChoiceOption {
+  const traits: Record<string, number> = {};
+  for (const [k, v] of Object.entries(features ?? {})) if (typeof v === "number" && Number.isFinite(v)) traits[k] = v;
+  return Object.keys(traits).length ? { id, traits } : { id };
+}
+
+/**
  * Tap-to-play: what happened to one chord from the memory. `heldBeats` is how
  * long it sounded before the next tap. A chord that came back after being
  * left reads as a return; one that lasted under `skipBeats` reads as a skip.

@@ -44,6 +44,20 @@ describe("msuite chords", () => {
     expect(pick.status).toBe(0);
     const model = JSON.parse(readFileSync(taste, "utf8")) as { kind: string; choices: number };
     expect(model).toMatchObject({ kind: "harmonize", choices: 1 });
+    // the pick also goes into the choice record beside the taste, one choice per pick
+    run("--choose", String(saved.versions[0]!.index), "--versions-file", join(dir, "c.versions.json"), "--model", taste);
+    const record = JSON.parse(readFileSync(join(dir, "taste.choices.json"), "utf8")) as {
+      kind: string; facets: { localOnly: boolean };
+      payload: { choices: { app: string; dimension: string; signal: string; offered: { id: string; traits?: object }[]; kept: string; context: { tags: string[]; key?: { tonic: number } } }[] };
+    };
+    expect(record).toMatchObject({ kind: "choice-log", facets: { localOnly: true } });
+    expect(record.payload.choices).toHaveLength(2);
+    const [first] = record.payload.choices;
+    expect(first).toMatchObject({ app: "consort", dimension: "progression", signal: "pick" });
+    expect(first!.offered.map((o) => o.id)).toContain(first!.kept);
+    expect(first!.offered[0]!.traits).toBeDefined();
+    expect(first!.context.tags).toContain("harmonize");
+    expect(first!.context.key?.tonic).toBe(0);
     // the taste is then used
     expect(run("--line", LINE, "--key", "C", "--model", taste).status).toBe(0);
   });

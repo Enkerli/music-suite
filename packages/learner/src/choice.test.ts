@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { validateEnvelope } from "@enkerli/library";
 import {
-  checkChoice, emptyLog, fromLibraryItem, fromProgGenieRating, fromSlider, fromTap, fromVersionPick,
+  checkChoice, emptyLog, fromLibraryItem, fromProgGenieRating, fromSlider, fromTap, fromVersionPick, versionOption,
   contextSimilarity, profile, stability, unwrapChoiceLog, wrapChoiceLog, type Choice,
 } from "./choice.js";
 
@@ -99,5 +99,13 @@ describe("choice record", () => {
     expect(validateEnvelope(item).ok).toBe(true);
     expect(item.facets?.localOnly).toBe(true);
     expect(unwrapChoiceLog(item)?.choices).toHaveLength(1);
+  });
+
+  it("a version keeps its features as traits, and only finite numbers", () => {
+    const o = versionOption("C | Am7 | Dm7 G7 | C", { planing: 2, bits: 3.5, bad: Number.NaN });
+    expect(o).toEqual({ id: "C | Am7 | Dm7 G7 | C", traits: { planing: 2, bits: 3.5 } });
+    expect(versionOption("version 1")).toEqual({ id: "version 1" });
+    const c = fromVersionPick("consort", "line", [o, versionOption("other", { planing: 0 })], o.id);
+    expect(checkChoice(c)).toEqual([]);
   });
 });
