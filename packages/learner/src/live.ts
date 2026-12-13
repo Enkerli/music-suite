@@ -44,8 +44,16 @@ export interface CapturedBar {
 }
 
 /** A take as the host schedules it: quarter notes, channels 1–16, looping. */
+/**
+ * A note of a loop the host plays. `glide`, on a take through GloriArp's
+ * engine with slides on (shaping.ts): the portamento time in ms the note
+ * slides in with, 0 for none; the plugin sends it as CC65 (and CC5) before
+ * the note. Absent: the plugin sends no portamento.
+ */
+export type LoopNote = CapturedNote & { glide?: number };
+
 export interface LoopClip {
-  notes: CapturedNote[];
+  notes: LoopNote[];
   lengthQ: number;
 }
 

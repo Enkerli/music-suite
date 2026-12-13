@@ -104,6 +104,24 @@ msuite accompany --source funkastic.style-model.json --progression "Dm7 | G7 | C
 
 Drum models stay models: GloriArp styles are for pitched parts.
 
+## Shaping a replay or a style take
+
+The two sources that play through GloriArp's engine, the bars just heard
+(`replay.ts`) and a style (`style.ts`), also take GloriArp's shaping
+controls (`shaping.ts`). Each is off unless given, so a take without them is
+the same as before.
+
+| option | does |
+|--------|------|
+| `rhythm` | a UPI rhythm (`E(3,8)`, `10010010`) to play the notes on, in place of the rhythm heard. The pattern spans the phrase once (over two bars, `E(3,8)` steps in quarters). `rhythmProblem` says why one can't be read |
+| `pocket` | 0–1, push and pull in time, with dynamics, apart from the variety (a style's default stays half its variety; a replay's, none) |
+| `gate` | `staccato`, `tenuto`, `legato` or `mixed` (each note its own); `as-played` keeps the lengths heard |
+| `slide` | 0–1, how many joined steps of a line glide into the next note; each note then carries `glide` (ms, 0 for none), which the plugin sends as MIDI portamento (CC65, CC5) before the note |
+
+A slide needs a slur: two notes in one line, connected and a few semitones
+apart, so a bass or melody line slides and a struck chord never does. Drum
+replays take none of these.
+
 ## In the suite library
 
 `library.ts` turns what Learner keeps into suite library items

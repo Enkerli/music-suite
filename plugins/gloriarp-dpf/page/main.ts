@@ -53,6 +53,10 @@ const bars = $<HTMLSelectElement>("bars");
 const variation = $<HTMLInputElement>("variation");
 const wander = $<HTMLInputElement>("wander");
 const rounds = $<HTMLSelectElement>("rounds");
+const pocket = $<HTMLInputElement>("pocket");
+const gate = $<HTMLSelectElement>("gate");
+const slide = $<HTMLInputElement>("slide");
+const rhythm = $<HTMLInputElement>("rhythm");
 const patternCh = $<HTMLSelectElement>("patternCh");
 const chordCh = $<HTMLSelectElement>("chordCh");
 const outCh = $<HTMLSelectElement>("outCh");
@@ -114,6 +118,10 @@ bars.onchange = () => c.setUi({ bars: Number(bars.value) });
 variation.onchange = () => c.setSlider("variation", Number(variation.value));
 wander.onchange = () => c.setSlider("wander", Number(wander.value));
 rounds.onchange = () => c.setUi({ rounds: Number(rounds.value) });
+pocket.onchange = () => c.setUi({ pocket: Number(pocket.value) });
+gate.onchange = () => c.setUi({ gate: gate.value as typeof c.ui.gate });
+slide.onchange = () => c.setUi({ slide: Number(slide.value) });
+rhythm.onchange = () => c.setUi({ rhythm: rhythm.value.trim() });
 outCh.onchange = () => c.setUi({ outChannel: Number(outCh.value) });
 const sources = [...document.querySelectorAll<HTMLInputElement>('input[name="source"]')];
 for (const r of sources) r.onchange = () => { if (r.checked) c.setUi({ source: r.value as Source }); };
@@ -174,11 +182,11 @@ const SLIDERS: Record<Source, { variation: string; wander: string }> = {
     wander: "How far it leaves the order the bars were learned in, and how much each time round changes",
   },
   replay: {
-    variation: "How loosely it plays the bars heard: GloriArp's variety and pocket",
+    variation: "How loosely it plays the bars heard: GloriArp's variety (octaves, other chord tones, passing tones)",
     wander: "How often it plays the heard bars in another order, and how much each time round changes",
   },
   style: {
-    variation: "How loosely it plays the style: GloriArp's variety and pocket",
+    variation: "How loosely it plays the style: GloriArp's variety (octaves, other chord tones, passing tones)",
     wander: "How much each time round changes what it takes from the style",
   },
 };
@@ -208,12 +216,20 @@ function draw() {
   set(variation, String(c.ui.variation));
   set(wander, String(c.ui.wander));
   set(rounds, String(c.ui.rounds));
+  set(pocket, String(c.ui.pocket));
+  set(gate, c.ui.gate);
+  set(slide, String(c.ui.slide));
+  set(rhythm, c.ui.rhythm);
   set(outCh, String(c.ui.outChannel));
 
   const drums = mode === "drums";
   const source = c.ui.source;
   ($("sourceStyle") as HTMLInputElement).disabled = drums;
   $("styleRow").hidden = source !== "style";
+  // GloriArp's shaping: only where its engine plays (the bars heard, a style), and not for drums.
+  const shaping = source !== "learned" && !drums;
+  $("shaping").hidden = $("rhythmRow").hidden = !shaping;
+  rhythm.placeholder = source === "style" ? "blank: the style's own; or UPI, like E(3,8) or 10010010" : "blank: the rhythm heard; or UPI, like E(3,8) or 10010010";
   $("variationLabel").title = SLIDERS[source].variation;
   $("wanderLabel").title = SLIDERS[source].wander;
   $("harmony").hidden = drums;

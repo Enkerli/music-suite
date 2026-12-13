@@ -23,6 +23,13 @@
  * sounds at once instead of waiting for its next hit. By default every group
  * plays (kAllGroups), so a clip without groups (Consort's) is unaffected.
  *
+ * Slides (GloriArp's): a note may carry a portamento time (glideMs). A note
+ * with one sends standard MIDI portamento just before its note-on, as the
+ * suite's .mid writer and `msuite play` do: CC65 on and CC5 for the time
+ * when it slides in, CC65 off when it doesn't. A note without one (the
+ * default, and every note of Consort's) sends nothing, so a synth's own
+ * portamento setting is left alone.
+ *
  * Channels are 0-15 here. The page speaks 1-16 for notes; convert at the
  * boundary (ClipNote::fromPage), nowhere else.
  *
@@ -50,6 +57,13 @@ struct ClipNote
     uint8_t velocity = 96;
     uint8_t channel = 0; // 0-15
     uint8_t group = 0;   // which loop it belongs to, when the clip holds several (see Groups above)
+    int16_t glideMs = -1; // portamento sent before the note (see Slides above): -1 none, 0 off, >0 on for this long
+
+    /** CC5's value for a portamento time: 0-127 over 0-2000 ms, as the suite's .mid writer scales it. */
+    static uint8_t portamentoTime(int ms) noexcept
+    {
+        return (uint8_t) std::clamp((int) std::lround(ms / 2000.0 * 127.0), 0, 127);
+    }
 
     /** From the page's convention (channel 1-16), clamped as the JUCE build clamps. */
     static ClipNote fromPage(double start, double length, int pitch, int velocity, int channel1to16)
@@ -336,6 +350,13 @@ private:
 
             const uint32_t at = toFrame(start);
             retriggerIfSounding(note.pitch, note.channel, start, toFrame, out);
+            if (note.glideMs >= 0)
+            {
+                // Expression order: after this frame's offs, before its ons.
+                out.add(at, (uint8_t) (0xB0 | note.channel), 65, note.glideMs > 0 ? 127 : 0, 3, 1);
+                if (note.glideMs > 0)
+                    out.add(at, (uint8_t) (0xB0 | note.channel), 5, ClipNote::portamentoTime(note.glideMs), 3, 1);
+            }
             out.add(at, (uint8_t) (0x90 | note.channel), note.pitch, note.velocity, 3, 2);
             if (fActiveCount < kMaxActive)
                 fActive[fActiveCount++] = { note.pitch, note.channel, start + note.lengthBeats };
@@ -398,6 +419,8 @@ private:
                 continue; // begins in this window (emitWindow strikes it), or nearly over
             if (fActiveCount >= kMaxActive)
                 return;
+            if (note.glideMs >= 0) // a note struck mid-way jumps there: no slide into it
+                out.add(0, (uint8_t) (0xB0 | note.channel), 65, 0, 3, 1);
             out.add(0, (uint8_t) (0x90 | note.channel), note.pitch, note.velocity, 3, 2);
             fActive[fActiveCount++] = { note.pitch, note.channel, end };
         }

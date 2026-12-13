@@ -310,6 +310,58 @@ static void testGroups()
     }
 }
 
+static bool isCC(const Out& e, int cc) { return (e.s & 0xF0) == 0xB0 && e.d1 == cc; }
+
+static void testSlides()
+{
+    std::puts("slides: portamento before a note that carries one, nothing for the rest");
+    {
+        // Consort's notes (no glide) send no controller at all.
+        ClipScheduler s; s.setClip(fourNotes());
+        Host h(s); h.run(h.beatToFrame(4.0));
+        int ccs = 0;
+        for (const Out& e : h.events) if ((e.s & 0xF0) == 0xB0) ++ccs;
+        CHECK(ccs == 0, "no glide, no controllers (%d)", ccs);
+    }
+    {
+        // A line on page channel 3: the second note slides in (120 ms), the others don't.
+        Clip c = fourNotes(1.0, 3);
+        for (ClipNote& n : c.notes) n.glideMs = 0;
+        c.notes[1].glideMs = 120;
+        ClipScheduler s; s.setClip(c);
+        Host h(s); h.run(h.beatToFrame(4.0) - 1);
+        int ons = 0, slidesOn = 0, slidesOff = 0;
+        for (size_t i = 0; i < h.events.size(); ++i)
+        {
+            const Out& e = h.events[i];
+            if (isCC(e, 65))
+            {
+                CHECK(e.s == 0xB2, "portamento on the note's channel (status %02x)", e.s);
+                // The note it belongs to follows at the same frame, after any time.
+                size_t j = i + 1;
+                if (j < h.events.size() && isCC(h.events[j], 5))
+                {
+                    CHECK(e.d2 == 127, "CC5 only after portamento on");
+                    CHECK(h.events[j].d2 == ClipNote::portamentoTime(120), "time 120 ms as CC5 %d", h.events[j].d2);
+                    ++j;
+                }
+                CHECK(j < h.events.size() && isOn(h.events[j]) && h.events[j].frame == e.frame, "the note follows its portamento");
+                if (j < h.events.size() && isOn(h.events[j]))
+                {
+                    const bool second = h.events[j].d1 == 64;
+                    CHECK((e.d2 == 127) == second, "only the second note slides (note %d, CC65 %d)", h.events[j].d1, e.d2);
+                }
+                (e.d2 ? slidesOn : slidesOff)++;
+            }
+            if (isOn(e)) ++ons;
+        }
+        CHECK(ons == 4 && slidesOn == 1 && slidesOff == 3, "4 notes, 1 slide, 3 not (%d, %d, %d)", ons, slidesOn, slidesOff);
+        CHECK(ClipNote::portamentoTime(0) == 0 && ClipNote::portamentoTime(2000) == 127 && ClipNote::portamentoTime(9000) == 127, "CC5 scale");
+        h.run(2048, false);
+        CHECK(checkBalance(h.events, "slides") == 0, "left sounding after slides");
+    }
+}
+
 int main()
 {
     testTiming();
@@ -321,6 +373,7 @@ int main()
     testPageChannels();
     testSwapStress();
     testGroups();
+    testSlides();
     CHECK(gAllocsWhileCounting.load() == 0, "process() allocated or freed %ld times", gAllocsWhileCounting.load());
     std::printf("%d checks, %d failures\n", gChecks, gFailures);
     return gFailures ? 1 : 0;

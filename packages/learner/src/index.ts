@@ -16,8 +16,9 @@ export { generate, spell, type GenerateOptions, type GenerateResult } from "./ge
 export { voiceCompHit, voiceLineNote, nearestWithPc } from "./realize.js";
 export { takeToSmf } from "./smf.js";
 export { describeModel } from "./describe.js";
-export { LiveSession, barToClip, chordSpansFromNotes, followedProgression, takeToLoop, tryChord, type CapturedBar, type CapturedNote, type LoopClip, type LiveOptions, type LiveState, type TakeOptions } from "./live.js";
-export { heardPhrase, replay, type HeardPhrase, type ReplayOptions, type ReplayResult } from "./replay.js";
+export { LiveSession, barToClip, chordSpansFromNotes, followedProgression, takeToLoop, tryChord, type CapturedBar, type CapturedNote, type LoopClip, type LoopNote, type LiveOptions, type LiveState, type TakeOptions } from "./live.js";
+export { heardPhrase, replay, type HeardPhrase, type ReplayOptions, type ReplayResult, type ShapedNote } from "./replay.js";
+export { GATES, GLIDE_MS, isGate, rhythmProblem, shapingOptions, type Gate, type Shaping } from "./shaping.js";
 export {
   defaultModelName, slugify, uniqueName, wrapLearnerModel, unwrapLearnerModel, readModelText, itemFileName, isLearnerItem, serializeItem,
   wrapGloriArpStyle, wrapLearnerTake, nextTakeName, learnerSaveKind, MODEL_FORMAT, STYLE_FORMAT, TAKE_FORMAT, TAKE_V,

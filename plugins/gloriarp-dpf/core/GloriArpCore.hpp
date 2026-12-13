@@ -1033,6 +1033,10 @@ private:
                                                                (int) n.number("pitch", 60), (int) n.number("vel", 96),
                                                                (int) n.number("ch", 1));
             cn.group = (uint8_t) std::clamp((int) n.number("group", 0.0), 0, kSlots - 1);
+            // A slide (GloriArp's shaping): the page sends glide on every note when slides are on.
+            const Json& glide = n.get("glide");
+            if (glide.isNumber())
+                cn.glideMs = (int16_t) std::clamp((int) std::lround(glide.asNumber()), 0, 2000);
             clip.notes.push_back(cn);
         }
         fScheduler.setClip(std::move(clip));

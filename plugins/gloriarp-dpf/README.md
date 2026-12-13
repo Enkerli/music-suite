@@ -80,9 +80,24 @@ one. GitHub's `gloriarp-dpf` check compiles the app unsigned on every push.
    learned in MIDIcurator's GloriArp panel) or from a file, over the chords,
    through the same engine. **Variation** and **Wander** do the same job in
    all three (`docs/SUITE_MAP.md` §7): Variation is how loosely it plays
-   (GloriArp's variety and pocket outside *What it learned*), Wander how far
-   it leaves the order and how much each time round changes. Heard drums are
-   loosened by Variation and reordered by Wander; drums play no style.
+   (GloriArp's variety outside *What it learned*), Wander how far it leaves
+   the order and how much each time round changes. Heard drums are loosened
+   by Variation and reordered by Wander; drums play no style.
+   The two sources that go through GloriArp's engine also take its shaping
+   (hidden for *What it learned* and for drums):
+   - **Pocket**: push and pull in time, with dynamics. A session saved before
+     it had its own slider keeps half its Variation, as before.
+   - **Gate**: how long the notes sound (as played, staccato, tenuto, legato,
+     or mixed, each note its own).
+   - **Slides**: how many joined steps of a line glide into the next note.
+     A note that slides is sent with MIDI portamento just before it (CC65 on
+     and CC5 for the time, 120 ms; CC65 off before one that doesn't), so the
+     synth has to honour portamento; a saved .mid keeps them. Chords never
+     slide.
+   - **Rhythm**: a UPI rhythm (`E(3,8)`, `10010010`) to play the notes on;
+     blank keeps the rhythm heard, or the style's own. The pattern spans the
+     bars once, so over two bars `E(3,8)` steps in quarters. A rhythm GloriArp
+     can't read gets a word on the page and the take plays on without it.
 6. **Pass input through** decides whether you hear what goes in. The chord
    channel never goes through, so a chord track can steer without sounding.
 7. **Tap to play** plays the take's groove over one chord at a time, chosen

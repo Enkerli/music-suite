@@ -12,10 +12,11 @@
  * takes them from (barToClip): "Learn over", the chord channel, or a guess
  * from the notes. Drums have no harmony, so a drum replay is the bars as heard.
  */
-import { extractPhrase, groove, type HarmonicFrame } from "@enkerli/accompaniment";
+import { extractPhrase, groove, type GrooveResult, type HarmonicFrame } from "@enkerli/accompaniment";
 import { morpher } from "@enkerli/upi";
 import { barTicks, MODEL_TPB } from "./cells.js";
 import { barToClip, type CapturedBar, type LiveOptions, type LoopClip } from "./live.js";
+import { glidesOf, shapingOptions, type Shaping } from "./shaping.js";
 import type { ChordSpan, Meter, Mode, Note } from "./types.js";
 
 /** A run of heard bars as one phrase: notes and chords on one timeline. */
@@ -79,7 +80,7 @@ export function heardPhrase(bars: CapturedBar[], mode: Mode, opts: LiveOptions &
   return { notes, frames, meter, ticksPerBeat: MODEL_TPB, lengthTicks: run.length * len, bars: run.length };
 }
 
-export interface ReplayOptions {
+export interface ReplayOptions extends Shaping {
   /** Chords to play over, bar notation. A followed chord channel comes in the same way, as text. */
   progression?: string;
   /** Bars in the loop. Default: the progression's own length, tiled to at least the phrase. */
@@ -92,8 +93,6 @@ export interface ReplayOptions {
    * In drum mode: weak hits dropped, velocity and timing loosened.
    */
   variety?: number;
-  /** 0..1, GloriArp's pocket: push and pull in time, with dynamics. */
-  pocket?: number;
   /**
    * 0..1, how far it leaves the order the bars were heard in: each bar of a
    * round may be any heard bar instead of the next one. It also sets how much
@@ -109,10 +108,13 @@ export interface ReplayOptions {
   channel?: number;
 }
 
+/** A note of a take played through GloriArp's engine, with its slide when slides are on (shaping.ts). */
+export type ShapedNote = Note & { glide?: number };
+
 export interface ReplayResult {
   loop: LoopClip;
   /** The notes in model ticks (MODEL_TPB per beat), for saving as .mid. */
-  notes: Note[];
+  notes: ShapedNote[];
   bars: number;
   meter: Meter;
   ticksPerBeat: number;
@@ -125,16 +127,19 @@ export function replay(heard: HeardPhrase, mode: Mode, opts: ReplayOptions = {})
   const q = 4 / (meter.denominator * tpb);
   const barQ = (meter.numerator * 4) / meter.denominator;
   const ch = opts.channel ?? (mode === "drums" ? 10 : 1);
-  const toLoop = (notes: Note[], bars: number): LoopClip => ({
+  const toLoop = (notes: ShapedNote[], bars: number): LoopClip => ({
     lengthQ: bars * barQ,
-    notes: notes.map((n) => ({ start: n.start * q, len: Math.max(1 / 64, n.dur * q), pitch: n.pitch, vel: n.vel, ch })),
+    notes: notes.map((n) => ({
+      start: n.start * q, len: Math.max(1 / 64, n.dur * q), pitch: n.pitch, vel: n.vel, ch,
+      ...(n.glide !== undefined ? { glide: n.glide } : {}),
+    })),
   });
 
   const seed = opts.seed ?? 1;
   const wander = clamp01(opts.wander ?? 0);
   const morph = clamp01(opts.morph ?? wander);
   const rounds = Math.max(1, Math.min(16, Math.round(opts.rounds ?? 1)));
-  const notes: Note[] = [];
+  const notes: ShapedNote[] = [];
   const notices = new Set<string>();
   let offset = 0, bars = 0;
 
@@ -179,16 +184,12 @@ export function replay(heard: HeardPhrase, mode: Mode, opts: ReplayOptions = {})
       seed,
       pass,
       range: { low: Math.max(0, low), high: Math.min(127, high) },
-      ...(opts.variety !== undefined ? { variety: opts.variety } : {}),
-      ...(opts.pocket !== undefined ? { pocket: opts.pocket } : {}),
+      ...shapingOptions(opts.variety, opts),
       morph,
       traceLevel: "summary",
     });
+    pushNotes(notes, out, opts, offset);
     const totalTicks = out.frames[out.frames.length - 1]!.end;
-    for (const e of out.phrase.events) {
-      if (e.note === undefined || e.onset >= totalTicks) continue;
-      notes.push({ pitch: e.note, start: offset + e.onset, dur: Math.max(1, Math.min(e.duration, totalTicks - e.onset)), vel: e.velocity });
-    }
     out.notices.forEach((n) => notices.add(n));
     offset += totalTicks;
     bars += Math.max(1, Math.round(totalTicks / barTicks(tpb, meter)));
@@ -197,6 +198,23 @@ export function replay(heard: HeardPhrase, mode: Mode, opts: ReplayOptions = {})
 }
 
 const clamp01 = (x: number): number => (Number.isFinite(x) ? Math.max(0, Math.min(1, x)) : 0);
+
+/**
+ * One pass of GloriArp's output onto the take, `offset` ticks in: the notes
+ * inside the pass, each with its slide when slides are on. Shared with the
+ * style source (style.ts).
+ */
+export function pushNotes(notes: ShapedNote[], out: GrooveResult, shaping: Shaping, offset: number): void {
+  const totalTicks = out.frames[out.frames.length - 1]!.end;
+  const glides = glidesOf(out, shaping);
+  out.phrase.events.forEach((e, i) => {
+    if (e.note === undefined || e.onset >= totalTicks) return;
+    notes.push({
+      pitch: e.note, start: offset + e.onset, dur: Math.max(1, Math.min(e.duration, totalTicks - e.onset)), vel: e.velocity,
+      ...(glides ? { glide: glides[i]! } : {}),
+    });
+  });
+}
 
 /**
  * The heard bars in a new order: each bar of the phrase stays where it was,

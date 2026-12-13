@@ -201,11 +201,16 @@ items those pieces make can say where they came from.
 
 | Slider | Means | What it learned | The bars just heard | A style |
 |---|---|---|---|---|
-| **Variation** | how far a take strays from what it learned or heard | drops, borrows and loosens hits (cells) | GloriArp variety and pocket | GloriArp variety and pocket |
+| **Variation** | how far a take strays from what it learned or heard | drops, borrows and loosens hits (cells) | GloriArp variety | GloriArp variety |
 | **Wander** | how far it leaves the order it learned, and how much each round changes from the last | leaves the learned order of cells; re-rolls per round | plays the heard bars in another order; re-rolls per round | re-rolls each round's sample and variety |
 
 Before this branch, Wander did nothing on *The bars just heard* with one
 round, and the drum replay ignored both sliders.
+
+Since 12-13, GloriArp's pocket has a slider of its own on those two
+sources, beside its gate, slides and rhythm (the plugin's README, item 5).
+Variation no longer moves the pocket; an older session keeps half its
+Variation as its pocket.
 
 ## 8. Decisions (Alex, 12-12)
 

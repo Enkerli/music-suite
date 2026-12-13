@@ -108,6 +108,15 @@
     <label id="wanderLabel">Wander <input type="range" id="wander" min="0" max="1" step="0.05" /></label>
     <label title="The loop changes each time round the progression, and repeats after this many">Changes over <select id="rounds"><option value="1">1 time round</option><option value="2">2 times round</option><option value="4">4 times round</option><option value="8">8 times round</option></select></label>
   </div>
+  <div class="row" id="shaping" role="group" aria-label="GloriArp's shaping">
+    <label title="Push and pull in time, with dynamics: 0 plays on the grid">Pocket <input type="range" id="pocket" min="0" max="1" step="0.05" /></label>
+    <label title="How long the notes sound: as played, all short, all held, all joined, or each note its own">Gate <select id="gate"><option value="as-played">As played</option><option value="staccato">Staccato</option><option value="tenuto">Tenuto</option><option value="legato">Legato</option><option value="mixed">Mixed</option></select></label>
+    <label title="How many joined steps of a line glide into the next note, sent as MIDI portamento; chords struck together never slide">Slides <input type="range" id="slide" min="0" max="1" step="0.05" /></label>
+  </div>
+  <div class="row" id="rhythmRow">
+    <label for="rhythm" title="A rhythm to play the notes on, in UPI, Serpe's rhythm notation. The pattern spans the bars once: over 2 bars, E(3,8) steps in quarters.">Rhythm</label>
+    <input type="text" id="rhythm" spellcheck="false" />
+  </div>
   <div class="row">
     <button type="button" id="newTake">New take</button>
     <label title="A new take each time a loop's worth of new bars comes in"><input type="checkbox" id="evolve" /> Keep learning into new takes</label>
