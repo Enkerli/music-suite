@@ -145,8 +145,10 @@ public:
         applyPlayback();
     }
 
-    /** Its own clock, for where no host gives a transport (the Mac and iPad apps): 4/4 at clockBpm, from bar 1 each start. */
+    /** Its own clock, for where no host gives a transport (the Mac and iPad apps): 4/4 at clockBpm, from bar 1.
+     *  A pause holds its place (the suite's shared playback: docs, @enkerli/ui/playback); restartClock() goes back to bar 1. */
     void setClock(bool on) noexcept { fClockOn.store(on, std::memory_order_relaxed); }
+    void restartClock() noexcept { fClockRewind.store(true, std::memory_order_relaxed); }
     void setClockBpm(double bpm) noexcept { if (bpm > 0.0) fClockBpm.store(std::clamp(bpm, 20.0, 400.0), std::memory_order_relaxed); }
     bool clockOn() const noexcept { return fClockOn.load(std::memory_order_relaxed); }
     double clockBpm() const noexcept { return fClockBpm.load(std::memory_order_relaxed); }
@@ -256,6 +258,7 @@ public:
             return true;
         }
         if (id == "gloriarpSettings") { applySettings(p); return true; }
+        if (id == "gloriarpRestartClock") { restartClock(); return true; }
         if (id == "gloriarpUi") { const std::lock_guard<std::mutex> lock(fMutex); fUi = p; return true; }
         if (id == "gloriarpLive") { const std::lock_guard<std::mutex> lock(fMutex); fLive = p; return true; }
         if (id == "gloriarpLearned") { acknowledge((uint64_t) p.number("upTo", 0.0)); return true; }
@@ -516,14 +519,13 @@ public:
     void panic(enkerli::EventBlock& out) noexcept { fScheduler.panic(out); }
 
 private:
-    /** Its own clock, as a host's transport for this block, then one block on. A stop rewinds it to bar 1. */
+    /** Its own clock, as a host's transport for this block, then one block on. A pause holds its place. */
     void runClock(enkerli::Transport& t, HostBar& hb, double sampleRate, uint32_t frames) noexcept
     {
-        if (! clockOn() || sampleRate <= 0.0)
-        {
+        if (fClockRewind.exchange(false, std::memory_order_relaxed))
             fClockQ = 0.0;
+        if (! clockOn() || sampleRate <= 0.0)
             return;
-        }
         const double bpm = clockBpm();
         const int bar = (int) std::floor(fClockQ / 4.0);
         t.valid = true;
@@ -1115,6 +1117,7 @@ private:
     // Its own clock: set from the page, run on the audio thread (fClockQ, quarters since bar 1).
     std::atomic<bool> fClockOn { false };
     std::atomic<double> fClockBpm { 120.0 };
+    std::atomic<bool> fClockRewind { false };
     double fClockQ = 0.0;
     std::atomic<int> fHostBar { -1 };
     std::atomic<uint32_t> fHeard { 0 };

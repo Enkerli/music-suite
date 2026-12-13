@@ -548,6 +548,33 @@ int main()
         host.heard.clear();
         host.run(core, 14.0);
         for (auto& e : host.heard) CHECK((e.data[0] & 0xF0) != 0x90 || e.data[2] == 0);
+
+        // A pause holds its place: started again, it goes on from quarter 10, so the
+        // notes four quarters in (its quarters 12 to 15) are learned as bar 4, not bar 1.
+        const auto learnedBefore = core.pendingBars().size();
+        s.set("clock", Json::boolean(true));
+        core.handle("gloriarpSettings", s, shell);
+        host.q = 0.0;
+        host.run(core, 7.0, [] {
+            std::vector<std::array<double, 4>> e;
+            for (int k = 0; k < 4; ++k) { e.push_back(on(2.0 + k, 1, 64 + k)); e.push_back(off(2.0 + k + 0.25, 1, 64 + k)); }
+            return e;
+        }());
+        auto after = core.pendingBars();
+        CHECK(after.size() == learnedBefore + 1);
+        if (after.size() == learnedBefore + 1) CHECK(after.back().index == 3);
+
+        // Restart goes back to bar 1.
+        core.handle("gloriarpRestartClock", Json::object(), shell);
+        host.q = 0.0;
+        host.run(core, 5.0, [] {
+            std::vector<std::array<double, 4>> e;
+            for (int k = 0; k < 4; ++k) { e.push_back(on(k, 1, 67 + k)); e.push_back(off(k + 0.25, 1, 67 + k)); }
+            return e;
+        }());
+        after = core.pendingBars();
+        CHECK(after.size() == learnedBefore + 2);
+        if (after.size() == learnedBefore + 2) CHECK(after.back().index == 0);
     }
 
     if (failures == 0)
