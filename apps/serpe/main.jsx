@@ -42,7 +42,7 @@ import { createLibraryBrowser } from '@enkerli/ui/library-browser';
 import { toast } from '@enkerli/ui/toast';
 import { midiName } from '@enkerli/ui/range-slider'; // C4 = 60, the suite rule
 import { TapPanel } from './tap-panel.js';
-import { tapFeelScales } from './engine/tap-feel.js';
+import { tapFeelScales, appendLane } from './engine/tap-feel.js';
 
 // ── theme: the ONE shared mechanism (shared frame) ──
 // Serpe used to persist its own 'serpe.theme'; migrate it to the suite-wide
@@ -596,6 +596,10 @@ function SerpeApp() {
   // Advance-on-note-in is a SPECIAL CASE, not the default (user call: an IAC
   // echo or any incoming note shouldn't silently rotate the pattern).
   const [midiAdvance, setMidiAdvance] = useState(() => LS.get('midiAdvance', false));
+  // Tap it in can take its taps from the MIDI input (web version). While on,
+  // a note-on is a tap and nothing else: no pitch change, no advance.
+  const [midiTaps, setMidiTaps] = useState(() => LS.get('midiTaps', false));
+  const midiTapRef = useRef(null);
 
   const live = useRef({});
   // What is SOUNDING — see engine/sounding.js for why this is one named source
@@ -627,6 +631,9 @@ function SerpeApp() {
       const i = sentEcho.current.findIndex(s => s.n === e.note && s.c === e.channel);
       if (i >= 0) { sentEcho.current.splice(i, 1); return; }
     }
+    // Tap it in is listening: the note is a tap, stamped on arrival (the
+    // bridge's note events carry no timestamp). See tap-panel.js.
+    if (midiTapRef.current) { midiTapRef.current(performance.now()); return; }
     setMidiNote(Math.max(0, Math.min(127, e.note)));
     // Advancing the pattern from a note-in is opt-in (Timing & output →
     // "advance on note-in") — the special case, not the default. Without the
@@ -1553,7 +1560,18 @@ function SerpeApp() {
             onUse: ({ upi, bpm }) => {
               loadPattern(upi);
               if (bpm != null && !synced) { setTempo(bpm); LS.set('tempo', bpm); if (juceAvailable()) sendBPM(bpm); }
-            } })),
+            },
+            // Keep what's on stage; the tap becomes one more poly lane. The
+            // Accents field folds into lane 1 (poly lanes carry accents
+            // inline), and the tempo stays: the existing pattern sets the clock.
+            onAddLane: ({ upi }) => {
+              const base = upiText.trim() ? fullUPI() : '';
+              resetProgressive(); setAccText(''); setUpiText(appendLane(base, upi));
+            },
+            midiTapRef, midiTaps,
+            setMidiTaps: (v) => { setMidiTaps(v); LS.set('midiTaps', v); },
+            midiAvailable: runtime === 'webapp' && !midiErr && midiSupported(),
+            midiInName: (midiPorts.inputs.find((p) => p.id === midiInId) || {}).name || '' })),
 
         // Generators
         h(Section, { title: 'Generators', open: true },

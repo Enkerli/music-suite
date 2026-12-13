@@ -10,16 +10,25 @@
    right (MTILT "Same count, different feel").
 
    Input: pointer (mouse, touch, pen) on the pad, or any key except Enter and
-   Escape while the pad has focus. Enter finishes, Escape starts over. Times
+   Escape while the pad has focus, or (web version) notes from the MIDI input
+   when "Tap with MIDI notes" is on: main.jsx hands each note-on to
+   midiTapRef.current instead of using it for pitch or advance. Enter
+   finishes, Escape starts over. Times
    come from the event's own timeStamp, which is on the performance.now()
    timeline and is closer to the physical tap than reading the clock in the
-   handler. */
+   handler. MIDI notes carry no timestamp through the bridge, so they are
+   stamped with performance.now() on arrival: same timeline, a few ms later.
+
+   Two ways out: "Use this pattern" replaces what is on stage (and sets the
+   tempo and the feel); "Add as new lane" keeps it and adds the tap as one
+   more poly lane, at the current tempo. */
 import { captureTaps, tappedTempo } from '@enkerli/upi';
 import { tapNotation, feelKey } from './engine/tap-feel.js';
 
-const { useState, useRef, createElement: h } = React;
+const { useState, useRef, useEffect, createElement: h } = React;
 
-export function TapPanel({ group, onUse, tapFeel, setTapFeel, inPlugin }) {
+export function TapPanel({ group, onUse, onAddLane, tapFeel, setTapFeel, inPlugin,
+                          midiTapRef, midiTaps, setMidiTaps, midiAvailable, midiInName }) {
   const [times, setTimes] = useState([]);
   const [result, setResult] = useState(null);
   const [altN, setAltN] = useState(null);       // which grid the musicker picked
@@ -34,6 +43,12 @@ export function TapPanel({ group, onUse, tapFeel, setTapFeel, inPlugin }) {
       return [...prev, t];
     });
   };
+  // While "Tap with MIDI notes" is on, every note-on from the MIDI input is a
+  // tap. Set during render, like main.jsx's onMidiNoteRef, so it never calls a
+  // stale tap(); cleared when the toggle is off or the panel is not shown.
+  if (midiTapRef) midiTapRef.current = (midiAvailable && midiTaps) ? (t) => tap(t) : null;
+  useEffect(() => () => { if (midiTapRef) midiTapRef.current = null; }, [midiTapRef]);
+
   const finish = () => { setResult(captureTaps(times)); setAltN(null); };
   const reset = () => { setTimes([]); setResult(null); setAltN(null); padRef.current?.focus(); };
 
@@ -51,6 +66,11 @@ export function TapPanel({ group, onUse, tapFeel, setTapFeel, inPlugin }) {
     onUse({ upi: tapNotation(chosen.steps), steps: chosen.steps, bpm: bpm == null ? null : Math.round(bpm) });
     setTapFeel({ on: tapFeel ? tapFeel.on : true, key: feelKey(chosen.steps),
                  feelSteps: chosen.feelSteps, feelMs: chosen.feelMs, n: chosen.n });
+  };
+
+  const addLane = () => {
+    if (!chosen || !chosen.ok || !onAddLane) return;
+    onAddLane({ upi: tapNotation(chosen.steps), steps: chosen.steps });
   };
 
   const span = times.length > 1 ? times[times.length - 1] - times[0] : 0;
@@ -74,6 +94,13 @@ export function TapPanel({ group, onUse, tapFeel, setTapFeel, inPlugin }) {
       times.length === 0 ? 'Tap here' : `${times.length} tap${times.length === 1 ? '' : 's'}`,
       span > 0 && h('span', { className: 'tap-dots', 'aria-hidden': true },
         times.map((t, i) => h('i', { key: i, style: { left: ((t - times[0]) / span * 100) + '%' } })))),
+    midiAvailable && h('label', { className: 'tap-feel-toggle' },
+      h('input', { type: 'checkbox', checked: !!midiTaps, onChange: (e) => setMidiTaps(e.target.checked) }),
+      ' Tap with MIDI notes',
+      h('span', { className: 'note', style: { display: 'block', fontSize: 11, color: 'var(--es-fg-muted)' } },
+        !midiTaps ? 'Any key or pad on your MIDI input counts as a tap.'
+          : midiInName ? `Listening to ${midiInName}. While this is on, notes don't change Serpe's pitch or advance the pattern.`
+          : 'Choose a MIDI input with the MIDI button at the top first.')),
     h('div', { className: 'tap-actions' },
       h('button', { type: 'button', className: 'es-btn es-small es-primary', disabled: times.length < 3, onClick: finish }, 'Done'),
       h('button', { type: 'button', className: 'es-btn es-small ghost', disabled: !times.length, onClick: reset }, 'Start over')),
@@ -101,7 +128,10 @@ export function TapPanel({ group, onUse, tapFeel, setTapFeel, inPlugin }) {
       h('code', { className: 'ls-durs' },
         chosen.onsets.map(({ ms }) => (ms >= 0 ? '+' : '') + ms.toFixed(0)).join('  ') + ' ms'),
       h('div', { className: 'tap-actions' },
-        h('button', { type: 'button', className: 'es-btn es-small es-primary', onClick: use }, 'Use this pattern')),
+        h('button', { type: 'button', className: 'es-btn es-small es-primary', onClick: use,
+          title: 'Replace what is on stage with this pattern, at the tempo you tapped' }, 'Use this pattern'),
+        onAddLane && h('button', { type: 'button', className: 'es-btn es-small', onClick: addLane,
+          title: 'Keep what is on stage and add this as one more lane, at the current tempo' }, 'Add as new lane')),
       ),
 
     tapFeel && h('label', { className: 'tap-feel-toggle' },
@@ -111,5 +141,5 @@ export function TapPanel({ group, onUse, tapFeel, setTapFeel, inPlugin }) {
       h('span', { className: 'note', style: { display: 'block', fontSize: 11, color: 'var(--es-fg-muted)' } },
         inPlugin
           ? 'The plugin plays the pattern straight for now; your feel plays in the web version.'
-          : 'Replaces the push/pull walk while the tapped pattern is on stage. Change the pattern and it steps aside.')));
+          : 'Replaces the push/pull walk while the tapped pattern is on stage alone. Change the pattern, or add lanes, and it steps aside.')));
 }
