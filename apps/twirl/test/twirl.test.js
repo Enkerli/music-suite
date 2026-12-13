@@ -227,6 +227,22 @@ describe.skipIf(!browser)("Twirl · the suite's shared contracts", () => {
     }));
     for (const [id, ok] of [...r.grids, ...r.tunings]) expect(ok, id).toBe(true);
   });
+
+  it("names chords as the suite stores them (packages/theory: canonicalChordSymbol), with the suite's notes", async () => {
+    const { canonicalChordSymbol, parseChordSymbol } = await import("../../../packages/theory/src/chordSymbol.ts");
+    const { getAllQualities } = await import("../../../packages/theory/src/chords.ts");
+    const byKey = new Map(getAllQualities().map((q) => [q.key, q]));
+    const shapes = await page.evaluate(() => CHORD_SHAPES);
+    expect(shapes.length).toBeGreaterThan(20);
+    for (const [suffix, pcs] of shapes) {
+      if (suffix.includes("no 5")) continue;                          // Twirl's own: scale-step triads with no fifth
+      expect(canonicalChordSymbol("C" + suffix), suffix).toBe("C" + suffix);
+      const q = byKey.get(parseChordSymbol("C" + suffix)?.qualityKey);
+      expect([...(q?.pcs || [])].sort((a, b) => a - b), suffix).toEqual(pcs);
+    }
+    expect(await page.evaluate(() => [chordName([2, 5, 9, 0], 2), chordName([11, 2, 5, 9], 11), chordName([9, 0, 4], 0), chordName([10, 2, 5], 10)]))
+      .toEqual(["Dm7", "Bm7♭5", "Am/C", "B♭"]);
+  });
 });
 
 /* Two still lines crossing at the middle of the sheet, drawn to take the same
@@ -1416,6 +1432,39 @@ describe.skipIf(!browser)("Twirl · undoing what happened, the chord, templates"
     await context.close();
   });
 
+  it("follows chords on the chord channel: named, moves go to the root, fits land on its notes, from the next beat", async () => {
+    const { page, context, errors } = await openTwirl(browser);
+    const r = await page.evaluate(async () => {
+      ensureAudio();
+      Object.assign(state, { grid: "ionian", root: 0, tuning: "equal", walk: true, walkWay: "climb", walkPace: 1, arc: "off" });
+      setChordOpts({ follow: true, ch: 16 }, false);
+      followChord([50, 53, 57, 60], -Infinity);                       // D F A C, from the start
+      const b = nowBeat(), h = harmonyAt(b);
+      const dm7 = { label: chordLabel(b), shift: h.shift, tones: h.tones, moves: walkFor("moves", 0, b), stays: walkFor("stays", 0, b),
+                    fits: [0, 1, 2, 3, 4, 5, 6].map((d) => walkFor("fits", d, b)) };
+      // Through MIDI in, on channel 16: G B D F, struck together; on Twirl's grid, from a coming beat.
+      let sounded = 0; const realIn = window.inNote; window.inNote = (...x) => { sounded++; return realIn(...x); };
+      for (const n of [43, 47, 50, 53]) midiInMessage({ data: [0x9f, n, 90], timeStamp: performance.now() });
+      await new Promise((res) => setTimeout(res, 80));
+      const g7 = followed.at(-1), at = g7.at;
+      const before = chordLabel(at - 0.01), after = chordLabel(at);
+      for (const n of [43, 47, 50, 53]) midiInMessage({ data: [0x8f, n, 0], timeStamp: performance.now() });
+      const quiet = sounded === 0; window.inNote = realIn;
+      const onGrid = Number.isInteger(at) && at > b;
+      setChordOpts({ follow: false }, false);
+      return { dm7, before, after, quiet, onGrid, count: inCounts[15], back: chordLabel(nowBeat()).endsWith("followed") };
+    });
+    expect(r.dm7).toEqual({ label: "chord: Dm7 · followed", shift: 1, tones: [0, 1, 3, 5], moves: 1, stays: 0, fits: [0, 1, 1, 3, 3, 5, 5] });
+    expect(r.before).toBe("chord: Dm7 · followed");
+    expect(r.after).toBe("chord: G7 · followed");
+    expect(r.onGrid).toBe(true);
+    expect(r.quiet).toBe(true);                                      // a chord channel never sounds
+    expect(r.count).toBe(4);
+    expect(r.back).toBe(false);                                      // off: Walk leads again
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+
   it("?template=tadpoles opens a tadpole sea with a current, keeps your sheet aside, and only once", async () => {
     const ctx0 = await browser.newContext();
     const page = await ctx0.newPage();
@@ -1698,6 +1747,37 @@ describe.skipIf(!browser)("Twirl · inside the plugin (twirl-dpf)", () => {
     const before = (await drone()).length;
     await page.waitForTimeout(100);
     expect((await drone()).length).toBe(before);
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+
+  it("sends Twirl's chord on channel 16: held, struck again on each bar line Walk moves on, ended when Twirl pauses", async () => {
+    const { page, context, errors } = await openPlugin();
+    await page.evaluate(() => { $("out").value = "host:midi"; $("out").dispatchEvent(new Event("change")); });
+    const chord = () => page.evaluate(() => window.__host.filter((m) => m.key === "notes")
+      .flatMap((m) => m.value.split(";").map((e) => e.split(",").map(Number)))
+      .filter(([, st]) => (st & 0x0f) === 15).map(([t, st, note, vel]) => [t, st & 0xf0, note, vel]));
+    const held = (evs) => { const h = new Set(); for (const [, st, n] of evs) st === 0x90 ? h.add(n) : h.delete(n); return [...h].sort((a, b) => a - b); };
+    expect(await chord()).toEqual([]);                               // off by default
+    await page.evaluate(() => { Object.assign(state, { grid: "ionian", root: 0, tuning: "equal", walk: false, arc: "off" }); setChordOpts({ send: true }); });
+    await page.waitForTimeout(150);
+    const home = await chord();
+    expect(held(home)).toEqual([48, 52, 55]);                        // C E G, from C3
+    expect(home.every(([, st, , v]) => st === 0x90 && v === 90)).toBe(true);
+    // Walk climbs every bar, at 240 BPM (a bar a second): a new chord on each bar line.
+    await page.evaluate(() => { setTempo(240); Object.assign(state, { walk: true, walkWay: "climb", walkPace: 1 }); });
+    await page.waitForTimeout(2600);
+    const moved = await chord();
+    const ons = [...new Set(moved.filter(([, st]) => st === 0x90).map(([t]) => Math.round(t)))];
+    const gaps = ons.slice(2).map((t, i) => t - ons[i + 1]);
+    expect(gaps.length).toBeGreaterThan(0);
+    for (const g of gaps) expect(Math.abs(g - 1000)).toBeLessThan(40);
+    expect(held(moved)).toEqual(await page.evaluate(() => chordOutNotes(harmonyAt(nowBeat()))));
+    expect(await page.evaluate(() => fromB64(window.__host.filter((m) => m.key === "page").at(-1).value).chords)).toEqual({ send: true, follow: false, ch: 16 });
+    await page.evaluate(() => pauseAudio());
+    await page.waitForTimeout(150);
+    expect(held(await chord())).toEqual([]);
+    expect(await page.evaluate(() => $("chordInBtn").hidden)).toBe(true);   // the plugin doesn't pass MIDI in yet
     expect(errors).toEqual([]);
     await context.close();
   });

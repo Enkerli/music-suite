@@ -921,5 +921,19 @@
  "Light": "Clair",
  "Dark": "Sombre",
  "Light or dark": "Clair ou sombre",
- "Light or dark: System follows the device": "Clair ou sombre : Système suit l’appareil"
+ "Light or dark: System follows the device": "Clair ou sombre : Système suit l’appareil",
+ "Send chords": "Envoyer les accords",
+ "Follow chords": "Suivre les accords",
+ "Chords on channel 16": "Accords sur le canal 16",
+ "Chords on channel 1": "Accords sur le canal 1",
+ "Send the chord Twirl is on (Walk's, Arc's, or the home chord) as held notes on the chord channel, for an arpeggiator, a pad or the rest of the suite (GloriArp, Consort), changed on the bar line. Needs Out to include MIDI": "Envoyer l’accord sur lequel est Twirl (celui de la Marche, celui de l’Arc, ou l’accord de départ) en notes tenues sur le canal des accords, pour un arpégiateur, une nappe ou le reste de la suite (GloriArp, Consort), changé à la barre de mesure. La sortie doit comprendre le MIDI",
+ "Chords played on the chord channel (through MIDI in) take over from Walk and Arc, from Twirl's next beat: loops that move go to the chord's root, loops that fit land on its notes (the nearest in the scale), loops that stay stay, and the Drone follows. The chord notes themselves don't sound": "Les accords joués sur le canal des accords (par l’entrée MIDI) prennent le relais de la Marche et de l’Arc, dès le prochain temps de Twirl : les boucles qui suivent vont à la fondamentale de l’accord, celles qui s’ajustent se posent sur ses notes (les plus proches dans la gamme), celles qui restent restent, et le bourdon suit. Les notes de l’accord elles-mêmes ne sonnent pas",
+ "Chord channel": "Canal des accords",
+ "The suite's chord channel: 16, or 1 (which Twirl's pluck also uses)": "Le canal des accords de la suite : 16, ou 1 (que le pincé de Twirl utilise aussi)",
+ "chord: {0} · followed": "accord : {0} · suivi",
+ "Not sending chords": "Les accords ne sont plus envoyés",
+ "Sending chords on channel {0}": "Envoi des accords sur le canal {0}",
+ "Sending chords on channel {0}, once Out includes MIDI": "Envoi des accords sur le canal {0}, dès que la sortie comprend le MIDI",
+ "Following chords on channel {0}": "Twirl suit les accords du canal {0}",
+ "Not following chords: Walk and Arc lead again": "Twirl ne suit plus les accords : la Marche et l’Arc reprennent la main"
 }

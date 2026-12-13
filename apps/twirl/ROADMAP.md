@@ -320,6 +320,17 @@ over the bus; a loop that *is* the harmony (a bass line that steers);
 narrower intervals). Guard-rails: at Everything, off by default, named in
 words; symbols and numerals only as readouts.
 
+First step (2026-12-13, branch twirl/chord-channel): the suite's chord
+channel. **Send chords** puts the chord Twirl is on (Walk's, Arc's, or the
+home chord) on channel 16 (or 1) as held notes, changed on the bar line, for
+GloriArp, Consort or a pad. **Follow chords** lets chords coming in on that
+channel lead instead of Walk and Arc, from Twirl's next beat: *moves* goes to
+the chord's root, *fits* lands on its notes (the nearest steps of the scale),
+*stays* stays. The readout names chords as the suite stores them (Dm7, Bm7♭5,
+Am/C). Both at Everything → Harmony, off by default. Still to come: the
+plugin passing chord-channel notes to the page, a sheet-level progression
+typed in bar notation, and fits landing on notes outside the scale.
+
 ### 11. MIDI in
 
 "Select a loop by notes (1–14…). Use CC to change parameters. Some controls

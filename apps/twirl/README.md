@@ -53,6 +53,7 @@ rules. Where to find things:
 | Scales, tunings, divisions | 1 | `GRIDS`, `TUNINGS`, `DIVS` |
 | The clock; timing freedom (Snap, Feel, Clock) | 2, 2b | `nowBeat`, `snapLoop`, `feelOf`, `clockFactor` |
 | Voices, packs, Vary, MIDI | 3, 3a, 3b | `sound`, `VOICES`, `PACKS`, `varied`, `sendMidi` |
+| Chords on the suite's chord channel (16 or 1): Send chords, Follow chords; chord names the suite's way | 3g, 5 | `chordOpts`, `updateChordOut`, `followChord`, `followedAt`, `CHORD_SHAPES`, `chordName` |
 | Loops, temperaments, a loop's range ("Lives"), Walk and Arc; spacing by register | 4, 5 | `newStroke`, `TEMPERS`, `RANGES`, `harmonyAt`, `walkShift`, `walkFor`, `sheetRows`, `bandAt` |
 | Where notes land; Lock | 6a, 6b | `Tracer`, `DENSITY`, `retrace`, `lockStep`, `airKeep` |
 | Life and Influence | 6c | `lifeState`, `bloomNotes`, `ageLoop`, `influence`, `settle` |
