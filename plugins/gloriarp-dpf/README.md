@@ -25,9 +25,11 @@ shared glue and DPF fixes in [enkerli-dpf](../enkerli-dpf).
   MIDI in and out picked in its Audio/MIDI settings (or its own virtual port).
   No host gives it a transport, so it runs its own clock, with Play and Pause
   and a tempo: 4/4, for learning and playing takes. A pause holds its place,
-  and Shift+Space goes back to bar 1. It never listens to a port it plays to
-  (an IAC bus, or one port of a device), so it can't hear its own playback;
-  listening on one port and playing on another works as before.
+  and Shift+Space goes back to bar 1. It doesn't hear a port it plays to
+  (an IAC bus, or one port of a device), so it can't learn its own playback;
+  listening on one port and playing on another works as before. "Hear the
+  port it plays to", beside Listen, turns that off, for a port that also
+  carries what you play.
 - **Linux:** JACK, LV2, CLAP and VST3 (`make`, then `make install`).
 - **iPad:** an AUv3 (`aumi`), in an app that is also a standalone GloriArp,
   as Consort's is. `apple/build.sh --ios` builds, signs and installs it.
