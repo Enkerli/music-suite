@@ -135,6 +135,26 @@ write cursor** inside the sheet:
 
 The status line below the sheet shows MIDI routing and what's currently held.
 
+### Tap to play
+
+Open **Tap to play** under the leadsheet. Eight pads hold chords that could
+come next (at the start, common openers); tap one and it sounds, and the pads
+refill with what could follow it, in the corpus's order as your taste profile
+reweights it. Keys **1–8** tap, **0** rests.
+
+- **Where it sounds:** with a MIDI output chosen, at once, held until the next
+  tap, on the channels the **Channels** setting picks. Choose *whole chord on
+  16* to steer GloriArp on its chord channel. In the plugin, a tap becomes a
+  held one-bar loop, so the host plays it from the next bar line. Otherwise you
+  hear a short preview.
+- **GloriArp** follows the chord channel bar by bar for now, so a tap reaches
+  its groove at a bar line. GloriArp's own tap mode stays the instant option.
+- **Use these chords** writes the taps into the leadsheet, each held about as
+  long as you held it, in half bars.
+- **Keep these choices** saves which chord you picked at each tap, and what
+  else was on offer, in your Library (kind *Choices*, kept on this device).
+  The small local model learns from these.
+
 ---
 
 ## 6. Curation — shaping the generator's taste
