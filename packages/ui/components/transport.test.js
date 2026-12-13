@@ -79,6 +79,12 @@ describe("createTransport — clock and loop length", () => {
     expect(clockText({ source: "midi", bpm: 120 })).toBe("MIDI clock, 120 BPM");
   });
 
+  it("a page with its own tempo box can leave the clock out", () => {
+    const host = document.createElement("div");
+    createTransport(host, { directions: ["forward"], clock: null });
+    expect(host.querySelector(".es-transport-clock").hidden).toBe(true);
+  });
+
   it("Sync shows beats, Free shows seconds, and the toggle swaps them", () => {
     const host = document.createElement("div");
     const onLoop = vi.fn();

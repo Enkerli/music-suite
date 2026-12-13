@@ -79,7 +79,7 @@ export function clockText(clock) {
  * @param {import("../playback.js").PlayState} [opts.state]
  * @param {{mode:"free"|"sync", seconds?:number, beats?:number} | null} [opts.loop] null hides the loop controls
  * @param {boolean} [opts.freeAllowed] offer Free (seconds); note players keep beats only
- * @param {{source:"host"|"midi"|"own", bpm?:number}} [opts.clock]
+ * @param {{source:"host"|"midi"|"own", bpm?:number} | null} [opts.clock] null: no clock or tempo shown (the page has its own)
  * @param {number | null} [opts.position] playhead position in beats; null hides it
  * @param {number} [opts.beatsPerBar]
  * @param {string} [opts.label] accessible name of the whole control
@@ -235,6 +235,8 @@ export function createTransport(el, opts = {}) {
     const line = statusLine(s.state);
     if (live.textContent !== line) live.textContent = line;
 
+    // clock: null leaves the clock and tempo to the page (one that has its own).
+    clockWrap.hidden = s.clock === null;
     const own = !s.clock || s.clock.source === "own";
     clockChip.textContent = clockText(s.clock);
     tempoLabel.hidden = !own;
