@@ -48,13 +48,15 @@ describe("newcomer fixes, rendered", () => {
       expect(document.querySelector(".ar-start")).toBeTruthy();
       expect(document.querySelectorAll(".ar-start-way").length).toBe(3);
       expect(document.querySelectorAll(".ar-layer-open").length).toBe(0);
-      const play = byText(".ar-transport button", "▶ Play");
+      const play = document.querySelector('.ar-transport .es-transport-btn[aria-label="Play"]');
       expect(play.getAttribute("aria-disabled")).toBe("true");
       await click(play);
       expect(status()).toMatch(/^Nothing to play yet/);
       if (width >= 700) expect(document.querySelector(".ar-layers-intro")).toBeTruthy();
 
       await makeArrangements();
+      // Something to play now: the shared Play is no longer marked unavailable.
+      expect(document.querySelector(".ar-transport .es-transport-btn").hasAttribute("aria-disabled")).toBe(false);
       expect(document.querySelector(".ar-start")).toBeNull();
       expect(document.querySelector(".ar-layers-intro")).toBeNull();
       if (document.querySelector(".ar-depth")) expect(document.querySelector(".ar-depth").open).toBe(false); // the melody fold folded again

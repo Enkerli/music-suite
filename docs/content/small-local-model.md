@@ -1,4 +1,4 @@
-# A small local model for the music suite
+# A small local model for the MTILT Suite
 
 December 12, 2026 · Alex Enkerli
 
@@ -201,7 +201,7 @@ The dimensions share one context: where you are in the phrase, your register, ho
 - **Not a new page.** The proposal is tap-to-play as a mode of GloriArp, which already follows a chord channel and loops a learned rhythm, with a chord memory shaped like PCS Pads' favourites. Consort keeps the slower loop of versions to pick from.
 - **One choice record for the whole suite:** when, which dimension, the context, what was offered, what was kept, and how strong the signal was (a pick, a hold, a skip or a slider). Consort, GloriArp, ProgGenie and any later piece write the same record, and the small local model learns from all of it.
 
-A first draft of that record is in [`packages/learner/src/choice.ts`](https://github.com/Enkerli/music-suite/blob/main/packages/learner/src/choice.ts): adapters for ProgGenie likes and cuts, Consort version picks, tap-to-play holds, skips and returns, steering sliders and saved library items; `profile()` weighs each past choice by how close its context is to the one at hand, so the model adapts instead of averaging one taste; `stability()` says what stays put across takes of one idea. Saved library items count least, since a library also holds things kept without being enjoyed. Choice logs are library items of kind `choice-log`, kept local.
+A first draft of that record is in [`packages/learner/src/choice.ts`](https://github.com/Enkerli/mtilt-suite/blob/main/packages/learner/src/choice.ts): adapters for ProgGenie likes and cuts, Consort version picks, tap-to-play holds, skips and returns, steering sliders and saved library items; `profile()` weighs each past choice by how close its context is to the one at hand, so the model adapts instead of averaging one taste; `stability()` says what stays put across takes of one idea. Saved library items count least, since a library also holds things kept without being enjoyed. Choice logs are library items of kind `choice-log`, kept local.
 
 ### Your notes after the chooser
 
@@ -235,7 +235,7 @@ One trade-off: GloriArp's tap mode switches at once, because all eight loops sit
 ### Next steps
 
 1. Define the choice record, in the learner package or the protocol package. (Drafted, see above; it now also keeps the passage and the sound with each choice.)
-2. Prototype tap-to-play: up to eight chords on pads or keys, sounded with GloriArp's rhythm, with holds and skips written as choice records. (Built in GloriArp as Tap to play, see [GLORIARP.md](https://github.com/Enkerli/music-suite/blob/main/docs/GLORIARP.md); not yet tried in a DAW.)
+2. Prototype tap-to-play: up to eight chords on pads or keys, sounded with GloriArp's rhythm, with holds and skips written as choice records. (Built in GloriArp as Tap to play, see [GLORIARP.md](https://github.com/Enkerli/mtilt-suite/blob/main/docs/GLORIARP.md); not yet tried in a DAW.)
 3. Play three takes on the Dio Smoothie idea and compare the profiles they leave.
 4. Let Consort read takes and other material (abc, SynthV, MusicXML) from the suite library.
 

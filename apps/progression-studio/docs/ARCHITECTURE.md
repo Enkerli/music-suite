@@ -6,7 +6,7 @@ packages (`@enkerli/theory`, `@enkerli/ui`, `@enkerli/midi`) and runs unchanged
 in three environments (web, JUCE standalone, AUv3 plugin).
 
 ```
-music-suite/                      (monorepo; npm workspaces)
+mtilt-suite/                      (monorepo; npm workspaces)
 ├── apps/progression-studio/      ← this app (React + Vite)
 │   └── src/
 │       ├── App.jsx               the whole UI + the generation/analysis pipeline

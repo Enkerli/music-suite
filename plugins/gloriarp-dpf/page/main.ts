@@ -5,6 +5,9 @@
 import { MODES, type Mode } from "@enkerli/learner";
 import { createGlobalCluster } from "@enkerli/ui/global-cluster";
 import { resolvedTheme, setTheme as applyTheme } from "@enkerli/ui/theme";
+import { createTransport, bindPlayKey } from "@enkerli/ui/transport";
+import { createPlayhead } from "@enkerli/ui/playhead";
+import type { PlayState } from "@enkerli/ui/playback";
 import { octaveOf } from "@enkerli/theory";
 import { Controller, REST_SLOT, SLOTS, type Source } from "./controller";
 
@@ -192,6 +195,62 @@ const SLIDERS: Record<Source, { variation: string; wander: string }> = {
 };
 const TAKE_WORD: Record<Source, string> = { learned: "Take", replay: "Replay", style: "Style take" };
 
+/*
+ * Playback, the suite's shared control (@enkerli/ui/transport, docs: Playback
+ * across the MTILT Suite). Under a host, the host starts and stops GloriArp:
+ * no buttons, only the host's clock, Ready or Playing, and where the take is.
+ * In the Mac and iPad apps no host gives a transport, so GloriArp runs its own
+ * clock: one Play and Pause button (Space works too, Shift+Space starts over at
+ * bar 1), and its tempo. A pause holds its place.
+ */
+const transportEl = $("transport");
+let transport: ReturnType<typeof createTransport> | null = null;
+let transportHost: boolean | null = null;
+let positionBeat: number | null = null;
+
+const toggleClock = () => { if (!c.transport.host) c.setSettings({ clock: !c.settings.clock }); };
+bindPlayKey(toggleClock, { onRestart: () => { if (!c.transport.host) c.restartClock(); } });
+
+function playState(): PlayState {
+  const t = c.transport;
+  // The own clock answers a press at once; the host's, as it reports.
+  const running = t.host ? t.playing : c.settings.clock;
+  return { external: t.host, clockRunning: running, userPaused: false, started: 0 };
+}
+
+function drawTransport() {
+  const t = c.transport;
+  if (transport === null || transportHost !== t.host) {
+    transport?.destroy();
+    transportHost = t.host;
+    transport = createTransport(transportEl, {
+      label: "GloriArp playback",
+      directions: t.host ? [] : ["forward"],
+      onToggle: toggleClock,
+      onTempo: (bpm: number) => c.setSettings({ clockBpm: bpm }),
+    });
+  }
+  transport.update({
+    state: playState(),
+    clock: t.host ? { source: "host", bpm: t.bpm } : { source: "own", bpm: c.settings.clockBpm },
+    position: positionBeat,
+  });
+  $("hearing").textContent = c.settings.listening && t.hearing > 0 ? "Hearing notes" : "";
+}
+
+// Where the take is, in words ("Bar 2, beat 3"), gliding between the plugin's reports.
+createPlayhead({
+  read: () => c.transport,
+  lengthBeats: () => c.loopBeats,
+  onFrame: (f) => {
+    // The words change once a beat; redraw only then.
+    const beat = f.beat === null ? null : Math.floor(f.beat + 1e-9);
+    if (beat === positionBeat) return;
+    positionBeat = beat;
+    transport?.update({ position: positionBeat });
+  },
+});
+
 function draw() {
   const mode = c.session.mode;
   if (resolvedTheme() !== c.ui.theme) { applyTheme(c.ui.theme); cluster.update(); }
@@ -255,11 +314,7 @@ function draw() {
 
   drawTapping(drums);
 
-  const t = c.transport;
-  const hearing = c.settings.listening && t.hearing > 0;
-  $("transport").textContent = t.playing
-    ? `Bar ${t.bar + 1} · ${Math.round(t.bpm)} bpm${hearing ? " · hearing notes" : ""}`
-    : "The host is stopped.";
+  drawTransport();
   $("message").textContent = c.message;
 }
 

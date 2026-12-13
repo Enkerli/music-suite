@@ -21,7 +21,10 @@
 set -uo pipefail
 
 ROOT="${1:-$HOME/Desktop/Jazz Progs and Gen/corpora}"
-SUITE="$HOME/Documents/Coding/music-suite"
+# The suite checkout: $MTILT_SUITE, else ~/Documents/Coding/mtilt-suite if it
+# exists, else ~/Documents/Coding/music-suite (the folder name can lag the repo's).
+SUITE="${MTILT_SUITE:-$HOME/Documents/Coding/mtilt-suite}"
+[ -d "$SUITE" ] || SUITE="$HOME/Documents/Coding/music-suite"
 LIB="$ROOT/MIDI Library"
 STYLES="$ROOT/comp-styles"
 MODELS="$ROOT/gloriarp-models"

@@ -1,4 +1,4 @@
-# Accessibility test plan — Enkerli Music Suite
+# Accessibility test plan — MTILT Suite
 
 > **Currency pass 2026-10-24.** Twirl added to the app table (twelve apps on
 > Pages now). It has had an automated pass, recorded in its own
@@ -45,7 +45,7 @@ toggle itself is part of the scope.
 
 ## 2. Where
 
-Live apps (GitHub Pages): `https://enkerli.github.io/music-suite/apps/<name>/`
+Live apps (GitHub Pages): `https://enkerli.github.io/mtilt-suite/apps/<name>/`
 
 | App (`<name>`) | What it is | Primary interactions |
 |---|---|---|
@@ -175,7 +175,7 @@ Stated plainly so effort goes where the risk is:
 
 ## 8. Reporting findings
 
-File as GitHub issues on `Enkerli/music-suite` (or, if issues are
+File as GitHub issues on `Enkerli/mtilt-suite` (or, if issues are
 impractical, a single Markdown report following the same fields), one
 finding per issue:
 

@@ -2,7 +2,7 @@
 
 ## Representation
 
-Bitmask convention (strict, suite-wide — see music-suite CONVENTIONS.md):
+Bitmask convention (strict, suite-wide — see mtilt-suite CONVENTIONS.md):
 **pitch class i is bit i — leftmost = LSB** (pc 0 is the low bit, so `0x1` =
 `{C}`, `0x2` = `{C♯}`). The 12-char binary string lists pc0…pc11 left to
 right; its decimal reads the first char as the low bit: C major triad

@@ -5,10 +5,10 @@ and it keeps going round as a loop; loops drift and spin, touch each other,
 have children and change over time. The first touch makes a sound; everything
 else is disclosed as you go.
 
-**Play it:** <https://enkerli.github.io/music-suite/apps/twirl/>, with a
+**Play it:** <https://enkerli.github.io/mtilt-suite/apps/twirl/>, with a
 finger, a pencil or a mouse, in any current browser, iPad Safari included.
 MIDI out appears where the browser has Web MIDI (Chromium, Linux included).
-The player's guide: <https://enkerli.github.io/music-suite/doc.html?p=twirl-guide>
+The player's guide: <https://enkerli.github.io/mtilt-suite/doc.html?p=twirl-guide>
 (its source is the `twirl-guide` page in [docs/site.md](../../docs/site.md)).
 
 It is semi-generative play at its plainest ("smidgen", Alex's jokey word for
@@ -140,7 +140,7 @@ instead (`tests.yml` installs the browser).
 
 | Where | Status |
 |---|---|
-| Pages: `…/music-suite/apps/twirl/` | Deployed from `main` by `deploy-pages.yml` |
+| Pages: `…/mtilt-suite/apps/twirl/` | Deployed from `main` by `deploy-pages.yml` |
 | claude.ai artifacts | The pages it started as, kept in step with this file; there, the drawer says Twirl lives on Pages, and share links point there |
 | Plugin / standalone (AUv3, LV2…) | Not yet: see [ROADMAP.md](ROADMAP.md#13-the-plugin-and-standalone-path) |
 

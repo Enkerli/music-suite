@@ -43,7 +43,7 @@ Now every app is at `http://localhost:8000/apps/<slug>/`:
 | exquisite-fingerings | `http://localhost:8000/apps/exquisite/` |
 
 *(Alternative: once the branch is deployed to GitHub Pages, the live site is
-also one origin — use `…/music-suite/apps/<slug>/` and skip the local build.)*
+also one origin — use `…/mtilt-suite/apps/<slug>/` and skip the local build.)*
 
 **Environment notes / gotchas**
 

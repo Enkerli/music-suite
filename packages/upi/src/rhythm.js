@@ -1,6 +1,6 @@
 /**
  * Serpe — canonical rhythm algorithms, ported verbatim from @enkerli/theory
- * (music-suite packages/theory/src/rhythm.ts), which is the suite's reference
+ * (mtilt-suite packages/theory/src/rhythm.ts), which is the suite's reference
  * implementation and is conformance-locked against the original Serpe engine.
  *
  * Replaces the prototype's simplified metric-depth approximation so the WebUI

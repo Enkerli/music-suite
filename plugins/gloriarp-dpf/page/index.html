@@ -49,8 +49,11 @@
     <label><input type="checkbox" id="listen" /> Listen</label>
     <label><input type="checkbox" id="play" /> Play</label>
     <label><input type="checkbox" id="thru" /> Pass input through</label>
-    <span id="transport" class="muted"></span>
+    <span id="hearing" class="muted"></span>
   </div>
+  <!-- The suite's shared playback control (@enkerli/ui/transport): under a host, the host's
+       clock and where the take is; in the apps, GloriArp's own clock with Play and Pause and its tempo. -->
+  <div class="row" id="transport"></div>
   <div class="row">
     <label>Learn from channel <select id="patternCh"></select></label>
     <label>Chord channel <select id="chordCh"></select></label>

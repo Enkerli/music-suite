@@ -25,6 +25,7 @@
  */
 import React, { useEffect, useRef, useSyncExternalStore } from "react";
 import { playhead } from "./playhead.js";
+import { motionLevel } from "@enkerli/ui/playhead";
 import { NCT_SHORT, NCT_WORDS, lineDirection, moveShort, moveWords, spellOver } from "@enkerli/arrange";
 import { octaveOf } from "@enkerli/theory";
 
@@ -113,7 +114,7 @@ export default function Grid({ parts, frames, ticksPerBeat = 480, beatsPerBar = 
       {highlight !== null && (
         <rect x={x(highlight)} y={top - 4} width={6} height={gridH - top + 4} className="ar-grid-now" />
       )}
-      {playId && <Playhead id={playId} x={x} y1={top - 4} y2={gridH} end={end} />}
+      {playId && <Playhead id={playId} x={x} y1={top - 4} y2={gridH} end={end} beat={ticksPerBeat} />}
       {onSeek && <Scrub W={W} left={left} top={top} end={end} beat={ticksPerBeat} onSeek={onSeek} label={label} />}
       {onChord && frames.map((f, k) => (
         <rect key={`name${k}`} x={x(f.start) + 1} y={0} width={f.chord.symbol.length * 7 + 6} height={top} rx={3}
@@ -141,11 +142,17 @@ export default function Grid({ parts, frames, ticksPerBeat = 480, beatsPerBar = 
   );
 }
 
-/** The playhead while this grid's version plays; the cue (dashed) while nothing plays. */
-function Playhead({ id, x, y1, y2, end }) {
+/**
+ * The playhead while this grid's version plays; the cue (dashed) while nothing plays.
+ * It moves as the person's motion setting says (the suite's shared playhead): every frame,
+ * once a beat (reduced), or not at all (still: the position shows in words in the header).
+ */
+function Playhead({ id, x, y1, y2, end, beat = 480 }) {
   const s = useSyncExternalStore(playhead.subscribe, playhead.get);
-  const here = s.id === id && s.tick !== null;
-  const t = here ? s.tick : s.id === null && s.cue > 0 ? s.cue : null;
+  const motion = motionLevel();
+  const here = s.id === id && s.tick !== null && motion !== "still";
+  const moving = here && motion === "reduced" ? Math.floor(s.tick / beat + 1e-9) * beat : s.tick;
+  const t = here ? moving : s.id === null && s.cue > 0 ? s.cue : null;
   const ref = useRef(null);
   // While it plays, the scroll keeps the playhead in view, a quarter of the way in.
   useEffect(() => {

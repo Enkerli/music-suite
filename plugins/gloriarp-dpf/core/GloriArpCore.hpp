@@ -145,6 +145,14 @@ public:
         applyPlayback();
     }
 
+    /** Its own clock, for where no host gives a transport (the Mac and iPad apps): 4/4 at clockBpm, from bar 1.
+     *  A pause holds its place (the suite's shared playback: docs, @enkerli/ui/playback); restartClock() goes back to bar 1. */
+    void setClock(bool on) noexcept { fClockOn.store(on, std::memory_order_relaxed); }
+    void restartClock() noexcept { fClockRewind.store(true, std::memory_order_relaxed); }
+    void setClockBpm(double bpm) noexcept { if (bpm > 0.0) fClockBpm.store(std::clamp(bpm, 20.0, 400.0), std::memory_order_relaxed); }
+    bool clockOn() const noexcept { return fClockOn.load(std::memory_order_relaxed); }
+    double clockBpm() const noexcept { return fClockBpm.load(std::memory_order_relaxed); }
+
     bool listening() const noexcept { return fListening.load(std::memory_order_relaxed); }
     bool playing() const noexcept { return fPlaying.load(std::memory_order_relaxed); }
     int patternChannel() const noexcept { return fPatternChannel.load(std::memory_order_relaxed); }
@@ -250,6 +258,7 @@ public:
             return true;
         }
         if (id == "gloriarpSettings") { applySettings(p); return true; }
+        if (id == "gloriarpRestartClock") { restartClock(); return true; }
         if (id == "gloriarpUi") { const std::lock_guard<std::mutex> lock(fMutex); fUi = p; return true; }
         if (id == "gloriarpLive") { const std::lock_guard<std::mutex> lock(fMutex); fLive = p; return true; }
         if (id == "gloriarpLearned") { acknowledge((uint64_t) p.number("upTo", 0.0)); return true; }
@@ -399,6 +408,8 @@ public:
         t.set("beat", Json::number(fScheduler.clipBeat()));
         t.set("hearing", Json::number(fHeard.load(std::memory_order_relaxed)));
         t.set("slot", Json::number(slot()));
+        t.set("host", Json::boolean(! fHostless.load(std::memory_order_relaxed)));
+        t.set("clock", Json::boolean(clockOn()));
         shell.emit("transport", t.dump());
     }
 
@@ -486,9 +497,15 @@ public:
     // ── The audio thread ───────────────────────────────────────────────────
 
     /** One block: capture what came in (when listening and the host plays), then the take's notes into `out`, sorted. */
-    void process(const enkerli::Transport& t, const HostBar& hb, double sampleRate, uint32_t frames,
+    void process(const enkerli::Transport& host, const HostBar& hostBar, double sampleRate, uint32_t frames,
                  const InEvent* in, uint32_t inCount, enkerli::EventBlock& out) noexcept
     {
+        // No host transport at all: its own clock stands in for one, when it runs.
+        enkerli::Transport t = host;
+        HostBar hb = hostBar;
+        fHostless.store(! host.valid, std::memory_order_relaxed);
+        if (! host.valid)
+            runClock(t, hb, sampleRate, frames);
         const bool hostPlaying = t.valid && t.playing;
         fHostPlaying.store(hostPlaying, std::memory_order_relaxed);
         fLastPpq.store(t.ppq, std::memory_order_relaxed);
@@ -502,6 +519,28 @@ public:
     void panic(enkerli::EventBlock& out) noexcept { fScheduler.panic(out); }
 
 private:
+    /** Its own clock, as a host's transport for this block, then one block on. A pause holds its place. */
+    void runClock(enkerli::Transport& t, HostBar& hb, double sampleRate, uint32_t frames) noexcept
+    {
+        if (fClockRewind.exchange(false, std::memory_order_relaxed))
+            fClockQ = 0.0;
+        if (! clockOn() || sampleRate <= 0.0)
+            return;
+        const double bpm = clockBpm();
+        const int bar = (int) std::floor(fClockQ / 4.0);
+        t.valid = true;
+        t.playing = true;
+        t.bpm = bpm;
+        t.ppq = fClockQ;
+        hb.valid = true;
+        hb.index = bar;
+        hb.num = 4;
+        hb.den = 4;
+        hb.lengthQ = 4.0;
+        hb.startQ = bar * 4.0;
+        fClockQ += frames * bpm / 60.0 / sampleRate;
+    }
+
     // ── The ring: audio thread → service() ─────────────────────────────────
 
     enum Kind : uint8_t { kOn, kOff, kBar, kStop, kTap, kChord };
@@ -887,6 +926,8 @@ private:
         s.set("tapChannel", Json::number(tapChannel()));
         s.set("tapBase", Json::number(tapBase()));
         s.set("steer", Json::boolean(steering()));
+        s.set("clock", Json::boolean(clockOn()));
+        s.set("clockBpm", Json::number(clockBpm()));
         return s;
     }
 
@@ -901,6 +942,8 @@ private:
         setTapChannel((int) s.number("tapChannel", tapChannel()));
         setTapBase((int) s.number("tapBase", tapBase()));
         setSteering(s.flag("steer", steering()));
+        setClockBpm(s.number("clockBpm", clockBpm()));
+        setClock(s.flag("clock", clockOn()));
         setTapping(s.flag("tapping", tapping()));
         setPlaying(s.flag("playing", playing()));
     }
@@ -1070,6 +1113,12 @@ private:
     int fLastBarSeen = -1;
     // For the page.
     std::atomic<bool> fHostPlaying { false };
+    std::atomic<bool> fHostless { false };
+    // Its own clock: set from the page, run on the audio thread (fClockQ, quarters since bar 1).
+    std::atomic<bool> fClockOn { false };
+    std::atomic<double> fClockBpm { 120.0 };
+    std::atomic<bool> fClockRewind { false };
+    double fClockQ = 0.0;
     std::atomic<int> fHostBar { -1 };
     std::atomic<uint32_t> fHeard { 0 };
 };

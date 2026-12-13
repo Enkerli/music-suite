@@ -139,6 +139,26 @@ export interface Choice {
   strength?: number;
   /** For a slider: stays at full weight until unpinned. */
   pinned?: boolean;
+  /** For a mark on part of one option (Consort's "keep this bit", "not this bit"). */
+  span?: ChoiceSpan;
+}
+
+/**
+ * The stretch of one option that a choice is about. A meh line can hold two
+ * good bars and a liked one a bar to cut; a span mark says which. The offered
+ * option is the stretch itself; `rest` keeps the traits of the rest of the same
+ * line, so a learner can compare the stretch with its own surroundings (same
+ * chords, same register) rather than with other lines.
+ */
+export interface ChoiceSpan {
+  /** The option the stretch belongs to ("melody A"). */
+  of: string;
+  /** Where the stretch starts and ends, in ticks on the option's own timeline. */
+  start: number;
+  end: number;
+  ticksPerBeat: number;
+  /** Traits of the rest of the option, outside the stretch. */
+  rest?: Record<string, number>;
 }
 
 export const CHOICE_LOG_FORMAT = "enkerli-choice-log";
@@ -171,6 +191,13 @@ export function checkChoice(c: Partial<Choice>): string[] {
   if (!Array.isArray(c.offered)) out.push("offered must be a list");
   else if (c.kept != null && !c.offered.some((o) => o.id === c.kept)) out.push("kept is not among offered");
   if (c.kept === undefined) out.push("kept must be an id or null");
+  if (c.span !== undefined) {
+    const sp = c.span;
+    if (!sp || typeof sp.of !== "string" || !sp.of) out.push("span needs the option it belongs to");
+    else if (![sp.start, sp.end, sp.ticksPerBeat].every((x) => typeof x === "number" && Number.isFinite(x))) out.push("span start, end and ticksPerBeat must be numbers");
+    else if (!(sp.end > sp.start)) out.push("span must end after it starts");
+    else if (!(sp.ticksPerBeat > 0)) out.push("span ticksPerBeat must be positive");
+  }
   return out;
 }
 
@@ -198,6 +225,28 @@ export function fromVersionPick(
   context: ChoiceContext = {}, at: string = nowIso(),
 ): Choice {
   return { at, app, dimension, context, offered: versions, kept: picked, signal: "pick" };
+}
+
+/**
+ * A mark on part of one option: "keep this bit" (a like) or "not this bit" (a
+ * cut). `label` names the stretch as the musicker saw it ("bars 3–4"); the
+ * option's id is the option and the label together. `traits` are the
+ * stretch's own, `rest` the rest of the option's.
+ */
+export function fromSpanMark(
+  app: App, dimension: Dimension, of: string,
+  span: { start: number; end: number; ticksPerBeat: number; label?: string },
+  keep: boolean,
+  opts: { traits?: Record<string, number>; rest?: Record<string, number>; context?: ChoiceContext; at?: string } = {},
+): Choice {
+  const id = `${of}, ${span.label ?? `ticks ${span.start}–${span.end}`}`;
+  const option = versionOption(id, opts.traits);
+  const rest = opts.rest ? versionOption(id, opts.rest).traits : undefined;
+  return {
+    at: opts.at ?? nowIso(), app, dimension, context: opts.context ?? {},
+    offered: [option], kept: keep ? id : null, signal: keep ? "like" : "cut",
+    span: { of, start: span.start, end: span.end, ticksPerBeat: span.ticksPerBeat, ...(rest ? { rest } : {}) },
+  };
 }
 
 /**

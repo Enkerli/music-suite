@@ -1,4 +1,4 @@
-# Design handoff — the Enkerli suite's "paper & ink" system
+# Design handoff — the MTILT Suite's "paper & ink" system
 
 *For design sessions (Claude Design, Figma work, or any designer picking
 this up). Everything here is source-of-truth code in this repo; the

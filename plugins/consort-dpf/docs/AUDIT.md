@@ -91,7 +91,7 @@ half of G0 needs a Mac.
 
 ## The engine contract: E0
 
-`packages/consort-engine` (music-suite): `generate(request) → result`, JSON in and out, wrapping
+`packages/consort-engine` (mtilt-suite): `generate(request) → result`, JSON in and out, wrapping
 `arrangeVersions` and `counterVersions` unchanged. Request fixtures for sax soli, SATB,
 barbershop and two counterlines are built from the engine's own section definitions.
 

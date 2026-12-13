@@ -19,6 +19,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createGlobalCluster } from "@enkerli/ui/global-cluster";
 import { toast } from "@enkerli/ui/toast";
+import { createTransport, clockText } from "@enkerli/ui/transport";
 import table from "@enkerli/proggen/data/transitions.json";
 import { generateLabels, realizeLabel } from "@enkerli/proggen";
 import { createMultiTrackSMF, readSmfNotes, writeSvp } from "@enkerli/midi";
@@ -30,7 +31,7 @@ import {
   shapeWeights, shapeCandidateOptions, shapeTies, spiceWeights, spiceCandidateOptions, planingWeights, colourFrames, colourReach,
   voiceLeading, voiceLeadingSummary, changeWords, applyEdits, sanitizeEdits, spellOver, lineDirection, smoothnessWords, tensionZone, TENSION_WORDS,
 } from "@enkerli/arrange";
-import { melodyVersions, learnMelodyChoice, learnFromExample, defaultMelodyWeights } from "@enkerli/melody";
+import { melodyVersions, learnMelodyChoice, learnFromExample, defaultMelodyWeights, spanFeatures, learnSpan, barSpan } from "@enkerli/melody";
 import { chordVersions, learnChordChoice, defaultHarmonyWeights, tonicPc, languageTable, estimateMode } from "@enkerli/harmonize";
 import ChordEditor, { barOf } from "./ChordEditor.jsx";
 import Grid, { Legend, noteName } from "./Grid.jsx";
@@ -39,7 +40,7 @@ import { midiSchedule, midiOutputs, playMidi, hasWebMidi } from "./midiout.js";
 import { createBridge } from "./bridge.js";
 import { playhead, follow, fromTick, pluginTick } from "./playhead.js";
 import { makeZip } from "./zip.js";
-import { pickChoice, pickContext, keepChoice, browserChoiceItem } from "./choices.js";
+import { pickChoice, spanChoice, pickContext, keepChoice, browserChoiceItem } from "./choices.js";
 import { svpTracks, SYNTHV_VOICES } from "./synthv.js";
 import { svpLines, svpLine, singerMap, isSvpName } from "./svp-import.js";
 import { ABC_ACCEPT, isAbcName, addAbcFile, searchAbc, abcTuneLine, readAbcSheet, randomTune } from "./abc.js";
@@ -93,6 +94,8 @@ const STORE = { melody: "arranger.melody-taste", arrange: "arranger.arrange-tast
 const KINDS = Object.keys(STORE);
 const SAX_COUNT = ["", "One sax", "Two saxes", "Three saxes", "Four saxes", "Five saxes"];
 const LETTER = (i) => String.fromCharCode(65 + i);
+/** A starting seed for a page visit: any whole number from 1, different from one visit to the next. */
+const freshSeed = () => 1 + Math.floor(Math.random() * 2 ** 20); // ×1000 per candidate stays inside 32 bits
 /** The stage's three kinds of pick, and the taste each teaches. */
 const STAGES = { chords: "Chords", melody: "Melody", arrangement: "Arrangement" };
 
@@ -253,8 +256,10 @@ export default function App() {
   // In a browser: a Web MIDI output the previews go to instead of the page's sound ("" = the page).
   const [midiOut, setMidiOut] = useState("");
   const [outs, setOuts] = useState([]);
-  const [progSeed, setProgSeed] = useState(1);
-  const [seed, setSeed] = useState(1);
+  // New chords and new melodies start from a fresh seed each time the page opens: starting both at 1
+  // made the first "Make chords" and "Write a melody" of every visit repeat the last visit's, note for note.
+  const [progSeed, setProgSeed] = useState(freshSeed);
+  const [seed, setSeed] = useState(freshSeed);
   const [melodyModel, setMelodyModel] = useState(() => loadModel("melody"));
   const [chordModel, setChordModel] = useState(() => loadModel("harmonize"));
   const [cLine, setCLine] = useState(null);     // { notes, source, key?, style, abc? }: the melody chords are suggested for
@@ -267,6 +272,8 @@ export default function App() {
   const [mVersions, setMVersions] = useState([]);
   const [mPick, setMPick] = useState(null);
   const [mLearned, setMLearned] = useState(false);
+  /** The bars a span mark is about, on the picked melody ("keep this bit", "not this bit"), counted from 1. */
+  const [markBars, setMarkBars] = useState({ from: 1, to: 2 });
   const [aVersions, setAVersions] = useState([]);
   const [aPick, setAPick] = useState(null);
   const [aLearned, setALearned] = useState(false);
@@ -399,6 +406,11 @@ export default function App() {
   const barAt = (tick) => barOf(tick, bars.barTicks, sheet?.pickup ?? 0);
 
   const melody = mPick !== null ? mVersions[mPick]?.melody.notes : null;
+  /** Bars a span mark can name: 1 to the last bar of the chords. */
+  const lastBar = frames.length ? Math.max(1, barAt(frames[frames.length - 1].end - 1)) : 1;
+  const mark = { from: Math.min(markBars.from, lastBar), to: Math.min(markBars.to, lastBar) };
+  const markLabel = mark.from === mark.to ? `bar ${mark.from}` : `bars ${Math.min(mark.from, mark.to)}–${Math.max(mark.from, mark.to)}`;
+  const markSpan = barSpan(mark.from, mark.to, { ticksPerBeat: TPB, beatsPerBar: bars.barTicks / TPB, pickup: sheet?.pickup ?? 0 });
   const texture = TEXTURES[sectionId];
   /** The lines a counterpoint texture writes (null for a section). */
   const linesOf = (id, st = settings) => (TEXTURES[id].custom ? st.counter.lines : TEXTURES[id].lines ?? null);
@@ -495,6 +507,12 @@ export default function App() {
   const stop = () => {
     if (inPlugin) { bridge.send("consortAudition", { on: false }); setPlaying(null); return; }
     player.current?.stop(); player.current = null; setPlaying(null);
+  };
+  /** Pause that holds (the suite's shared playback): stop, and the next Play starts where this one was. */
+  const pause = () => {
+    const at = playhead.get().tick;
+    stop();
+    if (at !== null && at >= 0) playhead.set({ cue: Math.round(at) });
   };
   const nowPlaying = useRef(null);
   const transportAt = useRef({ beat: -1, at: 0, bpm: 120 });
@@ -753,6 +771,27 @@ export default function App() {
     setMPick(i);
     voice(mVersions[i].melody.notes);
     say(`Melody ${LETTER(i)}, arranged.${taught}`);
+  }
+
+  /**
+   * A mark on part of the picked melody: "keep this bit" or "not this bit". The taste learns from the
+   * stretch against the rest of the same line (@enkerli/melody learnSpan), and the mark is kept as a
+   * choice record beside the picks (choices.js spanChoice).
+   */
+  function markMelody(keep) {
+    const v = mPick !== null ? mVersions[mPick] : null;
+    if (!v) return;
+    const opts = { ticksPerBeat: TPB, beatsPerBar: bars.barTicks / TPB };
+    const f = spanFeatures(v.melody.notes, frames, markSpan, opts);
+    if (!f) {
+      say(`Melody ${LETTER(mPick)} has too few notes in ${markLabel}, or outside it, to learn from. Try a different stretch.`);
+      return;
+    }
+    const m = learnSpan(melodyModel, v.melody.notes, frames, markSpan, keep ? "keep" : "cut", opts);
+    setMelodyModel(m); saveModel("melody", m);
+    const context = pickContext({ tune, tonic, mode, modal, language, chordsFrom: chordsFrom.kind });
+    const where = keepChoice(spanChoice("melody", mVersions, mPick, { ...markSpan, ticksPerBeat: TPB, label: markLabel }, keep, f, context), "melody", { bridge, inPlugin });
+    say(`Your melody taste now leans ${keep ? "toward" : "away from"} what ${markLabel} of melody ${LETTER(mPick)} ${mark.from === mark.to ? "does" : "do"} (learned from ${m.choices} choice${m.choices === 1 ? "" : "s"} so far).${where === "library" ? " Noted in the suite library." : ""}`);
   }
 
   function pickArrangement(i) {
@@ -1422,10 +1461,14 @@ export default function App() {
   const pickIndex = (i) => (onStage === "arrangement" ? pickArrangement(i) : onStage === "melody" ? pickMelody(i) : pickChords(i));
   const stagePick = onStage === "arrangement" ? aPick : onStage === "melody" ? mPick : cPick;
   const transportIndex = stagePick ?? (width === "narrow" ? step : 0);
-  // Keys: 1-6 play a version (A/B at the same spot), Space plays or stops, Enter picks the focused card, C compares (§6.2).
+  // Keys: 1-6 play a version (A/B at the same spot), Space plays or pauses (Shift+Space: from the start), Enter picks the focused card, C compares (§6.2).
   const keys = useRef(null);
   const toggleCompare = () => setCompare((c) => { say(c.on ? "Compare off: every version shown." : "Compare: tick two versions to see them side by side."); return { on: !c.on, sel: [] }; });
-  keys.current = { toggleCompare, playIndex, pickIndex, onStage, transportIndex, playing, stop, count: stageCount[onStage], undo };
+  /** The header's Play and Pause, and Space: play the stage's version from the cue, or pause where it is. */
+  const playOrPause = () => (playing ? pause() : stageCount[onStage] ? playIndex(transportIndex) : say(nothingToPlay));
+  /** Shift+Space: back to the start, playing. */
+  const startOver = () => { seek(0, true); if (!playing && stageCount[onStage]) playIndex(transportIndex); };
+  keys.current = { toggleCompare, playIndex, pickIndex, onStage, transportIndex, playing, stop, playOrPause, startOver, count: stageCount[onStage], undo };
   useEffect(() => {
     const on = (e) => {
       const t = e.target;
@@ -1437,7 +1480,7 @@ export default function App() {
       if (e.ctrlKey || e.metaKey || e.altKey || t.closest?.("input, select, textarea, [contenteditable]")) return;
       const k = keys.current;
       if (/^[1-6]$/.test(e.key) && Number(e.key) <= k.count) { e.preventDefault(); k.playIndex(Number(e.key) - 1); return; }
-      if (e.key === " " && !t.closest?.("button, a, summary, [role=radio]")) { e.preventDefault(); if (k.playing) k.stop(); else k.playIndex(k.transportIndex); return; }
+      if (e.key === " " && !t.closest?.("button, a, summary, [role=radio]")) { e.preventDefault(); if (e.shiftKey) k.startOver(); else k.playOrPause(); return; }
       if (e.key === "Enter" && t.dataset?.card !== undefined) { e.preventDefault(); k.pickIndex(Number(t.dataset.card)); return; }
       if ((e.key === "c" || e.key === "C") && k.onStage === "arrangement" && !t.closest?.("button")) k.toggleCompare();
     };
@@ -1603,10 +1646,9 @@ export default function App() {
           describe={describeProfile} pickerRef={profilePicker}
           onRevertAll={() => { if (profile) commit((s) => applyProfile(s, profile)); }} onDefaults={startFromDefaults} />
         <div className="ar-transport" role="group" aria-label="Transport">
-          {/* aria-disabled, not disabled: it stays focusable and a press says why (review rank 1; touch has no tooltips) */}
-          <button type="button" className="es-btn" aria-pressed={!!playing} aria-disabled={!stageCount[onStage] && !playing}
-            title={!stageCount[onStage] && !playing ? nothingToPlay : undefined}
-            onClick={() => (playing ? stop() : stageCount[onStage] ? playIndex(transportIndex) : say(nothingToPlay))}>{playing ? "■ Stop" : "▶ Play"}</button>
+          {/* The suite's shared Play and Pause: its state in words and where it is. Always pressable: with nothing to play, a press says why (review rank 1; touch has no tooltips) */}
+          <SharedTransport playing={!!playing} waiting={inPlugin && !!playing && host?.audition === "waiting"}
+            beatsPerBar={bars.barTicks / TPB} unavailable={!stageCount[onStage] && !playing ? nothingToPlay : null} onToggle={playOrPause} />
           {width === "narrow" && (
             <button type="button" className="es-btn ar-head-more" aria-expanded={headOpen} aria-label="Tempo, Played, sound and theme"
               onClick={() => setHeadOpen((x) => !x)}>⋯</button>
@@ -1862,7 +1904,27 @@ export default function App() {
                       </div>
                       <Grid parts={melodyAsPart(v.melody.notes)} frames={frames} barTicks={bars.barTicks} pickup={sheet?.pickup ?? 0} height={110} spellKey={spellKey}
                         degrees={degreesOf(melodyAsPart(v.melody.notes), frames)} playId={`m${i}`} onSeek={seek}
+                        span={mPick === i && lastBar > 1 ? markSpan : undefined}
                         label={`Melody ${LETTER(i)}: ${v.melody.notes.map((n) => noteName(n.pitch)).join(" ")}`} />
+                      {mPick === i && lastBar > 1 && (
+                        <div className="ar-row ar-mark" role="group" aria-label={`Mark part of melody ${LETTER(i)}`}>
+                          <span className="ar-note">Part of it:</span>
+                          <label className="ar-field ar-inline"><span>From bar</span>
+                            <select className="es-control" value={mark.from} onChange={(e) => { const n = Number(e.target.value); setMarkBars((b) => ({ from: n, to: Math.max(n, Math.min(b.to, lastBar)) })); }}>
+                              {Array.from({ length: lastBar }, (_, k) => <option key={k} value={k + 1}>{k + 1}</option>)}
+                            </select>
+                          </label>
+                          <label className="ar-field ar-inline"><span>to</span>
+                            <select className="es-control" value={mark.to} onChange={(e) => { const n = Number(e.target.value); setMarkBars((b) => ({ from: Math.min(Math.min(b.from, lastBar), n), to: n })); }}>
+                              {Array.from({ length: lastBar }, (_, k) => <option key={k} value={k + 1}>{k + 1}</option>)}
+                            </select>
+                          </label>
+                          <button type="button" className="es-btn es-small" onClick={() => markMelody(true)}
+                            title={`Teaches your melody taste to lean toward what ${markLabel} ${mark.from === mark.to ? "does" : "do"}, compared with the rest of this line`}>Keep this bit</button>
+                          <button type="button" className="es-btn es-small" onClick={() => markMelody(false)}
+                            title={`Teaches your melody taste to lean away from what ${markLabel} ${mark.from === mark.to ? "does" : "do"}, compared with the rest of this line`}>Not this bit</button>
+                        </div>
+                      )}
                     </li>
                   ))}
                 </ol>
@@ -2002,9 +2064,47 @@ function PickButton({ picked, teaches, taste, count, onPick, label = "This one",
   );
 }
 
+/**
+ * Play and Pause, the suite's shared control (@enkerli/ui/transport): one button, the state in words
+ * (Playing, Paused, Ready while it waits for the host), and where it is ("Bar 3, beat 2"), from the
+ * playhead store, redrawn once a beat. Paused, it shows where the next Play starts (the cue).
+ * The tempo and the host chip stay the page's own (clock: null).
+ */
+function SharedTransport({ playing, waiting, beatsPerBar, unavailable, onToggle }) {
+  const el = useRef(null);
+  const ctl = useRef(null);
+  const toggle = useRef(onToggle);
+  toggle.current = onToggle;
+  const bpb = useRef(beatsPerBar);
+  bpb.current = beatsPerBar;
+  useEffect(() => {
+    ctl.current = createTransport(el.current, { label: "Transport", directions: ["forward"], clock: null, onToggle: () => toggle.current() });
+    let last;
+    const where = () => {
+      const s = playhead.get();
+      const tick = s.tick ?? (s.cue > 0 ? s.cue : null);
+      const beat = tick === null ? null : Math.floor(tick / TPB + 1e-9);
+      if (beat !== last) { last = beat; ctl.current?.update({ position: beat, beatsPerBar: bpb.current }); }
+    };
+    where();
+    const off = playhead.subscribe(where);
+    return () => { off(); ctl.current?.destroy(); ctl.current = null; };
+  }, []);
+  useEffect(() => {
+    ctl.current?.update({
+      beatsPerBar, unavailable,
+      state: { external: waiting, clockRunning: playing && !waiting, userPaused: false, started: 0 },
+    });
+  }, [playing, waiting, beatsPerBar, unavailable]);
+  return <span ref={el} className="ar-shared-transport" />;
+}
+
 /** The plugin's host, in the header (§8): its tempo and transport, and how an audition plays while it is stopped. */
 function HostChip({ host, playing, bpm, waitForHost, setWaitForHost, onStop }) {
-  const words = host && host.bpm > 0 ? `Host ${Math.round(host.bpm)} bpm · ${host.playing ? "playing" : "stopped"}` : host ? "No host transport" : "Host…";
+  // The clock in the suite's shared words ("Host, 96 BPM", "Own clock"), then the host's state.
+  const words = host && host.bpm > 0 && host.playing ? clockText({ source: "host", bpm: host.bpm })
+    : host && host.bpm > 0 ? `${clockText({ source: "host", bpm: host.bpm })}, stopped`
+    : host ? clockText({ source: "own" }) : "Host…";
   return (
     <details className="ar-menu ar-host">
       <summary className="es-btn es-small">{words}{playing && host?.audition === "waiting" ? " · waiting" : ""}</summary>
