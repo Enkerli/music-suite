@@ -323,7 +323,7 @@ export class GridRenderer {
   _midiToNoteName(midiNote) {
     const pc = midiToPitchClass(midiNote);
     // Proper structural spelling when a key/set context exists (see
-    // music-suite CONVENTIONS.md); chromatic fallback for out-of-set pads
+    // mtilt-suite CONVENTIONS.md); chromatic fallback for out-of-set pads
     // and context-free display.
     const spelled = this.spelledNames?.get(pc);
     if (spelled !== undefined) return spelled;

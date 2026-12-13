@@ -1,9 +1,9 @@
 # MIDI Curator Roadmap
 
 > **Status, December 2026.** This roadmap stopped in February 2026, with phases B and A marked done, when
-> MIDIcurator still lived in its own repository (now archived). The work went on here in music-suite, and
+> MIDIcurator still lived in its own repository (now archived). The work went on here in mtilt-suite, and
 > several later phases happened in this app or in other suite pieces, often in a different form. Each phase below now carries a **December 2026** line saying what became of it, checked
-> against music-suite's main branch on 2026-12-13. Where something could not be confirmed from the code,
+> against mtilt-suite's main branch on 2026-12-13. Where something could not be confirmed from the code,
 > the line says so. The suite keeps current status in one place:
 > [docs/STATUS.md](../../docs/STATUS.md). The rest of this file
 > is kept as it was written.
@@ -184,7 +184,7 @@ does not convert clips to or from it.
 - Controllable "conventionality" parameter
 - Feed generated progressions directly into C2
 
-**December 2026**: built elsewhere. The Markov generator is music-suite's `packages/proggen`, used by
+**December 2026**: built elsewhere. The Markov generator is mtilt-suite's `packages/proggen`, used by
 ProgGenie (web and plugin). MIDIcurator imports ProgGenie's progressions from its MIDI files.
 
 **Value**: Infinite jazz-informed chord progressions.

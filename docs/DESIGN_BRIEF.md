@@ -183,7 +183,7 @@ docs/TRAINING_PLAN.md   how a newcomer is meant to arrive (Part A)
 docs/site.md            all site copy
 ```
 
-Live: `https://enkerli.github.io/music-suite/apps/<name>/`
+Live: `https://enkerli.github.io/mtilt-suite/apps/<name>/`
 
 ---
 

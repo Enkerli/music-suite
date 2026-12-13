@@ -1,7 +1,7 @@
 <!-- =====================================================================
      THE SITE, IN ONE FILE.
 
-     This is the single source of all text on the MTILT site (the music-suite repo's Pages). Edit the
+     This is the single source of all text on the MTILT site (the mtilt-suite repo's Pages). Edit the
      prose freely. Then run:  npm run build-site
      …which repopulates docs/index.html and docs/content/*.md from this file.
 
@@ -216,7 +216,7 @@ MTILT · All these tools are Public Domain. ProgGenie uses transition statistics
 
 <!-- page the-story -->
 
-# The Music Suite — the story
+# The MTILT Suite — the story
 
 *A plain-language tour of the whole set of tools, no music theory or coding required.*
 
@@ -1213,7 +1213,7 @@ packages (`@enkerli/theory`, `@enkerli/ui`, `@enkerli/midi`) and runs unchanged
 in three environments (web, JUCE standalone, AUv3 plugin).
 
 ```
-music-suite/                      (monorepo; npm workspaces)
+mtilt-suite/                      (monorepo; npm workspaces)
 ├── apps/progression-studio/      ← this app (React + Vite)
 │   └── src/
 │       ├── App.jsx               the whole UI + the generation/analysis pipeline
@@ -1456,7 +1456,7 @@ quickly became the strongest, and messiest, use case.
 ## 2. Joining the suite
 
 ProgGenie stopped being a standalone toy and became one app in a **monorepo**
-("music-suite") with a shared **"paper & ink"** design system and shared,
+("music-suite", renamed mtilt-suite in December 2026) with a shared **"paper & ink"** design system and shared,
 framework-agnostic packages. The keystone was a single **`Leadsheet` /
 `Progression` type** in `@enkerli/theory` — suddenly the generator's output,
 MIDIcurator's clips, and MIDI files were all the same object. A **shared

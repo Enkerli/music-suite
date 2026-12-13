@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://enkerli.github.io/music-suite/schemas/library-item.schema.json",
-  "title": "Enkerli suite library item (envelope)",
+  "title": "MTILT Suite library item (envelope)",
   "description": "One described content item. See docs/LIBRARY_SPEC.md — the payload is an existing app format carried verbatim; the envelope describes it (identity, provenance, facets). Exactly one of payload/payloadRef is present.",
   "type": "object",
   "required": [

@@ -2,9 +2,9 @@
 ## Coding-agent and designer-agent brief
 
 **Status:** exploratory architecture brief  
-**Target repository:** `Enkerli/music-suite`  
+**Target repository:** `Enkerli/mtilt-suite`  
 **Working name:** **GloriArp**  
-**Product framing:** a chord-aware, corpus-informed accompaniment capability within the Music Suite—not necessarily a separate application.
+**Product framing:** a chord-aware, corpus-informed accompaniment capability within the MTILT Suite—not necessarily a separate application.
 
 ---
 
@@ -16,7 +16,7 @@ Design and implement the smallest coherent foundation for a semi-generative acco
 - generate grooves, basslines, comping patterns, and related accompaniment;
 - remain inspectable, reproducible, and steerable;
 - work headlessly through the existing `enkerli` CLI;
-- participate in the Music Suite control and interop plane;
+- participate in the MTILT Suite control and interop plane;
 - preserve the identity of curated source material without merely replaying it;
 - evolve patterns over time rather than producing disconnected random clips;
 - optionally provide chord-aware expression and dynamic tuning.
@@ -31,7 +31,7 @@ The initial implementation should be useful before any machine-learning model is
 
 The desired system is not a replacement for Band-in-a-Box, iReal Pro, Logic Session Players, EZkeys, MODO Bass, Scaler, Riffer, Piano Motifs, Tonalics, Funkastic, or Strum GS-2.
 
-It is a Music Suite interpretation of several overlapping ideas:
+It is an MTILT Suite interpretation of several overlapping ideas:
 
 - automatic accompaniment;
 - a “glorified arpeggiator”;
@@ -1173,7 +1173,7 @@ The first series is complete when:
 
 ## 24. Suggested coding-agent prompt
 
-You are working in `Enkerli/music-suite`.
+You are working in `Enkerli/mtilt-suite`.
 
 Read, in order:
 

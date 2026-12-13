@@ -1,4 +1,4 @@
-# A small local model for the music suite
+# A small local model for the MTILT Suite
 
 December 12, 2026 · Alex Enkerli
 

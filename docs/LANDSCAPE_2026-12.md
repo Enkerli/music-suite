@@ -88,9 +88,9 @@ in MTILTprep, and the small local model that should learn from everything the su
 
 | Toolchain | Where | What it is good at | Pieces on it |
 |---|---|---|---|
-| **Web and TypeScript** | `music-suite` | The engines themselves, every page, the CLI, tests in milliseconds | 23 packages, 14 web apps, `msuite` with 20 commands |
+| **Web and TypeScript** | `mtilt-suite` | The engines themselves, every page, the CLI, tests in milliseconds | 23 packages, 14 web apps, `msuite` with 20 commands |
 | **JUCE plugins** | separate repos on `enkerli-juce` | AUv3 on the iPad, Windows, years of host fixes | Vane (with Cushion), Serpe, DrawnQurve, PitchFold, Progression Studio, MIDIcurator, Suite Workspace, RND Companion, Flue |
-| **DPF plugins** | `twirl-dpf`, `music-suite/plugins` | Linux and LV2, small builds, an ISC licence, CLAP first | Twirl, Consort, GloriArp |
+| **DPF plugins** | `twirl-dpf`, `mtilt-suite/plugins` | Linux and LV2, small builds, an ISC licence, CLAP first | Twirl, Consort, GloriArp |
 | **Swift AUv3** | `enkerli-swift` and ten plugin repos | SwiftUI, Pencil pressure, Apple's on-device models | MelGen and nine "skateboard" twins of the JUCE plugins |
 | **C firmware** | `mvane-yard` | A device in the hands | the FM-1 firmware |
 
@@ -112,7 +112,7 @@ knowledge base). Dates are creation and last activity on GitHub; commits are on 
 
 | Repo | What it is | Dates · commits | Status |
 |---|---|---|---|
-| [music-suite](https://github.com/Enkerli/music-suite) | The monorepo: 23 packages, 14 web apps on Pages, Consort and GloriArp on DPF, the docs site, `msuite`. 100 branches, three open pull requests (#142 to #144, all from today). | 2026-06-10 → 12-13 · 1,013 | Active |
+| [mtilt-suite](https://github.com/Enkerli/mtilt-suite) | The monorepo: 23 packages, 14 web apps on Pages, Consort and GloriArp on DPF, the docs site, `msuite`. 100 branches, three open pull requests (#142 to #144, all from today). | 2026-06-10 → 12-13 · 1,013 | Active |
 
 ### 3.2 Plugins on JUCE (all on JUCE 9.0.7 since 12-09, all in CI since 12-12)
 
@@ -133,8 +133,8 @@ knowledge base). Dates are creation and last activity on GitHub; commits are on 
 | Repo | What it is | Dates · commits | Status |
 |---|---|---|---|
 | [twirl-dpf](https://github.com/Enkerli/twirl-dpf) | Twirl as LV2, CLAP, VST3, AUv2 and an iPad AUv3, through clap-wrapper. The route the others followed. | 2026-10-26 → 12-13 · 50 | Active |
-| `music-suite/plugins/consort-dpf` | Consort, since 12-07 the only Consort (`aumi Arrg`). | in the monorepo | Active |
-| `music-suite/plugins/gloriarp-dpf` | GloriArp (Learner until 12-12): learns a part and plays takes over chords; Tap to play. | in the monorepo | Active; its Mac build has not yet been run on a Mac |
+| `mtilt-suite/plugins/consort-dpf` | Consort, since 12-07 the only Consort (`aumi Arrg`). | in the monorepo | Active |
+| `mtilt-suite/plugins/gloriarp-dpf` | GloriArp (Learner until 12-12): learns a part and plays takes over chords; Tap to play. | in the monorepo | Active; its Mac build has not yet been run on a Mac |
 
 ### 3.4 Firmware and private research
 
@@ -147,7 +147,7 @@ knowledge base). Dates are creation and last activity on GitHub; commits are on 
 
 | Repo | What it is | Dates · commits | Status |
 |---|---|---|---|
-| [enkerli-juce](https://github.com/Enkerli/enkerli-juce) | The JUCE foundation: plugin archetypes, the web-view bridge, the clip scheduler, the validation ladder, `suite-build`, `mac-install`, and since 12-13 a suite installer (`Enkerli Suite.pkg`). A universal (arm64 and x86_64) build was tried and reverted the same day. | 2026-06-11 → 12-13 · 82 | Active |
+| [enkerli-juce](https://github.com/Enkerli/enkerli-juce) | The JUCE foundation: plugin archetypes, the web-view bridge, the clip scheduler, the validation ladder, `suite-build`, `mac-install`, and since 12-13 a suite installer (`MTILT Suite.pkg`). A universal (arm64 and x86_64) build was tried and reverted the same day. | 2026-06-11 → 12-13 · 82 | Active |
 | [enkerli-swift](https://github.com/Enkerli/enkerli-swift) | The Swift foundation: theory, the pattern format, a SwiftUI kit, the AU shell and its C++ kernel; `GAPS.md` keeps a build, decide, won't register. | 2026-09-05 → 09-06 · 27 | Parked (2026-12-13) |
 | [iPad-AUv3-MIDI-Template](https://github.com/Enkerli/iPad-AUv3-MIDI-Template) | A JUCE iPad AUv3 MIDI template, from before enkerli-juce. | 2025-07-29 · 1 | Record (superseded by enkerli-juce) |
 
@@ -412,7 +412,7 @@ and "being a good hang", that is the largest gap between the stance and the soft
    were the first listening of the model plan.
 6. **Hands, hosts and signing are the slow part.** Every slow item in PLAN_2027 §1 touches a host, a
    device, a store or a signing team. The iPad icon and App Group items are stuck on the Apple account.
-7. **Branch sprawl.** music-suite has 100 branches, Vane 38, Serpe 24, twirl-dpf 12. Many are merged
+7. **Branch sprawl.** mtilt-suite has 100 branches, Vane 38, Serpe 24, twirl-dpf 12. Many are merged
    feature branches. They are harmless, but they hide the few that hold unmerged work.
 8. **One irreplaceable asset is on one machine.** The private corpus and the planning document of record
    live only on Alex's Mac, with backups dated 07-01 in HANDOFF §5.
@@ -478,7 +478,7 @@ device or an ear, though several end in something to try.
    [STATUS.md](STATUS.md), checked by `tools/status-check.mjs`.*
 10. ~~**A suite page for the Swift line**~~ *Done 2026-12-13: [SWIFT_LINE.md](SWIFT_LINE.md).* What each
     plugin is, what it does that the JUCE build can't, and its status.
-11. **Prune merged branches** across music-suite, Vane, Serpe and twirl-dpf, keeping any with unmerged
+11. **Prune merged branches** across mtilt-suite, Vane, Serpe and twirl-dpf, keeping any with unmerged
     commits. Small; reversible only through the reflog, so worth listing first.
 12. **README pointers in the superseded repos** (MIDIcurator, PickPCS, Exquisite fingerings) saying where
     the work lives now. Trivial.
@@ -563,7 +563,7 @@ findings into the per-plugin table PLAN_2027 §7.4 asked for.
   state outside the parameters changes; with Flue and Workspace joining on 12-12, all of them build in CI on
   macOS, Linux and Windows. Staying on JUCE is
   cheaper than it was a week ago.
-- **The suite now has an installer** (`Enkerli Suite.pkg`, built from CI's Mac bundles, 12-13). Whatever
+- **The suite now has an installer** (`MTILT Suite.pkg`, built from CI's Mac bundles, 12-13). Whatever
   the framework, a plugin should land in that package. A universal build was tried and reverted the same
   day; DPF plugins built through clap-wrapper need the same decision.
 - **GloriArp's Mac build has not yet been run on a Mac**, and Consort's sessions saved by the JUCE build
@@ -621,6 +621,6 @@ findings into the per-plugin table PLAN_2027 §7.4 asked for.
 ---
 
 *Sources: the 40 repositories as of 2026-12-13 (GitHub API for dates, commits, branches and open pull
-requests; code read on the main branches), and in music-suite: HANDOFF, INVENTORY, INTENT, PLAN_2026-12,
+requests; code read on the main branches), and in mtilt-suite: HANDOFF, INVENTORY, INTENT, PLAN_2026-12,
 PLAN_2027, BIG_BETS, SUITE_MAP, SMALL_LOCAL_MODEL, DPF_MIGRATION, JUCE_INDEPENDENCE, LIBRARY_SPEC. Not
 read: the private planning repo, and Alex's machine.*

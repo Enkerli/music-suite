@@ -79,7 +79,7 @@ export const PITCH_CLASS_SETS = {
  */
 /**
  * Degree labels for chordal/pentatonic sets — used for proper structural
- * spelling (the degree fixes the letter; see music-suite CONVENTIONS.md).
+ * spelling (the degree fixes the letter; see mtilt-suite CONVENTIONS.md).
  * Heptatonic scales need none (seven consecutive letters).
  */
 const SET_DEGREES = {
@@ -188,7 +188,7 @@ export function midiToPitchClass(midiNote) {
 /**
  * Convert pitch class set to binary representation
  * Binary representation (strict leftmost-LSB, suite-wide convention — see
- * music-suite CONVENTIONS.md): pitch class i contributes 2^i, so pitch class 0
+ * mtilt-suite CONVENTIONS.md): pitch class i contributes 2^i, so pitch class 0
  * (C) is bit 0 (2^0), the LEAST significant bit.
  * Example: C major triad (C, E, G) = 2^0 + 2^4 + 2^7 = 145
  *

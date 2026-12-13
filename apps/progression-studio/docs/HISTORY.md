@@ -26,7 +26,7 @@ quickly became the strongest, and messiest, use case.
 ## 2. Joining the suite
 
 ProgGenie stopped being a standalone toy and became one app in a **monorepo**
-("music-suite") with a shared **"paper & ink"** design system and shared,
+("music-suite", renamed mtilt-suite in December 2026) with a shared **"paper & ink"** design system and shared,
 framework-agnostic packages. The keystone was a single **`Leadsheet` /
 `Progression` type** in `@enkerli/theory` — suddenly the generator's output,
 MIDIcurator's clips, and MIDI files were all the same object. A **shared
