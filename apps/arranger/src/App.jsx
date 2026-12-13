@@ -511,6 +511,11 @@ export default function App() {
   const clipLength = useRef(0);
   const previewClock = useRef({ startedAt: 0, from: 0 });
   const lastSeek = useRef(0);
+  /** The direction and travel that play a clip beat the way the plugin plays it (reverse travels from the end). */
+  const glide = (beat) => {
+    const L = clipLength.current;
+    return { direction, travel: direction === "reverse" ? (beat > 0 && L > 0 ? L - beat : 0) : beat };
+  };
   /** Play notes over chords: the current ones, or a suggestion's (fr), from the cue (`from`, ticks). */
   const start = (id, notes, fr = frames, from = playhead.get().cue) => {
     stop();
@@ -518,8 +523,10 @@ export default function App() {
     if (inPlugin) {
       sendClip(notes, false, fr);
       bridge.send("consortAudition", { on: true, bpm });
-      bridge.send("consortSeek", { beat: (from + (bars.lead ?? 0)) / TPB });
-      transportAt.current = { beat: (from + (bars.lead ?? 0)) / TPB, at: performance.now(), bpm };
+      const beat = (from + (bars.lead ?? 0)) / TPB;
+      bridge.send("consortSeek", { beat });
+      // Until the plugin's first report, the playhead runs from here the way it plays.
+      transportAt.current = { beat, at: performance.now(), bpm, ...glide(beat) };
       setPlaying(id);
       return;
     }
@@ -586,8 +593,7 @@ export default function App() {
       const beat = (tick + (bars.lead ?? 0)) / TPB;
       bridge.send("consortSeek", { beat });
       // Until the plugin's next report, the playhead runs on from here the way it plays.
-      const L = clipLength.current, back = direction === "reverse";
-      transportAt.current = { beat, at: now, bpm: transportAt.current.bpm || bpm, direction, travel: back ? (beat > 0 && L > 0 ? L - beat : 0) : beat };
+      transportAt.current = { beat, at: now, bpm: transportAt.current.bpm || bpm, ...glide(beat) };
     } else start(c.id, c.notes, c.fr, tick);
   }
 
