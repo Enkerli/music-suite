@@ -2380,8 +2380,14 @@ describe.skipIf(!browser)("Twirl · new sounds: a music box, a Foley kit, more s
   it("the Music box toy plays a tune on its tines, mechanically: one loudness, no Vary, no accents, still", async () => {
     const { page, context, errors } = await openTwirl(browser);
     const r = await page.evaluate(() => {
+      // Pinned: a fresh sheet draws its key (freshKey) and the toy draws its tune, so this read a different
+      // sheet on every run and failed now and then ("expected 2 to be greater than 2", CI, 2026-12-03…08).
+      // One known case here; every tune in every key a fresh sheet can start in is the next test's sweep.
+      Object.assign(state, { grid: "pentMaj", root: 0, range: 3, spread: "register", tuning: "equal" });
       loops.splice(0).forEach(fadeOut);
+      const rand = Math.random; Math.random = () => 0.6;              // Twinkle, twinkle (index 2 of 4)
       dropToy("musicbox", [600, 400]);
+      Math.random = rand;
       const lp = loops.at(-1);
       // Its notes as the sheet plays them: heights → scale steps.
       const W = sheet.clientWidth, H = sheet.clientHeight;
@@ -2410,7 +2416,8 @@ describe.skipIf(!browser)("Twirl · new sounds: a music box, a Foley kit, more s
     const { page, context, errors } = await openTwirl(browser);
     const worst = await page.evaluate(() => {
       const rand = Math.random, out = [];
-      for (const spread of ["register", "even"]) for (const grid of ["ionian", "pentMaj", "aeolian"]) for (const range of [1, 2, 3]) for (let root = 0; root < 12; root += 5) {
+      // Both pentatonics and every root are what freshKey can start a sheet in; ionian and aeolian are seven-note.
+      for (const spread of ["register", "even"]) for (const grid of ["ionian", "pentMaj", "pentMin", "aeolian"]) for (const range of [1, 2, 3]) for (const root of FRESH_ROOTS) {
         Object.assign(state, { spread, grid, range, root });
         TUNES.forEach((tune, t) => {
           Math.random = () => (t + 0.5) / TUNES.length;   // this tune
