@@ -22,8 +22,8 @@ that adds or removes a deliverable. Vocabulary lives in
 | GloriArp (formerly Learner, renamed 2026-12-12) | `aumi GlAr` | CLAP·VST3·AUv2 (macOS, through clap-wrapper, not yet built on a Mac); LV2·VST3·CLAP·JACK on Linux (`plugins/gloriarp-dpf`, on DPF) | Learns a pattern from MIDI in and plays takes over typed or incoming chords; or replays the bars just heard, or a GloriArp style, over new chords |
 | RND Companion | `aumi Rndc` | AUv3·AU·VST3·CLAP·LV2·Standalone (its repo's CMake; not yet in `suite-build`) | Capture, send and curate patch seeds on a Cymaforma RND Synth, over SysEx |
 
-Planned, not built: a Twirl plugin (an aumi MIDI effect on the Workspace
-pattern; [apps/twirl/ROADMAP.md](../apps/twirl/ROADMAP.md)).
+Twirl is a plugin too, in its own repo on DPF (`twirl-dpf`: LV2, CLAP, VST3,
+AUv2 and an iPad AUv3 since 2026-12-05; [apps/twirl/ROADMAP.md](../apps/twirl/ROADMAP.md)).
 
 ## Webapps (14, on Pages: `…/music-suite/apps/<slug>/`)
 
@@ -108,4 +108,4 @@ WORKSPACE_PLUGIN · GLORIARP_BRIEF + GLORIARP_AUDIT · LIBRARY_SPEC +
 schemas/ · JUCE_INDEPENDENCE · A11Y_TEST_PLAN + A11Y_AUDIT + UX_AUDIT ·
 BROWSER_TEST · NOTATION_SYSTEMS · MVANE_YARD (the FM-1 firmware) · TUNING
 (a proposal) · JAM · personas · site (single-source
-site copy) · **HANDOFF.md** (repo root — start there).
+site copy) · LANDSCAPE_2026-12 (every repo, every roadmap's ideas, what next) · **HANDOFF.md** (repo root — start there).
