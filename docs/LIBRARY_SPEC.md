@@ -414,8 +414,10 @@ piece, so two instances never take the same one.
   "format": "mtilt-take-lanes", "formatVersion": 1,
   "piece": "cushion", "call": "4f0c…",
   "lanes": [
-    { "id": "cushion-wet", "kind": "audio", "name": "Cushion", "file": "cushion-wet.wav", "role": "wet" },
-    { "id": "cushion-dry", "kind": "audio", "name": "Into Cushion", "file": "cushion-dry.wav", "role": "input" }
+    { "id": "cushion-wet", "kind": "audio", "name": "Cushion (wet)", "file": "cushion-wet.wav", "role": "wet",
+      "start": 0, "seconds": 8 },
+    { "id": "cushion-dry", "kind": "audio", "name": "Cushion input (dry)", "file": "cushion-dry.wav", "role": "input",
+      "start": 0, "seconds": 8 }
   ],
   "align": { "clock": "steady", "refine": "input" },   // the dry sound can be matched against the take's own to fine-tune
   "tailSeconds": 4.2,     // how much ringing past the take's end the wet file holds
@@ -424,7 +426,8 @@ piece, so two instances never take the same one.
 }
 ```
 
-File times start at the take's start, like every lane. A player reads
+File times start at the take's start, like every lane; `start` says where a
+file begins in the take (later than 0 only when the effect's memory began late). A player reads
 `take.json` and then every `lanes/*.json`, adding their lanes; a take with
 no add-ons is read exactly as before.
 
