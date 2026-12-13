@@ -356,7 +356,7 @@ tunes, especially from the shared library"). The shelf has a Tunes tab:
 Open the library folder (a folder input, as in MIDIcurator, because
 Chromium's folder picker refuses `~/Library`; hidden on iPhone and iPad,
 which can't open a folder) or Open abc files. It lists every abc tune in
-`.abc` files (a tune book holds many) and in library items whose format is
+`.abc` files (a tune book holds many: a 12 MB book of some 80,000 tunes opens in about a second; files over 100 MB are left out, with a message) and in library items whose format is
 `abc` (payload text, or a `payloadRef` beside the item). From 8 tunes, a
 search box finds them by name, rhythm or key (`abcTuneMatches`). A tap on a
 tune drops a Music box that plays it: `readAbcTune` from `@enkerli/abc`
@@ -368,4 +368,4 @@ best (fewest notes moved, then a root row, then the middle of the sheet),
 so a dorian tune keeps its mode on a major sheet. The random Music box toy
 still plays the built-in tunes. Not yet: the plugin's webview can't reach
 the library folder (twirl-dpf sends only its own folder), nothing writes
-abc into the library yet, and no real device has played one.
+abc into the library yet, and only Alex's Mac has played one (in Brave, 12-12).
