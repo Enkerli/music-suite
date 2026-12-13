@@ -16,7 +16,7 @@
 #include "GloriArpShared.hpp"
 
 #include "ClapGlue.hpp"
-#include "SuiteLibraryApple.h"
+#include "../../../packages/library/native/SuiteLibraryApple.h"
 
 struct GloriArpGlue : enkerli::dpf::GlueDefaults {
     using Page = GloriArpPageAccess;

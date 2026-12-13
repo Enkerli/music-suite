@@ -23,7 +23,7 @@
 #include "../core/JuceSession.hpp"
 
 #include "ClapGlue.hpp"
-#include "SuiteLibraryApple.h"
+#include "../../../packages/library/native/SuiteLibraryApple.h"
 
 #include <algorithm>
 #include <cstring>
