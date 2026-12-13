@@ -950,5 +950,7 @@
  "No abc tunes in that folder": "Aucun air abc dans ce dossier",
  "No abc tunes in those files": "Aucun air abc dans ces fichiers",
  "{more} more: find them by name, rhythm or key": "{more} de plus : trouvez-les par leur nom, leur rythme ou leur tonalité",
- "No tune matches": "Aucun air ne correspond"
+ "No tune matches": "Aucun air ne correspond",
+ "Not opened: {0} is over 100 MB": "Non ouvert : {0} dépasse 100 Mo",
+ "Not opened: {k} files are over 100 MB": "Non ouverts : {k} fichiers dépassent 100 Mo"
 }

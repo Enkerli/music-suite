@@ -2905,6 +2905,20 @@ describe.skipIf(!browser)("Twirl · the Music box plays abc tunes (the Tunes tab
     await context.close();
   });
 
+  it("opens a 12 MB tune book (some 80,000 tunes) and finds a tune in it", async () => {
+    const { page, context, errors } = await openTwirl(browser);
+    await page.evaluate(() => openShelf("tunes"));
+    let book = "", i = 0;
+    while (book.length < 12e6) book += ABC_BOOK.replace(/^X:\d+/gm, () => `X:${++i}`).replace(/^T:(.*)/gm, (_, t) => `T:${t} ${i}`) + "\n";
+    await page.setInputFiles("#tunesFile", [{ name: "big.abc", mimeType: "text/plain", buffer: Buffer.from(book) }]);
+    await page.waitForFunction((n) => abcBook.length === n, i, { timeout: 20000 });
+    expect(await page.evaluate(() => [$("tuneList").querySelectorAll(".tune").length, $("tunesFind").hidden, msgLog[0].msg])).toEqual([150, false, `${i} tunes: tap one for a music box`]);
+    await page.fill("#tunesFind", `Maggie ${i}`);
+    expect(await page.$$eval("#tuneList .tune strong", (els) => els.map((e) => e.textContent))).toContain(`Drowsy Maggie ${i}`);
+    expect(errors).toEqual([]);
+    await context.close();
+  }, 40000);
+
   it("is in French with ?lang=fr, and passes axe with tunes listed", async () => {
     const { page, context, errors } = await openTwirl(browser, { query: "?lang=fr" });
     await page.evaluate(() => openShelf("tunes"));
