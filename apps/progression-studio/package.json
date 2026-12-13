@@ -19,7 +19,8 @@
     "react-dom": "^18.3.1",
     "@enkerli/midi": "*",
     "@enkerli/library": "*",
-    "@enkerli/webmidi": "*"
+    "@enkerli/webmidi": "*",
+    "@enkerli/learner": "*"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.3.4",
