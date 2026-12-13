@@ -4182,15 +4182,20 @@ function dropToy(kind, where, size = 1, tune = null) {
     // An abc tune (the Tunes tab, 9a) brings its own onsets, so its rests
     // stay rests: the strip runs on at the last height.
     tune = tune || TUNES[Math.floor(Math.random() * TUNES.length)];
-    const beats = tune.beats ?? tune.len.reduce((a, b) => a + b, 0);
-    const at = tune.at ?? tune.len.map((_, i) => tune.len.slice(0, i).reduce((a, b) => a + b, 0));
+    // A loop holds at most MAX_LOOP_BEATS beats of drawing, so a longer tune
+    // (16 bars of a reel are 64 beats) is drawn 2, 3 or 4 times shorter and
+    // played that many times slower (its ts), and still lasts its own length.
+    const full = tune.beats ?? tune.len.reduce((a, b) => a + b, 0), slow = Math.max(1, Math.ceil(full / MAX_LOOP_BEATS - 1e-9));
+    const beats = full / slow, len = tune.len.map((l) => l / slow);
+    const at = (tune.at ?? tune.len.map((_, i) => tune.len.slice(0, i).reduce((a, b) => a + b, 0))).map((b) => b / slow);
     const w = Math.min(W * 0.6, m * 0.9) * size, ys = tune.semi ? abcBoxRows(tune.semi) : musicBoxRows(tune.deg);
     if (at[0] > 0) s.pts.push({ x: (cx - w / 2) / W, y: ys[0], b: 0 });
     at.forEach((b, i) => {
-      const yN = ys[i], x0 = cx - w / 2 + (w * b) / beats, x1 = cx - w / 2 + (w * (b + tune.len[i])) / beats;
-      s.pts.push({ x: x0 / W, y: yN, b }, { x: x1 / W, y: yN, b: Math.min(beats - 0.01, b + tune.len[i] - 0.01) });
+      const yN = ys[i], x0 = cx - w / 2 + (w * b) / beats, x1 = cx - w / 2 + (w * (b + len[i])) / beats;
+      s.pts.push({ x: x0 / W, y: yN, b }, { x: x1 / W, y: yN, b: Math.min(beats - 0.01 / slow, b + len[i] - 0.01 / slow) });
       s.events.push({ off: b, x: x0 / W, y: yN, heading: 0, fixed: "pluck", vel: 0.7, ms: 0, flashAt: -1 });
     });
+    s.ts = slow;
     s.pack = "musicbox"; s.mechanical = true; s.accent = "none"; s.life = "steady"; s.gives = "none";
     s.temper = "still"; s.trigger = "free"; s.dir = "fwd"; s.rhythm = "drawn";
     const name = tune.name, bars = tune.bars, ofBars = tune.ofBars;

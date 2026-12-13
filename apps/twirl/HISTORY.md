@@ -362,7 +362,7 @@ search box finds them by name, rhythm or key (`abcTuneMatches`). A tap on a
 tune drops a Music box that plays it: `readAbcTune` from `@enkerli/abc`
 (inlined by `tools/twirl-abc.mjs`, as `twirl-upi.mjs` inlines upi), repeats
 played out, the first 16 bars (the toast says "its first 16 of 32 bars"),
-the top note of a chord, each note held until the next one. Its notes land
+the top note of a chord, each note held until the next one. A loop holds at most 16 beats of drawing, so a longer tune is drawn 2, 3 or 4 times shorter and played as many times slower (its time scale), and keeps its own length. Its notes land
 on the sheet's rows: the tonic goes on the row that fits the tune's notes
 best (fewest notes moved, then a root row, then the middle of the sheet),
 so a dorian tune keeps its mode on a major sheet. The random Music box toy
