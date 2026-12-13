@@ -20,7 +20,7 @@
  * (docs/CONTROL_PLANE.md — the headless half of the control & interop plane).
  */
 import { readFileSync, writeFileSync, createWriteStream, readdirSync, statSync, existsSync } from "node:fs";
-import { join, dirname } from "node:path";
+import { join, dirname, basename } from "node:path";
 import { createInterface } from "node:readline";
 import {
   chordInfo, patternInfo, upiInfo, proggenTablePath, isPolyUpi, polyUpiInfo, generateInfo, smfFromBars, renderVane,
@@ -61,7 +61,8 @@ const PKG_VERSION: string = (() => {
   try { return createRequire(import.meta.url)("../package.json").version ?? "0.0.0"; }
   catch { return "0.0.0"; }
 })();
-import { wrapPattern } from "@enkerli/library";
+import { assertEnvelope, wrapPattern, type LibraryItem } from "@enkerli/library";
+import { emptyLog, fromVersionPick, serializeItem, unwrapChoiceLog, versionOption, wrapChoiceLog, type Choice } from "@enkerli/learner";
 import type { TraceLevel } from "@enkerli/accompaniment";
 import { GATES } from "@enkerli/accompaniment";
 import { renderHits, wavMono16, resolveDrum, drumForLabel, KIT, generate as drumGenerate, toUPI as drumToUPI } from "@enkerli/drumsynth";
@@ -142,6 +143,8 @@ const USAGE = `msuite <command> …\n  --version                      which buil
                                         from a lead sheet, its own chords are shown beside for comparison.
                                         Piped, only the bars are printed
   chords --choose K --versions-file stem.versions.json --model chord-taste.json
+                                        learn from your pick; it is also added to the choice record
+                                        beside the taste (chord-taste.choices.json, kept on this device)
   chords --learn-from song.mxl --model chord-taste.json [--style …]
                                         learn from a lead sheet's own chords: they are preferred over the
                                         versions suggested for its melody (only feature totals are kept)
@@ -359,6 +362,24 @@ function keyOfSignature(k: { fifths: number; mode: "major" | "minor" }): Key {
 }
 
 /** The share of beats where a suggestion's chord has the same root as the lead sheet's. */
+/**
+ * Adds one choice to the choice record beside a taste file (`taste.json` →
+ * `taste.choices.json`): a choice-log library item, kept local, that grows by
+ * one with every pick, so the suite library and a small model can read every
+ * pick made at the command line (docs/SMALL_LOCAL_MODEL.md). Returns its path.
+ */
+function appendChoice(modelPath: string, choice: Choice, name: string): string {
+  const path = modelPath.replace(/\.json$/i, "") + ".choices.json";
+  const prior: LibraryItem | null = existsSync(path) ? assertEnvelope(JSON.parse(readFileSync(path, "utf8"))) : null;
+  const log = prior ? unwrapChoiceLog(prior) : emptyLog();
+  if (!log) throw new Error(`${path} is not a choice log, so the pick was not added to it`);
+  const item = wrapChoiceLog({ ...log, choices: [...log.choices, choice] }, {
+    name: prior?.title ?? name, app: choice.app, ...(prior && { id: prior.id }),
+  });
+  writeFileSync(path, serializeItem(item) + "\n");
+  return path;
+}
+
 function rootAgreement(s: ChordSuggestion, frames: readonly Frame[], tpb: number): number {
   const end = Math.min(s.chords[s.chords.length - 1]?.end ?? 0, frames[frames.length - 1]?.end ?? 0);
   let same = 0, n = 0;
@@ -1366,12 +1387,21 @@ async function main(): Promise<number> {
       if (choose !== undefined) {
         const vf = one(args, "versions-file");
         if (!vf || !modelPath) throw new Error("chords: --choose K needs --versions-file <file> and --model <chord-taste.json>");
-        const saved = JSON.parse(readFileSync(vf, "utf8")) as { style?: Style; versions: { index: number; lean: string; leadsheet: string; features: Record<string, number> }[] };
+        const saved = JSON.parse(readFileSync(vf, "utf8")) as { style?: Style; key?: Key; versions: { index: number; lean: string; leadsheet: string; features: Record<string, number> }[] };
         const pick = saved.versions.find((v) => v.index === Number(choose));
         if (!pick) throw new Error(`chords: no version ${choose} in ${vf} (there are ${saved.versions.map((v) => v.index).join(", ")})`);
         const model = learnChordFeatures(loadModel(), pick.features, saved.versions.filter((v) => v !== pick).map((v) => v.features), saved.style ?? style);
         writeFileSync(modelPath, serializePreferenceModel(model));
         console.log(`chords: learned from your pick (version ${pick.index}, ${pick.lean}); ${model.choices} choice${model.choices === 1 ? "" : "s"} so far → ${modelPath}`);
+        // The pick also goes into the choice record (docs/SMALL_LOCAL_MODEL.md), beside the taste.
+        const tonic = saved.key ? tonicPc(saved.key.tonic) : NaN;
+        const choice = fromVersionPick("consort", "progression",
+          saved.versions.map((v) => versionOption(v.leadsheet, v.features)), pick.leadsheet, {
+            ...(Number.isFinite(tonic) && { key: { tonic, mode: saved.key!.mode } }),
+            idea: basename(vf).replace(/\.versions\.json$/i, ""),
+            tags: ["harmonize", "cli", saved.style ?? style],
+          });
+        console.log(`chords: kept the pick in your choice record → ${appendChoice(modelPath, choice, "Harmonize picks")}`);
         return 0;
       }
       const table = JSON.parse(readFileSync(proggenTablePath(), "utf8")) as HarmonizeOptions["table"];
