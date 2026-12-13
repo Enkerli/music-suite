@@ -428,7 +428,7 @@ shape needs from the rest of the project.
 
 | Need | Why | State today |
 |---|---|---|
-| **Every piece writes the choice record** | It is the model's only training signal: what was offered, what was kept, in what context | Drafted in `choice.ts` with adapters for ProgGenie, Consort, Tap to play, sliders and library saves; only Tap to play writes it |
+| **Every piece writes the choice record** | It is the model's only training signal: what was offered, what was kept, in what context | Drafted in `choice.ts` with adapters for ProgGenie, Consort, Tap to play, sliders and library saves; Tap to play, ProgGenie's likes and cuts, Consort's version picks and `msuite chords --choose` write it (12-13) |
 | **Every piece writes the library** | The model learns from takes, styles, progressions and choice logs together | GloriArp and Vane write; MIDIcurator, ProgGenie and Consort don't yet (§7.4) |
 | **One library on each device** | A model can't learn from a folder it can't see | macOS, Linux and Windows share one folder; on the iPad each app and its AUv3 are separate |
 | **Engines that run headless** | Learning should continue with the window closed, on a Pi, in a CLI | Consort's engine runs in QuickJS inside its plugin; GloriArp's learning still runs in its page |
@@ -447,7 +447,9 @@ device or an ear, though several end in something to try.
 
 1. **Choice records from every chooser.** ProgGenie's likes and cuts, Consort's version picks and
    harmonize's taste updates write `choice-log` items through the adapters already in `choice.ts`. Small;
-   pure code; tests can say "right".
+   pure code; tests can say "right". *(Done 12-13 on the `choice-records` branch. Consort's Keep saves the
+   log as a file until Consort writes the library; the listen prototype's ear picks and the CLI's
+   arrange, counter and melody picks don't write it yet.)*
 2. **MIDIcurator writes the shared folder** (SUITE_MAP §6, item 1), then **ProgGenie saves progressions
    there** (item 2), then **Consort reads styles and takes** (item 3). Each is small to medium.
 3. **One library implementation for the native side.** Today the plugins each read or write the folder

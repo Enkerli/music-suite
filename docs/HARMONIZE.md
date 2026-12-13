@@ -97,7 +97,7 @@ the engine's own versions for the same melody, and only the feature totals are k
 msuite chords --line "E5:1 D5:1 C5:2 D5:1 E5:1 G5:2" --explain          # bars, then why each chord
 msuite chords --leadsheet song.mxl --style functional                    # beside the sheet's own chords
 msuite chords --melody line.mid --versions 3 -o chords.mid               # chords.v0.mid … v2.mid to hear
-msuite chords --choose 1 --versions-file chords.versions.json --model chord-taste.json
+msuite chords --choose 1 --versions-file chords.versions.json --model chord-taste.json   # also adds the pick to chord-taste.choices.json
 msuite chords --melody line.mid --arrange soli.mid --section sax-soli    # chords, then a section
 arr=$(msuite chords --melody line.mid) && msuite arrange --chords "$arr" --melody line.mid -o soli.mid
 ```
