@@ -164,6 +164,19 @@ describe("line habits (variety)", () => {
     expect(h.fill).toBeCloseTo(0.8);
     expect(h.momentum).toBeCloseTo(0.5);
     expect(h.start).toBeCloseTo(0.4);
+    expect(h.repeat).toBe(0);
+  });
+
+  it("with habits, lines repeat notes more often, as tunes do", () => {
+    const share = (variety: number) => {
+      let rep = 0, moves = 0;
+      for (let seed = 1; seed <= 60; seed++) {
+        const ps = generateMelody(EIGHT, { seed, tries: 1, variety }).notes.map((n) => n.pitch);
+        for (let i = 1; i < ps.length; i++, moves++) if (ps[i] === ps[i - 1]) rep++;
+      }
+      return rep / moves;
+    };
+    expect(share(1)).toBeGreaterThan(share(0) + 0.08);
   });
 
   it("habits stay in their ranges, and the window inside the range", () => {
@@ -174,6 +187,8 @@ describe("line habits (variety)", () => {
         expect(x).toBeLessThan(1);
       }
       expect(h.contrast).toBeGreaterThan(h.start);
+      expect(h.repeat).toBeGreaterThanOrEqual(0);
+      expect(h.repeat).toBeLessThanOrEqual(0.4);
       expect(h.window[0]).toBeGreaterThanOrEqual(RANGE[0]);
       expect(h.window[1]).toBeLessThanOrEqual(RANGE[1]);
       expect(h.window[1] - h.window[0]).toBeGreaterThanOrEqual(5);

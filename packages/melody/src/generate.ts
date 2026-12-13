@@ -75,10 +75,12 @@ export interface LineHabits {
   /** Where the idea starts in the window, and where the contrast sits, 0 (bottom) to 1 (top). */
   start: number;
   contrast: number;
+  /** Chance that a note repeats the one before (the old recipe never did; tunes do about one move in five). */
+  repeat: number;
 }
 
 /** The habits the generator had before lines had their own (variety 0). */
-const RECIPE = { fill: 0.8, momentum: 0.5, stepwise: 0.55, start: 0.4, contrast: 0.65 };
+const RECIPE = { fill: 0.8, momentum: 0.5, stepwise: 0.55, start: 0.4, contrast: 0.65, repeat: 0 };
 
 /**
  * A line's habits, drawn from `rand`, `variety` (0 to 1) of the way from the old single recipe toward
@@ -104,7 +106,9 @@ export function lineHabits(rand: () => number, range: [number, number], variety 
   const start = kind === "wide" ? toward(RECIPE.start, 0.1, 0.3) : toward(RECIPE.start, 0.15, 0.6);
   const contrast = Math.min(0.95, Math.max(start + 0.1,
     kind === "wide" ? toward(RECIPE.contrast, 0.75, 0.95) : toward(RECIPE.contrast, 0.45, 0.9)));
-  return { fill, momentum, stepwise, window: [bottom, bottom + width], start, contrast };
+  // Drawn last, so the habits above are the same draws as before it existed.
+  const repeat = toward(RECIPE.repeat, 0, 0.4);
+  return { fill, momentum, stepwise, window: [bottom, bottom + width], start, contrast, repeat };
 }
 
 /** How a line develops its idea: the old echo less often as variety grows. */
@@ -164,7 +168,7 @@ export function defaultMelodyWeights(): Record<string, number> {
     strongTension: 0.1,  // strong-beat tensions (a learnable colour)
     chromatic: 0.3,      // notes outside the chord-scale
     surprise: 0.8,       // of those, ones on strong beats
-    repeats: 0.25,       // immediately repeated pitches
+    repeats: 0.05,       // immediately repeated pitches (light: tunes repeat about one move in five)
     outOfRange: 3,       // notes outside the range
     climaxRepeated: 0.4, // the highest note heard again
     perBar: 0,           // notes per bar: neutral until a taste pushes it either way
@@ -271,6 +275,9 @@ function cellSteps(rand: () => number, n: number, habits?: LineHabits): number[]
       const size = r < 0.55 ? 1 : r < 0.8 ? 2 : r < 0.92 ? 3 : 4;
       const dir = Math.abs(prev) >= 2 && rand() < 0.8 ? -Math.sign(prev) : rand() < 0.5 ? 1 : -1;
       prev = size * dir;
+    } else if (rand() < habits.repeat) {
+      steps.push(0); // the same note again; the direction the line was going is kept for what follows
+      continue;
     } else {
       const sw = habits.stepwise, rest = 1 - sw; // the rest in the old proportions: 25, 12 and 8
       const size = r < sw ? 1 : r < sw + rest * (25 / 45) ? 2 : r < sw + rest * (37 / 45) ? 3 : 4;
