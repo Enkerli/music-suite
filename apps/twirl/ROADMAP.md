@@ -328,8 +328,19 @@ channel lead instead of Walk and Arc, from Twirl's next beat: *moves* goes to
 the chord's root, *fits* lands on its notes (the nearest steps of the scale),
 *stays* stays. The readout names chords as the suite stores them (Dm7, Bm7♭5,
 Am/C). Both at Everything → Harmony, off by default. Still to come: the
-plugin passing chord-channel notes to the page, a sheet-level progression
-typed in bar notation, and fits landing on notes outside the scale.
+plugin passing chord-channel notes to the page, and fits landing on notes
+outside the scale.
+
+Second step (2026-12-12, branch twirl/leadsheet-walk; Alex: "add chords
+through the leadsheet notation. Its 'progression' walk is neat. Just, we
+could get others"): **Walk through chords**. Six ready-made progressions
+(I V vi IV, I vi IV V, ii–V–I, 12-bar blues, vi V IV III, Pachelbel's canon)
+and **my chords**, the sheet's own, typed in the suite's bar notation
+(packages/theory's parseLeadsheet: symbols or Roman numerals from the
+sheet's root, in the major frame; `%` repeats). Each bar lasts Walk's pace;
+chords in a bar share it. Saved with the sheet (settings.walkChords). Send
+chords sends a walked chord's own notes, bass lowest. A chord past Twirl's
+shapes (C13, G7♭9) plays its nearest one (its seventh, or its triad).
 
 ### 11. MIDI in
 

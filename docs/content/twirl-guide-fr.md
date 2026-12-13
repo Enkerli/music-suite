@@ -213,6 +213,25 @@ toujours simple.
   des voix), **suit** (chaque note se déplace du même nombre de degrés : un
   mouvement parallèle, une mélodie qui garde sa forme, des accords qui
   suivent la gamme) ou **reste** (ignore la Marche : une pédale, un riff).
+- **Marche par accords** (Tout → Harmonie, sous *Par accords*) : *I V vi IV*,
+  *I vi IV V*, *ii–V–I*, un *blues de 12 mesures*, *vi V IV III* ou le
+  *canon de Pachelbel*, ou **mes accords**, tapés dans la notation par
+  mesures de la suite : `|` entre les mesures, des espaces entre les accords
+  qui partagent une mesure, `%` pour la mesure précédente. Un accord est un
+  symbole (`Dm7`, `B♭maj7`, `Am/C`; `b` et `#` fonctionnent aussi) ou un
+  chiffre romain à partir de la tonique de la feuille (`ii7 V7 Imaj7`,
+  `♭VII`; en minuscules, mineur). Chaque mesure dure le temps d’un pas de la
+  Marche. Le champ montre les accords que parcourt la Marche; les modifier en
+  fait ceux de la feuille, enregistrés avec elle. *Suit* va à la fondamentale
+  de chaque accord et *s’ajuste* se pose sur ses notes, les plus proches dans
+  la gamme.
+- **Envoyer les accords** et **Suivre les accords** (Tout → Harmonie) : le
+  canal des accords de la suite, 16 ou 1. Envoyer fait sortir l’accord où est
+  Twirl en notes tenues, changées à la barre de mesure, pour GloriArp,
+  Consort ou une nappe (la sortie doit comprendre le MIDI). Suivre laisse les
+  accords joués sur ce canal (par l’entrée MIDI, dans un navigateur) mener à
+  la place de la Marche et de l’Arc, dès le prochain temps de Twirl; ces
+  notes ne sonnent pas.
 - **Gammes et tempéraments** (Tout → Hauteur) : la grille et sa tonique; à
   Tout, des tempéraments pour les gammes à 12 notes (juste, pythagoricien,
   mésotonique, Werckmeister III) et des gammes microtonales (5-, 7-, 19-,
