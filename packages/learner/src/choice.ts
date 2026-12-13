@@ -40,6 +40,7 @@ export const DIMENSIONS = [
   "chord",           // what sounds
   "rhythm",          // how it moves: comp rhythm, feel, push
   "voicing",         // where the notes sit: width, register, bass or none
+  "melody",          // what a line plays: a tune, a lead, a counterline
   "harmonic-rhythm", // when chords change
   "space",           // whether to play at all
   "expression",      // dynamics, articulation, controller shape
