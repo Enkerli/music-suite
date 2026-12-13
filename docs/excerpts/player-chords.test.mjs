@@ -386,3 +386,100 @@ describe("the player's TUBS view", () => {
     expect(root.querySelector("canvas.vp-roll").hidden).toBe(false);
   });
 });
+
+// A second of sound at 44.1 kHz: a sine, or a sawtooth (the same pitch, brighter), between stretches of silence.
+const RATE = 44100;
+function tone(hzs, { saw = false, seconds = 1, gap = 0 } = {}) {
+  const x = new Float32Array(Math.round(RATE * (seconds + 2 * gap))), g = Math.round(RATE * gap);
+  for (let i = 0; i < RATE * seconds; i++) {
+    let v = 0;
+    for (const f of hzs) {
+      if (saw) for (let h = 1; h * f < RATE / 2; h++) v += Math.sin((2 * Math.PI * f * h * i) / RATE) / h;
+      else v += Math.sin((2 * Math.PI * f * i) / RATE);
+    }
+    x[g + i] = 0.3 * v;
+  }
+  return x;
+}
+const median = (a) => { const l = [...a].filter((v) => !Number.isNaN(v)).sort((x, y) => x - y); return l[l.length >> 1]; };
+
+describe("the spectrum", () => {
+  it("puts a sine's brightness at its own frequency, and its energy in the row there", async () => {
+    const sp = await window.VanePlayer.spectrumOf(tone([1000]), RATE);
+    expect(sp.fps).toBeCloseTo(50, 0);
+    expect(median(sp.centroid)).toBeGreaterThan(950);
+    expect(median(sp.centroid)).toBeLessThan(1050);
+    const f = sp.frames >> 1, row = (hz) => Math.floor((Math.log(hz / sp.fLo) / Math.log(sp.fHi / sp.fLo)) * sp.rows);
+    const strongest = [...sp.data.subarray(f * sp.rows, (f + 1) * sp.rows)].reduce((best, v, r, a) => (v > a[best] ? r : best), 0);
+    expect(Math.abs(strongest - row(1000))).toBeLessThanOrEqual(2);
+  });
+  it("finds a sawtooth brighter than a sine at the same pitch", async () => {
+    const sine = await window.VanePlayer.spectrumOf(tone([220]), RATE), saw = await window.VanePlayer.spectrumOf(tone([220], { saw: true }), RATE);
+    expect(median(saw.centroid)).toBeGreaterThan(2 * median(sine.centroid));
+  });
+  it("leaves the brightness out where it's quiet", async () => {
+    const sp = await window.VanePlayer.spectrumOf(tone([500], { gap: 0.5 }), RATE);
+    expect(Number.isNaN(sp.centroid[sp.at(0.1)])).toBe(true);
+    expect(Number.isNaN(sp.centroid[sp.at(1)])).toBe(false);
+    expect(Number.isNaN(sp.centroid[sp.at(1.9)])).toBe(true);
+  });
+});
+
+describe("the player's spectrogram view", () => {
+  let rect, had;
+  beforeAll(() => {
+    rect = HTMLCanvasElement.prototype.getBoundingClientRect;
+    HTMLCanvasElement.prototype.getBoundingClientRect = function () { return this.classList.contains("vp-spec") ? { width: 900, height: 260, left: 0, top: 0 } : rect.call(this); };
+    had = window.OfflineAudioContext;
+    // Every sound decodes to the same second of a 1 kHz sine.
+    window.OfflineAudioContext = class {
+      async decodeAudioData() { const d = tone([1000]); return { numberOfChannels: 1, length: d.length, sampleRate: RATE, duration: d.length / RATE, getChannelData: () => d }; }
+    };
+  });
+  afterAll(() => { HTMLCanvasElement.prototype.getBoundingClientRect = rect; window.OfflineAudioContext = had; try { localStorage.clear(); } catch {} });
+  afterEach(() => { try { localStorage.clear(); } catch {} });
+  const mount = async (data = {}) => {
+    files = { "take.mid": smf([[0, 2, 72]]), "take.wav": new Uint8Array(64) };
+    const root = document.createElement("div"); document.body.append(root);
+    const api = window.VanePlayer.mount(root, { midi: "take.mid", seconds: 4, ...data });
+    await vi.waitFor(() => { if (!api.state.base) throw Error("not loaded"); });
+    return { root, api };
+  };
+  const repaint = (root) => root.querySelector(".vp-seek").dispatchEvent(new Event("input"));
+
+  it("isn't offered without recorded sound", async () => {
+    const { root } = await mount();
+    expect([...root.querySelector(".vp-view-sel").options].map((o) => o.value)).toEqual(["lanes", "grid", "tubs"]);
+  });
+
+  it("shows the sound's frequencies and its brightness line instead of the roll", async () => {
+    const { root, api } = await mount({ audio: "take.wav" });
+    const sel = root.querySelector(".vp-view-sel");
+    expect([...sel.options].map((o) => o.textContent)).toEqual(["Lanes", "Grid", "TUBS", "Spectrogram"]);
+    sel.value = "spectrogram"; sel.dispatchEvent(new Event("change"));
+    const cv = root.querySelector("canvas.vp-spec");
+    expect(cv.hidden).toBe(false);
+    expect(root.querySelector("canvas.vp-roll").hidden).toBe(true);
+    expect(root.querySelector(".vp-spec-opts").hidden).toBe(false);
+    await vi.waitFor(() => { if (!api.spectrum()) throw Error("not worked out yet"); });
+    expect(root.querySelector(".vp-spec-about").textContent).toBe("40 Hz to 16 kHz, log scale; brightness mostly near 1 kHz");
+    expect(cv.getAttribute("aria-label")).toMatch(/^Spectrogram of Rendered sound: frequencies from 40 Hz to 16 kHz .* mostly near 1 kHz/);
+    drawn.clear(); repaint(root);
+    expect(textOn(cv)).toEqual(expect.arrayContaining(["100 Hz", "1 kHz", "10 kHz", "Brightness 1 kHz"]));
+  });
+
+  it("hides the brightness line on request, and remembers it", async () => {
+    const { root, api } = await mount({ audio: "take.wav", view: "spectrogram" });
+    await vi.waitFor(() => { if (!api.spectrum()) throw Error("not worked out yet"); });
+    const box = root.querySelector(".vp-spec-bright");
+    expect(box.checked).toBe(true);
+    box.checked = false; box.dispatchEvent(new Event("change"));
+    drawn.clear(); repaint(root);
+    const cv = root.querySelector("canvas.vp-spec");
+    expect(textOn(cv).some((t) => t.startsWith("Brightness"))).toBe(false);
+    document.body.replaceChildren();
+    const again = await mount({ audio: "take.wav" });
+    expect(again.root.querySelector(".vp-view-sel").value).toBe("lanes");   // the view came from the page, not remembered
+    expect(again.root.querySelector(".vp-spec-bright").checked).toBe(false);
+  });
+});

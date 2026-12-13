@@ -554,6 +554,125 @@
     for (let k = 0; k <= page; k++) if ((first + k) % L.perBar === 0) c.fillRect(x0 + k * bw - 1, head, 1.5 * big, h - head);
     c.textBaseline = "alphabetic";
   }
+  // ── The spectrogram: the take's own sound as frequencies over time, worked out in the page (no server).
+  // A short-time Fourier transform (Hann window), shown on a log-frequency axis from 40 Hz up, with the
+  // brightness line over it: the spectral centroid, the one timbre descriptor with a clear acoustic correlate.
+  function fft(re, im) {   // in place, radix 2; length a power of two
+    const n = re.length;
+    for (let i = 1, j = 0; i < n; i++) {
+      let bit = n >> 1;
+      for (; j & bit; bit >>= 1) j ^= bit;
+      j ^= bit;
+      if (i < j) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; }
+    }
+    for (let len = 2; len <= n; len <<= 1) {
+      const a = (-2 * Math.PI) / len, wr = Math.cos(a), wi = Math.sin(a), half = len >> 1;
+      for (let i = 0; i < n; i += len) {
+        let cr = 1, ci = 0;
+        for (let k = 0; k < half; k++) {
+          const p = i + k, q = p + half, xr = re[q] * cr - im[q] * ci, xi = re[q] * ci + im[q] * cr;
+          re[q] = re[p] - xr; im[q] = im[p] - xi; re[p] += xr; im[p] += xi;
+          const nr = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = nr;
+        }
+      }
+    }
+  }
+  /** Mono samples → { fps, hop, size, frames, rows, fLo, fHi, data: Uint8Array(frames × rows, row 0 lowest, 0..255 over 80 dB),
+   *  centroid: Float32Array (Hz, NaN where it's 40 dB below the loudest frame), at(t) → frame } */
+  async function spectrumOf(x, rate, { rows = 160, fLo = 40, maxFrames = 15000, slice = 400 } = {}) {
+    const size = rate > 50000 ? 2048 : 1024, hop = Math.max(Math.round(rate / 50), Math.ceil(x.length / maxFrames));
+    const frames = Math.max(1, Math.floor((x.length - size) / hop) + 1), half = size / 2, binHz = rate / size;
+    const fHi = Math.min(16000, rate / 2), lf0 = Math.log(fLo), lf1 = Math.log(fHi);
+    // Each display row covers a band of bins (at least the nearest one, where bins are wider than rows).
+    const lo = new Int32Array(rows), hi = new Int32Array(rows);
+    for (let r = 0; r < rows; r++) {
+      const a = Math.exp(lf0 + ((lf1 - lf0) * r) / rows) / binHz, b = Math.exp(lf0 + ((lf1 - lf0) * (r + 1)) / rows) / binHz;
+      lo[r] = Math.min(half - 1, Math.round(a)); hi[r] = Math.min(half - 1, Math.max(lo[r], Math.round(b) - 1));
+    }
+    const win = new Float32Array(size).map((_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (size - 1)));
+    const re = new Float32Array(size), im = new Float32Array(size), db = new Float32Array(frames * rows), centroid = new Float32Array(frames), loud = new Float32Array(frames);
+    let top = -Infinity;
+    for (let f = 0; f < frames; f++) {
+      if (slice && f && f % slice === 0) await new Promise((ok) => setTimeout(ok, 0));   // stay responsive on long takes
+      const o = f * hop;
+      let e = 0;
+      for (let i = 0; i < size; i++) { const v = x[o + i] || 0; e += v * v; re[i] = v * win[i]; im[i] = 0; }
+      loud[f] = Math.sqrt(e / size);
+      fft(re, im);
+      let num = 0, den = 0;
+      for (let k = 1; k < half; k++) { const m = Math.hypot(re[k], im[k]); num += k * binHz * m; den += m; re[k] = m * m; }
+      centroid[f] = den > 0 ? num / den : NaN;
+      for (let r = 0; r < rows; r++) {
+        let p = 0; for (let k = lo[r]; k <= hi[r]; k++) p = Math.max(p, re[k]);
+        const v = 10 * Math.log10(p + 1e-12); db[f * rows + r] = v; if (v > top) top = v;
+      }
+    }
+    const data = new Uint8Array(frames * rows);
+    for (let i = 0; i < data.length; i++) data[i] = Math.round(255 * clamp((db[i] - top + 80) / 80, 0, 1));
+    const loudest = loud.reduce((m, v) => Math.max(m, v), 0);
+    for (let f = 0; f < frames; f++) if (!(loud[f] > loudest * 0.01)) centroid[f] = NaN;
+    // smooth the line over five frames (a tenth of a second), leaving the gaps as gaps
+    const smoothC = centroid.map((v, f) => { if (Number.isNaN(v)) return NaN; let a = 0, n = 0; for (let j = f - 2; j <= f + 2; j++) if (j >= 0 && j < frames && !Number.isNaN(centroid[j])) { a += centroid[j]; n++; } return a / n; });
+    const fps = rate / hop, mid = size / 2 / rate;
+    return { fps, hop, size, frames, rows, fLo, fHi, data, centroid: smoothC, at: (t) => clamp(Math.round((t - mid) * fps), 0, frames - 1), timeOf: (f) => f / fps + mid };
+  }
+  const hz = (f) => { f = Number(f.toPrecision(2)); return f >= 1000 ? `${+(f / 1000).toFixed(1)} kHz` : `${f} Hz`; };   // two figures: what an ear can tell
+  // A colour as [r, g, b] from a theme value (#rgb, #rrggbb or rgb()).
+  function rgbOf(c, fallback = [0, 0, 0]) {
+    c = String(c || "").trim();
+    let m = /^#([0-9a-f]{3})$/i.exec(c); if (m) return [...m[1]].map((h) => parseInt(h + h, 16));
+    m = /^#([0-9a-f]{6})$/i.exec(c); if (m) return [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16));
+    m = /^rgba?\(([^)]+)\)$/i.exec(c); if (m) return m[1].split(/[ ,/]+/).slice(0, 3).map(Number);
+    return fallback;
+  }
+  // The picture is made once per size and theme, then the line and the playhead go over it each frame.
+  function drawSpectrogram(c, w, h, sp, s, t, th, bright, cache, big = 1) {
+    c.fillStyle = th["vp-plot"]; c.fillRect(0, 0, w, h);
+    if (!sp) return;
+    const x0 = xOf(0, w, s.total), x1 = xOf(sp.timeOf(sp.frames - 1), w, s.total), pw = Math.max(1, Math.round(x1 - x0)), ph = Math.max(1, Math.round(h));
+    const lf0 = Math.log(sp.fLo), lf1 = Math.log(sp.fHi), yOf = (f) => h - ((Math.log(f) - lf0) / (lf1 - lf0)) * h;
+    const key = [pw, ph, th["vp-plot"], th.ink, s.total].join("/");
+    if (cache.key !== key) {
+      cache.key = key; cache.img = null;
+      const off = typeof document !== "undefined" ? document.createElement("canvas") : null, oc = off?.getContext("2d"), img = oc?.createImageData?.(pw, ph);
+      if (img) {
+        off.width = pw; off.height = ph;
+        const bg = rgbOf(th["vp-plot"], [255, 255, 255]), fg = rgbOf(th.ink);
+        for (let col = 0; col < pw; col++) {
+          const f0 = sp.at(tOf(x0 + col, w, s.total)), f1 = Math.max(f0, sp.at(tOf(x0 + col + 1, w, s.total)) - 1);
+          for (let y = 0; y < ph; y++) {
+            const r = clamp(Math.floor(((ph - 1 - y) / ph) * sp.rows), 0, sp.rows - 1);
+            let v = 0; for (let f = f0; f <= f1; f++) v = Math.max(v, sp.data[f * sp.rows + r]);
+            const a = (v / 255) ** 1.4, i = 4 * (y * pw + col);
+            img.data[i] = bg[0] + (fg[0] - bg[0]) * a; img.data[i + 1] = bg[1] + (fg[1] - bg[1]) * a; img.data[i + 2] = bg[2] + (fg[2] - bg[2]) * a; img.data[i + 3] = 255;
+          }
+        }
+        oc.putImageData(img, 0, 0); cache.img = off;
+      }
+    }
+    if (cache.img) c.drawImage(cache.img, x0, 0, x1 - x0, h);
+    // The frequency axis, in the left margin.
+    c.font = `400 ${10 * big}px system-ui, sans-serif`; c.fillStyle = th.muted; c.textBaseline = "middle";
+    for (const f of [100, 1000, 10000]) if (f > sp.fLo && f < sp.fHi) { const y = yOf(f); c.fillText(hz(f), 2, y); c.fillRect(LEFT - 4, y, 4, 1); }
+    if (bright) {
+      c.strokeStyle = th.accent; c.lineWidth = 2 * big; c.beginPath();
+      let on = false;
+      const cols = Math.round(x1 - x0);
+      for (let col = 0; col <= cols; col++) {
+        const v = sp.centroid[sp.at(tOf(x0 + col, w, s.total))];
+        if (Number.isNaN(v)) { on = false; continue; }
+        const y = clamp(yOf(clamp(v, sp.fLo, sp.fHi)), 0, h);
+        if (on) c.lineTo(x0 + col, y); else { c.moveTo(x0 + col, y); on = true; }
+      }
+      c.stroke();
+      const v = sp.centroid[sp.at(t)];
+      c.textAlign = "right"; c.fillStyle = th.ink; c.font = `600 ${11 * big}px system-ui, sans-serif`; c.textBaseline = "top";
+      c.fillText(Number.isNaN(v) ? "Brightness: (quiet)" : `Brightness ${hz(v)}`, w - RIGHT - 4, 4);
+      c.textAlign = "start";
+    }
+    c.textBaseline = "alphabetic";
+    playhead(c, xOf(t, w, s.total), 0, h, th, big);
+  }
   /** The last mark at or before time t (the change that holds now), or null. */
   function lastMark(marks, t) {
     let found = null;
@@ -805,7 +924,7 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
 
     const partsIn = data.parts?.length ? data.parts : [{ midi: data.midi, name: "" }];
     const clockPart = !data.audio ? partsIn.findIndex((p) => p.audio) : -1;   // no mix: the first part with audio is the clock
-    const clockUrl0 = data.audio || (clockPart >= 0 ? partsIn[clockPart].audio : null);
+    const clockUrl0 = data.audio || (clockPart >= 0 ? partsIn[clockPart].audio : null), hasSound = !!clockUrl0;
     const roll = el("canvas", { class: "vp-roll", role: "img", "aria-label": "Piano roll" });
     const outWave = el("canvas", { role: "img", "aria-label": "Waveform of the rendered sound" });
     const inWave = el("canvas", { role: "img", "aria-label": "Waveform of the voice input" });
@@ -847,11 +966,17 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
     const tubsSel = el("select", { class: "vp-tubs-step", "aria-label": "Box length" }, ...Object.entries(TUBS_STEPS).map(([id, x]) => el("option", { value: id, text: x.name })));
     const tubsAbout = el("span", { class: "vp-hint vp-tubs-about" });
     const tubsOpts = el("span", { class: "vp-tubs-opts", hidden: true }, el("label", { class: "vp-check" }, "Box ", tubsSel), tubsAbout);
-    const viewBar = el("div", { class: "vp-viewbar", hidden: true }, el("label", { class: "vp-check" }, "View ", viewSel), gridOpts, tubsOpts);
     const gridCv = el("canvas", { class: "vp-grid", role: "img", hidden: true });
     const tubsCv = el("canvas", { class: "vp-tubs", role: "img", hidden: true });
-    let grid = null, tubs = null;
-    const views = el("div", { class: "vp-views" }, viewBar, screen, nowRow, partKey, spanCv, spanKey, gridCv, tubsCv, chordLaneEl, marksLaneEl, roll, outLane, ...partLanes, inLane);
+    // The spectrogram: offered when the take has recorded sound (not the built-in sketch), worked out when first shown.
+    const specLine = el("input", { type: "checkbox", class: "vp-spec-bright" });
+    const specAbout = el("span", { class: "vp-hint vp-spec-about" });
+    const specOpts = el("span", { class: "vp-spec-opts", hidden: true }, el("label", { class: "vp-check" }, specLine, "Brightness line"), specAbout);
+    const specCv = el("canvas", { class: "vp-spec", role: "img", hidden: true });
+    let grid = null, tubs = null, spec = null, specBusy = false;
+    const specCache = {};
+    const viewBar = el("div", { class: "vp-viewbar", hidden: true }, el("label", { class: "vp-check" }, "View ", viewSel), gridOpts, tubsOpts, specOpts);
+    const views = el("div", { class: "vp-views" }, viewBar, screen, nowRow, partKey, spanCv, spanKey, gridCv, tubsCv, specCv, chordLaneEl, marksLaneEl, roll, outLane, ...partLanes, inLane);
 
     const play = el("button", { class: "vp-play", type: "button", disabled: true, text: "▶ Play" });
     const stop = el("button", { type: "button", disabled: true, text: "■ Stop" });
@@ -921,10 +1046,11 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
       s.labels = labels.checked;
       if (s.view === "grid") { const g = fit(gridCv); drawGrid(g.c, g.w, g.h, grid, s, now(), th); }
       else if (s.view === "tubs") { const b = fit(tubsCv); drawTubs(b.c, b.w, b.h, tubs, s, now(), th); }
+      else if (s.view === "spectrogram") { const g = fit(specCv); drawSpectrogram(g.c, g.w, g.h, spec, s, now(), th, specLine.checked, specCache); }
       else { const sp = fit(spanCv); drawSpan(sp.c, sp.w, sp.h, s, now(), th); }
       if (s.lane?.spans.length) { const ch = fit(chordsCv); drawChords(ch.c, ch.w, ch.h, s, now(), th); }
       if (marksCv) { const mk = fit(marksCv); drawMarks(mk.c, mk.w, mk.h, markRows(), s.total, now(), th); }
-      if (s.view !== "grid" && s.view !== "tubs") { const r = fit(roll); drawRoll(r.c, r.w, r.h, s, now(), th); }
+      if (!s.view || s.view === "lanes") { const r = fit(roll); drawRoll(r.c, r.w, r.h, s, now(), th); }
       const o = fit(outWave); drawWave(o.c, o.w, o.h, s.out, s.total, now(), th, clockPart >= 0 && s.base?.parts.length > 1 ? th[VOICES[clockPart % VOICES.length]] : th["vp-wave"]);
       for (const pa of partAudio) { const c = fit(pa.cv); drawWave(c.c, c.w, c.h, pa.wave, s.total, now(), th, th[VOICES[pa.i % VOICES.length]]); }
       if (!inLane.hidden) { const i = fit(inWave); drawWave(i.c, i.w, i.h, s.inp, s.total, now(), th, th["vp-wave-in"]); }
@@ -979,18 +1105,38 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
       tubsCv.setAttribute("aria-label", `Boxes (TUBS), a row per voice or drum, a box per ${TUBS_STEPS[id].name} step, ${tubs.perBar} to a bar in ${tubs.meter[0]}/${tubs.meter[1]}: ${n} row${n > 1 ? "s" : ""} (${names}); ${notes} filled over ${tubs.bars} bar${tubs.bars > 1 ? "s" : ""}.` + (tubs.loose ? ` ${tubs.loose} ${tubs.loose > 1 ? "notes fall" : "note falls"} between boxes.` : ""));
       redraw();
     }
+    // The spectrogram of the sound that is the clock (the rendered sound, else the first part's audio).
+    async function ensureSpec() {
+      if (spec || specBusy || !s.outBuf || !hasSound) return;
+      specBusy = true; specAbout.textContent = "Working out the spectrogram\u2026";
+      try {
+        const ctx = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 1, 44100);
+        const a = await ctx.decodeAudioData(s.outBuf.slice(0)), n = a.numberOfChannels, mono = new Float32Array(a.length);
+        for (let ch = 0; ch < n; ch++) { const d = a.getChannelData(ch); for (let i = 0; i < d.length; i++) mono[i] += d[i] / n; }
+        spec = await spectrumOf(mono, a.sampleRate);
+        const lit = [...spec.centroid].filter((v) => !Number.isNaN(v)).sort((x, y) => x - y), med = lit.length ? lit[lit.length >> 1] : NaN;
+        specAbout.textContent = `${hz(spec.fLo)} to ${hz(spec.fHi)}, log scale` + (Number.isNaN(med) ? "" : `; brightness mostly near ${hz(med)}`);
+        specCv.setAttribute("aria-label", `Spectrogram of ${outName}: frequencies from ${hz(spec.fLo)} to ${hz(spec.fHi)} on a log scale over time, louder darker.` +
+          (Number.isNaN(med) ? "" : ` The brightness (spectral centroid) is mostly near ${hz(med)}, ranging from ${hz(lit[Math.floor(lit.length * 0.05)])} to ${hz(lit[Math.floor(lit.length * 0.95)])}.`));
+      } catch (e) { specAbout.textContent = "Could not work out the spectrogram: " + e.message; }
+      specBusy = false; redraw();
+    }
     function setView(v) {
-      s.view = v === "grid" && grid ? "grid" : v === "tubs" && tubs?.rows.length ? "tubs" : "lanes";
+      s.view = v === "grid" && grid ? "grid" : v === "tubs" && tubs?.rows.length ? "tubs" : v === "spectrogram" && hasSound ? "spectrogram" : "lanes";
       viewSel.value = s.view;
-      const g = s.view === "grid", b = s.view === "tubs";
+      const g = s.view === "grid", b = s.view === "tubs", f = s.view === "spectrogram";
       gridCv.hidden = gridOpts.hidden = !g;
       tubsCv.hidden = tubsOpts.hidden = !b;
-      roll.hidden = spanCv.hidden = spanKey.hidden = g || b;
+      specCv.hidden = specOpts.hidden = !f;
+      roll.hidden = spanCv.hidden = spanKey.hidden = g || b || f;
+      if (f) ensureSpec();
       redraw();
     }
     viewSel.onchange = () => { remember("vp-view", viewSel.value); setView(viewSel.value); };
     gridSel.onchange = () => { remember("vp-grid", gridSel.value); setGrid(gridSel.value); };
     tubsSel.onchange = () => { remember("vp-tubs-step", tubsSel.value); setTubs(tubsSel.value); };
+    specLine.checked = data.brightness ?? remembered("vp-brightness") !== "off";
+    specLine.onchange = () => { remember("vp-brightness", specLine.checked ? "on" : "off"); redraw(); };
 
     // The marks on the MIDI's time line: they follow its offset and tempo, as the notes do.
     let marksAt = null, marksKey = "";
@@ -1109,7 +1255,7 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
     audio.addEventListener("durationchange", setTotal);
 
     // Click or drag on any lane to move the playhead.
-    for (const cv of [roll, chordsCv, marksCv, outWave, inWave, ...partAudio.map((p) => p.cv)].filter(Boolean)) {
+    for (const cv of [roll, specCv, chordsCv, marksCv, outWave, inWave, ...partAudio.map((p) => p.cv)].filter(Boolean)) {
       cv.addEventListener("pointerdown", (e) => {
         const go = (ev) => { const r = cv.getBoundingClientRect(); audio.currentTime = tOf(ev.clientX - r.left, r.width, s.total); follow(); redraw(); };
         go(e); cv.setPointerCapture(e.pointerId);
@@ -1141,15 +1287,16 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
         if (!named) { const seq = parsed.length > 1 ? parsed.map((p) => p.name).join(" + ") : nameOf(parsed[0].midi); if (seq) setTitle(seq); }
         fileBpm.textContent = `(the file says ${+s.base.bpm.toFixed(2)}${s.base.tempoChanges ? `, then ${s.base.tempoChanges} tempo change${s.base.tempoChanges > 1 ? "s" : ""}` : ""})`;
         setTiming(s.off, s.bpm || s.base.bpm);
-        if (s.base.notes.length) {   // a take with notes can show them on a grid
+        if (s.base.notes.length) {   // a take with notes can show them on a grid or in boxes
           setGrid(data.grid || remembered("vp-grid") || "harmonic");
           setTubs(data.tubsStep || remembered("vp-tubs-step") || "16");
-          viewBar.hidden = false;
-          setView(data.view || remembered("vp-view") || "lanes");
         }
-        const clockUrl = data.audio || (clockPart >= 0 ? partsIn[clockPart].audio : null);
+        if (hasSound) viewSel.append(el("option", { value: "spectrogram", text: "Spectrogram" }));
+        if (s.base.notes.length || hasSound) { viewBar.hidden = false; setView(data.view || remembered("vp-view") || "lanes"); }
+        const clockUrl = clockUrl0;
         const outBuf = clockUrl ? await fetchBuf(clockUrl) : await sketchOf(s.midi);
         s.outBuf = outBuf;
+        if (s.view === "spectrogram") ensureSpec();
         audio.src = URL.createObjectURL(new Blob([outBuf], { type: clockUrl ? (data.audio && data.audioType) || typeOf(clockUrl) : "audio/wav" }));
         const kinds = SOURCES.filter((src) => s.base.has[src.id]);
         const P = s.base.parts;
@@ -1202,6 +1349,7 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
       ready: () => !!(s.midi && s.out && (!data.input || s.inp)),
       // setView("grid", "wicki"), setView("tubs", "8"): the option is the grid's layout or the TUBS box.
       setView: (v, option) => { if (option) (v === "tubs" ? setTubs : setGrid)(option); setView(v); },
+      spectrum: () => spec,
     };
 
     // One video frame on a canvas of any size (laid out for 16:9), in the light palette.
@@ -1311,6 +1459,6 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
       players.push(mount(root, JSON.parse(json.textContent)));
     }
   }
-  window.VanePlayer = { mount, parseMIDI, retime, merge, guessAlign, fitAlign, zip, pageOf, players, gridLayout, GRIDS, tubsLayout, TUBS_STEPS };
+  window.VanePlayer = { mount, parseMIDI, retime, merge, guessAlign, fitAlign, zip, pageOf, players, gridLayout, GRIDS, tubsLayout, TUBS_STEPS, spectrumOf };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
 })();
