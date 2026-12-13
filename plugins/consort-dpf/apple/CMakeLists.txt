@@ -44,6 +44,10 @@ endif()
 # ── enkerli-dpf: the glue, entry, scene and page helpers the DPF plugins share
 include("${SUITE_ROOT}/plugins/enkerli-dpf/apple/EnkerliDpf.cmake")
 
+# ── The suite library's App Group (iPadOS): the app and its AUv3 share the
+# suite's library folder with the other suite apps (ENKERLI_APP_GROUP).
+include("${SUITE_ROOT}/packages/library/native/SuiteAppGroup.cmake")
+
 # ── clap-wrapper ─────────────────────────────────────────────────────────────
 set(CLAP_WRAPPER_DOWNLOAD_DEPENDENCIES TRUE CACHE BOOL "")
 if(EXISTS "${SUITE_ROOT}/../clap-wrapper/CMakeLists.txt")
@@ -138,3 +142,5 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
     target_sources(consort_auv3 PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/Assets.xcassets")
     set_target_properties(consort_auv3 PROPERTIES XCODE_ATTRIBUTE_ASSETCATALOG_COMPILER_APPICON_NAME "AppIcon")
 endif()
+# The library code is in every build; the App Group only on the iPad.
+enkerli_suite_app_group(consort-impl consort_ios_host consort_auv3)

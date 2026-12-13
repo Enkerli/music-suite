@@ -12,7 +12,8 @@
  * are. Those become DPF's stream first (core/JuceSession.hpp); DPF's own
  * stream goes through untouched, and saving is DPF's alone. And just before
  * each plugin is made, the iPad's AUv3 learns to find JUCE's state key
- * (ConsortJuceAUv3.mm).
+ * (ConsortJuceAUv3.mm), and on the iPad the library moves to the suite's
+ * shared folder (SuiteLibraryApple.h).
  */
 
 #ifndef CONSORT_APPLE
@@ -22,6 +23,7 @@
 #include "../core/JuceSession.hpp"
 
 #include "ClapGlue.hpp"
+#include "SuiteLibraryApple.h"
 
 #include <algorithm>
 #include <cstring>
@@ -79,7 +81,11 @@ struct ConsortGlue : enkerli::dpf::GlueDefaults {
     static constexpr unsigned width = 980, height = 760;
     static Page*& lastCreated() { return consortLastCreated(); }
 
-    static void beforeCreate() { consortReadJuceAUv3State(); }
+    static void beforeCreate()
+    {
+        consortReadJuceAUv3State();
+        enkerliSuiteLibraryUseAppGroup();   // the iPad's shared library folder
+    }
 
     static const void* extension(const clap_plugin_t* const plugin, const char* const id,
                                  const enkerli::dpf::DpfGetExtension dpf)
