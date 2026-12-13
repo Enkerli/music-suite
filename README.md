@@ -39,7 +39,10 @@ The full list, with plugin codes and formats, is
 
 One more piece is not an app: **mvane yard**, a firmware for the M-VAVE FM-1
 synth, carries the suite's pitch-class sets, UPI rhythms and WindCore onto a
-small device ([docs/MVANE_YARD.md](docs/MVANE_YARD.md)). Tuning beyond 12-TET
+small device ([docs/MVANE_YARD.md](docs/MVANE_YARD.md)). A native Swift line
+(MelGen, the `enkerli-swift` foundation and nine AUv3 twins of the plugins,
+iPad and Mac only) exists in its own repos and is **parked**; what each one is
+and how far it got is [docs/SWIFT_LINE.md](docs/SWIFT_LINE.md). Tuning beyond 12-TET
 is a proposal for now ([docs/TUNING.md](docs/TUNING.md)); adaptive intonation by chord, each chord a slice of one
 harmonic series, is built in `@enkerli/theory` and heard on the Consort page ([docs/INTONATION.md](docs/INTONATION.md)).
 The big bets of December 2026 (arranging, this tuning, and Cushion, a room reverb in the Vane repository) are

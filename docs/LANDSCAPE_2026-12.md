@@ -470,8 +470,8 @@ device or an ear, though several end in something to try.
 9. **A single status ledger** (this document's §5, as a file that scripts can check against the code where
    possible), and the stale lines fixed: SUITE_MAP's codes, MIDIcurator's roadmap marked historical
    (INVENTORY's Twirl row is fixed with this document). Small.
-10. **A suite page for the Swift line**: what each plugin is, what it does that the JUCE build can't, and
-    its status. Small, and it makes the line visible again.
+10. ~~**A suite page for the Swift line**~~ *Done 2026-12-13: [SWIFT_LINE.md](SWIFT_LINE.md).* What each
+    plugin is, what it does that the JUCE build can't, and its status.
 11. **Prune merged branches** across music-suite, Vane, Serpe and twirl-dpf, keeping any with unmerged
     commits. Small; reversible only through the reflog, so worth listing first.
 12. **README pointers in the superseded repos** (MIDIcurator, PickPCS, Exquisite fingerings) saying where

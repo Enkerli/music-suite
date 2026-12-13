@@ -94,6 +94,10 @@ RND Companion talks to Cymaforma RND hardware over Web MIDI.)*
 
 - **enkerli-juce** — the shared plugin foundation (archetypes, bridge,
   schedulers, validate.sh ladder).
+- **enkerli-swift** — the Swift foundation for native AUv3 twins of the
+  plugins, plus MelGen and nine plugin repos built on it. **Parked**
+  (no commits since 2026-09-06; confirmed parked 2026-12-13). What each repo
+  is, what it mirrors and how far it got: [SWIFT_LINE.md](SWIFT_LINE.md).
 - **manifold** — controller capability database (YAML).
 - **vane-wavetable-library** — wavetable banks + provenance metadata.
 - **JazzPatterns** — melodic vocabulary (ODbL; keep the notice).
@@ -108,4 +112,4 @@ WORKSPACE_PLUGIN · GLORIARP_BRIEF + GLORIARP_AUDIT · LIBRARY_SPEC +
 schemas/ · JUCE_INDEPENDENCE · A11Y_TEST_PLAN + A11Y_AUDIT + UX_AUDIT ·
 BROWSER_TEST · NOTATION_SYSTEMS · MVANE_YARD (the FM-1 firmware) · TUNING
 (a proposal) · JAM · personas · site (single-source
-site copy) · LANDSCAPE_2026-12 (every repo, every roadmap's ideas, what next) · **HANDOFF.md** (repo root — start there).
+site copy) · LANDSCAPE_2026-12 (every repo, every roadmap's ideas, what next) · SWIFT_LINE (the parked Swift AUv3 line, repo by repo) · **HANDOFF.md** (repo root — start there).
