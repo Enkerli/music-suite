@@ -67,3 +67,40 @@ export function appendLane(text, body, base = "tap") {
   for (let k = 2; used.has(name); k++) name = `${base}${k}`;
   return `${lanes.join(" / ")} / ${name}=${body}`;
 }
+
+/**
+ * Tapping along with the playing loop: where in the cycle a tap landed.
+ *
+ * `clock` is what the scheduler knows at the most recent start of a cycle:
+ * `{ start, cycleMs }`, with `start` on the performance.now() timeline. The
+ * answer is a phase in [0, 1): 0 is Serpe's 1, not the musicker's first tap.
+ * A tap a hair before the 1 comes out just under 1 and folds back onto step 0
+ * in foldOnLoop(), early.
+ */
+export function loopPhase(t, clock) {
+  if (!clock || !(clock.cycleMs > 0)) return null;
+  const p = ((t - clock.start) / clock.cycleMs) % 1;
+  return p < 0 ? p + 1 : p;
+}
+
+/**
+ * Many taps over one or more passes of the loop, folded onto an n-step grid.
+ * Returns { n, steps, counts, feelMs }:
+ *  - steps: which steps got at least one tap (what "Keep as lane" writes);
+ *  - counts: how many taps landed on each step, across passes;
+ *  - feelMs: the mean distance from the grid for each tapped step, in ms
+ *    (+ late, − early), 0 where nothing landed.
+ */
+export function foldOnLoop(phases, n, cycleMs) {
+  const steps = Array(n).fill(0), counts = Array(n).fill(0), sum = Array(n).fill(0);
+  for (const p of phases) {
+    if (!Number.isFinite(p)) continue;
+    const x = p * n;
+    const k = Math.round(x) % n;
+    counts[k]++;
+    sum[k] += (x - Math.round(x)) * (cycleMs / n);
+    steps[k] = 1;
+  }
+  const feelMs = sum.map((s, k) => (counts[k] ? s / counts[k] : 0));
+  return { n, steps, counts, feelMs };
+}
