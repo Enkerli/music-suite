@@ -13,7 +13,7 @@ moving plugins from JUCE to DPF. It builds on [PLAN_2027.md](PLAN_2027.md) (the 
 ## In short
 
 - **The project is one body of work in five threads, not 40 products.** Arranging (Consort and the pieces
-  that feed it), gesture and learning (Twirl, DrawnQurve, fingerings), sound (Vane, Cushion, Frankensax),
+  that feed it), gesture, breath and learning (Twirl, DrawnQurve, fingerings, Flue and the Breath Router), sound (Vane, Cushion, Frankensax),
   the device (mvane yard on the FM-1), and the learning project itself (MTILT). Underneath sit the
   TypeScript packages, the shared library, and two plugin foundations.
 - **13 of the 40 repositories are active or steady; 27 are quiet.** 5 are active, 8 steady, 14 paused,
@@ -64,7 +64,7 @@ moving plugins from JUCE to DPF. It builds on [PLAN_2027.md](PLAN_2027.md) (the 
 ### Five threads
 
 ```
-           GESTURE & LEARNING                              ARRANGING
+           GESTURE, BREATH & LEARNING                      ARRANGING
    Twirl ── DrawnQurve ── Exquisite fingerings     ProgGenie ─┐
         \        |            /                    Serpe ─────┤
          breath curves · Flue · Breath Router      GloriArp ──┼──▶ Consort ──▶ MusicXML · .svp · ABC · MIDI
