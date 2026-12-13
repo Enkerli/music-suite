@@ -441,3 +441,34 @@ one sound at a time: a Hear choice beside each lane switches between the
 take's own sound, Cushion's wet sound and the dry sound it heard, from the
 same moment. The wet sound's tail plays past the take's end.
 
+### 8.2 Rating and tagging a take: `curation.json` (2026-12-13, draft v1)
+
+A musicker rates a take (one to five stars, or none) and gives it free tags
+from the Take Player's library panel. The library item is not changed: a page
+can't write in the library folder (`~/Library` on macOS), and the item belongs
+to the piece that saved it. Two copies are kept instead.
+
+- **In the browser**, under the localStorage key `take-player.curation.v1`,
+  keyed by the library item's `id` (or the file name when there is none).
+- **With the take**, in its own folder, as `curation.json`, when the takes
+  folder was opened with Chromium's folder picker. The browser asks once
+  whether the page may change files in that folder. `take.json` is never
+  touched. With the plain folder input (Safari, Firefox) the page only reads
+  this file.
+
+```jsonc
+{
+  "format": "mtilt-take-curation", "formatVersion": 1,
+  "rating": 4,                       // 0 for no rating, else 1 to 5
+  "tags": ["walking", "jazz"],       // trimmed, no leading #, 40 characters at most, no case-only duplicates
+  "updatedAt": "2026-12-13T21:40:00Z"
+}
+```
+
+When both copies exist, the one with the later `updatedAt` wins. A take with
+no folder of its own (a GloriArp take carries its MIDI inside the item) keeps
+its rating and tags in the browser only. The panel finds takes by tag in the
+search box, by a lowest rating, and by tag chips, and can order them by rating.
+Reading and tidying are in `docs/excerpts/take-library.mjs` (`curation`,
+`readCuration`, `curationText`, `filterTakes`, `tagCounts`).
+

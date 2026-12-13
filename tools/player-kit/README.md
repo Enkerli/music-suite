@@ -184,6 +184,13 @@ The library folder is opened with a plain folder input, because Chromium's folde
 and nothing is written to the library. The pure part (reading items, searching, matching a take to its
 folder) is `docs/excerpts/take-library.mjs`, with its tests.
 
+**Rating and tagging.** Choosing a take in the list also shows its rating (five stars, or "No rating")
+and its tags (type them and press Enter; commas separate several). The row shows both, the search box
+finds tags, and the filters above the list show only takes rated at least so many stars, or tagged with
+the chips you press, and can put the best rated first. They're kept in this browser and, when the takes
+folder came from Chromium's picker, in the take's own folder as `curation.json` (LIBRARY_SPEC §8.2);
+the browser asks once before the page writes there.
+
 ## One command per take
 
 ```bash
