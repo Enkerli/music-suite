@@ -3,14 +3,19 @@
  * (lib/suite-library.ts). GloriArp styles and models go to the
  * GloriArp panel's style list; GloriArp takes come in as clips.
  *
+ * The other way: a style learned here can be kept in the folder (in the
+ * plugin), so the GloriArp plugin finds it. A browser can't write the
+ * folder, so it downloads the item file to put in `items/`.
+ *
  * In the plugin the folder is read for you. In a desktop browser you pick
  * it once per visit with a folder input (Chromium's own folder picker won't
  * open it on a Mac or in Windows, see filesSuiteLibrary). On an iPad or a
  * phone the panel says the browser can't, and the GloriArp panel's file
  * import still works.
  */
-import { useRef, useState } from 'react';
-import { importStyleFromJson } from '../lib/gloriarp-clip';
+import { useEffect, useRef, useState } from 'react';
+import { importStyleFromJson, learnedStyleNames, styleLibraryItem } from '../lib/gloriarp-clip';
+import { downloadText } from '../lib/midi-export';
 import { bridge, IN_PLUGIN } from '../lib/juce-bridge';
 import {
   bridgeSuiteLibrary, canOpenFolder, filesSuiteLibrary, loopChords, STYLES_CHANGED, describeItem, suiteUse, takeFileName, takeFromText,
@@ -31,6 +36,37 @@ export function SuiteLibraryPanel({ onAddTake }: SuiteLibraryPanelProps) {
   const [busy, setBusy] = useState(false);
   const folderInput = useRef<HTMLInputElement>(null);
   const canOpen = !IN_PLUGIN && canOpenFolder();
+  const [learned, setLearned] = useState<string[]>(() => learnedStyleNames());
+  const [toKeep, setToKeep] = useState('');
+
+  // The styles learned here, kept current as styles are learned or taken in.
+  useEffect(() => {
+    const update = () => setLearned(learnedStyleNames());
+    window.addEventListener(STYLES_CHANGED, update);
+    return () => window.removeEventListener(STYLES_CHANGED, update);
+  }, []);
+  const keepName = learned.includes(toKeep) ? toKeep : learned[learned.length - 1] ?? '';
+
+  /** Keeps a learned style in the folder (the plugin), or hands over its file (a browser). */
+  const keepStyle = async (name: string) => {
+    if (!name) return;
+    setBusy(true);
+    try {
+      const { file, text, title } = styleLibraryItem(name);
+      if (lib?.save) {
+        await lib.save(file, text);
+        setMsg(`✓ “${title}” is in the suite library, for the GloriArp plugin`);
+        await refresh(lib);
+      } else {
+        downloadText(file, text);
+        setMsg(`✓ “${title}” downloaded as ${file}: put it in the library folder's items folder`);
+      }
+    } catch (err) {
+      setMsg(`✗ “${name}”: ${err instanceof Error ? err.message : err}`);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const refresh = async (from: SuiteLibrary | null = lib) => {
     if (!from) return;
@@ -144,6 +180,25 @@ export function SuiteLibraryPanel({ onAddTake }: SuiteLibraryPanelProps) {
         <>
           <h3 className="mc-suite-lib__head">Takes</h3>
           <ul className="mc-suite-lib__list">{takes.map(row)}</ul>
+        </>
+      )}
+      {learned.length > 0 && (
+        <>
+          <h3 className="mc-suite-lib__head">Keep a style learned here</h3>
+          <div className="mc-progression-gen__row">
+            <label>
+              Style{' '}
+              <select value={keepName} onChange={(e) => setToKeep(e.currentTarget.value)} disabled={busy}>
+                {learned.map((n) => <option key={n} value={n}>{n}</option>)}
+              </select>
+            </label>
+            <button className="mc-groove-gen__from-clip" disabled={busy || !keepName} onClick={() => void keepStyle(keepName)}
+              title={IN_PLUGIN
+                ? 'Keeps a copy in the suite library folder on this computer, where the GloriArp plugin finds it'
+                : "A browser can't write the library folder: this downloads the file to put in its items folder"}>
+              {IN_PLUGIN ? 'Keep in the library' : 'Download for the library'}
+            </button>
+          </div>
         </>
       )}
       {dir && <p className="mc-suite-lib__dir">{dir}</p>}

@@ -7,6 +7,7 @@ import {
   styleKind, clipFamily, learnStyleModelFromFamily,
   DENSITY_PRESETS, generateDensityFamily,
   clipHasProgression, learnStyleModelFromProgressionClips, learnStyleModelFromProgressionFamily,
+  learnedStyleNames, styleLibraryItem,
 } from '../gloriarp-clip';
 import type { Clip, DetectedChord } from '../../types/clip';
 import {
@@ -137,6 +138,28 @@ describe('learned styles (curated capture, docs/GLORIARP_NEXT.md slice C)', () =
     expect(clip.notes.length).toBeGreaterThan(0);
     // Deterministic like any bundled style.
     expect(generateGrooveClip({ ...CANON, style: 'my-funk' }, s)).toEqual(clip);
+  });
+
+  it('a learned style becomes a suite library item the GloriArp plugin reads', () => {
+    const s = kv();
+    expect(learnedStyleNames(s)).toEqual([]);                   // the bundled styles are not offered
+    learnStyleFromClip(dm7Clip(), 'my funk', s);
+    expect(learnedStyleNames(s)).toEqual(['my funk']);
+    const { file, text, title } = styleLibraryItem('my funk', s, '2026-12-13T10:00:00.000Z');
+    expect(title).toBe('my funk');
+    expect(file).toMatch(/^my-funk-[A-Za-z0-9]{8}\.json$/);
+    const item = JSON.parse(text);
+    expect(item).toMatchObject({
+      envelope: 'enkerli-library-item', kind: 'style-model', format: 'gloriarp-style-model',
+      app: 'midicurator', savedAt: '2026-12-13T10:00:00.000Z',
+      provenance: { license: 'NOASSERTION', generator: { app: 'midicurator' } },
+      facets: { role: 'bass', localOnly: true },
+    });
+    // It reads back as a style, the way the Suite library panel and GloriArp take one in.
+    const t = kv();
+    expect(importStyleFromJson(text, 'back', t)).toBe('model');
+    expect(styleKind('back', t)).toBe('model');
+    expect(() => styleLibraryItem('funk-ghost', s)).not.toThrow();   // a bundled one could go too, if asked
   });
 
   it('same-name learning replaces, storage corruption is dropped not thrown', () => {
