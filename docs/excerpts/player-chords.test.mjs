@@ -9,9 +9,11 @@ import { fileURLToPath } from "node:url";
 const here = dirname(fileURLToPath(import.meta.url));   // (happy-dom's URL takes no file: paths)
 const src = (f) => readFileSync(join(here, f), "utf8");
 
-// A type-0 MIDI file at 120 bpm (480 ticks a beat): notes as [beat, beats, pitch, channel], markers as [beat, text].
-function smf(notes, markers = []) {
+// A type-0 MIDI file at 120 bpm (480 ticks a beat): notes as [beat, beats, pitch, channel], markers as [beat, text],
+// controllers as [beat, cc, value].
+function smf(notes, markers = [], ccs = []) {
   const ev = [];
+  for (const [b, cc, v] of ccs) ev.push([b * 480, [0xb0, cc, v]]);
   for (const [b, len, p, ch = 0] of notes) { ev.push([b * 480, [0x90 | ch, p, 90]]); ev.push([(b + len) * 480, [0x80 | ch, p, 0]]); }
   for (const [b, text] of markers) { const t = [...new TextEncoder().encode(text)]; ev.push([b * 480, [0xff, 0x06, t.length, ...t]]); }
   ev.sort((a, b) => a[0] - b[0] || (a[1][0] & 0xf0) - (b[1][0] & 0xf0));
@@ -78,9 +80,10 @@ describe("the player's chord lane", () => {
     expect(api.state.lane.spans.map((x) => x.name)).toEqual(["Dm7", "G7"]);
   });
 
-  it("says so when a take is a single line, and draws no blocks", async () => {
+  it("shows no chord lane when a take is a single line", async () => {
     const { root } = await mountTake(smf([[0, 1, 60], [1, 1, 62], [2, 1, 64], [3, 1, 65]]));
     const lane = laneOf(root);
+    expect(lane.hidden).toBe(true);
     expect(lane.querySelector(".vp-chords-from").textContent).toBe("No chords: the take is a single line");
     expect(lane.querySelector("canvas.vp-chords").hidden).toBe(true);
   });
@@ -101,5 +104,39 @@ describe("the player's chord lane", () => {
     expect(page.indexOf("/*chords*/")).toBeLessThan(page.indexOf("/*player*/"));
     const zipped = window.VanePlayer.pageOf({ midi: "take.mid" }, { chordsFile: true });
     expect(zipped).toMatch(/<script src="chords\.js"><\/script>/);
+  });
+});
+
+// Empty lanes aren't shown: a take with no breath, expression, pressure or slide gets no expression lane.
+describe("the player's expression lane", () => {
+  // With a recorded sound, so the player needn't render one (happy-dom has no audio to render with).
+  const mountTake = async (bytes) => {
+    files = { "take.mid": bytes, "take.wav": new Uint8Array([0x52, 0x49, 0x46, 0x46]) };
+    const root = document.createElement("div"); document.body.append(root);
+    window.VanePlayer.mount(root, { midi: "take.mid", audio: "take.wav", audioType: "audio/wav", seconds: 4 });
+    return { root };
+  };
+  // Painted once loaded (the roll's description is written then).
+  const paint = async (root) => {
+    await vi.waitFor(() => { if (!root.querySelector("canvas.vp-roll").getAttribute("aria-label").includes("notes")) throw Error("not loaded"); });
+    window.dispatchEvent(new Event("resize")); root.querySelector(".vp-seek").dispatchEvent(new Event("input"));
+  };
+  const roll = (root) => root.querySelector("canvas.vp-roll");
+
+  it("isn't there when the take has no breath or expression", async () => {
+    const { root } = await mountTake(smf([[0, 2, 60], [2, 2, 64]]));
+    await paint(root);
+    expect(textOn(roll(root))).not.toEqual(expect.arrayContaining(["expr."]));
+    expect(textOn(roll(root)).join(" ")).not.toMatch(/breath|expression|CC2/);
+    expect(roll(root).getAttribute("aria-label")).toBe("Piano roll: 2 notes");
+    expect(root.querySelector(".vp-legend").textContent).toBe("");
+  });
+
+  it("is there, named, when the take has breath", async () => {
+    const { root } = await mountTake(smf([[0, 2, 60], [2, 2, 64]], [], [[0, 2, 40], [1, 2, 90], [3, 2, 20]]));
+    await paint(root);
+    expect(textOn(roll(root))).toEqual(expect.arrayContaining(["CC2", "breath"]));
+    expect(roll(root).getAttribute("aria-label")).toBe("Piano roll: 2 notes; below it, Breath (CC2)");
+    expect(root.querySelector(".vp-legend").textContent).toContain("Breath (CC2)");
   });
 });

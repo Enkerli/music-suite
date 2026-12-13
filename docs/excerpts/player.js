@@ -212,8 +212,11 @@
   function drawRoll(c, w, h, s, t, th, big = 1) {
     const { midi, total, offset, labels } = s;
     c.fillStyle = th["vp-plot"]; c.fillRect(0, 0, w, h);
-    const fs = 11 * big, top = 16 * big, ccH = Math.max(56 * big, h * 0.26), gap = 14 * big;
-    const rollBottom = h - ccH - gap, ccTop = rollBottom + gap, ccBottom = h - 2;
+    // The expression lane is there only when the take has breath, expression, pressure or slide: an empty
+    // lane is not drawn, and the notes take its room.
+    const hasExpr = !!midi && SOURCES.some((src) => midi.has[src.id]);
+    const fs = 11 * big, top = 16 * big, ccH = hasExpr ? Math.max(56 * big, h * 0.26) : 0, gap = hasExpr ? 14 * big : 0;
+    const rollBottom = hasExpr ? h - ccH - gap : h - 2, ccTop = rollBottom + gap, ccBottom = h - 2;
     const x = (time) => xOf(time, w, total), right = w - RIGHT;
     c.font = `${fs}px system-ui, sans-serif`;
     if (!midi) { c.fillStyle = th.muted; c.fillText("Loading…", LEFT, top + 20); return; }
@@ -262,36 +265,39 @@
       else if (labels && n.bend && x1 - x0 > 26 * big && step > 8 * big) { c.fillStyle = th.ink2; c.fillText(pitch(n.n), x0 + 2, y(n.n) - 2); }
     }
     // expression lane: whichever sources the take has (and the reader has left on)
-    c.fillStyle = th["vp-cc-bg"]; c.fillRect(LEFT, ccTop, right - LEFT, ccBottom - ccTop);
-    const shown = SOURCES.filter((src) => midi.has[src.id] && s.show[src.id] !== false);
-    c.fillStyle = th.muted;
-    if (shown.length === 1 && shown[0].id === "breath") { c.fillText("CC2", 4, ccTop + fs); c.fillText("breath", 4, ccTop + fs * 2.2); }
-    else c.fillText("expr.", 4, ccTop + fs);
-    const cy = (v) => ccBottom - v * (ccBottom - ccTop);
-    const stair = (list, xEnd, endless) => {
-      c.beginPath(); let last = null;
-      for (const p of list) { const px = x(p.t + offset), py = cy(p.v); if (last == null) c.moveTo(px, py); else { c.lineTo(px, last); c.lineTo(px, py); } last = py; }
-      if (last != null) c.lineTo(endless ? right : xEnd, last); c.stroke();
-    };
-    for (const src of shown) {
-      c.strokeStyle = th[src.token]; c.lineWidth = 1.6 * big;
-      if (src.id === "breath" || src.id === "expr") {
-        // one curve; with parts, one per part in its colour (expression dashed)
-        const list = src.id === "breath" ? "cc" : "expr";
-        if (midi.parts.length > 1 && src.id === "expr") c.setLineDash([5 * big, 3 * big]);
-        if (midi.parts.length > 1) midi.parts.forEach((pt, i) => { if (pt.hidden) return; c.strokeStyle = th[VOICES[i % VOICES.length]]; stair(partList(midi, list, i).map((p) => ({ t: p.t, v: p.v / 127 })), 0, true); });
-        else stair(midi[list].map((p) => ({ t: p.t, v: p.v / 127 })), 0, true);
-        c.setLineDash([]);
-      } else {
-        // per note: in MPE or with parts each in its voice's colour (as on the roll and the span), slide dashed
-        const key = src.id === "pressure" ? "press" : "slide";
-        if (coloured(midi) && src.id === "slide") c.setLineDash([5 * big, 3 * big]);
-        for (const n of ns) if (n[key]) { if (coloured(midi)) c.strokeStyle = voiceColour(midi, n, th); stair(n[key], x(n.end + offset)); }
-        c.setLineDash([]);
+    if (hasExpr) drawExpr();
+    playhead(c, x(t), 0, h, th, big);
+
+    function drawExpr() {
+      c.fillStyle = th["vp-cc-bg"]; c.fillRect(LEFT, ccTop, right - LEFT, ccBottom - ccTop);
+      const shown = SOURCES.filter((src) => midi.has[src.id] && s.show[src.id] !== false);
+      c.fillStyle = th.muted;
+      if (shown.length === 1 && shown[0].id === "breath") { c.fillText("CC2", 4, ccTop + fs); c.fillText("breath", 4, ccTop + fs * 2.2); }
+      else c.fillText("expr.", 4, ccTop + fs);
+      const cy = (v) => ccBottom - v * (ccBottom - ccTop);
+      const stair = (list, xEnd, endless) => {
+        c.beginPath(); let last = null;
+        for (const p of list) { const px = x(p.t + offset), py = cy(p.v); if (last == null) c.moveTo(px, py); else { c.lineTo(px, last); c.lineTo(px, py); } last = py; }
+        if (last != null) c.lineTo(endless ? right : xEnd, last); c.stroke();
+      };
+      for (const src of shown) {
+        c.strokeStyle = th[src.token]; c.lineWidth = 1.6 * big;
+        if (src.id === "breath" || src.id === "expr") {
+          // one curve; with parts, one per part in its colour (expression dashed)
+          const list = src.id === "breath" ? "cc" : "expr";
+          if (midi.parts.length > 1 && src.id === "expr") c.setLineDash([5 * big, 3 * big]);
+          if (midi.parts.length > 1) midi.parts.forEach((pt, i) => { if (pt.hidden) return; c.strokeStyle = th[VOICES[i % VOICES.length]]; stair(partList(midi, list, i).map((p) => ({ t: p.t, v: p.v / 127 })), 0, true); });
+          else stair(midi[list].map((p) => ({ t: p.t, v: p.v / 127 })), 0, true);
+          c.setLineDash([]);
+        } else {
+          // per note: in MPE or with parts each in its voice's colour (as on the roll and the span), slide dashed
+          const key = src.id === "pressure" ? "press" : "slide";
+          if (coloured(midi) && src.id === "slide") c.setLineDash([5 * big, 3 * big]);
+          for (const n of ns) if (n[key]) { if (coloured(midi)) c.strokeStyle = voiceColour(midi, n, th); stair(n[key], x(n.end + offset)); }
+          c.setLineDash([]);
+        }
       }
     }
-    if (!SOURCES.some((src) => midi.has[src.id])) { c.fillStyle = th.muted; c.fillText("no breath or expression in this take", LEFT + 6, ccTop + fs + 4); }
-    playhead(c, x(t), 0, h, th, big);
   }
 
   // ── The span, as in Vane's Play view: one cell per note over the range, the cells of the notes
@@ -602,7 +608,7 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
     const partsIn = data.parts?.length ? data.parts : [{ midi: data.midi, name: "" }];
     const clockPart = !data.audio ? partsIn.findIndex((p) => p.audio) : -1;   // no mix: the first part with audio is the clock
     const clockUrl0 = data.audio || (clockPart >= 0 ? partsIn[clockPart].audio : null);
-    const roll = el("canvas", { class: "vp-roll", role: "img", "aria-label": "Piano roll and CC2 breath curve" });
+    const roll = el("canvas", { class: "vp-roll", role: "img", "aria-label": "Piano roll" });
     const outWave = el("canvas", { role: "img", "aria-label": "Waveform of the rendered sound" });
     const inWave = el("canvas", { role: "img", "aria-label": "Waveform of the voice input" });
     const hear = el("input", { type: "checkbox" });
@@ -743,7 +749,8 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
       s.lane = C.chordLane({ notes: s.midi.notes, markers: s.midi.markers || [], end: s.midi.duration }, { chordChannel: channel });
       const from = C.describeSource(s.lane, channel), sp = s.lane.spans;
       chordsHead.textContent = from;
-      chordLaneEl.hidden = false; chordsCv.hidden = !sp.length;
+      // No chords, no lane (the source line still says why, for the record and the tests).
+      chordLaneEl.hidden = chordsCv.hidden = !sp.length;
       const list = sp.slice(0, 24).map((x) => `${x.name} at ${words(x.t)}`).join(", ");
       chordsCv.setAttribute("aria-label", sp.length ? `${from}: ${list}${sp.length > 24 ? `, and ${sp.length - 24} more` : ""}` : from);
       // The channel choice matters only when the take has notes on 1 or 16 and on other channels too.
@@ -860,7 +867,7 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
         const kinds = SOURCES.filter((src) => s.base.has[src.id]);
         const P = s.base.parts;
         stats.textContent = `${s.base.notes.length} notes${P.length > 1 ? ` · ${P.length} parts` : ""}${s.base.mpe ? " · MPE" : ""}${s.base.has.bend ? " · pitch bend" : ""}${kinds.length ? " · " + kinds.map((k) => k.label).join(", ") : ""}`;
-        roll.setAttribute("aria-label", `Piano roll: ${s.base.notes.length} notes${P.length > 1 ? " in " + P.map((p) => p.name).join(", ") : ""}${s.base.has.bend ? ", bent notes drawn as pitch lines" : ""}; below it, ${kinds.length ? kinds.map((k) => k.label).join(", ") : "no breath or expression"}`);
+        roll.setAttribute("aria-label", `Piano roll: ${s.base.notes.length} notes${P.length > 1 ? " in " + P.map((p) => p.name).join(", ") : ""}${s.base.has.bend ? ", bent notes drawn as pitch lines" : ""}${kinds.length ? "; below it, " + kinds.map((k) => k.label).join(", ") : ""}`);
         if (P.length > 1) {
           partKey.append(el("span", { text: "Parts:" }));
           P.forEach((pt, i) => {
