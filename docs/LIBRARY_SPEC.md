@@ -115,9 +115,15 @@ Rules:
 | Browser | localStorage / IndexedDB, one index + items | ProgGenie's `proggenie.library.v1` is the seed |
 | Plugin WebView | **file-backed over the bridge** (C++-owned JSON) | `juce://` opaque origin breaks IndexedDB — MIDIcurator's `library.json` already does this correctly |
 | Desktop standalone | app-data directory (`userApplicationDataDirectory/<App>/`) | where Vane/Serpe presets live today |
-| Desktop plugins (DPF) | **the suite library folder**, shared by every plugin: `~/Library/Application Support/Enkerli/Library` (macOS), `$XDG_DATA_HOME/enkerli/library`, else `~/.local/share/enkerli/library` (Linux), `%APPDATA%\Enkerli\Library` (Windows). One envelope file per item in `items/`, so two plugins saving at once never overwrite each other; an index can always be rebuilt by reading the folder | Learner is the first writer (2026-12) |
-| iPadOS shared | App Group container `group.com.enkerli.mtilt`: the suite library folder inside it (`Library/Application Support/Enkerli/Library`) | wired on branch `claude/suite-library-native` (2026-12-13) in every app and its AUv3; works once the group is registered and added to the App IDs in the Apple developer account. Until then, or in an unsigned build, each sandbox keeps its own folder |
+| Desktop plugins (DPF) | **the suite library folder**, shared by every plugin: `~/Library/Application Support/MTILT/Library` (macOS), `$XDG_DATA_HOME/mtilt/library`, else `~/.local/share/mtilt/library` (Linux), `%APPDATA%\MTILT\Library` (Windows). One envelope file per item in `items/`, so two plugins saving at once never overwrite each other; an index can always be rebuilt by reading the folder | Learner is the first writer (2026-12) |
+| iPadOS shared | App Group container `group.com.enkerli.mtilt`: the suite library folder inside it (`Library/Application Support/MTILT/Library`) | wired on branch `claude/suite-library-native` (2026-12-13) in every app and its AUv3; works once the group is registered and added to the App IDs in the Apple developer account. Until then, or in an unsigned build, each sandbox keeps its own folder |
 | Interchange | explicit export: JSON file, or SMF with `MCURATOR:v1 PROG` text-meta | export is a user act; nothing syncs silently |
+
+The folder was `Enkerli/Library` (Linux `enkerli/library`) until the suite
+became MTILT Suite (2026-12-13, branch `claude/suite-library-native`). The
+first time a build with the new name uses its folder, it copies in the items
+of the earlier folder beside it and leaves a `.copied-from-enkerli` note so it
+doesn't happen again; the earlier folder stays as it was.
 
 A library on disk is: `library-index.json` (array of envelopes with
 `payloadRef`s, or small inline payloads) + payload files beside it.

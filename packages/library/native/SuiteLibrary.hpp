@@ -2,13 +2,19 @@
  * The suite library folder, on disk (docs/LIBRARY_SPEC.md §3, "Desktop
  * plugins"). Every piece of the suite shares one folder:
  *
- *   macOS    ~/Library/Application Support/Enkerli/Library
- *   Linux    $XDG_DATA_HOME/enkerli/library, else ~/.local/share/enkerli/library
- *   Windows  %APPDATA%\Enkerli\Library
- *   iPad     <shared container>/Library/Application Support/Enkerli/Library,
+ *   macOS    ~/Library/Application Support/MTILT/Library
+ *   Linux    $XDG_DATA_HOME/mtilt/library, else ~/.local/share/mtilt/library
+ *   Windows  %APPDATA%\MTILT\Library
+ *   iPad     <shared container>/Library/Application Support/MTILT/Library,
  *            once the shell calls setSharedContainer() with its App Group
  *            folder; until then, the app's own sandbox (the macOS path under
  *            its own HOME), so each app and its AUv3 keep separate folders.
+ *
+ * Before the suite was MTILT Suite, the folder was Enkerli/Library (Linux:
+ * enkerli/library) in the same places. The first time a default folder is
+ * used, the items of the earlier folder beside it are copied in, and a note
+ * (.copied-from-enkerli) keeps that from happening again; the earlier folder
+ * is left as it was.
  *
  * (A folder set in code with setLibraryDir() wins; then ENKERLI_LIBRARY_DIR,
  * when set: the tests use these, and so can anyone who keeps the library
@@ -34,6 +40,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <mutex>
 #include <string>
 #include <system_error>
 #include <vector>
@@ -78,34 +85,6 @@ inline fs::path& sharedContainerSlot()
  */
 inline void setSharedContainer(const fs::path& container) { sharedContainerSlot() = container; }
 
-/** The library folder (it may not exist yet). Empty when no home can be found. */
-inline fs::path libraryDir()
-{
-    if (! libraryDirSlot().empty())
-        return libraryDirSlot();
-    const std::string over = env("ENKERLI_LIBRARY_DIR");
-    if (! over.empty())
-        return fs::path(over);
-    const fs::path& shared = sharedContainerSlot();
-    if (! shared.empty())
-        return shared / "Library" / "Application Support" / "Enkerli" / "Library";
-#if defined(_WIN32)
-    const std::string appdata = env("APPDATA");
-    return appdata.empty() ? fs::path() : fs::path(appdata) / "Enkerli" / "Library";
-#elif defined(__APPLE__)
-    const std::string home = env("HOME");
-    return home.empty() ? fs::path() : fs::path(home) / "Library" / "Application Support" / "Enkerli" / "Library";
-#else
-    const std::string xdg = env("XDG_DATA_HOME");
-    if (! xdg.empty() && fs::path(xdg).is_absolute())
-        return fs::path(xdg) / "enkerli" / "library";
-    const std::string home = env("HOME");
-    return home.empty() ? fs::path() : fs::path(home) / ".local" / "share" / "enkerli" / "library";
-#endif
-}
-
-inline fs::path itemsDir() { const fs::path d = libraryDir(); return d.empty() ? d : d / "items"; }
-
 /** A plain file name the page may use: letters, digits, '.', '-', '_', ending in .json, no leading dot. */
 inline bool safeFileName(const std::string& name)
 {
@@ -118,6 +97,128 @@ inline bool safeFileName(const std::string& name)
             return false;
     return name.find("..") == std::string::npos;
 }
+
+/**
+ * The library folder by the platform's rules (or in the shared container),
+ * not counting a folder set in code or ENKERLI_LIBRARY_DIR. `earlier` gives
+ * the folder the suite used before it was MTILT Suite.
+ */
+inline fs::path platformLibraryDir(bool earlier = false)
+{
+    const char* const name = earlier ? "Enkerli" : "MTILT";
+    const fs::path& shared = sharedContainerSlot();
+    if (! shared.empty())
+        return shared / "Library" / "Application Support" / name / "Library";
+#if defined(_WIN32)
+    const std::string appdata = env("APPDATA");
+    return appdata.empty() ? fs::path() : fs::path(appdata) / name / "Library";
+#elif defined(__APPLE__)
+    const std::string home = env("HOME");
+    return home.empty() ? fs::path() : fs::path(home) / "Library" / "Application Support" / name / "Library";
+#else
+    const char* const lower = earlier ? "enkerli" : "mtilt";
+    const std::string xdg = env("XDG_DATA_HOME");
+    if (! xdg.empty() && fs::path(xdg).is_absolute())
+        return fs::path(xdg) / lower / "library";
+    const std::string home = env("HOME");
+    return home.empty() ? fs::path() : fs::path(home) / ".local" / "share" / lower / "library";
+#endif
+}
+
+/** Writes a new item file into this items/ folder. Never replaces one. */
+inline bool writeNewItemIn(const fs::path& dir, const std::string& name, const std::string& text, std::string& error)
+{
+    if (! safeFileName(name)) { error = "not a library file name"; return false; }
+    if (dir.empty()) { error = "no home folder to keep the library in"; return false; }
+    std::error_code ec;
+    fs::create_directories(dir, ec);
+    if (! fs::is_directory(dir, ec)) { error = "couldn't make " + dir.string(); return false; }
+    const fs::path path = dir / name;
+    if (fs::exists(path, ec)) { error = "the library already has " + name; return false; }
+    std::FILE* f = std::fopen(path.string().c_str(), "wbx"); // x: fail if it appeared meanwhile
+    if (f == nullptr) { error = "couldn't write " + path.string(); return false; }
+    const bool ok = std::fwrite(text.data(), 1, text.size(), f) == text.size();
+    const bool closed = std::fclose(f) == 0;
+    if (! ok || ! closed)
+    {
+        fs::remove(path, ec);
+        error = "couldn't write " + path.string();
+        return false;
+    }
+    return true;
+}
+
+/** Copies the items of `otherItems` that `dir` doesn't have yet. Returns how many. */
+inline int copyNewItemsInto(const fs::path& otherItems, const fs::path& dir)
+{
+    std::error_code ec;
+    if (otherItems.empty() || dir.empty() || ! fs::is_directory(otherItems, ec)
+        || fs::equivalent(otherItems, dir, ec))
+        return 0;
+    int copied = 0;
+    for (fs::directory_iterator it(otherItems, ec), end; ! ec && it != end; it.increment(ec))
+    {
+        const std::string name = it->path().filename().string();
+        std::error_code fileEc;
+        if (! safeFileName(name) || ! it->is_regular_file(fileEc) || fs::exists(dir / name, fileEc))
+            continue;
+        std::string text, error;
+        std::FILE* f = std::fopen(it->path().string().c_str(), "rb");
+        if (f == nullptr)
+            continue;
+        char buf[16384];
+        size_t n;
+        while ((n = std::fread(buf, 1, sizeof buf, f)) > 0)
+            text.append(buf, n);
+        const bool ok = ! std::ferror(f);
+        std::fclose(f);
+        if (ok && writeNewItemIn(dir, name, text, error))
+            ++copied;
+    }
+    return copied;
+}
+
+/**
+ * Once per default folder: when it has no .copied-from-enkerli note yet and
+ * the earlier folder beside it has items, copies those in and leaves the note.
+ * The earlier folder stays as it was. Checked once per folder in a process.
+ */
+inline void bringInEarlierItems(const fs::path& dir)
+{
+    static std::mutex lock;
+    static fs::path checked;
+    const std::lock_guard<std::mutex> hold(lock);
+    if (dir.empty() || dir == checked)
+        return;
+    checked = dir;
+    const fs::path earlier = platformLibraryDir(true);
+    std::error_code ec;
+    if (earlier.empty() || ! fs::is_directory(earlier / "items", ec) || fs::exists(dir / ".copied-from-enkerli", ec))
+        return;
+    copyNewItemsInto(earlier / "items", dir / "items");
+    std::FILE* note = std::fopen((dir / ".copied-from-enkerli").string().c_str(), "wb");
+    if (note != nullptr)
+    {
+        const std::string why = "The items of " + earlier.string() + " were copied here once, when the suite became MTILT Suite.\n";
+        std::fwrite(why.data(), 1, why.size(), note);
+        std::fclose(note);
+    }
+}
+
+/** The library folder (it may not exist yet). Empty when no home can be found. */
+inline fs::path libraryDir()
+{
+    if (! libraryDirSlot().empty())
+        return libraryDirSlot();
+    const std::string over = env("ENKERLI_LIBRARY_DIR");
+    if (! over.empty())
+        return fs::path(over);
+    const fs::path dir = platformLibraryDir();
+    bringInEarlierItems(dir);
+    return dir;
+}
+
+inline fs::path itemsDir() { const fs::path d = libraryDir(); return d.empty() ? d : d / "items"; }
 
 /** The .json files in items/, sorted by name. Empty when the folder isn't there. */
 inline std::vector<std::string> listItemFiles()
@@ -157,25 +258,7 @@ inline bool readItem(const std::string& name, std::string& text, std::string& er
 /** Writes a new item file. Never replaces one: an existing name is an error. */
 inline bool writeNewItem(const std::string& name, const std::string& text, std::string& error)
 {
-    if (! safeFileName(name)) { error = "not a library file name"; return false; }
-    const fs::path dir = itemsDir();
-    if (dir.empty()) { error = "no home folder to keep the library in"; return false; }
-    std::error_code ec;
-    fs::create_directories(dir, ec);
-    if (! fs::is_directory(dir, ec)) { error = "couldn't make " + dir.string(); return false; }
-    const fs::path path = dir / name;
-    if (fs::exists(path, ec)) { error = "the library already has " + name; return false; }
-    std::FILE* f = std::fopen(path.string().c_str(), "wbx"); // x: fail if it appeared meanwhile
-    if (f == nullptr) { error = "couldn't write " + path.string(); return false; }
-    const bool ok = std::fwrite(text.data(), 1, text.size(), f) == text.size();
-    const bool closed = std::fclose(f) == 0;
-    if (! ok || ! closed)
-    {
-        fs::remove(path, ec);
-        error = "couldn't write " + path.string();
-        return false;
-    }
-    return true;
+    return writeNewItemIn(itemsDir(), name, text, error);
 }
 
 /**
@@ -186,32 +269,7 @@ inline bool writeNewItem(const std::string& name, const std::string& text, std::
  */
 inline int copyNewItemsFrom(const fs::path& otherItems)
 {
-    std::error_code ec;
-    const fs::path dir = itemsDir();
-    if (otherItems.empty() || dir.empty() || ! fs::is_directory(otherItems, ec)
-        || fs::equivalent(otherItems, dir, ec))
-        return 0;
-    int copied = 0;
-    for (fs::directory_iterator it(otherItems, ec), end; ! ec && it != end; it.increment(ec))
-    {
-        const std::string name = it->path().filename().string();
-        std::error_code fileEc;
-        if (! safeFileName(name) || ! it->is_regular_file(fileEc) || fs::exists(dir / name, fileEc))
-            continue;
-        std::string text, error;
-        std::FILE* f = std::fopen(it->path().string().c_str(), "rb");
-        if (f == nullptr)
-            continue;
-        char buf[16384];
-        size_t n;
-        while ((n = std::fread(buf, 1, sizeof buf, f)) > 0)
-            text.append(buf, n);
-        const bool ok = ! std::ferror(f);
-        std::fclose(f);
-        if (ok && writeNewItem(name, text, error))
-            ++copied;
-    }
-    return copied;
+    return copyNewItemsInto(otherItems, itemsDir());
 }
 
 } // namespace suitelib

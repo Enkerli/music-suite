@@ -156,8 +156,8 @@ export function SuiteLibraryPanel({ onAddTake }: SuiteLibraryPanelProps) {
       </div>
       {canOpen && !lib && (
         <p className="mc-groove-gen__msg" id="mc-suite-lib-where">
-          The library folder is ~/Library/Application Support/Enkerli/Library on a Mac (press Cmd+Shift+G in the
-          dialog and paste it), %APPDATA%\Enkerli\Library in Windows, and ~/.local/share/enkerli/library on Linux.
+          The library folder is ~/Library/Application Support/MTILT/Library on a Mac (press Cmd+Shift+G in the
+          dialog and paste it), %APPDATA%\MTILT\Library in Windows, and ~/.local/share/mtilt/library on Linux.
           Nothing is uploaded, even if the browser's dialog says so.
         </p>
       )}

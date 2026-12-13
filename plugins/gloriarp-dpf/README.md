@@ -152,9 +152,9 @@ style. **Export take (.mid)**, **Export model (.json)** and **Export style
 so the rest of the suite can find it. The library is a folder shared by the
 suite's desktop plugins (`docs/LIBRARY_SPEC.md` §3):
 
-- macOS: `~/Library/Application Support/Enkerli/Library/items/`
-- Linux: `$XDG_DATA_HOME/enkerli/library/items/` (else `~/.local/share/…`)
-- Windows: `%APPDATA%\Enkerli\Library\items\`
+- macOS: `~/Library/Application Support/MTILT/Library/items/`
+- Linux: `$XDG_DATA_HOME/mtilt/library/items/` (else `~/.local/share/…`)
+- Windows: `%APPDATA%\MTILT\Library\items\`
 
 (`ENKERLI_LIBRARY_DIR` points it elsewhere.) Saving never replaces anything:
 a name already in the library becomes "… 2", "… 3", and each item is its own

@@ -38,10 +38,14 @@ int main(int argc, char** argv)
     const fs::path tmp = fs::temp_directory_path() / ("suitelib-test-" + std::to_string((long) std::rand()));
     fs::remove_all(tmp);
     unsetenv("ENKERLI_LIBRARY_DIR");
+    // A home of the test's own, so no real library is read or written.
+    setenv("HOME", (tmp / "home").string().c_str(), 1);
+    unsetenv("XDG_DATA_HOME");
+    unsetenv("APPDATA");
     const fs::path platform = lib::libraryDir();
     CHECK(! platform.empty(), "a default folder (HOME is set)");
     lib::setSharedContainer(tmp / "group");
-    CHECK(lib::libraryDir() == tmp / "group" / "Library" / "Application Support" / "Enkerli" / "Library", "the shared container, once set");
+    CHECK(lib::libraryDir() == tmp / "group" / "Library" / "Application Support" / "MTILT" / "Library", "the shared container, once set");
     setenv("ENKERLI_LIBRARY_DIR", (tmp / "over").string().c_str(), 1);
     CHECK(lib::libraryDir() == tmp / "over", "ENKERLI_LIBRARY_DIR wins over the container");
     lib::setSharedContainer(fs::path());
@@ -89,6 +93,40 @@ int main(int argc, char** argv)
         CHECK(lib::copyNewItemsFrom(tmp / "shared" / "items") == 0, "the folder itself copies nothing");
         CHECK(lib::copyNewItemsFrom(tmp / "nowhere") == 0, "a missing folder copies nothing");
         lib::setLibraryDir(fs::path());
+    }
+
+    // The folder moved from Enkerli/Library to MTILT/Library: the first use copies the earlier items in, once.
+    {
+        lib::setLibraryDir(fs::path());
+        unsetenv("ENKERLI_LIBRARY_DIR");
+        const fs::path box = tmp / "box";
+        lib::setSharedContainer(box);
+        const fs::path now = box / "Library" / "Application Support" / "MTILT" / "Library";
+        const fs::path before = box / "Library" / "Application Support" / "Enkerli" / "Library";
+        CHECK(lib::platformLibraryDir(true) == before, "the earlier folder is Enkerli/Library");
+        fs::create_directories(before / "items");
+        std::ofstream(before / "items" / "old-take-33333333.json") << "{\"old\":1}";
+        std::ofstream(before / "items" / "notes.txt") << "x";
+        CHECK(lib::libraryDir() == now, "the folder is MTILT/Library");
+        std::string text, err;
+        CHECK(lib::readItem("old-take-33333333.json", text, err) && text == "{\"old\":1}", "the earlier item is copied in, whole");
+        CHECK(! fs::exists(now / "items" / "notes.txt"), "a file that isn't an item stays behind");
+        CHECK(fs::exists(before / "items" / "old-take-33333333.json"), "the earlier folder is left as it was");
+        CHECK(fs::exists(now / ".copied-from-enkerli"), "a note says it was done");
+        CHECK(lib::listItemFiles() == std::vector<std::string>({ "old-take-33333333.json" }), "the note isn't listed as an item");
+        // Removed from the new folder, it doesn't come back on a later start.
+        fs::remove(now / "items" / "old-take-33333333.json");
+        std::ofstream(before / "items" / "later-44444444.json") << "{}";
+        lib::setSharedContainer(tmp / "elsewhere");
+        (void) lib::libraryDir();
+        lib::setSharedContainer(box);
+        CHECK(lib::listItemFiles().empty(), "once noted, nothing is copied again");
+        // A folder with no earlier one beside it gets no note.
+        const fs::path fresh = tmp / "fresh";
+        lib::setSharedContainer(fresh);
+        CHECK(lib::listItemFiles().empty() && ! fs::exists(fresh / "Library" / "Application Support" / "MTILT" / "Library" / ".copied-from-enkerli"),
+              "no earlier folder: nothing made");
+        lib::setSharedContainer(fs::path());
     }
 
     fs::remove_all(tmp);
