@@ -179,6 +179,7 @@ Windows.
 | `progression` | ProgGenie (export to MIDIcurator), MIDIcurator | Consort, MIDIcurator |
 | `clip`, `phrase`, `pattern` | MIDIcurator, Serpe, others | MIDIcurator |
 | `phrase` (`abc`), and plain `.abc` tune books in the folder | nobody yet | Twirl (Tunes tab: a tap plays a tune in a Music box) |
+| `choice-log` (`enkerli-choice-log`, local only) | GloriArp (taps, Variation and Wander, on Keep these choices); Consort plugin (each pick of a chords, melody or arrangement version) | the small local model, next (SMALL_LOCAL_MODEL.md) |
 
 The library's app ids now include `consort`, `gloriarp` and `workspace`, so
 items those pieces make can say where they came from.

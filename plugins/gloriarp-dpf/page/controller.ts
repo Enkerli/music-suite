@@ -30,8 +30,9 @@
  * tap channel, or one of the page's pads) switches the group in the plugin,
  * without waiting for the page. The taps come back here and become choice
  * records (@enkerli/learner's fromTap): how long each chord was held, and
- * whether you came back to it. Keep these choices saves them to the suite
- * library as a local-only choice log.
+ * whether you came back to it. Variation and Wander set by hand become
+ * steering choices beside them (fromSlider). Keep these choices saves them
+ * to the suite library as a local-only choice log.
  *
  * Follow at once (settings.steer, with tapping on): a chord struck on the
  * chord channel switches the groove at once, as a tap does, so ProgGenie's
@@ -49,7 +50,7 @@ import {
   LiveSession, followedProgression, clipFromSmf, takeToSmf, describeModel,
   heardPhrase, replay, playStyle, MODES, defaultModelName, uniqueName, wrapLearnerModel, itemFileName, serializeItem, readModelText,
   slugify, toStyleModel, wrapGloriArpStyle, wrapLearnerTake, nextTakeName, learnerSaveKind, serializeModel,
-  fromTap, wrapChoiceLog, emptyLog, tryChord,
+  fromTap, fromSlider, wrapChoiceLog, emptyLog, tryChord,
   type Choice, type ChoiceContext, type LoopClip, type LearnerTake, type CapturedBar, type LearnerModel, type GenerateResult, type LiveState, type Mode, type ReplayResult,
 } from "@enkerli/learner";
 import { createSMF } from "@enkerli/midi";
@@ -157,6 +158,12 @@ export const DEFAULT_UI: UiState = {
 /** Something GloriArp saved in the suite library, as the plugin lists it (no payload). */
 /** General MIDI's drum channel: where drum takes play when the channel is Auto. */
 export const DRUM_CHANNEL = 10;
+
+/** The two ends of each steering slider, as a choice record names them (low end first). */
+export const SLIDER_ENDS = {
+  variation: ["as learned", "loosened"],
+  wander: ["in order", "wandering"],
+} as const satisfies Record<string, readonly [string, string]>;
 
 export interface LibraryEntry {
   file: string;
@@ -373,6 +380,7 @@ export class Controller {
     if (typeof p.progression === "string") p.progression = prettyChordText(p.progression);
     if (typeof p.learnOver === "string") p.learnOver = prettyChordText(p.learnOver);
     if (p.source !== undefined && p.source !== this.ui.source) opts = { ...opts, isNew: true };
+    this.noteSliders(p);
     this.ui = { ...this.ui, ...p };
     this.host.send("gloriarpUi", this.ui);
     if (opts.retake !== false) this.retake({ isNew: !!opts.isNew });
@@ -952,13 +960,37 @@ export class Controller {
   }
 
   /**
+   * Variation and Wander set by hand become choices too: steering, with each
+   * end of the slider as one of the two things offered and the position as
+   * how hard it leans (@enkerli/learner's fromSlider). Only the last setting
+   * of each slider since the last keep counts, so dragging about leaves one
+   * choice, not many.
+   */
+  private noteSliders(p: Partial<UiState>): void {
+    for (const key of ["variation", "wander"] as const) {
+      const v = p[key];
+      if (typeof v !== "number" || !(v >= 0 && v <= 1) || v === this.ui[key]) continue;
+      const toward: [string, string] = [...SLIDER_ENDS[key]];
+      const context: ChoiceContext = {
+        take: `take ${this.tapTake}`,
+        ...(this.ui.idea ? { idea: this.ui.idea } : {}),
+        tags: [key, ...(this.session.mode !== "drums" ? [this.session.mode] : ["drums"]), this.ui.source],
+      };
+      const choice = fromSlider("gloriarp", "rhythm", toward, round3(v * 2 - 1), { context, at: this.now().toISOString() });
+      const same = this.choices.findIndex((c) => c.signal === "slider" && c.offered[0]?.id === toward[0] && c.offered[1]?.id === toward[1]);
+      if (same >= 0) this.choices.splice(same, 1);
+      this.choices.push(choice);
+    }
+  }
+
+  /**
    * Keeps the choices from the taps in the suite library as a choice log
    * (local only: it is about you), and starts the next take of the idea. The
    * chord playing now counts as held for a beat.
    */
   keepChoices(): ReturnType<typeof wrapChoiceLog> | null {
     this.closeTap(null);
-    if (!this.choices.length) { this.message = "No taps to keep yet."; this.onChange(); return null; }
+    if (!this.choices.length) { this.message = "No taps or slider moves to keep yet."; this.onChange(); return null; }
     const log = { ...emptyLog(this.ui.idea || undefined), choices: this.choices };
     const name = `${this.ui.idea || "Tapped chords"}, take ${this.tapTake}`;
     const item = wrapChoiceLog(log, { name, app: "gloriarp", savedAt: this.now().toISOString() });

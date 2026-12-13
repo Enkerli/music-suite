@@ -426,7 +426,7 @@ shape needs from the rest of the project.
 
 | Need | Why | State today |
 |---|---|---|
-| **Every piece writes the choice record** | It is the model's only training signal: what was offered, what was kept, in what context | Drafted in `choice.ts` with adapters for ProgGenie, Consort, Tap to play, sliders and library saves; only Tap to play writes it |
+| **Every piece writes the choice record** | It is the model's only training signal: what was offered, what was kept, in what context | Drafted in `choice.ts` with adapters for ProgGenie, Consort, Tap to play, sliders and library saves; GloriArp (taps, Variation and Wander) and Consort's picks write it (Dec 13); ProgGenie's likes and cuts don't yet |
 | **Every piece writes the library** | The model learns from takes, styles, progressions and choice logs together | GloriArp and Vane write; MIDIcurator, ProgGenie and Consort don't yet (§7.4) |
 | **One library on each device** | A model can't learn from a folder it can't see | macOS, Linux and Windows share one folder; on the iPad each app and its AUv3 are separate |
 | **Engines that run headless** | Learning should continue with the window closed, on a Pi, in a CLI | Consort's engine runs in QuickJS inside its plugin; GloriArp's learning still runs in its page |

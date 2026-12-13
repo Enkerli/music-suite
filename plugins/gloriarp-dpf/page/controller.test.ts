@@ -533,6 +533,25 @@ describe("tap to play: one loop per memorized chord, and taps as choices", () =>
     expect(c.message).toMatch(/No taps/);
   });
 
+  it("Variation and Wander set by hand are kept as steering choices, the last setting of each", () => {
+    const { h, c } = session({ idea: "shuffle" });
+    expect(c.choices).toEqual([]);                    // the session coming back is not a choice
+    c.setUi({ variation: 0.4 });
+    c.setUi({ variation: 0.8 });
+    c.setUi({ wander: 0 });                           // where it already was: not a move
+    c.setUi({ wander: 0.25 });
+    expect(c.choices.map((x) => [x.signal, x.dimension, x.offered.map((o) => o.id), x.kept])).toEqual([
+      ["slider", "rhythm", ["as learned", "loosened"], "loosened"],
+      ["slider", "rhythm", ["in order", "wandering"], "in order"],
+    ]);
+    expect(c.choices[0]!.strength).toBeCloseTo(1.5 * 0.6);      // 0.8 leans 0.6 of the way toward loosened
+    expect(c.choices[0]!.context).toMatchObject({ idea: "shuffle", take: "take 1", tags: ["variation", "bass", "replay"] });
+    const item = c.keepChoices()!;
+    expect(item.facets).toMatchObject({ choices: 2, localOnly: true });
+    expect(JSON.parse(h.last("gloriarpLibrarySave").text).payload.choices).toHaveLength(2);
+    expect(c.choices).toEqual([]);
+  });
+
   it("keeps the chords to tap and the idea with the session", () => {
     const { h, c } = session({}, { tapping: true });
     c.setMemory("D7 G7");

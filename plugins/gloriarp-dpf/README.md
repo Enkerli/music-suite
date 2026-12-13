@@ -90,8 +90,8 @@ one. GitHub's `gloriarp-dpf` check compiles the app unsigned on every push.
    tap channel (15 by default) from the first pad note (36) up choose chords
    one to eight, the next note (44) rests, and the page's pads do the same.
    The chord changes at once, in the groove. Each tap is noted (how long you
-   stayed on a chord, which ones you came back to); **Keep these choices**
-   saves them to the suite library, on your computer only, under the
+   stayed on a chord, which ones you came back to), and so is where you leave
+   **Variation** and **Wander**; **Keep these choices** saves them to the suite library, on your computer only, under the
    **Idea** you typed, for the small local model to learn from
    (`docs/GLORIARP.md`, Tap to play). With **Follow at once** on as well, a
    chord on the chord channel chooses too, at once, so ProgGenie's Tap to

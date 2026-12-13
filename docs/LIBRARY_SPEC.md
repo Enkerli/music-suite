@@ -142,7 +142,11 @@ A library on disk is: `library-index.json` (array of envelopes with
   offered, what was kept and how the keep was shown. Format
   `enkerli-choice-log`, from `@enkerli/learner`'s `choice.ts`; the feed
   for the small local model, see SMALL_LOCAL_MODEL.md. Kept locally:
-  `NOASSERTION`, `localOnly: true`)
+  `NOASSERTION`, `localOnly: true`. Written today by GloriArp, from Tap to
+  play taps and Variation and Wander settings, on **Keep these choices**,
+  and by Consort (in the plugin), one item per pick of a chords, melody or
+  arrangement version, unless the musicker turns *Keep my picks in the suite
+  library* off)
 - `app`: `proggenie` · `midicurator` · `serpe` · `vane` · `drawnqurve` ·
   `pitchfold` · `exquisite-fingerings` · `pickpcs` · `chord-dictionary` ·
   `drums` · `rnd-companion` · `learner` · `consort` · `gloriarp` ·

@@ -76,6 +76,12 @@ from.
   one left in under a beat is a *skip*, and one tapped again after another is a
   *return*. Each carries the idea typed on the page, which take of it this is,
   and where in the loop the tap came.
+- **Sliders as choices** (added 2026-12-13). Setting **Variation** or
+  **Wander** by hand is a steering choice too (`fromSlider`, dimension
+  `rhythm`): its ends are offered (*as learned* or *loosened*; *in order* or
+  *wandering*) and the position says how hard it leans. Only the last setting
+  of each slider since the last keep counts, so dragging about leaves one
+  choice. A session coming back is not a choice.
 - **Keep these choices** saves them to the suite library as a `choice-log`
   item, local only, and starts the next take of the same idea.
 - **Follow at once** (added 2026-12-13, for the playflow where ProgGenie
