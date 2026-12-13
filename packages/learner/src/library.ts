@@ -167,6 +167,8 @@ export interface WrapStyleOptions {
   /** The library id of the Learner model it was made from, when that is saved. */
   fromModel?: string;
   generatorVersion?: string;
+  /** Which piece made it: GloriArp (the default) or MIDIcurator, which learns styles from clips. */
+  app?: "gloriarp" | "midicurator";
 }
 
 /** A GloriArp style as a `style-model` item; the StyleModel rides verbatim. */
@@ -179,11 +181,11 @@ export function wrapGloriArpStyle(style: StyleModel, opts: WrapStyleOptions): Li
     format: STYLE_FORMAT,
     formatVersion: style.v,
     title: opts.name.trim() || "Style",
-    app: "gloriarp",
+    app: opts.app ?? "gloriarp",
     savedAt: opts.savedAt ?? nowIso(),
     provenance: {
       license: "NOASSERTION",
-      generator: { app: "gloriarp", ...(opts.generatorVersion ? { version: opts.generatorVersion } : {}) },
+      generator: { app: opts.app ?? "gloriarp", ...(opts.generatorVersion ? { version: opts.generatorVersion } : {}) },
       ...(opts.fromModel ? { derivedFrom: [{ id: opts.fromModel, role: "model" }] } : {}),
     },
     facets: {

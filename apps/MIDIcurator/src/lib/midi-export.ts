@@ -266,6 +266,11 @@ function deliverFile(filename: string, data: Uint8Array, mime: string): void {
   URL.revokeObjectURL(url);
 }
 
+/** A text file (JSON, say) handed to the user the same way. */
+export function downloadText(filename: string, text: string, mime = 'application/json'): void {
+  deliverFile(filename, new TextEncoder().encode(text), mime);
+}
+
 export function downloadMIDI(clip: Clip): void {
   const title = clip.filename.replace(/\.mid$/i, '');
   const midiData = createMIDI(

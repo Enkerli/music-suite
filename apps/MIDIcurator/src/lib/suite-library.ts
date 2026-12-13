@@ -10,8 +10,11 @@
  *  - a GloriArp take goes into the clip library, as the MIDI file it carries,
  *    with its chords as the leadsheet.
  *
- * Reading only: nothing here writes to the folder, so the folder stays the
- * plugins' own and nothing in it is ever replaced from here.
+ * Writing: in the plugin, a style MIDIcurator learned can be kept in the
+ * folder as a new item (suiteLibrarySave), so the GloriArp plugin finds it
+ * without a file step. Nothing in the folder is ever replaced or removed
+ * from here. A browser can't write there (a folder input only reads), so it
+ * offers the item as a file to put in `items/` instead.
  *
  * Two ways in, behind one small interface:
  *  - the plugin answers `suiteLibraryList` / `suiteLibraryLoad` over the
@@ -46,6 +49,8 @@ export interface SuiteListing {
 export interface SuiteLibrary {
   list(): Promise<SuiteListing>;
   read(file: string): Promise<string>;
+  /** Keeps a new item in the folder; only where the folder can be written (the plugin). */
+  save?(file: string, text: string): Promise<void>;
 }
 
 /** What MIDIcurator can take from an item, or null when it has no use for it yet. */
@@ -152,6 +157,11 @@ export function bridgeSuiteLibrary(bridge: BridgeLike, timeoutMs = 4000): SuiteL
       if (typeof d.text === 'string') return d.text;
       throw new Error(typeof d.error === 'string' ? d.error : `couldn't read ${file}`);
     }),
+    save: (file, text) => ask<true>('suiteLibrarySave', { file, text }, 'suiteLibrarySaved', (d) => {
+      if (d.file !== file) return undefined; // another item's answer
+      if (d.ok === true) return true;
+      throw new Error(typeof d.error === 'string' ? d.error : `couldn't keep ${file}`);
+    }).then(() => undefined),
   };
 }
 

@@ -36,7 +36,7 @@ import {
   groove, extractPhrase, validatePhrase, learnStyleModel, samplePhrase,
   looksLikeModel, parseModel, serializeModel, validateModel, serializePhrase,
 } from '@enkerli/accompaniment';
-import { readModelText, toStyleModel } from '@enkerli/learner';
+import { readModelText, toStyleModel, wrapGloriArpStyle, itemFileName, serializeItem } from '@enkerli/learner';
 import type {
   AccompanimentPhrase, AccompanimentRole, FrameChord, HarmonicFrame, InputNote, StyleModel,
 } from '@enkerli/accompaniment';
@@ -126,6 +126,25 @@ function resolveStyle(name: string, kv?: KV): ResolvedStyle {
   const model = listUserModels(kv).find((e) => e.name === name);
   if (model) return { kind: 'model', model: model.model };
   throw new Error(`unknown style "${name}" — bundled: ${GROOVE_STYLE_NAMES.join(', ')}`);
+}
+
+/** The styles MIDIcurator learned or took in (not the bundled ones), for the suite library. */
+export function learnedStyleNames(kv?: KV): string[] {
+  return [...listUserStyles(kv).map((e) => e.name), ...listUserModels(kv).map((e) => e.name)];
+}
+
+/**
+ * A learned style as a suite library item (docs/LIBRARY_SPEC.md), ready to
+ * keep in the shared folder so the GloriArp plugin can use it: a
+ * `gloriarp-style-model`, the format GloriArp reads. A style learned from one
+ * clip (a phrase) becomes a model of that one phrase. Local only, as every
+ * style the musicker learns.
+ */
+export function styleLibraryItem(name: string, kv?: KV, savedAt?: string): { file: string; text: string; title: string } {
+  const r = resolveStyle(name, kv);
+  const model = r.kind === 'model' ? r.model : learnStyleModel([r.phrase], { id: name });
+  const item = wrapGloriArpStyle(model, { name, app: 'midicurator', ...(savedAt ? { savedAt } : {}) });
+  return { file: itemFileName(item), text: serializeItem(item), title: item.title };
 }
 
 /** 'phrase' | 'model' for a style name, or null if it doesn't exist —
