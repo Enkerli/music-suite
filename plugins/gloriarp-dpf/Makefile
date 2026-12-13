@@ -4,8 +4,9 @@
 # `make page` rebuilds WebUI/index.html (committed, like Consort's);
 # `make install` copies the plug-ins into ~/.lv2, ~/.clap and ~/.vst3.
 #
-# DPF is Consort's (../consort-dpf/dpf, a submodule, with its patches):
-#   git submodule update --init --recursive plugins/consort-dpf/dpf
+# DPF is Consort's (../consort-dpf/dpf, a submodule, with its patches), and
+# the shared glue and DPF fixes are enkerli-dpf's (also a submodule):
+#   git submodule update --init --recursive plugins/consort-dpf/dpf plugins/enkerli-dpf
 
 CONSORT = ../consort-dpf
 DPF = $(CONSORT)/dpf
