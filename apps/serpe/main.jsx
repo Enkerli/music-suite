@@ -34,7 +34,8 @@ import { soundingPattern } from './engine/sounding.js';
 import { laneStepMs as computeLaneStepMs, laneOffsetMs as computeLaneOffsetMs } from './engine/poly-clock.js';
 import serpeManifest from './manifest.json';
 import { connectSerpe } from './control.js';
-import { initJuceBridge, sendParamActual, sendUPI, sendPlaying, sendBPM, sendToggleAccent, juceAvailable } from './juce-bridge.js';
+import { initJuceBridge, sendParamActual, sendUPI, sendPlaying, sendBPM, sendToggleAccent, juceAvailable,
+         askKeptHits, sendKeptFiles, revealKeptTake } from './juce-bridge.js';
 import { startWebMidi, selectMidiInput, selectMidiOutput, sendMidiNoteOn, sendMidiNoteOff, allMidiNotesOff, midiSupported } from './webmidi-bridge.js';
 import { initTheme } from '@enkerli/ui/theme';
 import { createGlobalCluster } from '@enkerli/ui/global-cluster';
@@ -45,7 +46,8 @@ import { TapPanel } from './tap-panel.js';
 import { tapFeelScales, appendLane } from './engine/tap-feel.js';
 import { isOwnPort, takeEcho, onListenChannel, hitGate } from './engine/midi-guard.js';
 import { keepMemory, rememberHit, rememberTap, rememberPattern, rememberPlay, keepWindow, keepTake, takeZip,
-         KEEP_REACHES, KEEP_REACH_NAMES } from './engine/keep.js';
+         KEEP_REACHES, KEEP_REACH_NAMES, KEEP_SECS } from './engine/keep.js';
+import { withEngineHits, filesForPlugin } from './engine/keep-host.js';
 
 // ── theme: the ONE shared mechanism (shared frame) ──
 // Serpe used to persist its own 'serpe.theme'; migrate it to the suite-wide
@@ -611,7 +613,7 @@ function SerpeApp() {
   // ({ start, cycleMs, n }, performance.now() timeline), null when stopped.
   // Tap it in reads it to place taps on the loop.
   const loopClock = useRef(null);
-  // Keep (engine/keep.js): the web version remembers the last two minutes of
+  // Keep (engine/keep.js): Serpe remembers the last two minutes of
   // what it played, the taps given to Tap it in and each pattern on stage, and
   // Keep turns any stretch of that into a take. The plugin's C++ engine plays
   // its own notes, so Keep is the web version's for now.
@@ -821,7 +823,7 @@ function SerpeApp() {
   // Keep remembers each pattern that goes on stage (typed, generated, tapped
   // in, a scene, a progressive step), with the tempo and feel it played at.
   useEffect(() => {
-    if (parseErr || !cfg.web) return;
+    if (parseErr) return;
     const upi = (poly ? upiText : fullUPI()).trim();
     if (!upi) return;
     rememberPattern(keepMem.current, { t: performance.now(), upi, label: poly ? upi : (label || upi), tempo, group, swing });
@@ -1282,22 +1284,64 @@ function SerpeApp() {
   // Keep: the stretch of memory asked for becomes a take (engine/keep.js). A
   // page can't write in ~/Music/MTILT or the suite library folder, so it
   // hands over one zip with both parts, as Twirl's Keep does.
-  function keepNow() {
-    const now = performance.now(), barMs = 4 * 60000 / (live.current.tempo || 120);
-    const w = keepWindow(keepReach, keepMem.current, now, barMs);
+  // In the plugin the C++ engine plays the notes, so it remembers them: Keep
+  // asks for them, builds the same take from them (engine/keep-host.js), and
+  // hands the files back to be written in Music/MTILT/Takes/Serpe and the
+  // suite library, which a plugin can do and a page can't.
+  function makeTake(mem, now) {
+    const barMs = 4 * 60000 / (live.current.tempo || 120);
+    const w = keepWindow(keepReach, mem, now, barMs);
     const count = (+LS.get('keepCount', 0) || 0) + 1;
     const newId = () => (crypto.randomUUID ? crypto.randomUUID() : `serpe-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
-    const k = w && keepTake({ mem: keepMem.current, w, when: new Date(), reach: keepReach, count, id: newId,
+    const k = w && keepTake({ mem, w, when: new Date(), reach: keepReach, count, id: newId,
       describe: (u) => ({ family: upiFamily(u), ...patternFacets(u) }) });
-    if (!k) { toast({ text: 'Nothing to keep yet: play a little first' }); return; }
+    if (!k) { toast({ text: 'Nothing to keep yet: play a little first' }); return null; }
     LS.set('keepCount', count);
+    return k;
+  }
+  const keptSaid = (k, where) => {
+    const n = k.patternItems.length;
+    return `Kept ${k.take.title}${where}, ${Math.round(k.take.seconds)} s, ${n} pattern${n === 1 ? '' : 's'}${k.taps ? `, ${k.taps} tap${k.taps === 1 ? '' : 's'}` : ''}`;
+  };
+  const keepAsked = useRef(null);
+  function keepNow() {
+    if (cfg.host) {
+      if (!juceAvailable()) { toast({ text: 'Keep needs the plugin' }); return; }
+      keepAsked.current = { at: performance.now() };
+      askKeptHits(KEEP_SECS + 10);
+      return;
+    }
+    const k = makeTake(keepMem.current, performance.now());
+    if (!k) return;
     const zip = new Blob([takeZip(k.files)], { type: 'application/zip' }), a = document.createElement('a');
     a.href = URL.createObjectURL(zip); a.download = `Serpe ${k.folderName}.zip`;
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-    const n = k.patternItems.length;
-    toast({ text: `Kept ${k.take.title}, ${Math.round(k.take.seconds)} s, ${n} pattern${n === 1 ? '' : 's'}${k.taps ? `, ${k.taps} tap${k.taps === 1 ? '' : 's'}` : ''}` });
+    toast({ text: keptSaid(k, '') });
   }
+  // The engine's answer to keepNow: build the take, send its files to be written.
+  const keepHostRef = useRef({});
+  keepHostRef.current.hits = (reply) => {
+    const asked = keepAsked.current;
+    keepAsked.current = null;
+    if (!asked?.at) return;
+    const lanes = live.current.poly?.lanes || [];
+    const mem = withEngineHits(keepMem.current, reply, performance.now(),
+      (l) => (l < 0 ? 'Pattern' : lanes[l]?.label || `Lane ${l + 1}`));
+    const k = makeTake(mem, asked.at);
+    if (!k) return;
+    keepAsked.current = { k };
+    sendKeptFiles(filesForPlugin(k.files));
+  };
+  keepHostRef.current.written = (ev) => {
+    const k = keepAsked.current?.k;
+    keepAsked.current = null;
+    if (!ev.ok) { toast({ text: `Couldn't keep the take: ${ev.error || 'unknown error'}` }); return; }
+    toast({ text: k ? keptSaid(k, ' in Music/MTILT/Takes/Serpe') : `Kept ${ev.title}`,
+      ...(ev.folder && { undo: () => revealKeptTake(ev.folder), undoLabel: 'Show' }) });
+  };
+  // The plugin's transport (the host's or Serpe's own): Keep's "since you pressed play".
+  useEffect(() => { if (cfg.host && playing) rememberPlay(keepMem.current, performance.now()); /* eslint-disable-next-line */ }, [playing]);
   function stop() {
     if (cfg.host) { setPlaying(false); sendPlaying(false); return; }  // plugin
     pause(); setPlayhead(-1); setLanePh([]);
@@ -1377,6 +1421,10 @@ function SerpeApp() {
                            // thing it describes (DESIGN_BRIEF §3.2).
                            triggers: ev.triggers || [] });
         } else if (!ev.active) setEngineLanes(null);
+      } else if (ev.type === 'keepHits') {
+        keepHostRef.current.hits?.(ev.reply);
+      } else if (ev.type === 'keepWritten') {
+        keepHostRef.current.written?.(ev);
       } else if (ev.type === 'paramChange') {
         // Host automation of a lane param — keep the panel in sync live, not
         // just at load (unlike the older non-poly params, which don't have
@@ -1552,10 +1600,10 @@ function SerpeApp() {
             : h('svg', { viewBox: '0 0 24 24', fill: 'currentColor', 'aria-hidden': 'true', focusable: 'false' }, h('path', { d: 'M8 5v14l11-7z' }))),
         h('button', { className: 'tbtn', onClick: stop, title: 'Stop', 'aria-label': 'Stop' },
           h('svg', { viewBox: '0 0 24 24', fill: 'currentColor', 'aria-hidden': 'true', focusable: 'false' }, h('rect', { x: 6, y: 6, width: 12, height: 12, rx: 2 }))),
-        // Keep: no record button, Serpe remembers. Web version only for now.
-        cfg.web && h('button', { className: 'tbtn keep', onClick: keepNow, id: 'serpe-keep',
+        // Keep: no record button, Serpe remembers (on the web and in the plugin).
+        h('button', { className: 'tbtn keep', onClick: keepNow, id: 'serpe-keep',
           title: `Keep ${KEEP_REACH_NAMES[keepReach]} as a take`, 'aria-label': `Keep ${KEEP_REACH_NAMES[keepReach]} as a take` }, 'Keep'),
-        cfg.web && h('select', { className: 'es-control keep-reach', value: keepReach, 'aria-label': 'How far back Keep reaches',
+        h('select', { className: 'es-control keep-reach', value: keepReach, 'aria-label': 'How far back Keep reaches',
           onChange: (e) => { setKeepReach(e.target.value); LS.set('keepReach', e.target.value); } },
           KEEP_REACHES.map((r) => h('option', { key: r, value: r }, KEEP_REACH_NAMES[r])))),
       h('div', { className: 'tempo', style: { opacity: synced ? 0.45 : 1 } },

@@ -16,8 +16,30 @@ Twirl's Keep does:
 - `Takes/Serpe/<date> Take n/` goes in `~/Music/MTILT`;
 - `Library/items/*.json` goes in the suite library folder's `items/`.
 
-Keep is the web version's for now: in the plugin, the C++ engine plays the
-notes, and the page doesn't see them.
+In the plugin (AU, VST3), Keep writes the take itself, with no zip: the take
+goes in `~/Music/MTILT/Takes/Serpe/` and its items in the suite library
+folder, and the toast's **Show** opens the take's folder in the Finder.
+
+## In the plugin
+
+The C++ engine plays the notes, so the engine remembers them: each note-on it
+plays (mono and every poly lane) goes into a lock-free memory on the audio
+thread, with the time it sounded, its lane, note, channel, velocity, accent
+and length (`Source/Takes/HitMemory.h` in rhythm_pattern_explorer). The memory
+is a log nothing in the engine reads, so it stays clear of the plugin's
+derived-indices rules.
+
+When Keep is pressed the page asks for the last two minutes (`keepAsk`), lines
+the engine's clock up with its own (`engine/keep-host.js`), adds the patterns
+it put on stage and the taps it was given, and builds the take with the same
+`keepTake` as the web version. It sends the files back (`keepWrite`, base64),
+and `Source/Takes/TakeWriter.h` writes them: only the names `keepTake` makes,
+in a take folder that must be new, with library items that never replace a
+file. The item's `payload.folder` is written in full there (the web version's
+`~/Music/...` is only a page's best guess). `keepWritten` answers with the
+folder, and `keepReveal` shows it.
+
+"Since Play" follows the plugin's transport, the host's or Serpe's own.
 
 ## What a Serpe take holds
 
@@ -59,6 +81,11 @@ takes they were played in.
 ## Code
 
 `apps/serpe/engine/keep.js` (pure: the memory, how far back, the take, the
-MIDI and zip writers, the library items) with `keep.test.js`; `main.jsx` feeds
-it and draws the button. The MIDI and zip writers are the same as Twirl's
+MIDI and zip writers, the library items) with `keep.test.js`;
+`engine/keep-host.js` (the plugin's hits on the page's clock, the files in
+base64) with `keep-host.test.js`; `juce-bridge.js` for the four bridge events;
+`main.jsx` feeds it and draws the button. In rhythm_pattern_explorer:
+`Source/Takes/HitMemory.h`, `Source/Takes/TakeWriter.h`, their test app
+`Source/Tests/KeepTests.cpp` (run after every build), and the hooks in
+`PluginProcessor.cpp` and `SerpeEditor.cpp`. The MIDI and zip writers are the same as Twirl's
 Keep until the suite has one shared copy.
