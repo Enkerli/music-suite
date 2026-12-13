@@ -58,9 +58,10 @@ export function fromTick(notes, from) {
 /**
  * Where a plugin audition is now, in ticks: the last transport beat (clip beats, -1 when not
  * running), moved on by the time since it came, wrapped to the clip's length. null when not running.
+ * With a direction (reverse, pingpong) and the travel the plugin reports, it runs back or turns as the plugin does.
  */
-export function pluginTick({ beat, at, bpm }, now, lengthBeats, ticksPerBeat) {
+export function pluginTick({ beat, at, bpm, travel, direction }, now, lengthBeats, ticksPerBeat) {
   // The suite's shared glide (@enkerli/ui/playback), also used by GloriArp's page.
-  const b = beatAt({ playing: true, beat, at, bpm }, now, lengthBeats);
+  const b = beatAt({ playing: true, beat, at, bpm, travel, direction }, now, lengthBeats);
   return b === null ? null : b * ticksPerBeat;
 }

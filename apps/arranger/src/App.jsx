@@ -20,6 +20,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createGlobalCluster } from "@enkerli/ui/global-cluster";
 import { toast } from "@enkerli/ui/toast";
 import { createTransport, clockText } from "@enkerli/ui/transport";
+import { DIRECTIONS } from "@enkerli/ui/playback";
 import table from "@enkerli/proggen/data/transitions.json";
 import { generateLabels, realizeLabel } from "@enkerli/proggen";
 import { createMultiTrackSMF, readSmfNotes, writeSvp } from "@enkerli/midi";
@@ -294,6 +295,8 @@ export default function App() {
   const [mine, setMine] = useState(loadProfiles);
   const profiles = useMemo(() => mergeProfiles(BUILT_IN, mine), [mine]);
   const [waitForHost, setWaitForHost] = useState(loadWait);
+  // Which way an audition plays in the plugin and the apps (DrawnQurve's three; kept with the session).
+  const [direction, setDirection] = useState("forward");
   const [stamps, setStamps] = useState({ c: null, m: null, a: null });
   // A lead sheet opened from MusicXML or ABC: its chords where the file puts them, its metre and pickup (musicxml.js).
   const [sheet, setSheet] = useState(null);
@@ -582,7 +585,9 @@ export default function App() {
       }
       const beat = (tick + (bars.lead ?? 0)) / TPB;
       bridge.send("consortSeek", { beat });
-      transportAt.current = { beat, at: now, bpm: transportAt.current.bpm || bpm };
+      // Until the plugin's next report, the playhead runs on from here the way it plays.
+      const L = clipLength.current, back = direction === "reverse";
+      transportAt.current = { beat, at: now, bpm: transportAt.current.bpm || bpm, direction, travel: back ? (beat > 0 && L > 0 ? L - beat : 0) : beat };
     } else start(c.id, c.notes, c.fr, tick);
   }
 
@@ -1184,7 +1189,7 @@ export default function App() {
   // ── The session: this piece, kept by the host, or as a .consort.json file in a browser (§10) ──
   function sessionState() {
     return {
-      v: 1, chords, sheet, tune, modal, fromAbc, tonic, mode, bpm, settings, profiles: mine, waitForHost, stamps, chordsFrom, stage,
+      v: 1, chords, sheet, tune, modal, fromAbc, tonic, mode, bpm, settings, profiles: mine, waitForHost, direction, stamps, chordsFrom, stage,
       tastes: {
         melody: serializePreferenceModel(melodyModel), arrange: serializePreferenceModel(arrangeModel),
         counter: serializePreferenceModel(counterModel), harmonize: serializePreferenceModel(chordModel),
@@ -1211,6 +1216,7 @@ export default function App() {
     lastVoiceKey.current = null; // what comes back isn't a change to remake for
     setSettings(st); history.current = { past: [], future: [], at: 0 };
     if (typeof s.waitForHost === "boolean") setWaitForHost(s.waitForHost);
+    if (DIRECTIONS.includes(s.direction)) setDirection(s.direction);
     // The session's profiles (and an older session's setups) join the device's.
     const theirs = [...(Array.isArray(s.profiles) ? s.profiles : []), ...(Array.isArray(s.setups) ? s.setups.map(setupToProfile).filter(Boolean) : [])];
     if (theirs.length) setMine((cur) => { const list = mergeProfiles(cur, theirs); saveProfiles(list); return list; });
@@ -1323,7 +1329,7 @@ export default function App() {
     const offs = [
       bridge.on("state", (s) => { if (s && s.v === 1) restore(s); setHydrated(true); }),
       bridge.on("transport", (t) => {
-        transportAt.current = { beat: t.beat, at: performance.now(), bpm: t.bpm };
+        transportAt.current = { beat: t.beat, at: performance.now(), bpm: t.bpm, travel: t.travel, direction: t.direction };
         setHost((h) => (h && h.bpm === t.bpm && h.playing === t.playing && h.audition === t.audition
           ? h : { bpm: t.bpm, playing: !!t.playing, audition: t.audition ?? "off" }));
       }),
@@ -1375,6 +1381,9 @@ export default function App() {
     try { localStorage.setItem(WAIT, waitForHost ? "1" : "0"); } catch { /* blocked */ }
     if (inPlugin && hydrated) bridge.send("consortWaitForHost", { on: waitForHost });
   }, [waitForHost, hydrated]);
+  useEffect(() => {
+    if (inPlugin && hydrated) bridge.send("consortDirection", { direction });
+  }, [direction, hydrated]);
 
   useEffect(() => {
     if (host?.playing && host.bpm > 0 && Math.round(host.bpm) !== bpm) setBpm(Math.round(host.bpm));
@@ -1616,7 +1625,8 @@ export default function App() {
         <div className="ar-transport" role="group" aria-label="Transport">
           {/* The suite's shared Play and Pause: its state in words and where it is. Always pressable: with nothing to play, a press says why (review rank 1; touch has no tooltips) */}
           <SharedTransport playing={!!playing} waiting={inPlugin && !!playing && host?.audition === "waiting"}
-            beatsPerBar={bars.barTicks / TPB} unavailable={!stageCount[onStage] && !playing ? nothingToPlay : null} onToggle={playOrPause} />
+            beatsPerBar={bars.barTicks / TPB} unavailable={!stageCount[onStage] && !playing ? nothingToPlay : null} onToggle={playOrPause}
+            directions={inPlugin ? DIRECTIONS : ["forward"]} direction={inPlugin ? direction : "forward"} onDirection={setDirection} />
           {width === "narrow" && (
             <button type="button" className="es-btn ar-head-more" aria-expanded={headOpen} aria-label="Tempo, Played, sound and theme"
               onClick={() => setHeadOpen((x) => !x)}>⋯</button>
@@ -2018,15 +2028,21 @@ function PickButton({ picked, teaches, taste, count, onPick, label = "This one",
  * playhead store, redrawn once a beat. Paused, it shows where the next Play starts (the cue).
  * The tempo and the host chip stay the page's own (clock: null).
  */
-function SharedTransport({ playing, waiting, beatsPerBar, unavailable, onToggle }) {
+function SharedTransport({ playing, waiting, beatsPerBar, unavailable, onToggle, directions = ["forward"], direction = "forward", onDirection }) {
   const el = useRef(null);
   const ctl = useRef(null);
   const toggle = useRef(onToggle);
   toggle.current = onToggle;
+  const turn = useRef(onDirection);
+  turn.current = onDirection;
   const bpb = useRef(beatsPerBar);
   bpb.current = beatsPerBar;
   useEffect(() => {
-    ctl.current = createTransport(el.current, { label: "Transport", directions: ["forward"], clock: null, onToggle: () => toggle.current() });
+    // In the plugin and the apps, DrawnQurve's three directions: the lit one plays or pauses, another turns.
+    ctl.current = createTransport(el.current, {
+      label: "Transport", directions, direction, clock: null,
+      onToggle: () => toggle.current(), onDirection: (d) => turn.current?.(d),
+    });
     let last;
     const where = () => {
       const s = playhead.get();
@@ -2044,6 +2060,7 @@ function SharedTransport({ playing, waiting, beatsPerBar, unavailable, onToggle 
       state: { external: waiting, clockRunning: playing && !waiting, userPaused: false, started: 0 },
     });
   }, [playing, waiting, beatsPerBar, unavailable]);
+  useEffect(() => { ctl.current?.update({ direction }); }, [direction]);
   return <span ref={el} className="ar-shared-transport" />;
 }
 
