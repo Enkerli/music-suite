@@ -12,4 +12,9 @@
  * made, before the library is used. Returns whether the shared folder is in
  * use; on macOS, or without the group, it does nothing and returns false.
  */
+#if defined(__APPLE__)
 bool enkerliSuiteLibraryUseAppGroup();
+#else
+// Off Apple (the glue checks run the Mac code path on Linux): nothing to do.
+inline bool enkerliSuiteLibraryUseAppGroup() { return false; }
+#endif
