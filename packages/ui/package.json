@@ -1,7 +1,7 @@
 {
   "name": "@enkerli/ui",
   "version": "0.2.0",
-  "description": "Design tokens and shared web components for the Enkerli music suite (browsers and JUCE WebViews)",
+  "description": "Design tokens and shared web components for the MTILT Suite (browsers and JUCE WebViews)",
   "license": "CC0-1.0",
   "exports": {
     "./components.css": "./tokens/components.css",

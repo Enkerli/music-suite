@@ -1,4 +1,4 @@
-# The music suite in MNodes
+# The MTILT Suite in MNodes
 
 [MNodes](https://marionietoworld.com/mnodes/) (Mario Nieto World, 1.2.0, macOS and Windows, VST3/AU/standalone) is a
 node-based modular environment. Two of its nodes take code. The **Script** node runs JavaScript between cables: it

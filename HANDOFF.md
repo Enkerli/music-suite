@@ -1,4 +1,4 @@
-# Enkerli Music Suite — handoff
+# MTILT Suite — handoff
 
 *Written 2026-07-01 so the project can be picked up through other means —
 another person, another agent, another toolchain — without access to any

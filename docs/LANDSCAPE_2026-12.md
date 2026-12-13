@@ -147,7 +147,7 @@ knowledge base). Dates are creation and last activity on GitHub; commits are on 
 
 | Repo | What it is | Dates · commits | Status |
 |---|---|---|---|
-| [enkerli-juce](https://github.com/Enkerli/enkerli-juce) | The JUCE foundation: plugin archetypes, the web-view bridge, the clip scheduler, the validation ladder, `suite-build`, `mac-install`, and since 12-13 a suite installer (`Enkerli Suite.pkg`). A universal (arm64 and x86_64) build was tried and reverted the same day. | 2026-06-11 → 12-13 · 82 | Active |
+| [enkerli-juce](https://github.com/Enkerli/enkerli-juce) | The JUCE foundation: plugin archetypes, the web-view bridge, the clip scheduler, the validation ladder, `suite-build`, `mac-install`, and since 12-13 a suite installer (`MTILT Suite.pkg`). A universal (arm64 and x86_64) build was tried and reverted the same day. | 2026-06-11 → 12-13 · 82 | Active |
 | [enkerli-swift](https://github.com/Enkerli/enkerli-swift) | The Swift foundation: theory, the pattern format, a SwiftUI kit, the AU shell and its C++ kernel; `GAPS.md` keeps a build, decide, won't register. | 2026-09-05 → 09-06 · 27 | Parked (2026-12-13) |
 | [iPad-AUv3-MIDI-Template](https://github.com/Enkerli/iPad-AUv3-MIDI-Template) | A JUCE iPad AUv3 MIDI template, from before enkerli-juce. | 2025-07-29 · 1 | Record (superseded by enkerli-juce) |
 
@@ -563,7 +563,7 @@ findings into the per-plugin table PLAN_2027 §7.4 asked for.
   state outside the parameters changes; with Flue and Workspace joining on 12-12, all of them build in CI on
   macOS, Linux and Windows. Staying on JUCE is
   cheaper than it was a week ago.
-- **The suite now has an installer** (`Enkerli Suite.pkg`, built from CI's Mac bundles, 12-13). Whatever
+- **The suite now has an installer** (`MTILT Suite.pkg`, built from CI's Mac bundles, 12-13). Whatever
   the framework, a plugin should land in that package. A universal build was tried and reverted the same
   day; DPF plugins built through clap-wrapper need the same decision.
 - **GloriArp's Mac build has not yet been run on a Mac**, and Consort's sessions saved by the JUCE build

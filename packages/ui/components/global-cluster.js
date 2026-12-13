@@ -13,7 +13,7 @@
  * bespoke).
  *
  * Spec: the "Shared Frame — Consistency Pass" design document, and the
- * "Universal Design plan for the music suite".
+ * "Universal Design plan for the MTILT Suite".
  */
 
 import {

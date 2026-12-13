@@ -1,4 +1,4 @@
-# Accessibility test plan — Enkerli Music Suite
+# Accessibility test plan — MTILT Suite
 
 > **Currency pass 2026-10-24.** Twirl added to the app table (twelve apps on
 > Pages now). It has had an automated pass, recorded in its own

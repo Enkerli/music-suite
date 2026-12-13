@@ -1,6 +1,6 @@
 # Consort Next — implementation brief for a coding agent
 
-**Status:** proposed specification, 2026-12-06. **Target:** Music Suite, CC0-1.0. **Working name:** Consort Next (not a proposed product rename). Treat MUST as release acceptance requirements, SHOULD as recommended design, MAY as later extensions. This brief is a source-informed design proposal, not a claim that code has been built or tested.
+**Status:** proposed specification, 2026-12-06. **Target:** MTILT Suite, CC0-1.0. **Working name:** Consort Next (not a proposed product rename). Treat MUST as release acceptance requirements, SHOULD as recommended design, MAY as later extensions. This brief is a source-informed design proposal, not a claim that code has been built or tested.
 
 ## 1. Mission
 

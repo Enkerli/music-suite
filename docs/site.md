@@ -216,7 +216,7 @@ MTILT · All these tools are Public Domain. ProgGenie uses transition statistics
 
 <!-- page the-story -->
 
-# The Music Suite — the story
+# The MTILT Suite — the story
 
 *A plain-language tour of the whole set of tools, no music theory or coding required.*
 

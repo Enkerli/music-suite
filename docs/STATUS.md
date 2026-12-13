@@ -64,7 +64,7 @@ plugin's own build files on 2026-12-13. Manufacturer is `Enke` throughout.
 | **Cushion** | inside Vane | JUCE | `aufx Cush` | Built; not yet heard | `vane:Cushion/Plugin/Plugin.cmake#Cush` |
 | **mvane yard** | [mvane-yard](https://github.com/Enkerli/mvane-yard) | C firmware | none (FM-1 firmware) | Active; docs at 0.21. Built only by CI | not rechecked |
 | **Web apps** | `apps/` | TypeScript | none | 14 apps on Pages | not rechecked |
-| **enkerli-juce** | [enkerli-juce](https://github.com/Enkerli/enkerli-juce) | JUCE foundation | none | Active. `Enkerli Suite.pkg` built in CI from the Mac bundles of 12 pieces; unsigned until Developer ID secrets exist | `enkerli-juce:tools/ci-mac-bundles#Enkerli/twirl-dpf` |
+| **enkerli-juce** | [enkerli-juce](https://github.com/Enkerli/enkerli-juce) | JUCE foundation | none | Active. `MTILT Suite.pkg` built in CI from the Mac bundles of 12 pieces; unsigned until Developer ID secrets exist | `enkerli-juce:tools/ci-mac-bundles#Enkerli/twirl-dpf` |
 | **enkerli-dpf** | not yet a repo | DPF foundation | none | In progress (extraction from the three DPF plugins) | none yet |
 | **The Swift line** | `enkerli-swift`, MelGen, ProgGenie (Swift), SwiftSerpe and seven more | Swift AUv3 | their own codes on purpose (ProgGenie `PgGn`, SwiftSerpe `Srpe`), so they can sit beside the JUCE builds | Parked 12-13 | `docs/LANDSCAPE_2026-12.md#Parked on 2026-12-13` |
 
