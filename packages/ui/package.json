@@ -27,6 +27,11 @@
       "default": "./naming.js"
     },
     "./pcs-ring": "./components/pcs-ring.js",
+    "./playhead": "./components/playhead.js",
+    "./playback": {
+      "types": "./playback.d.ts",
+      "default": "./playback.js"
+    },
     "./piano-roll": "./components/piano-roll.js",
     "./pitch-class-colors": "./components/pitch-class-colors.js",
     "./pitch-grid": "./components/pitch-grid.js",
@@ -41,7 +46,8 @@
       "types": "./components/toast.d.ts",
       "default": "./components/toast.js"
     },
-    "./tokens.css": "./tokens/tokens.css"
+    "./tokens.css": "./tokens/tokens.css",
+    "./transport": "./components/transport.js"
   },
   "files": [
     "tokens",
@@ -56,7 +62,9 @@
     "fonts.css",
     "fonts",
     "keyboard.js",
-    "keyboard.d.ts"
+    "keyboard.d.ts",
+    "playback.js",
+    "playback.d.ts"
   ],
   "dependencies": {
     "@enkerli/theory": "*",

@@ -1022,3 +1022,50 @@ select.es-control option { background: var(--es-bg-raised); color: var(--es-fg);
   display: flex; align-items: center; gap: 4px; width: max-content;
 }
 .es-piano-roll-list { margin: 0; padding-left: 1.5em; max-height: 12em; overflow: auto; }
+
+/* ── Transport — the suite's one playback control (components/transport.js) ──
+   DrawnQurve's direction-and-play segments: ink-filled lit segment, a dot
+   that is green while playing and muted otherwise. The state is never the
+   dot alone: a visible word sits beside it and each segment's name says it.
+   Segments keep the touch-target height on coarse pointers. */
+.es-transport {
+  display: inline-flex; flex-wrap: wrap; align-items: center;
+  gap: var(--es-space-2); font-size: var(--es-text-sm); color: var(--es-fg);
+}
+.es-transport-seg {
+  display: inline-flex; border: 1px solid var(--es-border-strong);
+  border-radius: var(--es-radius-sm); overflow: hidden; background: var(--es-bg-raised);
+}
+.es-transport-btn {
+  position: relative; display: inline-flex; align-items: center; justify-content: center;
+  min-width: 36px; min-height: var(--es-ctl-h); padding: 0 10px;
+  border: none; background: transparent; color: var(--es-fg-muted);
+  cursor: pointer; font: inherit;
+}
+.es-transport-btn + .es-transport-btn { border-left: 1px solid var(--es-border-strong); }
+.es-transport-btn:hover { background: var(--es-bg-sunken); color: var(--es-fg); }
+.es-transport-btn.es-active { background: var(--es-fg); color: var(--es-bg-raised); }
+.es-transport-btn:focus-visible { outline: var(--es-focus-ring); outline-offset: -3px; }
+.es-transport-dot {
+  display: none; position: absolute; right: 2px; bottom: 2px;
+  width: 9px; height: 9px; border-radius: 50%;
+  border: 1.5px solid var(--es-bg-raised);
+  background: var(--es-playing-off, oklch(78% 0.05 60));
+}
+.es-transport-btn.es-active .es-transport-dot { display: block; }
+.es-transport[data-status="playing"] .es-transport-dot {
+  background: var(--es-playing, oklch(78% 0.15 140));
+}
+.es-transport-word { min-width: 4.5em; color: var(--es-fg-muted); }
+.es-transport[data-status="playing"] .es-transport-word { color: var(--es-fg); }
+.es-transport-clock, .es-transport-loop, .es-transport-tempo {
+  display: inline-flex; align-items: center; gap: var(--es-space-1);
+}
+.es-transport-tempo input { width: 4.5em; }
+.es-transport-length { width: 9em; accent-color: var(--es-accent); }
+.es-transport-loop output { min-width: 4.5em; }
+.es-transport [hidden] { display: none; }
+@media (pointer: coarse) {
+  .es-transport-btn { min-width: var(--es-touch-target); min-height: var(--es-touch-target); }
+}
+.es-transport-pos { min-width: 8.5em; color: var(--es-fg-2); }
