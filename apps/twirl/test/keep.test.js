@@ -120,6 +120,11 @@ describe("Keep · the playflow it cuts from memory", () => {
   it("leaves out what came after the take", () => {
     expect(keepFlow(base, frames, 0, 12).fr).toEqual([{ b: 0, add: [["a", ["A"], 0]] }, { b: 10, add: [["b", ["B"], 10]] }]);
   });
+  it("keeps which changes were yours (the sheet it starts from is no one's)", () => {
+    const mine = frames.map((f, i) => (i % 2 ? f : { ...f, you: 1 }));   // you drew b and changed the tempo; the rest happened on its own
+    const fl = keepFlow(base, mine, 5, 36);
+    expect(fl.fr.map((f) => [f.b, !!f.you])).toEqual([[0, false], [5, true], [13, false], [19, true], [25, false]]);
+  });
 });
 
 describe("Keep · the files", () => {
@@ -167,6 +172,6 @@ describe("Keep · the files", () => {
     const t = takeEntry("Library/items/0b3c7e52-1f0a-4c55-9e7d-52a1c3f0d9aa.json", JSON.stringify(item));
     expect(t).toMatchObject({ source: "mtilt", piece: "twirl", title: "Twirl, Take 3" });
     expect(takeFiles(t, new Map([["2026-12-13 18-30-00 Take 3", ["take.json", "take.mid", "flow.json", "out.wav"]]])))
-      .toEqual({ midi: "take.mid", audio: "out.wav", screen: null });
+      .toEqual({ midi: "take.mid", audio: "out.wav", screen: null, gesture: "flow.json" });
   });
 });

@@ -234,6 +234,7 @@ describe.skipIf(!browser)("Twirl · Keep: takes that reach back, without ● Rec
     expect(r.from % 4, m).toBe(0);
     expect(r.to % 4, m).toBe(0);                                                          // a take from loops is whole bars
     expect(JSON.parse(m).last, m).toBeNull();                                          // loops changing on their own aren't your change
+    expect(await page.evaluate(() => keepMem.frames.some((f) => f.you))).toBe(false);
     expect(r.lanes).toContain("flow");
     expect(r.lanes, m).toContain("out");
     expect(r.lanes.filter((l) => ["pluck", "bell", "blip", "drums"].includes(l)).length).toBeGreaterThan(0);
@@ -265,6 +266,7 @@ describe.skipIf(!browser)("Twirl · Keep: takes that reach back, without ● Rec
     expect(r.from).toBeGreaterThanOrEqual(Math.floor(before / 4) * 4 - 4);
     expect(r.from).toBeLessThanOrEqual(after);
     expect(r.to - r.from).toBeGreaterThanOrEqual(4);
+    expect(await page.evaluate(() => keepMem.frames.some((f) => f.you && f.add))).toBe(true);   // the stroke is yours in the take's gesture lane
     expect(errors).toEqual([]);
     await context.close();
   });
