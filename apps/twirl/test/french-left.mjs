@@ -32,7 +32,7 @@ export async function frenchLeft(page) {
     };
     look();
     setLevel(3); await wait(50); look();
-    for (const tab of ["toybox", "mytoys", "scenes", "takes"]) { openShelf(tab); await wait(50); look(); }
+    for (const tab of ["toybox", "mytoys", "scenes", "takes", "tunes"]) { openShelf(tab); await wait(50); look(); }
     closeShelf();
     openInspector(loops[0]); await wait(50); look();
     for (const v of ["bloom", "swell", "fade", "brief"]) { loops[0].life = v; syncInspector(); await wait(20); look(); }

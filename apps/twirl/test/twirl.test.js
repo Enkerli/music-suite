@@ -2809,3 +2809,112 @@ describe.skipIf(!browser)("Twirl · the ground's marks: traces and paint (PLAN.m
     await context.close();
   });
 });
+
+describe("Twirl · the inlined abc reader", () => {
+  it("is @enkerli/abc as the package builds it now (run tools/twirl-abc.mjs after changing the package)", async () => {
+    const { bundle, inlined } = await import("../tools/twirl-abc.mjs");
+    expect(inlined()).toBe(bundle());
+  });
+});
+
+// Two tunes in a book, as a library folder or a musicker might hold them.
+const ABC_BOOK = `% two tunes
+X:1
+T:The Kesh
+R:jig
+M:6/8
+L:1/8
+K:G
+|:GAG GAB|ABA ABd|edd gdd|edB dBA|
+GAG GAB|ABA ABd|edd gdB|AGF G3:|
+|:BAB dBd|ege dBA|BAB dBG|ABA AGA|
+BAB dBd|ege dBd|gfg aga|bgf g3:|
+
+X:2
+T:Drowsy Maggie
+R:reel
+M:4/4
+L:1/8
+K:Edor
+|:E2BE dEBE|E2BE AFDF|E2BE dEBE|BABc dAFD:|
+`;
+const ABC_ITEM = JSON.stringify({ envelope: "enkerli-library-item", envelopeVersion: 1, id: "t1", kind: "phrase", format: "abc", title: "A waltz",
+  payload: { text: "T:A waltz\nM:3/4\nL:1/4\nK:F\nFAc|f2 e|d c B|A3|]\n" } });
+const NOT_ABC = JSON.stringify({ envelope: "enkerli-library-item", envelopeVersion: 1, id: "t2", kind: "clip", format: "learner-take", payload: { notes: [] } });
+
+describe.skipIf(!browser)("Twirl · the Music box plays abc tunes (the Tunes tab)", () => {
+  it("lists the tunes in abc files and library items, and a tune drops a music box that plays its notes and rhythm", async () => {
+    const { page, context, errors } = await openTwirl(browser);
+    await page.evaluate(() => { openShelf("tunes"); applySettings({ grid: "chromatic" }); loops.splice(0).forEach(fadeOut); });
+    await page.setInputFiles("#tunesFile", [
+      { name: "book.abc", mimeType: "text/plain", buffer: Buffer.from(ABC_BOOK) },
+      { name: "waltz.json", mimeType: "application/json", buffer: Buffer.from(ABC_ITEM) },
+      { name: "take.json", mimeType: "application/json", buffer: Buffer.from(NOT_ABC) },
+    ]);
+    await page.waitForFunction(() => abcBook.length === 3);
+    expect(await page.$$eval("#tuneList .tune strong", (els) => els.map((e) => e.textContent))).toEqual(["The Kesh", "Drowsy Maggie", "A waltz"]);
+    await page.click("#tuneList .tune >> nth=0");
+    const r = await page.evaluate(() => {
+      const lp = loops.at(-1), W = sheet.clientWidth, H = sheet.clientHeight;
+      const midi = lp.events.map((e) => midiForDegree(bandAt(notePos(lp, e, e.off, W, H)[1] / H)));
+      return { n: loops.length, pack: lp.pack, mechanical: lp.mechanical, accent: lp.accent, beats: loopBeats(lp), offs: lp.events.slice(0, 7).map((e) => e.off),
+        steps: midi.slice(0, 12).map((m) => m - midi[0]), msg: msgLog[0].msg };
+    });
+    // The Kesh's first 16 bars of 32 (6/8: 3 quarter-note beats a bar), its first notes: G A G G A B A B A A B d (eighths).
+    expect(r).toMatchObject({ n: 1, pack: "musicbox", mechanical: true, accent: "none", beats: 48, offs: [0, 0.5, 1, 1.5, 2, 2.5, 3],
+      steps: [0, 2, 0, 0, 2, 4, 2, 4, 2, 2, 4, 7], msg: "Music box: The Kesh (its first 16 of 32 bars)" });
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+
+  it("puts a modal tune on the sheet's own mode, opens a library folder, finds a tune, and says when one can't be read", async () => {
+    const { mkdtempSync, mkdirSync, writeFileSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const lib = mkdtempSync(join(tmpdir(), "twirl-lib-"));
+    mkdirSync(join(lib, "tunes")); mkdirSync(join(lib, "items"));
+    writeFileSync(join(lib, "tunes", "book.abc"), ABC_BOOK);
+    writeFileSync(join(lib, "items", "waltz.json"), ABC_ITEM);
+    writeFileSync(join(lib, "items", "take.json"), NOT_ABC);
+    writeFileSync(join(lib, "items", "broken.abc"), "X:9\nT:No body\n");
+    const { page, context, errors } = await openTwirl(browser);
+    await page.evaluate(() => { openShelf("tunes"); applySettings({ grid: "ionian" }); loops.splice(0).forEach(fadeOut); });
+    expect(await page.isVisible("#tunesLibBtn")).toBe(true);
+    await page.setInputFiles("#tunesLib", lib);
+    await page.waitForFunction(() => abcBook.length === 4);
+    const from = await page.evaluate(() => abcBook.map((t) => [t.title, t.from.split("/").slice(-2).join("/")]));
+    expect(from).toEqual(expect.arrayContaining([["The Kesh", "tunes/book.abc"], ["A waltz", "items/waltz.json"], ["No body", "items/broken.abc"]]));
+    // Drowsy Maggie, in E dorian, on a C major sheet: on D, its notes all the sheet's own (no note moved).
+    const r = await page.evaluate(() => {
+      const t = boxTuneOf(abcBook.find((x) => x.title === "Drowsy Maggie"));
+      dropToy("musicbox", [600, 400], 1, t);
+      const lp = loops.at(-1), W = sheet.clientWidth, H = sheet.clientHeight;
+      const midi = lp.events.map((e) => midiForDegree(bandAt(notePos(lp, e, e.off, W, H)[1] / H)));
+      return { steps: midi.map((m) => m - midi[0]), want: t.semi.map((s) => s - t.semi[0]), beats: loopBeats(lp), msg: msgLog[0].msg };
+    });
+    expect(r.steps).toEqual(r.want);
+    expect(r).toMatchObject({ beats: 32, msg: "Music box: Drowsy Maggie" });
+    // Finding: by rhythm.
+    await page.evaluate(() => { abcBook.push(...abcBook.slice(0, 2), ...abcBook.slice(0, 2)); renderTunes(); });
+    await page.fill("#tunesFind", "reel");
+    expect(await page.$$eval("#tuneList .tune strong", (els) => [...new Set(els.map((e) => e.textContent))])).toEqual(["Drowsy Maggie"]);
+    // A tune with no body: a message, and no loop.
+    const bad = await page.evaluate(() => { const n = loops.length; const t = boxTuneOf(abcBook.find((x) => x.title === "No body")); return { t, added: loops.length - n, msg: msgLog[0].msg }; });
+    expect(bad).toEqual({ t: null, added: 0, msg: "Couldn't read No body: no K: line, so no tune body" });
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+
+  it("is in French with ?lang=fr, and passes axe with tunes listed", async () => {
+    const { page, context, errors } = await openTwirl(browser, { query: "?lang=fr" });
+    await page.evaluate(() => openShelf("tunes"));
+    await page.setInputFiles("#tunesFile", [{ name: "book.abc", mimeType: "text/plain", buffer: Buffer.from(ABC_BOOK) }]);
+    await page.waitForFunction(() => abcBook.length === 2);
+    expect(await page.evaluate(() => [document.querySelector('[data-tab="tunes"]').textContent, $("tunesFileBtn").textContent])).toEqual(["Airs", "Ouvrir des fichiers abc"]);
+    await page.addScriptTag({ path: (await import("./harness.js")).AXE });
+    const v = await page.evaluate(async () => (await axe.run($("shelf"), { runOnly: ["wcag2a", "wcag2aa"] })).violations.map((x) => x.id));
+    expect(v).toEqual([]);
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+});
