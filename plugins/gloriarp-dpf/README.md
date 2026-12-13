@@ -38,7 +38,7 @@ plugins/gloriarp-dpf/apple/build.sh
 ```
 
 It needs Xcode's command-line tools and CMake 3.21 or later; clap-wrapper is
-fetched on the first build (or taken from a checkout beside music-suite).
+fetched on the first build (or taken from a checkout beside mtilt-suite).
 Logs are in `plugins/gloriarp-dpf/build-mac/`. In Logic, GloriArp is under
 MIDI FX; in Bitwig and other CLAP hosts, use the CLAP.
 
