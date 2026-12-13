@@ -2817,6 +2817,27 @@ describe("Twirl · the inlined abc reader", () => {
   });
 });
 
+describe("Twirl · its own tunes (tunes/twirl-tunes.abc)", () => {
+  it("are in the page as the file has them (run tools/twirl-tunes.mjs after changing the tunes)", async () => {
+    const { book, inlined } = await import("../tools/twirl-tunes.mjs");
+    expect(inlined()).toBe(book());
+  });
+
+  it("each say where they're from and where the abc comes from, and each is in the rights record (tunes/TUNES.md)", async () => {
+    const { readFileSync } = await import("node:fs");
+    const abc = readFileSync(new URL("../tunes/twirl-tunes.abc", import.meta.url), "utf8");
+    const record = readFileSync(new URL("../tunes/TUNES.md", import.meta.url), "utf8");
+    const tunes = abc.split(/\n(?=X:)/).filter((t) => /^X:/.test(t));
+    expect(tunes.length).toBeGreaterThanOrEqual(12);
+    for (const t of tunes) {
+      const field = (f) => (new RegExp(`^${f}:(.*)$`, "m").exec(t) || [])[1]?.trim();
+      const title = field("T");
+      expect({ title, origin: !!field("O"), source: !!field("S"), key: !!field("K") }).toEqual({ title, origin: true, source: true, key: true });
+      expect(record, `${title} is not in TUNES.md`).toContain(`**${title}**`);
+    }
+  });
+});
+
 // Two tunes in a book, as a library folder or a musicker might hold them.
 const ABC_BOOK = `% two tunes
 X:1
@@ -2901,6 +2922,32 @@ describe.skipIf(!browser)("Twirl · the Music box plays abc tunes (the Tunes tab
     // A tune with no body: a message, and no loop.
     const bad = await page.evaluate(() => { const n = loops.length; const t = boxTuneOf({ title: "No body", text: "X:9\nT:No body\n" }); return { t, added: loops.length - n, msg: msgLog[0].msg }; });
     expect(bad).toEqual({ t: null, added: 0, msg: "Couldn't read No body: no K: line, so no tune body" });
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+
+  it("lists Twirl's own tunes until a book is opened, plays each, and brings them back after a book", async () => {
+    const { page, context, errors } = await openTwirl(browser);
+    await page.evaluate(() => { openShelf("tunes"); loops.splice(0).forEach(fadeOut); });
+    const own = await page.evaluate(() => ({
+      n: OWN_TUNES.length, listed: $("tuneList").querySelectorAll(".tune").length, back: $("tunesOwnBtn").hidden, find: $("tunesFind").hidden,
+      first: [...$("tuneList").querySelectorAll(".tune")].slice(0, 2).map((b) => [b.querySelector("strong").textContent, b.querySelector("small").textContent]),
+      unplayable: OWN_TUNES.filter((e) => !boxTuneOf(e)).map((e) => e.title),
+      places: new Set(OWN_TUNES.map((e) => e.origin.replace(/ \(.*/, ""))).size,
+    }));
+    expect(own).toMatchObject({ listed: own.n, back: true, find: false, unplayable: [],
+      first: [["Echigo Jishi", "K: C · M: 2/4 · Japan"], ["Riukiu-Bushi", "K: C · M: 2/4 · Japan (Okinawa)"]] });
+    expect(own.places).toBeGreaterThanOrEqual(8);
+    await page.fill("#tunesFind", "korea");
+    expect(await page.$$eval("#tuneList .tune strong", (els) => els.map((e) => e.textContent))).toEqual(["Arirang"]);
+    await page.click("#tuneList .tune >> nth=0");
+    expect(await page.evaluate(() => [loops.length, loops.at(-1).pack, msgLog[0].msg])).toEqual([1, "musicbox", "Music box: Arirang"]);
+    // A book takes their place; the button brings them back.
+    await page.setInputFiles("#tunesFile", [{ name: "book.abc", mimeType: "text/plain", buffer: Buffer.from(ABC_BOOK) }]);
+    await page.waitForFunction(() => abcBook.length === 2);
+    expect(await page.isVisible("#tunesOwnBtn")).toBe(true);
+    await page.click("#tunesOwnBtn");
+    expect(await page.evaluate(() => [abcBook === OWN_TUNES, $("tuneList").querySelectorAll(".tune").length === OWN_TUNES.length, $("tunesOwnBtn").hidden, $("tunesFind").value])).toEqual([true, true, true, ""]);
     expect(errors).toEqual([]);
     await context.close();
   });
