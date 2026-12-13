@@ -2,7 +2,7 @@
 import { describe, it, expect, afterEach } from "vitest";
 import { createPlayhead, playheadFrame, motionLevel } from "./playhead.js";
 import { createTransport } from "./transport.js";
-import { beatAt, positionText } from "../playback.js";
+import { beatAt, positionText, travelToBeat } from "../playback.js";
 
 afterEach(() => document.documentElement.removeAttribute("data-es-motion"));
 
@@ -18,6 +18,22 @@ describe("beatAt — glide between clock reports", () => {
     expect(beatAt({ playing: false, beat: 3, bpm: 120 }, 0)).toBeNull();
     expect(beatAt({ beat: -1 }, 0)).toBeNull();
     expect(beatAt(null, 0)).toBeNull();
+  });
+  it("glides backwards in reverse, from the travel the clock reports", () => {
+    // 1 beat travelled in a 4-beat clip = beat 3; half a beat later = beat 2.5.
+    expect(beatAt({ playing: true, beat: 3, travel: 1, direction: "reverse", bpm: 120, at: 0 }, 250, 4)).toBeCloseTo(2.5);
+  });
+  it("turns at the end in ping-pong", () => {
+    // 3.5 beats travelled, half a beat on = 4: the far end; another beat = back at 3.
+    expect(beatAt({ playing: true, beat: 3.5, travel: 3.5, direction: "pingpong", bpm: 120, at: 0 }, 250, 4)).toBeCloseTo(4);
+    expect(beatAt({ playing: true, beat: 3.5, travel: 3.5, direction: "pingpong", bpm: 120, at: 0 }, 750, 4)).toBeCloseTo(3);
+  });
+  it("maps travel the way the scheduler does", () => {
+    expect(travelToBeat(0, 4, "reverse")).toBe(0);
+    expect(travelToBeat(0.5, 4, "reverse")).toBeCloseTo(3.5);
+    expect(travelToBeat(5, 4, "pingpong")).toBeCloseTo(3);
+    expect(travelToBeat(9, 4, "pingpong")).toBeCloseTo(1);
+    expect(travelToBeat(5, 4, "forward")).toBeCloseTo(1);
   });
   it("says the position counted from 1", () => {
     expect(positionText(0)).toBe("Bar 1, beat 1");

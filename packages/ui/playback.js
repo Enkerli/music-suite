@@ -301,7 +301,12 @@ export function loopLengthText(loop) {
 
 /**
  * Where the clock is now, in beats.
- * @param {{playing?:boolean, beat?:number, bpm?:number, at?:number} | null} report
+ *
+ * With a direction, a report also carries `travel`: how far the playhead has
+ * gone, always forward (over twice the clip for ping-pong). The page runs the
+ * travel on and maps it into the clip, so reverse glides back and ping-pong
+ * turns at the ends, as the scheduler does.
+ * @param {{playing?:boolean, beat?:number, bpm?:number, at?:number, travel?:number, direction?:string} | null} report
  *   the last report: `beat` = position in beats (negative or missing = not
  *   running), `at` = when it came (ms, same clock as `now`)
  * @param {number} now ms
@@ -311,9 +316,34 @@ export function loopLengthText(loop) {
 export function beatAt(report, now, lengthBeats) {
   if (!report || report.playing === false || typeof report.beat !== "number" || !(report.beat >= 0)) return null;
   const bpm = report.bpm > 0 ? report.bpm : 120;
-  let b = report.beat + (Math.max(0, now - (report.at ?? now)) / 60000) * bpm;
+  const moved = (Math.max(0, now - (report.at ?? now)) / 60000) * bpm;
+  const dir = report.direction;
+  if (lengthBeats > 0 && (dir === "reverse" || dir === "pingpong") && typeof report.travel === "number" && report.travel >= 0)
+    return travelToBeat(report.travel + moved, lengthBeats, dir);
+  let b = report.beat + moved;
   if (lengthBeats > 0) b %= lengthBeats;
   return b;
+}
+
+/**
+ * The place in a clip of `length` beats after `travel` beats of play in a
+ * direction: reverse starts at the end, ping-pong goes there and back over
+ * twice the length. The same mapping as the scheduler's clipPosition.
+ * @param {number} travel
+ * @param {number} length
+ * @param {"forward"|"reverse"|"pingpong"} direction
+ */
+export function travelToBeat(travel, length, direction) {
+  if (!(length > 0)) return 0;
+  if (direction === "reverse") {
+    const u = travel % length;
+    return u <= 0 ? 0 : length - u;
+  }
+  if (direction === "pingpong") {
+    const u = travel % (2 * length);
+    return u < length ? u : 2 * length - u;
+  }
+  return travel % length;
 }
 
 /**
