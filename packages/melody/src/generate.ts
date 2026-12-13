@@ -107,7 +107,24 @@ export function lineHabits(rand: () => number, range: [number, number], variety 
   return { fill, momentum, stepwise, window: [bottom, bottom + width], start, contrast };
 }
 
+/** How a line develops its idea: the old echo less often as variety grows. */
+export function pickDevelopment(rand: () => number, variety = 1): Development {
+  const v = Math.max(0, Math.min(1, variety));
+  const echo = 1 - 0.8 * v; // at variety 1: echo 20%, answer 30%, invert 20%, retime 30%
+  const r = rand(), rest = 1 - echo;
+  return r < echo ? "echo" : r < echo + rest * 0.375 ? "answer" : r < echo + rest * 0.625 ? "invert" : "retime";
+}
+
 export type RhythmStyle = "eighths" | "figures";
+
+/**
+ * How a unit's second bar follows its first. "echo" restates the start of the idea (the old
+ * recipe, and the only one at variety 0); the others bring a second idea into the line:
+ * "answer" a new figure of its own, "invert" the start of the idea upside down, "retime" the
+ * idea's contour on the second figure's rhythm.
+ */
+export type Development = "echo" | "answer" | "invert" | "retime";
+export const DEVELOPMENTS: readonly Development[] = ["echo", "answer", "invert", "retime"];
 
 /** One bar's idea: onset slots and the contour in scale steps between them. `grid` is the
  *  slots per beat (2: eighths, as makeCell writes them; GRID in a generated melody's cell). */
@@ -129,6 +146,9 @@ export interface GeneratedMelody {
   roles: string[];
   features: Record<string, number>;
   cost: number;
+  /** How each unit's second bar follows its first, and the second idea when there is one. */
+  development?: Development;
+  answer?: Cell;
 }
 
 // ─── Default taste ──────────────────────────────────────────────────────────
@@ -345,6 +365,8 @@ interface Ctx {
   window?: [number, number];
   /** The line's habits.momentum: where the idea is joined to its own echo, keep going or turn. */
   momentum?: number;
+  /** The line's second idea and how a unit's second bar uses it (absent: the old echo). */
+  second?: { cell: Cell; how: Development };
 }
 
 /** Rhythm (absolute slots) and steps for one unit, from a cell and a role. */
@@ -352,19 +374,41 @@ function unitPlan(cell: Cell, role: Role, u: number, c: Ctx, contrast: Cell): { 
   const base = u * c.unitBars * c.slotsPerBar;
   const src = role === "b" || role === "bcad" || role === "ccad" ? contrast : cell;
   if (c.unitBars === 1) return { slots: src.onsets.map((s) => base + s), steps: [...src.steps] };
+  // The second idea develops the main one; a contrast section keeps its own echo.
+  const second = src === cell ? c.second : undefined;
   if (role === "frag") {
     const h = Math.max(2, Math.ceil(src.onsets.length / 2));
     const on = src.onsets.slice(0, h), st = src.steps.slice(0, h - 1);
+    if (second && second.how !== "echo") {
+      // A sentence's fragments: the first half of each idea, one after the other.
+      const a = second.cell, h2 = Math.max(2, Math.ceil(a.onsets.length / 2));
+      return {
+        slots: [...on.map((s) => base + s), ...a.onsets.slice(0, h2).map((s) => base + c.slotsPerBar + s)],
+        steps: [...st, 1, ...a.steps.slice(0, h2 - 1)],
+      };
+    }
     return {
       slots: [...on.map((s) => base + s), ...on.map((s) => base + c.slotsPerBar + s)],
       steps: [...st, 1, ...st],
     };
   }
   const m = Math.max(1, Math.ceil(src.onsets.length / 2));
-  const ending = src.onsets.slice(0, m);
+  let ending = src.onsets.slice(0, m);
+  let tail = src.steps.slice(0, m - 1);
+  if (second && second.how !== "echo") {
+    if (second.how === "invert") tail = tail.map((x) => -x);
+    else {
+      // The second figure's rhythm, leaving the bar's last beat for a breath.
+      const room = second.cell.onsets.filter((o) => o < c.slotsPerBar - c.slotsPerBar / 4);
+      ending = room.length >= 2 ? room : second.cell.onsets.slice(0, 2);
+      tail = second.how === "answer"
+        ? second.cell.steps.slice(0, ending.length - 1)
+        : Array.from({ length: ending.length - 1 }, (_, i) => src.steps.length ? src.steps[i % src.steps.length]! : second.cell.steps[i] ?? 1);
+    }
+  }
   const t = c.rand(), lastDir = Math.sign(src.steps[src.steps.length - 1] ?? 1) || 1;
   const join = c.momentum === undefined ? (t < 0.5 ? 1 : -1) : t < c.momentum ? lastDir : -lastDir;
-  const steps = [...src.steps, join, ...src.steps.slice(0, m - 1)];
+  const steps = [...src.steps, join, ...tail];
   if (role === "a2" && steps.length) steps[steps.length - 1] = -steps[steps.length - 1]!; // the answer turns the ending around
   return { slots: [...src.onsets.map((s) => base + s), ...ending.map((s) => base + c.slotsPerBar + s)], steps };
 }
@@ -440,6 +484,13 @@ export function generateOne(frames: readonly Frame[], opts: MelodyOptions, seed:
   const make = (d: number) => onGrid(figures ? makeFigureCell(rand, bpb, d, habits) : makeCell(rand, bpb * 2, d, habits));
   const cell = make(density + (rand() - 0.5));
   const contrast = make(density + (rand() < 0.5 ? -1.2 : 1.2));
+  // The second idea comes from a stream of its own too, for the same reason as the habits.
+  if (habits) {
+    const r2 = rng((seed ^ 0x27d4eb2f) >>> 0);
+    const how = pickDevelopment(r2, variety);
+    const answer = onGrid(figures ? makeFigureCell(r2, bpb, density + (r2() - 0.5), habits) : makeCell(r2, bpb * 2, density + (r2() - 0.5), habits));
+    c.second = { cell: answer, how };
+  }
   const roles = rolesFor(form, units);
 
   const notes: MelodyNote[] = [];
@@ -484,7 +535,11 @@ export function generateOne(frames: readonly Frame[], opts: MelodyOptions, seed:
   });
   const features = melodyFeatures(notes, frames, { ticksPerBeat: tpb, beatsPerBar: bpb, range: [lo, hi] });
   features[`form@${form}`] = 1;
-  return { notes, form, cell, ...(habits && { habits }), roles, features, cost: 0 };
+  return {
+    notes, form, cell, ...(habits && { habits }),
+    ...(c.second && { development: c.second.how, ...(c.second.how !== "echo" && { answer: c.second.cell }) }),
+    roles, features, cost: 0,
+  };
 }
 
 // ─── Features (of any line: generated, played or downloaded) ────────────────

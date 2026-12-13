@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { framesFromLeadsheet, createPreferenceModel, effectiveWeights, lineAndChords, arrange } from "@enkerli/arrange";
 import { intervalsAbove, mod12 } from "@enkerli/theory";
 import {
-  generateMelody, melodyVersions, learnMelodyChoice, learnFromExample, melodyFeatures, defaultMelodyWeights, lineHabits,
+  generateMelody, melodyVersions, learnMelodyChoice, learnFromExample, melodyFeatures, defaultMelodyWeights, lineHabits, pickDevelopment,
 } from "./index.js";
 
 const EIGHT = framesFromLeadsheet("Dm7 | G7 | Cmaj7 | A7 | Dm7 | G7 | Cmaj7 | Cmaj7");
@@ -210,5 +210,49 @@ describe("line habits (variety)", () => {
     expect(narrow.length).toBeGreaterThan(20);
     expect(wide.length).toBeGreaterThan(20);
     expect(mean(wide) - mean(narrow)).toBeGreaterThan(3);
+  });
+});
+
+describe("a second idea (development)", () => {
+  const stream = (seed: number) => { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32); };
+
+  it("variety 0 always echoes; variety 1 mostly brings a second idea", () => {
+    const r = stream(7);
+    for (let i = 0; i < 50; i++) expect(pickDevelopment(r, 0)).toBe("echo");
+    const counts: Record<string, number> = {};
+    for (let i = 0; i < 2000; i++) { const d = pickDevelopment(r, 1); counts[d] = (counts[d] ?? 0) + 1; }
+    for (const d of ["echo", "answer", "invert", "retime"]) expect(counts[d]).toBeGreaterThan(200);
+    expect(counts.echo!).toBeLessThan(600);
+  });
+
+  it("every development keeps the line in range, in order and filling the progression", () => {
+    const seen = new Set<string>();
+    for (const f of [EIGHT, FOUR]) for (const rhythm of ["eighths", "figures"] as const) for (let seed = 1; seed <= 60; seed++) {
+      const m = generateMelody(f, { seed, tries: 1, rhythm });
+      seen.add(m.development!);
+      if (m.development !== "echo") expect(m.answer).toBeDefined();
+      for (let i = 0; i < m.notes.length; i++) {
+        const n = m.notes[i]!;
+        expect(n.pitch).toBeGreaterThanOrEqual(62);
+        expect(n.pitch).toBeLessThanOrEqual(79);
+        if (i) expect(m.notes[i - 1]!.startTick + m.notes[i - 1]!.durationTicks).toBeLessThanOrEqual(n.startTick);
+      }
+      const last = m.notes[m.notes.length - 1]!;
+      expect(last.startTick + last.durationTicks).toBe(f[f.length - 1]!.end);
+    }
+    expect([...seen].sort()).toEqual(["answer", "echo", "invert", "retime"]);
+  });
+
+  it("an answer or a retimed bar takes the second idea's rhythm", () => {
+    const barTicks = 4 * 480, slotTicks = 480 / 12;
+    let checked = 0;
+    for (let seed = 1; seed <= 80 && checked < 5; seed++) {
+      const m = generateMelody(EIGHT, { seed, tries: 1 });
+      if ((m.development !== "answer" && m.development !== "retime") || m.roles[0] !== "a") continue;
+      const bar2 = m.notes.filter((n) => n.startTick >= barTicks && n.startTick < 2 * barTicks).map((n) => n.startTick - barTicks);
+      expect(bar2.every((t) => m.answer!.onsets.includes(t / slotTicks))).toBe(true);
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(0);
   });
 });
