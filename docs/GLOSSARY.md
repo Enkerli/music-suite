@@ -150,10 +150,25 @@ Authority: [LIBRARY_SPEC.md](LIBRARY_SPEC.md).
   keeps of a way of playing: statistics, never the clips it heard. Learner's
   own **model** (format `enkerli.learner`) and a **GloriArp style** (format
   `gloriarp-style-model`) are both style models.
-- **Take** — notes played once: in Twirl, a recording of what you did; in
-  Learner, what it played from a model (or the bars it heard, played again)
-  over some chords. A Learner take in the library is a `clip` item of format
-  `learner-take`.
+- **Take** — what a piece kept of one stretch of playing: a phrase, a
+  chord progression, a whole run of Twirl. It holds every lane that has
+  something in it (notes, gestures, curves, the sound, an effect's wet
+  sound, a screen capture) on one timeline, with what it takes to play the
+  setup again. One format for every piece, `mtilt-take`
+  ([LIBRARY_SPEC.md](LIBRARY_SPEC.md) §8); older takes (`vane-take`,
+  Learner's `learner-take`) still open.
+- **Keep** — the act that makes a take, and it reaches back: the musicker
+  plays first and keeps afterwards, so nothing waits on a record button.
+  How far back is the **reach** (since the last change, a number of bars,
+  since play started, everything still in memory). Each piece keeps its
+  last stretch in memory for this.
+- **Keep call** — the note a piece leaves when it keeps a take, so an
+  effect that heard the same stretch (Cushion) can add its own sound to
+  that take ([LIBRARY_SPEC.md](LIBRARY_SPEC.md) §8.1).
+- **Play (a take)** — what you do with a take, as with a tape: play it
+  back, from the start or from anywhere, with its lanes moving together.
+- **Take Player** — the suite piece that plays takes from every piece, as
+  a web page, an app and a plugin, with views to add beside the lanes.
 - **LibraryBrowser** — the shared, config-driven browse/search/filter UI
   (`@enkerli/ui` `createLibraryBrowser`) every app is meant to instantiate.
 
