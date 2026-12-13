@@ -19,24 +19,40 @@
    handler. MIDI notes carry no timestamp through the bridge, so they are
    stamped with performance.now() on arrival: same timeline, a few ms later.
 
+   While Serpe plays, every tap ALSO lands on Serpe's own loop: its phase
+   from Serpe's 1 (the scheduler's loopClock), folded onto the playing grid
+   across passes. That reading shows as its own lane, which "Keep as lane"
+   adds to the pattern. The free reading (first tap = your 1) carries on
+   beside it.
+
    Two ways out: "Use this pattern" replaces what is on stage (and sets the
    tempo and the feel); "Add as new lane" keeps it and adds the tap as one
    more poly lane, at the current tempo. */
 import { captureTaps, tappedTempo } from '@enkerli/upi';
-import { tapNotation, feelKey } from './engine/tap-feel.js';
+import { tapNotation, feelKey, loopPhase, foldOnLoop } from './engine/tap-feel.js';
 
 const { useState, useRef, useEffect, createElement: h } = React;
 
 export function TapPanel({ group, onUse, onAddLane, tapFeel, setTapFeel, inPlugin,
-                          midiTapRef, midiTaps, setMidiTaps, midiAvailable, midiInName }) {
+                          midiTapRef, midiTaps, setMidiTaps, midiAvailable, midiInName,
+                          midiBlocked, playing, loopClock }) {
   const [times, setTimes] = useState([]);
   const [result, setResult] = useState(null);
   const [altN, setAltN] = useState(null);       // which grid the musicker picked
   const padRef = useRef(null);
+  // Taps placed on Serpe's playing loop: { n, cycleMs, phases }. Starts over
+  // when the loop's length changes (another pattern on stage).
+  const [loop, setLoop] = useState(null);
+  const [loopX, setLoopX] = useState(1);        // grid: the loop's steps, or twice as fine
 
   const tap = (stamp) => {
     const t = Number.isFinite(stamp) && stamp > 0 ? stamp : performance.now();
     setResult(null); setAltN(null);
+    const c = playing && loopClock ? loopClock.current : null;
+    const ph = loopPhase(t, c);
+    if (ph != null) setLoop((prev) => (prev && prev.n === c.n
+      ? { ...prev, cycleMs: c.cycleMs, phases: [...prev.phases, ph] }
+      : { n: c.n, cycleMs: c.cycleMs, phases: [ph] }));
     setTimes((prev) => {
       // A pause longer than 4 s means a new attempt, not a very slow rhythm.
       if (prev.length && t - prev[prev.length - 1] > 4000) return [t];
@@ -73,6 +89,14 @@ export function TapPanel({ group, onUse, onAddLane, tapFeel, setTapFeel, inPlugi
     onAddLane({ upi: tapNotation(chosen.steps), steps: chosen.steps });
   };
 
+  const loopN = loop ? loop.n * loopX : 0;
+  const folded = loop && loop.phases.length ? foldOnLoop(loop.phases, loopN, loop.cycleMs) : null;
+  const keepLoop = () => {
+    if (!folded || !onAddLane) return;
+    onAddLane({ upi: tapNotation(folded.steps), steps: folded.steps });
+    setLoop(null);                              // the next lane starts fresh
+  };
+
   const span = times.length > 1 ? times[times.length - 1] - times[0] : 0;
   const peak = chosen && chosen.ok ? Math.max(1, ...chosen.feelMs.map(Math.abs)) : 1;
 
@@ -99,6 +123,7 @@ export function TapPanel({ group, onUse, onAddLane, tapFeel, setTapFeel, inPlugi
       ' Tap with MIDI notes',
       h('span', { className: 'note', style: { display: 'block', fontSize: 11, color: 'var(--es-fg-muted)' } },
         !midiTaps ? 'Any key or pad on your MIDI input counts as a tap.'
+          : midiBlocked ? `${midiInName || 'This input'} is the port Serpe plays to, so its notes are ignored. Choose another input, or turn on "hear the port Serpe plays to" under Timing & output.`
           : midiInName ? `Listening to ${midiInName}. While this is on, notes don't change Serpe's pitch or advance the pattern.`
           : 'Choose a MIDI input with the MIDI button at the top first.')),
     h('div', { className: 'tap-actions' },
@@ -106,6 +131,31 @@ export function TapPanel({ group, onUse, onAddLane, tapFeel, setTapFeel, inPlugi
       h('button', { type: 'button', className: 'es-btn es-small ghost', disabled: !times.length, onClick: reset }, 'Start over')),
 
     result && !result.ok && h('p', { className: 'note tap-msg' }, result.reason),
+
+    // On Serpe's loop: the 1 is Serpe's, at the left edge.
+    playing && !folded && h('p', { className: 'note tap-msg' },
+      "Serpe is playing, so your taps also land on its loop, counted from Serpe's 1."),
+    folded && h('div', { className: 'tap-result' },
+      h('p', { className: 'es-eyebrow', style: { margin: '10px 0 4px' } }, "On Serpe's loop"),
+      h('div', { className: 'loop-lane', role: 'img',
+        'aria-label': `Your taps on Serpe's loop: ${folded.steps.map((x) => (x ? 'x' : '.')).join('')}` },
+        folded.steps.map((on, k) => h('i', { key: 'c' + k,
+          className: 'loop-cell' + (on ? ' on' : ''),
+          style: { left: (k / loopN * 100) + '%', width: (100 / loopN) + '%' },
+          title: on ? `step ${k}: ${folded.counts[k]} tap${folded.counts[k] === 1 ? '' : 's'}, ${folded.feelMs[k] >= 0 ? '+' : ''}${folded.feelMs[k].toFixed(0)} ms` : `step ${k}` })),
+        loop.phases.map((p, i) => h('b', { key: 't' + i, className: 'loop-tap', style: { left: (p * 100) + '%' } }))),
+      h('p', { className: 'tap-heard' },
+        h('b', { className: 'es-num' }, tapNotation(folded.steps)),
+        ` · ${loop.phases.length} tap${loop.phases.length === 1 ? '' : 's'} over ${loopN} steps`),
+      loop.n * 2 <= 64 && h('div', { className: 'upi-chips', role: 'group', 'aria-label': 'Loop grid' },
+        h('span', { style: { fontSize: 11, color: 'var(--es-fg-muted)' } }, 'Grid:'),
+        [1, 2].map((x) => h('button', { key: x, type: 'button',
+          className: 'upi-chip' + (loopX === x ? ' on' : ''), 'aria-pressed': loopX === x,
+          onClick: () => setLoopX(x) }, h('b', null, loop.n * x), ' steps'))),
+      h('div', { className: 'tap-actions' },
+        onAddLane && h('button', { type: 'button', className: 'es-btn es-small es-primary', onClick: keepLoop,
+          title: 'Add these taps to the pattern as one more lane' }, 'Keep as lane'),
+        h('button', { type: 'button', className: 'es-btn es-small ghost', onClick: () => setLoop(null) }, 'Clear'))),
 
     chosen && chosen.ok && h('div', { className: 'tap-result' },
       h('p', { className: 'tap-heard' },
