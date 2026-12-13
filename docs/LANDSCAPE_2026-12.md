@@ -148,10 +148,10 @@ knowledge base). Dates are creation and last activity on GitHub; commits are on 
 | Repo | What it is | Dates · commits | Status |
 |---|---|---|---|
 | [enkerli-juce](https://github.com/Enkerli/enkerli-juce) | The JUCE foundation: plugin archetypes, the web-view bridge, the clip scheduler, the validation ladder, `suite-build`, `mac-install`, and since 12-13 a suite installer (`Enkerli Suite.pkg`). A universal (arm64 and x86_64) build was tried and reverted the same day. | 2026-06-11 → 12-13 · 82 | Active |
-| [enkerli-swift](https://github.com/Enkerli/enkerli-swift) | The Swift foundation: theory, the pattern format, a SwiftUI kit, the AU shell and its C++ kernel; `GAPS.md` keeps a build, decide, won't register. | 2026-09-05 → 09-06 · 27 | Paused |
+| [enkerli-swift](https://github.com/Enkerli/enkerli-swift) | The Swift foundation: theory, the pattern format, a SwiftUI kit, the AU shell and its C++ kernel; `GAPS.md` keeps a build, decide, won't register. | 2026-09-05 → 09-06 · 27 | Parked (2026-12-13) |
 | [iPad-AUv3-MIDI-Template](https://github.com/Enkerli/iPad-AUv3-MIDI-Template) | A JUCE iPad AUv3 MIDI template, from before enkerli-juce. | 2025-07-29 · 1 | Record (superseded by enkerli-juce) |
 
-### 3.6 The Swift AUv3 line (built 2026-09-05 and 06, untouched since)
+### 3.6 The Swift AUv3 line (built 2026-09-05 and 06, parked 2026-12-13)
 
 | Repo | Its JUCE or web counterpart | Commits | Note |
 |---|---|---|---|
@@ -166,7 +166,9 @@ knowledge base). Dates are creation and last activity on GitHub; commits are on 
 | [SwiftVane](https://github.com/Enkerli/SwiftVane) | Vane | 2 | Played on a device on 09-06: "limited but working" |
 | [SwiftWorkspace](https://github.com/Enkerli/SwiftWorkspace) | Suite Workspace | 1 | The bus, not the modules |
 
-All ten are **Paused**. They are complete as what `GAPS.md` calls skateboards: each does one thing end to
+**Parked on 2026-12-13.** Alex set the whole Swift line aside (these ten and `enkerli-swift`): nothing
+is being built on it, and the suite's iPad route is the DPF one (Twirl, Consort, GloriArp). Each repo's
+README says what it tried and where it stopped. They are complete as what `GAPS.md` calls skateboards: each does one thing end to
 end, under its own codes and bundle id so it can sit beside the JUCE build and be compared. The suite's
 own docs barely mention them (one line in PLAN_2027), which is the main thing to fix about them (§8).
 
@@ -494,7 +496,7 @@ These need an ear, hands, a device, an account, a person or a decision. Code can
 
 **Decisions only Alex can take:**
 
-4. **What happens to the Swift line**: keep as a set of skateboards (documented, frozen), grow one or two
+4. ~~**What happens to the Swift line**~~ *Decided 2026-12-13: parked.* The choice was to keep it as a set of skateboards (documented, frozen), grow one or two
    where Swift is the point (SwiftDrawnQurve for Pencil pressure, MelGen for Foundation Models), or archive.
    *(§8.2 item 10 makes the choice easier to see.)*
 5. **JUCE or DPF per plugin**, from the draft in §9.
