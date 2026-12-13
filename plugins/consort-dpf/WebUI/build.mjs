@@ -21,19 +21,22 @@ import { createRequire } from "node:module";
 const here = import.meta.dirname;          // plugins/consort-dpf/WebUI
 const pluginDir = resolve(here, "..");
 
-// The app: an explicit argument, $MUSIC_SUITE, this plugin nested in the
-// monorepo (today), or a sibling checkout (once it has a repo of its own).
+// The app: an explicit argument, $MTILT_SUITE or $MUSIC_SUITE, this plugin
+// nested in the monorepo (today), or a sibling checkout (once it has a repo of
+// its own) named mtilt-suite or music-suite.
 const appDir = (() => {
   const candidates = [
     process.argv[2],
+    process.env.MTILT_SUITE && join(process.env.MTILT_SUITE, "apps/arranger"),
     process.env.MUSIC_SUITE && join(process.env.MUSIC_SUITE, "apps/arranger"),
     resolve(pluginDir, "../../apps/arranger"),             // nested: music-suite/plugins/consort-dpf
-    resolve(pluginDir, "../music-suite/apps/arranger"),    // sibling: a plugin repo beside music-suite
+    resolve(pluginDir, "../mtilt-suite/apps/arranger"),    // sibling: a plugin repo beside mtilt-suite
+    resolve(pluginDir, "../music-suite/apps/arranger"),    // … or beside a checkout still named music-suite
   ].filter(Boolean).map((p) => resolve(p));
   const found = candidates.find((p) => existsSync(join(p, "package.json")));
   if (!found) {
     console.error("build.mjs: cannot find the Consort app (apps/arranger). Tried:\n  " + candidates.join("\n  ")
-      + "\nPass the path explicitly, or set MUSIC_SUITE.");
+      + "\nPass the path explicitly, or set MTILT_SUITE.");
     process.exit(1);
   }
   return found;
