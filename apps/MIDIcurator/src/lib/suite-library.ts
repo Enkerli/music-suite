@@ -131,11 +131,14 @@ interface BridgeLike {
  * plain message instead of hanging.
  */
 export function bridgeSuiteLibrary(bridge: BridgeLike, timeoutMs = 4000): SuiteLibrary {
-  const ask = <T>(sendId: string, payload: unknown, answerId: string, accept: (d: Record<string, unknown>) => T | undefined): Promise<T> =>
+  // Each answer is listened for by its own name, written out, so the suite's
+  // bridge audit (tools/bridge-audit.mjs) sees that the page receives it.
+  type Listen = (cb: (data: unknown) => void) => () => void;
+  const ask = <T>(sendId: string, payload: unknown, listen: Listen, accept: (d: Record<string, unknown>) => T | undefined): Promise<T> =>
     new Promise((resolve, reject) => {
       let off = () => {};
       const timer = setTimeout(() => { off(); reject(new Error("this plugin doesn't share the suite library yet")); }, timeoutMs);
-      off = bridge.on(answerId, (data) => {
+      off = listen((data) => {
         const d = (data ?? {}) as Record<string, unknown>;
         let v: T | undefined;
         try { v = accept(d); } catch (e) { clearTimeout(timer); off(); reject(e); return; }
@@ -147,17 +150,17 @@ export function bridgeSuiteLibrary(bridge: BridgeLike, timeoutMs = 4000): SuiteL
       bridge.send(sendId, payload);
     });
   return {
-    list: () => ask('suiteLibraryList', {}, 'suiteLibrary', (d) => ({
+    list: () => ask('suiteLibraryList', {}, (cb) => bridge.on('suiteLibrary', cb), (d) => ({
       dir: typeof d.dir === 'string' ? d.dir : '',
       items: (Array.isArray(d.items) ? d.items : []).filter((e): e is SuiteItemSummary =>
         !!e && typeof e === 'object' && typeof (e as SuiteItemSummary).file === 'string'),
     })),
-    read: (file) => ask('suiteLibraryLoad', { file }, 'suiteLibraryItem', (d) => {
+    read: (file) => ask('suiteLibraryLoad', { file }, (cb) => bridge.on('suiteLibraryItem', cb), (d) => {
       if (d.file !== file) return undefined; // another item's answer
       if (typeof d.text === 'string') return d.text;
       throw new Error(typeof d.error === 'string' ? d.error : `couldn't read ${file}`);
     }),
-    save: (file, text) => ask<true>('suiteLibrarySave', { file, text }, 'suiteLibrarySaved', (d) => {
+    save: (file, text) => ask<true>('suiteLibrarySave', { file, text }, (cb) => bridge.on('suiteLibrarySaved', cb), (d) => {
       if (d.file !== file) return undefined; // another item's answer
       if (d.ok === true) return true;
       throw new Error(typeof d.error === 'string' ? d.error : `couldn't keep ${file}`);
