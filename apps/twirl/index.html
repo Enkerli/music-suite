@@ -1873,7 +1873,7 @@ addEventListener("pagehide", () => { if (!IN_HOST) { const d = drone; drone = nu
  *                 echo back to where it came from.
  * The readout (Readouts) names the chord the suite's way. */
 const CHORD_OUT_VEL = 90;
-let chordOutHeld = [], chordOutTo = null, chordOutCh = 15;
+let chordOutHeld = [], chordOutTo = null, chordOutCh = 15, chordOutAt = 0;   // chordOutAt: when they were struck (performance.now() time)
 /** The notes Send chords sends for harmony h: the three chord tones, root in C3–B3. */
 function chordOutNotes(h) {
   const n = stepCount(), ms = [0, 2, 4].filter((k) => k < n).map((k) => Math.round(midiForDegree(h.shift + k)));
@@ -1887,18 +1887,20 @@ function chordOutSend(to, status, note, vel, at) {
     else if (to) to.send([status, note, vel], at);
   } catch (_) { /* port went away */ }
 }
-/** Hold `want` on the chord channel from `at` (performance.now() time): the old notes end, the new are struck. */
+/** Hold `want` on the chord channel from `at` (performance.now() time): the old notes end, the new are struck.
+ *  Never before the last chord was struck (it may have been sent ahead, for its bar line). */
 function chordOut(want, at = performance.now()) {
   const to = chordOpts.send ? midiTarget() : null, ch = chordOpts.ch === 1 ? 0 : 15;
   if (!to) want = [];
   if (to === chordOutTo && ch === chordOutCh && want.join() === chordOutHeld.join()) return;
+  at = Math.max(at, chordOutAt);
   for (const x of chordOutHeld) chordOutSend(chordOutTo, 0x80 | chordOutCh, x, 0, at);
   for (const x of want) chordOutSend(to, 0x90 | ch, x, CHORD_OUT_VEL, at);
-  chordOutHeld = want; chordOutTo = want.length ? to : null; chordOutCh = ch;
+  chordOutHeld = want; chordOutTo = want.length ? to : null; chordOutCh = ch; chordOutAt = want.length ? at : 0;
 }
 /** Each scheduler tick (nb: now, hb: the lookahead's end, in beats). */
 function updateChordOut(nb, hb) {
-  if (!chordOpts.send) { if (chordOutHeld.length) chordOut([]); return; }
+  if (!chordOpts.send || userPaused) { if (chordOutHeld.length) chordOut([]); return; }   // paused: the last ticks before the sound stops send nothing
   const bar = Math.floor(hb / BAR) * BAR, b = bar > nb ? bar : nb;
   const h = harmonyAt(b), at = performance.now() + Math.max(0, (timeAt(b) - ctx.currentTime) * 1000);
   chordOut(h.followed ? [] : chordOutNotes(h), at);
