@@ -462,6 +462,12 @@ private:
             fDeferred = fPending.exchange(nullptr, std::memory_order_acq_rel);
         if (fDeferred == nullptr)
             return;
+        // Only the direction changed (the same clip, turned): the next block keeps the place in the clip.
+        // Read before the old clip is retired: once retired, another thread may free it.
+        const bool turned = fCurrent != nullptr && fCurrent->loop && fDeferred->loop
+                            && fCurrent->direction != fDeferred->direction
+                            && fCurrent->baseLength() == fDeferred->baseLength() && fCurrent->baseLength() > 0.0;
+        const Direction from = fCurrent != nullptr ? fCurrent->direction : Direction::Forward;
         // Retire the old clip first; if the retire ring is full (reclaim() not
         // called for a long while), keep playing the old one and try next block.
         if (fCurrent != nullptr)
@@ -473,13 +479,10 @@ private:
             fRetireWrite.store(w + 1, std::memory_order_release);
         }
         flushActive(out, 0);
-        // Only the direction changed (the same clip, turned): the next block keeps the place in the clip.
-        if (fCurrent != nullptr && fCurrent->loop && fDeferred->loop
-            && fCurrent->direction != fDeferred->direction
-            && fCurrent->baseLength() == fDeferred->baseLength() && fCurrent->baseLength() > 0.0)
+        if (turned)
         {
             fTurned = true;
-            fTurnedFrom = fCurrent->direction;
+            fTurnedFrom = from;
         }
         fCurrent = fDeferred;
         fDeferred = nullptr;
