@@ -30,6 +30,18 @@
  * default, and every note of Consort's) sends nothing, so a synth's own
  * portamento setting is left alone.
  *
+ * Direction (the suite's shared playback, after DrawnQurve): Forward, Reverse
+ * or Ping-pong. The scheduler plays a *directed* copy of the clip, made on the
+ * non-real-time side whenever the clip or the direction changes: Reverse
+ * mirrors each note (a note over [s, e] plays over [L - e, L - s]), and
+ * Ping-pong plays the clip forward, then mirrored, over twice its length.
+ * Its clock counts *travel*: beats gone by along that copy. clipBeat() stays
+ * the position in the clip itself, so chord-following and playheads read the
+ * clip; travelBeat() is the travel, which a page extrapolates between reports.
+ * Reverse starts at the clip's end. A change of direction on its own clock (or
+ * a piece's own clock, Transport::own) keeps the place in the clip and goes on
+ * from there; under a host, the host's position decides, as in DrawnQurve.
+ *
  * Channels are 0-15 here. The page speaks 1-16 for notes; convert at the
  * boundary (ClipNote::fromPage), nowhere else.
  *
@@ -45,6 +57,7 @@
 #include <cmath>
 #include <cstdint>
 #include <memory>
+#include <string>
 #include <vector>
 
 namespace enkerli {
@@ -78,11 +91,109 @@ struct ClipNote
     }
 };
 
+/** Which way a clip plays (see Direction above). */
+enum class Direction : uint8_t { Forward = 0, Reverse = 1, PingPong = 2 };
+
+/** "forward", "reverse", "pingpong" (the page's words); anything else is Forward. */
+inline Direction directionFromName(const std::string& name) noexcept
+{
+    if (name == "reverse") return Direction::Reverse;
+    if (name == "pingpong") return Direction::PingPong;
+    return Direction::Forward;
+}
+
+inline const char* directionName(Direction d) noexcept
+{
+    return d == Direction::Reverse ? "reverse" : d == Direction::PingPong ? "pingpong" : "forward";
+}
+
+/** Travel (beats gone by along a directed clip) → where in the clip itself, for a clip of length L. */
+inline double clipPosition(double travel, double L, Direction d) noexcept
+{
+    if (! (L > 0.0)) return travel;
+    if (travel < 0.0) travel = 0.0;
+    switch (d)
+    {
+        case Direction::Reverse: {
+            const double u = std::fmod(travel, L);
+            return u <= 0.0 ? 0.0 : L - u;
+        }
+        case Direction::PingPong: {
+            const double u = std::fmod(travel, 2.0 * L);
+            return u < L ? u : 2.0 * L - u;
+        }
+        default:
+            return std::fmod(travel, L);
+    }
+}
+
+/** Whether the clip is heard forward at this travel. */
+inline bool movingForward(double travel, double L, Direction d) noexcept
+{
+    if (d == Direction::Reverse) return false;
+    if (d == Direction::PingPong && L > 0.0) return std::fmod(std::max(0.0, travel), 2.0 * L) < L;
+    return true;
+}
+
+/** The travel, within one round, at which a direction plays clip position `c`; Ping-pong takes the
+    forward half when `forward`, else the way back. */
+inline double travelFor(double c, double L, Direction d, bool forward) noexcept
+{
+    if (! (L > 0.0)) return c;
+    c = std::clamp(c, 0.0, L);
+    switch (d)
+    {
+        case Direction::Reverse: return c <= 0.0 ? 0.0 : L - c;
+        case Direction::PingPong: return forward ? c : 2.0 * L - c;
+        default: return c >= L ? 0.0 : c;
+    }
+}
+
 struct Clip
 {
     std::vector<ClipNote> notes;
     double lengthBeats = 0.0;
     bool loop = true;
+    // What setDirection() made it from: the clip's own length (0: as lengthBeats) and its direction.
+    double baseLengthBeats = 0.0;
+    Direction direction = Direction::Forward;
+
+    double baseLength() const noexcept { return baseLengthBeats > 0.0 ? baseLengthBeats : lengthBeats; }
+
+    /** A copy that plays `d` (see Direction above). Forward, or a clip with no length, is the clip itself. */
+    static Clip directed(const Clip& base, Direction d)
+    {
+        Clip c = base;
+        const double L = base.lengthBeats;
+        c.baseLengthBeats = L;
+        c.direction = d;
+        if (d == Direction::Forward || ! (L > 0.0))
+        {
+            c.direction = Direction::Forward;
+            return c;
+        }
+        auto mirrored = [&](ClipNote n, double shift) {
+            double start = L - (n.startBeat + n.lengthBeats);
+            if (start < 0.0)
+                start = base.loop ? start + L : 0.0; // a tail past the end comes round, as it would forward
+            n.startBeat = start + shift;
+            return n;
+        };
+        c.notes.clear();
+        if (d == Direction::Reverse)
+        {
+            for (const ClipNote& n : base.notes)
+                c.notes.push_back(mirrored(n, 0.0));
+            return c;
+        }
+        // Ping-pong: forward over [0, L), then mirrored over [L, 2L).
+        c.lengthBeats = 2.0 * L;
+        for (const ClipNote& n : base.notes)
+            c.notes.push_back(n);
+        for (const ClipNote& n : base.notes)
+            c.notes.push_back(mirrored(n, L));
+        return c;
+    }
 };
 
 /** What the host says this block, already read from its time position. */
@@ -92,6 +203,7 @@ struct Transport
     bool playing = false;
     double ppq = 0.0;     // beat at the block's first frame
     double bpm = 120.0;
+    bool own = false;     // the piece's own clock, filled in host-style: a change of direction keeps the place
 };
 
 struct MidiEvent
@@ -165,15 +277,28 @@ public:
 
     // ---- non-real-time side ------------------------------------------------
 
-    /** Takes effect at the next block. An unplayed pending clip is replaced. */
+    /** Takes effect at the next block, in the direction set. An unplayed pending clip is replaced. */
     void setClip(Clip clip)
     {
-        reclaim();
-        Clip* const fresh = new Clip(std::move(clip));
-        delete fPending.exchange(fresh, std::memory_order_acq_rel); // the audio thread never took it
+        fBase = std::move(clip);
+        publish(Clip::directed(fBase, fDirection));
     }
 
     void clear() { setClip(Clip{}); }
+
+    /** Forward, Reverse or Ping-pong, from the next block (see Direction above). Same thread as setClip. */
+    void setDirection(Direction d)
+    {
+        fDirectionShown.store((uint8_t) d, std::memory_order_relaxed);
+        if (d == fDirection)
+            return;
+        fDirection = d;
+        if (! fBase.notes.empty())
+            publish(Clip::directed(fBase, fDirection));
+    }
+
+    /** The direction set last. Any thread. */
+    Direction direction() const noexcept { return (Direction) fDirectionShown.load(std::memory_order_relaxed); }
 
     /** Delete clips the audio thread has finished with. Call from setClip and from any idle timer. */
     void reclaim()
@@ -192,6 +317,10 @@ public:
     void setFallbackBpm(double bpm) noexcept { if (bpm > 0.0) fFallbackBpm.store(bpm, std::memory_order_relaxed); }
     void setRunWithoutTransport(bool run) noexcept { fFreeRun.store(run, std::memory_order_relaxed); }
 
+    /** A piece's own clock went back to its start (Transport::own): the clip starts there again, in its
+        direction (Reverse from its end), whatever turns came before. Any thread. */
+    void rewind() noexcept { fRewind.store(true, std::memory_order_relaxed); }
+
     /** Move the free-running clock to `beat` (clip beats) at the next block: the page's scrubbing.
         While the host plays, its position rules and this is dropped. */
     void seek(double beat) noexcept { fSeek.store(beat < 0.0 ? 0.0 : beat, std::memory_order_relaxed); }
@@ -207,6 +336,10 @@ public:
 
     /** Clip-relative beat for the page's chord-following; -1 when not running. */
     double clipBeat() const noexcept { return fClipBeat.load(std::memory_order_relaxed); }
+
+    /** Beats gone by along the directed clip, within one round (Ping-pong's is twice the clip); -1 when not
+        running. The same as clipBeat() going forward. */
+    double travelBeat() const noexcept { return fTravelBeat.load(std::memory_order_relaxed); }
 
     /** The tempo the last block ran at (host's, else fallback). */
     double runningBpm() const noexcept { return fRunningBpm.load(std::memory_order_relaxed); }
@@ -226,6 +359,7 @@ public:
         if (fCurrent == nullptr || fCurrent->notes.empty() || fCurrent->lengthBeats <= 0.0 || frames == 0 || sampleRate <= 0.0)
         {
             fClipBeat.store(-1.0, std::memory_order_relaxed);
+            fTravelBeat.store(-1.0, std::memory_order_relaxed);
             return;
         }
 
@@ -237,7 +371,9 @@ public:
                 flushActive(out, 0);
             fWasRunning = false;
             fPositionValid = false;
+            fTurned = false;
             fClipBeat.store(-1.0, std::memory_order_relaxed);
+            fTravelBeat.store(-1.0, std::memory_order_relaxed);
             return;
         }
 
@@ -247,27 +383,47 @@ public:
         double blockStart;
         if (hostPlaying)
         {
-            blockStart = t.ppq;
+            // A host's position decides; a piece's own clock may carry an offset from a change of
+            // direction, kept through a pause and let go of by rewind() or a jump.
+            if (! t.own || fRewind.exchange(false, std::memory_order_relaxed))
+                fTravelOffset = 0.0;
+            blockStart = t.ppq + fTravelOffset;
             // A jump (loop, relocate) invalidates held notes.
-            if (fPositionValid && std::abs(t.ppq - fExpectedNext) > blockBeats)
+            if (fPositionValid && std::abs(blockStart - fExpectedNext) > blockBeats)
+            {
                 flushActive(out, 0);
+                fTravelOffset = 0.0;
+                blockStart = t.ppq;
+            }
             fSeek.store(-1.0, std::memory_order_relaxed);
+            if (fTurned && t.own)
+            {
+                const double to = turnedTravel(blockStart);
+                fTravelOffset += to - blockStart;
+                blockStart = to;
+            }
         }
         else
         {
             // A new clip while running (a change heard at once) keeps its place; a new start begins at 0.
             if (! fPositionValid && ! fWasRunning)
                 fInternalBeat = 0.0;
+            if (fTurned && fWasRunning)
+                fInternalBeat = turnedTravel(fInternalBeat);
             const double to = fSeek.exchange(-1.0, std::memory_order_relaxed);
             if (to >= 0.0)
             {
+                // A seek names a place in the clip; the travel that plays it there, going the clip's way.
                 flushActive(out, 0);
-                fInternalBeat = to;
+                const Direction d = fCurrent->direction;
+                fInternalBeat = d == Direction::Forward ? to
+                              : travelFor(to, fCurrent->baseLength(), d, d != Direction::Reverse);
             }
             if (fCurrent->loop && fInternalBeat >= fCurrent->lengthBeats)
                 fInternalBeat = std::fmod(fInternalBeat, fCurrent->lengthBeats);
             blockStart = fInternalBeat;
         }
+        fTurned = false;
         const double blockEnd = blockStart + blockBeats;
         const int want = fWantGroup.load(std::memory_order_relaxed);
         if (want != fGroup)
@@ -278,7 +434,11 @@ public:
         }
 
         const double wrapped = fCurrent->loop ? std::fmod(std::max(0.0, blockStart), fCurrent->lengthBeats) : blockStart;
-        fClipBeat.store(wrapped, std::memory_order_relaxed);
+        fTravelBeat.store(wrapped, std::memory_order_relaxed);
+        fClipBeat.store(fCurrent->direction == Direction::Forward
+                            ? wrapped
+                            : clipPosition(std::min(wrapped, fCurrent->lengthBeats), fCurrent->baseLength(), fCurrent->direction),
+                        std::memory_order_relaxed);
 
         emitWindow(blockStart, blockEnd, beatsPerFrame, frames, out);
 
@@ -313,9 +473,33 @@ private:
             fRetireWrite.store(w + 1, std::memory_order_release);
         }
         flushActive(out, 0);
+        // Only the direction changed (the same clip, turned): the next block keeps the place in the clip.
+        if (fCurrent != nullptr && fCurrent->loop && fDeferred->loop
+            && fCurrent->direction != fDeferred->direction
+            && fCurrent->baseLength() == fDeferred->baseLength() && fCurrent->baseLength() > 0.0)
+        {
+            fTurned = true;
+            fTurnedFrom = fCurrent->direction;
+        }
         fCurrent = fDeferred;
         fDeferred = nullptr;
         fPositionValid = false;
+    }
+
+    /** After a change of direction: the travel, in the new direction, at the clip position that
+        `travel` had in the old one, going on the way it was going where it can. */
+    double turnedTravel(double travel) const noexcept
+    {
+        const double L = fCurrent->baseLength();
+        const double c = clipPosition(travel, L, fTurnedFrom);
+        return travelFor(c, L, fCurrent->direction, movingForward(travel, L, fTurnedFrom));
+    }
+
+    void publish(Clip clip)
+    {
+        reclaim();
+        Clip* const fresh = new Clip(std::move(clip));
+        delete fPending.exchange(fresh, std::memory_order_acq_rel); // the audio thread never took it
     }
 
     void emitWindow(double startBeat, double endBeat, double beatsPerFrame, uint32_t frames, EventBlock& out) noexcept
@@ -444,12 +628,20 @@ private:
     Active fActive[kMaxActive];
     int fActiveCount = 0;
 
-    std::atomic<double> fFallbackBpm { 120.0 }, fClipBeat { -1.0 }, fRunningBpm { 120.0 }, fSeek { -1.0 };
-    std::atomic<bool> fFreeRun { false };
+    std::atomic<double> fFallbackBpm { 120.0 }, fClipBeat { -1.0 }, fTravelBeat { -1.0 }, fRunningBpm { 120.0 }, fSeek { -1.0 };
+    std::atomic<bool> fFreeRun { false }, fRewind { false };
     std::atomic<int> fWantGroup { kAllGroups };
     int fGroup = kAllGroups;                // audio thread
     double fInternalBeat = 0.0, fExpectedNext = 0.0;
     bool fPositionValid = false, fWasRunning = false;
+    // A change of direction (audio thread): where from, and an own clock's offset to keep the place.
+    bool fTurned = false;
+    Direction fTurnedFrom = Direction::Forward;
+    double fTravelOffset = 0.0;
+    // The non-real-time side's clip, before direction, and the direction (setClip's thread).
+    Clip fBase;
+    Direction fDirection = Direction::Forward;
+    std::atomic<uint8_t> fDirectionShown { 0 };
 };
 
 } // namespace enkerli
