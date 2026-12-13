@@ -178,6 +178,7 @@ Windows.
 | `clip` (`learner-take`) | Learner (every new take, named for you) | MIDIcurator (Suite library panel, into its clips), Learner |
 | `progression` | ProgGenie (export to MIDIcurator), MIDIcurator | Consort, MIDIcurator |
 | `clip`, `phrase`, `pattern` | MIDIcurator, Serpe, others | MIDIcurator |
+| `phrase` (`abc`), and plain `.abc` tune books in the folder | nobody yet | Twirl (Tunes tab: a tap plays a tune in a Music box) |
 
 The library's app ids now include `consort`, `gloriarp` and `workspace`, so
 items those pieces make can say where they came from.

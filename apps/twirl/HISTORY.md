@@ -348,3 +348,24 @@ sheet's settings as base64 bytes (`groundPaint`, `groundTrace`, left out
 when empty); takes record the paint, not the traces (their loops make them
 again). A loop's `trace` is appended to its packed row. `?template=ground`'s
 wave lightens as it drifts.
+
+## 2026-12-13: abc tunes for the Music box
+
+**Tunes tab** (a task from Alex's list: "the musicbox toy could support abc
+tunes, especially from the shared library"). The shelf has a Tunes tab:
+Open the library folder (a folder input, as in MIDIcurator, because
+Chromium's folder picker refuses `~/Library`; hidden on iPhone and iPad,
+which can't open a folder) or Open abc files. It lists every abc tune in
+`.abc` files (a tune book holds many) and in library items whose format is
+`abc` (payload text, or a `payloadRef` beside the item). From 8 tunes, a
+search box finds them by name, rhythm or key (`abcTuneMatches`). A tap on a
+tune drops a Music box that plays it: `readAbcTune` from `@enkerli/abc`
+(inlined by `tools/twirl-abc.mjs`, as `twirl-upi.mjs` inlines upi), repeats
+played out, the first 16 bars (the toast says "its first 16 of 32 bars"),
+the top note of a chord, each note held until the next one. Its notes land
+on the sheet's rows: the tonic goes on the row that fits the tune's notes
+best (fewest notes moved, then a root row, then the middle of the sheet),
+so a dorian tune keeps its mode on a major sheet. The random Music box toy
+still plays the built-in tunes. Not yet: the plugin's webview can't reach
+the library folder (twirl-dpf sends only its own folder), nothing writes
+abc into the library yet, and no real device has played one.
