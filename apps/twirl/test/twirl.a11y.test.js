@@ -94,12 +94,12 @@ describe.skipIf(!browser)("Twirl · keyboard and focus", () => {
     const { page, context } = await openTwirl(browser);
     await page.keyboard.press("t");
     expect(await page.evaluate(() => document.activeElement.id)).toBe("tab-toybox");
-    expect(await page.evaluate(() => [...document.querySelectorAll("[role=tab]")].map((t) => t.tabIndex))).toEqual([0, -1, -1, -1]);
+    expect(await page.evaluate(() => [...document.querySelectorAll("[role=tab]")].map((t) => t.tabIndex))).toEqual([0, -1, -1, -1, -1]);
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("ArrowRight");
     expect(await page.evaluate(() => [document.activeElement.id, shelfTab, $("scenes").hidden])).toEqual(["tab-scenes", "scenes", false]);
     await page.keyboard.press("End");
-    expect(await page.evaluate(() => shelfTab)).toBe("takes");
+    expect(await page.evaluate(() => shelfTab)).toBe("tunes");
     await context.close();
   });
 
