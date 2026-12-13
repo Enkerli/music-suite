@@ -174,9 +174,9 @@ Windows.
 | Kind (format) | Written by | Read by |
 |---|---|---|
 | `style-model` (`enkerli.learner`) | Learner (Save model) | Learner (Load); MIDIcurator (Suite library panel, folded into a GloriArp style) |
-| `style-model` (`gloriarp-style-model`) | Learner (Save as style); MIDIcurator (next) | Learner (style source); MIDIcurator (Suite library panel) |
+| `style-model` (`gloriarp-style-model`) | Learner (Save as style); MIDIcurator (Suite library panel, Keep in the library, plugin; a browser downloads the file) | Learner (style source); MIDIcurator (Suite library panel) |
 | `clip` (`learner-take`) | Learner (every new take, named for you) | MIDIcurator (Suite library panel, into its clips), Learner |
-| `progression` | ProgGenie (export to MIDIcurator), MIDIcurator | Consort, MIDIcurator |
+| `progression` | ProgGenie (Save to library, in the plugin, also keeps it in the folder), MIDIcurator | Consort, MIDIcurator |
 | `clip`, `phrase`, `pattern` | MIDIcurator, Serpe, others | MIDIcurator |
 | `phrase` (`abc`), and plain `.abc` tune books in the folder | nobody yet | Twirl (Tunes tab: a tap plays a tune in a Music box) |
 | `choice-log` (`enkerli-choice-log`, local only) | GloriArp (taps, Variation and Wander, on Keep these choices); Consort plugin (each pick of a chords, melody or arrangement version) | the small local model, next (SMALL_LOCAL_MODEL.md) |
@@ -186,16 +186,19 @@ items those pieces make can say where they came from.
 
 **What is still missing, in order of use:**
 
-1. MIDIcurator *writing* the shared folder, so the styles it learns reach
-   Learner without a file step. Reading is done (12-12): its **Suite
+1. ~~MIDIcurator *writing* the shared folder~~: done 12-13 for learned
+   styles (Suite library panel, *Keep in the library*; midicurator-plugin
+   `claude/suite-library-write`, which also carries the unmerged
+   `suite-library` reading branch). Reading is done (12-12): its **Suite
    library** panel lists Learner's styles, models and takes; a style joins
    the GloriArp list, a take becomes a clip with its chords as the
    leadsheet. The plugin reads the folder (midicurator-plugin
    `Source/SuiteLibrary.h`); a Chromium browser reads it once the musicker
    picks it; Safari and Firefox can't open a folder. The iPad AUv3 sees its
    own sandbox until an App Group shares the folder.
-2. ProgGenie saving progressions to the folder, so Learner's *Play over*
-   and Consort can pick one by name.
+2. ~~ProgGenie saving progressions to the folder~~: done 12-13 in the
+   plugin (progression-studio-plugin `claude/suite-library-write`). Still
+   to do: Learner's *Play over* and Consort picking one by name.
 3. Consort reading styles for its comping part (PLAN_2027 §3.2).
 
 ## 7. Learner's two sliders, in every source
