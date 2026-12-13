@@ -10,7 +10,7 @@ peut déplacer les boucles, les faire tourner, les étirer, les mettre en
 sourdine; elles dérivent et tournent, se touchent, et peuvent changer avec
 le temps.
 
-**Pour jouer :** <https://enkerli.github.io/music-suite/apps/twirl/?lang=fr>,
+**Pour jouer :** <https://enkerli.github.io/mtilt-suite/apps/twirl/?lang=fr>,
 avec un doigt, un crayon ou une souris, dans n’importe quel navigateur
 récent, Safari sur iPad compris. Rien à installer, pas de compte; votre
 travail reste dans votre navigateur.
@@ -403,7 +403,7 @@ sans son propre son (le pincé sur le canal 1, la cloche sur le 2, le bip
 sur le 3, les percussions et le hochet sur le 10, et le Bourdon sur le 4 :
 ses notes tenues pendant qu’il joue, qui changent quand la Marche les
 déplace). Safari n’a pas Web MIDI; un plugiciel est à la
-[feuille de route](https://github.com/Enkerli/music-suite/blob/main/apps/twirl/ROADMAP.md).
+[feuille de route](https://github.com/Enkerli/mtilt-suite/blob/main/apps/twirl/ROADMAP.md).
 
 ## Entrée MIDI
 
@@ -442,10 +442,10 @@ lequel d’entre eux, plusieurs à la fois.
 
 Twirl est du domaine public (CC0), un seul fichier HTML que vous pouvez
 lire, copier et modifier :
-[le code source](https://github.com/Enkerli/music-suite/tree/main/apps/twirl),
-avec un [README](https://github.com/Enkerli/music-suite/blob/main/apps/twirl/README.md)
+[le code source](https://github.com/Enkerli/mtilt-suite/tree/main/apps/twirl),
+avec un [README](https://github.com/Enkerli/mtilt-suite/blob/main/apps/twirl/README.md)
 sur son fonctionnement, une
-[feuille de route](https://github.com/Enkerli/music-suite/blob/main/apps/twirl/ROADMAP.md),
-un [plan d’essais](https://github.com/Enkerli/music-suite/blob/main/apps/twirl/PLAYTESTING.md)
-et un [bilan d’accessibilité](https://github.com/Enkerli/music-suite/blob/main/apps/twirl/A11Y.md)
+[feuille de route](https://github.com/Enkerli/mtilt-suite/blob/main/apps/twirl/ROADMAP.md),
+un [plan d’essais](https://github.com/Enkerli/mtilt-suite/blob/main/apps/twirl/PLAYTESTING.md)
+et un [bilan d’accessibilité](https://github.com/Enkerli/mtilt-suite/blob/main/apps/twirl/A11Y.md)
 (en anglais).

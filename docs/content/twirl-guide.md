@@ -7,7 +7,7 @@ it. Let go and it keeps going round, as a **loop**. Draw another and the two
 play together. Loops can be moved, turned, stretched and muted; they drift
 and spin, touch each other, and can change over time.
 
-**Play it:** <https://enkerli.github.io/music-suite/apps/twirl/>, with a
+**Play it:** <https://enkerli.github.io/mtilt-suite/apps/twirl/>, with a
 finger, a pencil or a mouse, in any current browser, iPad Safari included.
 Nothing to install, no account; your work stays in your browser.
 
@@ -339,7 +339,7 @@ Linux included), an **Out** picker appears at Everything: Twirl's notes to a
 synth, a DAW or hardware, with or without its own sound (plucks on channel
 1, bells 2, blips 3, drums and shaker 10, and the Drone on 4: its notes held
 while it plays, changing as Walk moves them). Safari has no Web MIDI; a plugin
-is on the [roadmap](https://github.com/Enkerli/music-suite/blob/main/apps/twirl/ROADMAP.md).
+is on the [roadmap](https://github.com/Enkerli/mtilt-suite/blob/main/apps/twirl/ROADMAP.md).
 
 ## MIDI in
 
@@ -373,9 +373,9 @@ several at once.
 ## Behind it
 
 Twirl is Public Domain (CC0), one HTML file you can read, copy and change:
-[source](https://github.com/Enkerli/music-suite/tree/main/apps/twirl), with
-a [README](https://github.com/Enkerli/music-suite/blob/main/apps/twirl/README.md)
+[source](https://github.com/Enkerli/mtilt-suite/tree/main/apps/twirl), with
+a [README](https://github.com/Enkerli/mtilt-suite/blob/main/apps/twirl/README.md)
 on how it works inside, a
-[roadmap](https://github.com/Enkerli/music-suite/blob/main/apps/twirl/ROADMAP.md),
-a [playtesting plan](https://github.com/Enkerli/music-suite/blob/main/apps/twirl/PLAYTESTING.md)
-and an [accessibility record](https://github.com/Enkerli/music-suite/blob/main/apps/twirl/A11Y.md).
+[roadmap](https://github.com/Enkerli/mtilt-suite/blob/main/apps/twirl/ROADMAP.md),
+a [playtesting plan](https://github.com/Enkerli/mtilt-suite/blob/main/apps/twirl/PLAYTESTING.md)
+and an [accessibility record](https://github.com/Enkerli/mtilt-suite/blob/main/apps/twirl/A11Y.md).

@@ -1,4 +1,4 @@
-// Rosette: a harmonic phase sequencer for MNodes, from the Enkerli music suite (Public Domain, CC0).
+// Rosette: a harmonic phase sequencer for MNodes, from the MTILT Suite (Public Domain, CC0).
 // Built by examples/mnodes/build.mjs from src/rosette-core.js and src/rosette-mnodes.js: edit those, not this.
 // The harmony: ProgGenie's corpus transitions (pruned) and the suite's chord dictionary.
 

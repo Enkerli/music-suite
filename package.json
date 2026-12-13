@@ -1,5 +1,5 @@
 {
-  "name": "music-suite",
+  "name": "mtilt-suite",
   "private": true,
   "description": "Monorepo for the Enkerli music suite: shared theory core, design tokens, codegen, and webapps",
   "workspaces": [

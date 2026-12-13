@@ -6,7 +6,7 @@ also exist as plugins — versions that live inside music-making programs —
 and as command-line tools, but the browser is the easiest way in, and
 nothing here assumes you know music theory. If a musical word shows up,
 it's explained right where it appears (and collected in the
-[glossary](https://github.com/Enkerli/music-suite/blob/main/docs/GLOSSARY.md)).
+[glossary](https://github.com/Enkerli/mtilt-suite/blob/main/docs/GLOSSARY.md)).
 
 Two things worth knowing before you start:
 
@@ -29,7 +29,7 @@ tools say so with a "No Web MIDI" label rather than failing silently.*
 
 ## Door 1 · "I want to hear something now"
 
-Open **ProgGenie**: <https://enkerli.github.io/music-suite/apps/proggenie/>
+Open **ProgGenie**: <https://enkerli.github.io/mtilt-suite/apps/proggenie/>
 
 Press **Play**. That's it — you're hearing a **chord progression**: a
 sequence of chords (groups of notes played together), the harmonic
@@ -57,7 +57,7 @@ rhythm to it — walk through Door 6 to the Workspace and add its
 **GloriArp** module, or see MIDIcurator's groove panel (Door 4).
 
 Or, if you'd rather make the sound with your hands, open **Twirl**:
-<https://enkerli.github.io/music-suite/apps/twirl/>
+<https://enkerli.github.io/mtilt-suite/apps/twirl/>
 
 Draw anything on the sheet. You hear it as you draw it, and when you
 let go it keeps going round as a **loop**. Higher on
@@ -77,7 +77,7 @@ answers it, and **Life** lets a loop bloom, swell, fade, or come and go. With a 
 
 ## Door 2 · "I like rhythm"
 
-Open **Serpe**: <https://enkerli.github.io/music-suite/apps/serpe/>
+Open **Serpe**: <https://enkerli.github.io/mtilt-suite/apps/serpe/>
 
 Serpe is a rhythm laboratory. A rhythm here is a **pattern**: a circle of
 steps, some of which sound (onsets) and some of which are silent. You can
@@ -217,7 +217,7 @@ Plug it in and open one of these in Chrome/Edge/Brave:
 - **ProgGenie** (Door 1) hears the chord you're holding, names it, and
   offers to add it to your progression — a nice way to build harmony by
   ear.
-- **PitchFold**: <https://enkerli.github.io/music-suite/apps/pitchfold/>
+- **PitchFold**: <https://enkerli.github.io/mtilt-suite/apps/pitchfold/>
   — choose a scale (a set of notes that sound good together), and
   PitchFold *folds* everything you play into it. Wrong notes stop being
   possible; mash the keyboard and it still comes out musical. Pick your
@@ -226,7 +226,7 @@ Plug it in and open one of these in Chrome/Edge/Brave:
   ![PitchFold: a scale chosen on the note ring, snap direction and output range beside it](assets/guide/pitchfold.png)
 
 - **Exquisite Fingerings**:
-  <https://enkerli.github.io/music-suite/apps/exquisite/> — for grid
+  <https://enkerli.github.io/mtilt-suite/apps/exquisite/> — for grid
   controllers (Exquis, Launchpad and similar), where notes are laid out
   in a honeycomb or square. It shows where chords and scales fall under
   your fingers, with the same colors the hardware uses.
@@ -240,7 +240,7 @@ lose the "play it in" part.
 
 ## Door 4 · "I have MIDI files / I want to collect material"
 
-Open **MIDIcurator**: <https://enkerli.github.io/music-suite/apps/midicurator/>
+Open **MIDIcurator**: <https://enkerli.github.io/mtilt-suite/apps/midicurator/>
 
 MIDIcurator is a library for short musical ideas — **clips**. Drop MIDI
 files onto it (or generate clips right there) and it analyzes each one:
@@ -275,7 +275,7 @@ the chords intact, not just the notes.
 Three reference tools, best kept open in a tab while you work:
 
 - **Chord Dictionary**:
-  <https://enkerli.github.io/music-suite/apps/chord-dictionary/> —
+  <https://enkerli.github.io/mtilt-suite/apps/chord-dictionary/> —
   167 chord types, each shown as notes, as a ring, and on a pad grid.
   The spelling is careful on purpose: the suite always names notes by
   their role (from G♯, the third is B♯ — not C), because the *function*
@@ -283,7 +283,7 @@ Three reference tools, best kept open in a tab while you work:
 
   ![Chord Dictionary: a chord spelled out with its ring and pad-grid pictures](assets/guide/chord-dictionary.png)
 
-- **PickPCS**: <https://enkerli.github.io/music-suite/apps/pickpcs/> —
+- **PickPCS**: <https://enkerli.github.io/mtilt-suite/apps/pickpcs/> —
   a playground for **note sets**: pick any combination of the twelve
   notes and see what shape it makes, what it's called, and what it's
   close to. PickPCS can *push* a set you like straight into PitchFold
@@ -291,7 +291,7 @@ Three reference tools, best kept open in a tab while you work:
 
   ![PickPCS: the twelve-note ring with a set selected and named collections suggested](assets/guide/pickpcs.png)
 
-- **DrawnQurve**: <https://enkerli.github.io/music-suite/apps/drawnqurve/>
+- **DrawnQurve**: <https://enkerli.github.io/mtilt-suite/apps/drawnqurve/>
   — less about notes than about *motion*: draw a curve with your finger
   or mouse and it becomes a control movement — a filter opening, a
   vibrato deepening — sent as MIDI. Runs on macOS, iPad, and Linux as a
@@ -303,7 +303,7 @@ Three reference tools, best kept open in a tab while you work:
 
 ## Door 6 · "I want several tools at once"
 
-Open the **Workspace**: <https://enkerli.github.io/music-suite/apps/workspace/>
+Open the **Workspace**: <https://enkerli.github.io/mtilt-suite/apps/workspace/>
 
 The Workspace is a bulletin board of small modules — a pattern box, a
 chord namer, a groove maker, a recorder, a synthesizer — that all listen
@@ -331,7 +331,7 @@ Things to try:
 
 Everything above also runs headless — no window, no browser — via the
 `msuite` command. From a copy of the
-[music-suite repository](https://github.com/Enkerli/music-suite):
+[mtilt-suite repository](https://github.com/Enkerli/mtilt-suite):
 
 ```bash
 npm install                      # one-time setup; builds everything
@@ -362,7 +362,7 @@ line each:
 The commands pipe into each other Unix-style — `msuite accompany
 --progression "Dm7 | G7" --play --loop | msuite bridge` runs a groove in
 your terminal and hands it to a browser tab. The full matrix of what
-runs where: [HEADLESS.md](https://github.com/Enkerli/music-suite/blob/main/docs/HEADLESS.md).
+runs where: [HEADLESS.md](https://github.com/Enkerli/mtilt-suite/blob/main/docs/HEADLESS.md).
 
 ---
 
@@ -386,7 +386,7 @@ tempo and transport. Seven exist:
 They're free, like everything here. Formats: AU, VST3, and standalone
 apps on macOS; AUv3 on iPad; VST3/LV2 on Linux (plus CLAP for Vane and
 the Workspace). Building them from source is spelled out, per platform,
-in [BUILD.md](https://github.com/Enkerli/music-suite/blob/main/BUILD.md) — and on iPad, run a plugin's standalone app
+in [BUILD.md](https://github.com/Enkerli/mtilt-suite/blob/main/BUILD.md) — and on iPad, run a plugin's standalone app
 once so the DAW notices it.
 
 ---
@@ -406,7 +406,7 @@ No magic, four mechanisms, all inspectable:
 4. **The bridge** — a tiny local server (`msuite bridge`) that lets a
    command-line pipeline feed a browser tab on the same machine.
    Chrome is the reliable browser for this one; the details and rough
-   edges are honestly listed in [BUILD.md](https://github.com/Enkerli/music-suite/blob/main/BUILD.md#3-connecting-the-deployed-workspace-to-your-local-machine-the-bridge).
+   edges are honestly listed in [BUILD.md](https://github.com/Enkerli/mtilt-suite/blob/main/BUILD.md#3-connecting-the-deployed-workspace-to-your-local-machine-the-bridge).
 
 ## Where your things live
 
@@ -432,6 +432,6 @@ short for you, that's a bug worth reporting, not a fact of life.
 
 *Words this guide introduced — chord, chord progression, MIDI, MIDI
 file, DAW, plugin, standalone, bus, groove, pattern/onset, scale — live
-in the [glossary](https://github.com/Enkerli/music-suite/blob/main/docs/GLOSSARY.md) with the suite's more technical
+in the [glossary](https://github.com/Enkerli/mtilt-suite/blob/main/docs/GLOSSARY.md) with the suite's more technical
 vocabulary. Everything in the suite is Public Domain: use it, change it,
 share it, no permission needed.*

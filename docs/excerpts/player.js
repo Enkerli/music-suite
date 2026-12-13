@@ -559,7 +559,7 @@ To embed it in another page (a WordPress Custom HTML block, Ghost, any blog):
 <iframe src="https://YOUR-HOST/PATH/${folder}/" title="${(d.title || "Excerpt").replace(/"/g, "&quot;")}" width="100%" height="${embedHeight(d)}" style="border:0;max-width:980px" loading="lazy"></iframe>
 
 Substack takes no iframes: link to the page, or upload a video of it.
-Made with the MTILT music suite player: https://enkerli.github.io/music-suite/excerpts/
+Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts/
 `;
     const all = [{ name: "index.html", blob: new Blob([pageOf(d, { chordsFile: !!src.chords })]) }, ...(src.chords ? [{ name: "chords.js", blob: new Blob([src.chords]) }] : []), { name: "player.js", blob: new Blob([src.js]) }, { name: "player.css", blob: new Blob([src.css]) }, { name: "README.txt", blob: new Blob([readme]) }, ...files];
     return zip(all.map((f) => ({ ...f, name: `${folder}/${f.name}` })));
@@ -671,7 +671,7 @@ Made with the MTILT music suite player: https://enkerli.github.io/music-suite/ex
 
     const foot = el("p", { class: "vp-foot" });
     if (data.appHref) foot.append("Made with ", link(data.appHref, data.appName || "the suite"), " · ");
-    foot.append(link(data.suiteHref || "https://enkerli.github.io/music-suite/", "MTILT music suite"));
+    foot.append(link(data.suiteHref || "https://enkerli.github.io/mtilt-suite/", "MTILT music suite"));
     if (data.indexHref) foot.append(" · ", link(data.indexHref, "More excerpts"));
     if (inFrame && data.pageHref) foot.append(" · ", link(data.pageHref, "Open full page"));
 
@@ -924,7 +924,7 @@ Made with the MTILT music suite player: https://enkerli.github.io/music-suite/ex
         c.save(); c.translate(pad, 118 * k + spanH + laneH + laneGap + rollH); drawWave(c, W - 2 * pad, waveH, s.out, s.total, t, th, th["vp-wave"], k); c.restore();
         c.fillStyle = th.ink2; c.font = `${17 * k}px ui-monospace, monospace`; c.fillText(`${fmt(t)} / ${fmt(s.total)}`, pad + LEFT, H - 24 * k);
         c.font = `${15 * k}px system-ui, sans-serif`;
-        const url = data.pageHref || "enkerli.github.io/music-suite/excerpts/", room = W - pad - c.measureText(url).width - 24 * k - (pad + LEFT + 230 * k);
+        const url = data.pageHref || "enkerli.github.io/mtilt-suite/excerpts/", room = W - pad - c.measureText(url).width - 24 * k - (pad + LEFT + 230 * k);
         if (s.midi) {   // what sounds, smaller if it must be, so it never runs into the address
           const text = sounding(s.midi, t).map((p) => p.text).join("  ·  ");
           let size = 17; do { c.font = `${size * k}px ui-monospace, monospace`; } while (c.measureText(text).width > room && --size > 10);

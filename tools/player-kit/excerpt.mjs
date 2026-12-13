@@ -38,7 +38,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const DOCS = resolve(HERE, "../../docs");
 const OUT = join(DOCS, "excerpts");
 const LIST = join(OUT, "excerpts.json");
-const SITE = "https://enkerli.github.io/music-suite/";
+const SITE = "https://enkerli.github.io/mtilt-suite/";
 
 const { values: o, positionals } = parseArgs({
   allowPositionals: true,
@@ -308,7 +308,7 @@ export function buildIndex() {
 <h1>Excerpts</h1>
 <p class="ex-lede">Short recordings made with the suite. Each one shows what was played (the notes and the breath, CC2) against what came out, on one time line; some add a screen capture or the voice that drove the sound. Every excerpt links back to the tool that made it.</p>
 ${items.length ? items.map(row).join("\n") : "<p>No excerpts yet.</p>"}
-<p class="ex-meta">Make your own: <a href="lab.html">load files into the player</a>, or see <a href="https://github.com/Enkerli/music-suite/tree/main/tools/player-kit">tools/player-kit</a>.</p>
+<p class="ex-meta">Make your own: <a href="lab.html">load files into the player</a>, or see <a href="https://github.com/Enkerli/mtilt-suite/tree/main/tools/player-kit">tools/player-kit</a>.</p>
 </main>
 <script>
 for (const b of document.querySelectorAll("[data-copy]")) b.onclick = async () => {
