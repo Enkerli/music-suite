@@ -10,8 +10,11 @@
  *  - a GloriArp take goes into the clip library, as the MIDI file it carries,
  *    with its chords as the leadsheet.
  *
- * Reading only: nothing here writes to the folder, so the folder stays the
- * plugins' own and nothing in it is ever replaced from here.
+ * Writing: in the plugin, a style MIDIcurator learned can be kept in the
+ * folder as a new item (enkerliLibrarySave), so the GloriArp plugin finds it
+ * without a file step. Nothing in the folder is ever replaced or removed
+ * from here. A browser can't write there (a folder input only reads), so it
+ * offers the item as a file to put in `items/` instead.
  *
  * Two ways in, behind one small interface:
  *  - the plugin answers `suiteLibraryList` / `suiteLibraryLoad` over the
@@ -46,6 +49,8 @@ export interface SuiteListing {
 export interface SuiteLibrary {
   list(): Promise<SuiteListing>;
   read(file: string): Promise<string>;
+  /** Keeps a new item in the folder; only where the folder can be written (the plugin). */
+  save?(file: string, text: string): Promise<void>;
 }
 
 /** What MIDIcurator can take from an item, or null when it has no use for it yet. */
@@ -126,11 +131,14 @@ interface BridgeLike {
  * plain message instead of hanging.
  */
 export function bridgeSuiteLibrary(bridge: BridgeLike, timeoutMs = 4000): SuiteLibrary {
-  const ask = <T>(sendId: string, payload: unknown, answerId: string, accept: (d: Record<string, unknown>) => T | undefined): Promise<T> =>
+  // Each answer is listened for by its own name, written out, so the suite's
+  // bridge audit (tools/bridge-audit.mjs) sees that the page receives it.
+  type Listen = (cb: (data: unknown) => void) => () => void;
+  const ask = <T>(sendId: string, payload: unknown, listen: Listen, accept: (d: Record<string, unknown>) => T | undefined): Promise<T> =>
     new Promise((resolve, reject) => {
       let off = () => {};
       const timer = setTimeout(() => { off(); reject(new Error("this plugin doesn't share the suite library yet")); }, timeoutMs);
-      off = bridge.on(answerId, (data) => {
+      off = listen((data) => {
         const d = (data ?? {}) as Record<string, unknown>;
         let v: T | undefined;
         try { v = accept(d); } catch (e) { clearTimeout(timer); off(); reject(e); return; }
@@ -142,16 +150,21 @@ export function bridgeSuiteLibrary(bridge: BridgeLike, timeoutMs = 4000): SuiteL
       bridge.send(sendId, payload);
     });
   return {
-    list: () => ask('suiteLibraryList', {}, 'suiteLibrary', (d) => ({
+    list: () => ask('suiteLibraryList', {}, (cb) => bridge.on('suiteLibrary', cb), (d) => ({
       dir: typeof d.dir === 'string' ? d.dir : '',
       items: (Array.isArray(d.items) ? d.items : []).filter((e): e is SuiteItemSummary =>
         !!e && typeof e === 'object' && typeof (e as SuiteItemSummary).file === 'string'),
     })),
-    read: (file) => ask('suiteLibraryLoad', { file }, 'suiteLibraryItem', (d) => {
+    read: (file) => ask('suiteLibraryLoad', { file }, (cb) => bridge.on('suiteLibraryItem', cb), (d) => {
       if (d.file !== file) return undefined; // another item's answer
       if (typeof d.text === 'string') return d.text;
       throw new Error(typeof d.error === 'string' ? d.error : `couldn't read ${file}`);
     }),
+    save: (file, text) => ask<true>('enkerliLibrarySave', { file, text }, (cb) => bridge.on('enkerliLibrarySaved', cb), (d) => {
+      if (d.file !== file) return undefined; // another item's answer
+      if (d.ok === true) return true;
+      throw new Error(typeof d.error === 'string' ? d.error : `couldn't keep ${file}`);
+    }).then(() => undefined),
   };
 }
 
