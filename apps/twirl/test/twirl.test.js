@@ -2777,11 +2777,11 @@ describe.skipIf(!browser)("Twirl · the Music box plays abc tunes (the Tunes tab
     const r = await page.evaluate(() => {
       const lp = loops.at(-1), W = sheet.clientWidth, H = sheet.clientHeight;
       const midi = lp.events.map((e) => midiForDegree(bandAt(notePos(lp, e, e.off, W, H)[1] / H)));
-      return { n: loops.length, pack: lp.pack, mechanical: lp.mechanical, accent: lp.accent, beats: loopBeats(lp), offs: lp.events.slice(0, 7).map((e) => e.off),
+      return { n: loops.length, pack: lp.pack, mechanical: lp.mechanical, accent: lp.accent, beats: loopBeats(lp), ts: lp.ts, offs: lp.events.slice(0, 7).map((e) => Math.round(e.off * lp.ts * 1000) / 1000), count: lp.events.length,
         steps: midi.slice(0, 12).map((m) => m - midi[0]), msg: msgLog[0].msg };
     });
-    // The Kesh's first 16 bars of 32 (6/8: 3 quarter-note beats a bar), its first notes: G A G G A B A B A A B d (eighths).
-    expect(r).toMatchObject({ n: 1, pack: "musicbox", mechanical: true, accent: "none", beats: 48, offs: [0, 0.5, 1, 1.5, 2, 2.5, 3],
+    // The Kesh's first 16 bars of 32 (6/8: 3 quarter-note beats a bar, so 48 beats, drawn 3 times shorter and played 3 times slower), all 92 notes, the first G A G G A B A B A A B d (eighths).
+    expect(r).toMatchObject({ n: 1, pack: "musicbox", mechanical: true, accent: "none", beats: 48, ts: 3, count: 92, offs: [0, 0.5, 1, 1.5, 2, 2.5, 3],
       steps: [0, 2, 0, 0, 2, 4, 2, 4, 2, 2, 4, 7], msg: "Music box: The Kesh (its first 16 of 32 bars)" });
     expect(errors).toEqual([]);
     await context.close();
