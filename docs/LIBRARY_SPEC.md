@@ -117,6 +117,7 @@ Rules:
 | Desktop standalone | app-data directory (`userApplicationDataDirectory/<App>/`) | where Vane/Serpe presets live today |
 | Desktop plugins (DPF) | **the suite library folder**, shared by every plugin: `~/Library/Application Support/MTILT/Library` (macOS), `$XDG_DATA_HOME/mtilt/library`, else `~/.local/share/mtilt/library` (Linux), `%APPDATA%\MTILT\Library` (Windows). One envelope file per item in `items/`, so two plugins saving at once never overwrite each other; an index can always be rebuilt by reading the folder | Learner is the first writer (2026-12) |
 | iPadOS shared | App Group container `group.com.enkerli.mtilt`: the suite library folder inside it (`Library/Application Support/MTILT/Library`) | wired on branch `claude/suite-library-native` (2026-12-13) in every app and its AUv3; works once the group is registered and added to the App IDs in the Apple developer account. Until then, or in an unsigned build, each sandbox keeps its own folder |
+| Between Mac and iPad (planned) | the person's iCloud Drive: the suite's iCloud container `iCloud.com.enkerli.mtilt`, mirrored add-only with the folder on each device (§8) | not built yet; nothing leaves a device until it is |
 | Interchange | explicit export: JSON file, or SMF with `MCURATOR:v1 PROG` text-meta | export is a user act; nothing syncs silently |
 
 The folder was `Enkerli/Library` (Linux `enkerli/library`) until the suite
@@ -305,5 +306,59 @@ What the others need next, smallest first:
    the group in the Apple developer account and add it to each App ID, then
    check on the iPad that a take kept in the AUv3 shows in the standalone.
 
-Non-goals, permanently: cloud sync, accounts, telemetry, DRM, and any
-"store." A library is the musician's own material, described well.
+## 8. Sharing between the Mac and the iPad through iCloud (planned, 2026-12-13)
+
+The App Group folder (§3) is shared by the apps and AUv3s on one iPad, and
+the desktop folder by the plugins on one Mac. Neither leaves its device. To
+share between them, the suite uses the musicker's own iCloud Drive, with no
+server or account of its own.
+
+**Options weighed**
+
+| Option | How | Why not, or why |
+|---|---|---|
+| A. The suite's iCloud container, mirrored | the iPad apps get an iCloud Documents container, `iCloud.com.enkerli.mtilt`, shown in Files and Finder as a folder named MTILT Suite. Each device copies new items both ways between its own library folder and `Documents/Library/items/` in that container | **chosen.** No folder to pick, works the same in every app, and the library still works offline or with iCloud off |
+| B. Plugins use the container as their library folder | the Mac's library folder *is* the iCloud folder | a Mac set to Optimize Mac Storage can evict items, so a read can stall in a DAW's audio session; with iCloud off there is no library at all |
+| C. A folder the musicker picks in iCloud Drive | each iPad app asks once for a folder and keeps a bookmark | every app asks separately, and an AUv3 can't show the folder picker |
+| D. Export and import only | the Keep menu's zip, AirDrop, Files | already there, and stays; it isn't sharing |
+
+**How A works**
+
+- Items are written once under a name that holds the start of their id
+  (§7), so mirroring is copying the files that the other side lacks, with
+  `copyNewItemsInto()`, both ways. Nothing is replaced or deleted, so two
+  devices that saved while offline both keep everything once they sync. Two
+  different items with the same name can't arise in practice; if one did, the
+  copy keeps the local one and leaves the other where it is.
+- **Mac.** The plugins aren't sandboxed, so they reach the container as a
+  plain folder, `~/Library/Mobile Documents/iCloud~com~enkerli~mtilt/Documents/Library/items`.
+  When a plugin opens the library, it mirrors if that folder's container
+  exists, and never creates the container itself: it appears once an iPad
+  app has used it. The first time, macOS asks whether the host (Bitwig, Logic
+  and so on) may use files in iCloud Drive. If the musicker says no, the
+  library stays local. An item that iCloud has evicted is skipped until it is
+  back on the Mac.
+- **iPad.** The standalone apps mirror between the App Group folder and the
+  container when they open and when they come back to the front, off the main
+  thread, asking iCloud to download any item it shows as a placeholder.
+  The AUv3s use the App Group folder only: an extension's reach into an
+  iCloud container is not something to count on, so what a take saved in an
+  AUv3 reaches the Mac the next time any suite app opens on that iPad.
+- **Linux and Windows** have no iCloud. `ENKERLI_LIBRARY_DIR` can point at a
+  folder that another sync tool keeps; nothing more is planned.
+- A setting in each app can turn the mirror off; it is on when iCloud is.
+
+**What it needs**
+
+- In the Apple developer account: register the iCloud container
+  `iCloud.com.enkerli.mtilt` (Identifiers, +, iCloud Containers). Signing
+  then adds iCloud to each iPad app's App ID, as it does the App Group.
+- In code: the iCloud entitlements and `NSUbiquitousContainers` in each iPad
+  app (not the AUv3s); a `mirrorWith(dir)` beside `copyNewItemsFrom()` in
+  `SuiteLibrary.hpp`; the iPad call in `SuiteLibraryApple.mm`,
+  `suitejuce::useAppGroup()` and `vane::suitelib::useAppGroup()`.
+
+Non-goals, permanently: a cloud service of the suite's own, accounts,
+telemetry, DRM, and any "store." Sharing between devices goes only through
+the musicker's own iCloud Drive, and only when they have it on. A library is
+the musician's own material, described well.
