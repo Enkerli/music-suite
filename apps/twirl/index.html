@@ -6843,8 +6843,8 @@ function renderTunes() {
 $("tunesLibBtn").hidden = !canPickFolder;
 $("tunesLibBtn").addEventListener("click", () => $("tunesLib").click());
 $("tunesFileBtn").addEventListener("click", () => $("tunesFile").click());
-$("tunesLib").addEventListener("change", (e) => { if (e.target.files.length) openTuneFiles(e.target.files, true); e.target.value = ""; });
-$("tunesFile").addEventListener("change", (e) => { if (e.target.files.length) openTuneFiles(e.target.files, false); e.target.value = ""; });
+$("tunesLib").addEventListener("change", (e) => { const files = [...e.target.files]; e.target.value = ""; if (files.length) openTuneFiles(files, true); });   // a copy: clearing the input empties its list
+$("tunesFile").addEventListener("change", (e) => { const files = [...e.target.files]; e.target.value = ""; if (files.length) openTuneFiles(files, false); });   // a copy: clearing the input empties its list
 $("tunesFind").addEventListener("input", renderTunes);
 
 /* ── The loop's own settings (hold a loop) ──────────────────────────────── */

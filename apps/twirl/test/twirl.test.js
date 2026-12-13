@@ -2801,9 +2801,9 @@ describe.skipIf(!browser)("Twirl · the Music box plays abc tunes (the Tunes tab
     await page.evaluate(() => { openShelf("tunes"); applySettings({ grid: "ionian" }); loops.splice(0).forEach(fadeOut); });
     expect(await page.isVisible("#tunesLibBtn")).toBe(true);
     await page.setInputFiles("#tunesLib", lib);
-    await page.waitForFunction(() => abcBook.length === 4);
+    await page.waitForFunction(() => abcBook.length === 3);
     const from = await page.evaluate(() => abcBook.map((t) => [t.title, t.from.split("/").slice(-2).join("/")]));
-    expect(from).toEqual(expect.arrayContaining([["The Kesh", "tunes/book.abc"], ["A waltz", "items/waltz.json"], ["No body", "items/broken.abc"]]));
+    expect(from).toEqual(expect.arrayContaining([["The Kesh", "tunes/book.abc"], ["Drowsy Maggie", "tunes/book.abc"], ["A waltz", "items/waltz.json"]]));   // not the file with no K: line
     // Drowsy Maggie, in E dorian, on a C major sheet: on D, its notes all the sheet's own (no note moved).
     const r = await page.evaluate(() => {
       const t = boxTuneOf(abcBook.find((x) => x.title === "Drowsy Maggie"));
@@ -2819,7 +2819,7 @@ describe.skipIf(!browser)("Twirl · the Music box plays abc tunes (the Tunes tab
     await page.fill("#tunesFind", "reel");
     expect(await page.$$eval("#tuneList .tune strong", (els) => [...new Set(els.map((e) => e.textContent))])).toEqual(["Drowsy Maggie"]);
     // A tune with no body: a message, and no loop.
-    const bad = await page.evaluate(() => { const n = loops.length; const t = boxTuneOf(abcBook.find((x) => x.title === "No body")); return { t, added: loops.length - n, msg: msgLog[0].msg }; });
+    const bad = await page.evaluate(() => { const n = loops.length; const t = boxTuneOf({ title: "No body", text: "X:9\nT:No body\n" }); return { t, added: loops.length - n, msg: msgLog[0].msg }; });
     expect(bad).toEqual({ t: null, added: 0, msg: "Couldn't read No body: no K: line, so no tune body" });
     expect(errors).toEqual([]);
     await context.close();
