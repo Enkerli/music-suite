@@ -116,7 +116,7 @@ Rules:
 | Plugin WebView | **file-backed over the bridge** (C++-owned JSON) | `juce://` opaque origin breaks IndexedDB — MIDIcurator's `library.json` already does this correctly |
 | Desktop standalone | app-data directory (`userApplicationDataDirectory/<App>/`) | where Vane/Serpe presets live today |
 | Desktop plugins (DPF) | **the suite library folder**, shared by every plugin: `~/Library/Application Support/Enkerli/Library` (macOS), `$XDG_DATA_HOME/enkerli/library`, else `~/.local/share/enkerli/library` (Linux), `%APPDATA%\Enkerli\Library` (Windows). One envelope file per item in `items/`, so two plugins saving at once never overwrite each other; an index can always be rebuilt by reading the folder | Learner is the first writer (2026-12) |
-| iPadOS shared | App Group container `group.com.enkerli.suite` | **pending Apple-account provisioning** (plan doc §6 backlog); until then each sandbox is an island |
+| iPadOS shared | App Group container `group.com.enkerli.suite`: the suite library folder inside it (`Library/Application Support/Enkerli/Library`) | wired on branch `claude/suite-library-native` (2026-12-13) in every app and its AUv3; works once the group is registered and added to the App IDs in the Apple developer account. Until then, or in an unsigned build, each sandbox keeps its own folder |
 | Interchange | explicit export: JSON file, or SMF with `MCURATOR:v1 PROG` text-meta | export is a user act; nothing syncs silently |
 
 A library on disk is: `library-index.json` (array of envelopes with
@@ -250,8 +250,15 @@ Reading has the same shape (2026-12-13, branch `claude/suite-library-native`):
 The folder rules are one header for the whole suite,
 `packages/library/native/SuiteLibrary.hpp` (plain C++17, no framework, so a
 DPF or a JUCE shell includes the same file), with `setSharedContainer()` for
-an iPad shell to point it at its App Group folder and `setLibraryDir()` for
-tests. The DPF shells answer the messages through
+an iPad shell to point it at its App Group folder, `copyNewItemsFrom()` to
+bring in what an app kept in its own folder before, and `setLibraryDir()` for
+tests. On iPad the shells join the group `ENKERLI_APP_GROUP`
+(`group.com.enkerli.suite`; `-DENKERLI_APP_GROUP=` leaves it out): Consort and
+GloriArp through `packages/library/native/SuiteAppGroup.cmake` and
+`SuiteLibraryApple.mm`, the enkerli-juce plugins through `EnkerliPlugin.cmake`
+and `suitejuce::useAppGroup()`, Vane through its own CMake and
+`vane::suitelib::useAppGroup()`. Each finds the group's folder once, at
+start; when it isn't there the library stays in the app's own folder. The DPF shells answer the messages through
 `plugins/consort-dpf/core/LibraryMessages.hpp`, which Consort and GloriArp
 share; the JUCE plugins through `packages/library/native/SuiteLibraryJuce.h`.
 The JUCE plugin repos don't include music-suite, so midicurator-plugin and
@@ -287,8 +294,10 @@ What the others need next, smallest first:
    choices, don't yet.
 4. **Consort's taste resets and harmonize's taste updates** as choice records,
    if they turn out to say something the picks don't.
-5. **The iPad**: until the App Group exists, each app and its AUv3 keep separate
-   folders, so a choice made in the AUv3 isn't seen by the standalone.
+5. **The iPad**: every app and its AUv3 now look for the suite's App Group
+   (branch `claude/suite-library-native`, 2026-12-13). Still to do: register
+   the group in the Apple developer account and add it to each App ID, then
+   check on the iPad that a take kept in the AUv3 shows in the standalone.
 
 Non-goals, permanently: cloud sync, accounts, telemetry, DRM, and any
 "store." A library is the musician's own material, described well.
