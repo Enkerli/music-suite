@@ -33,7 +33,7 @@ describe("GloriArp's shaping on a replay", () => {
 
   it("plays the notes on a rhythm typed in (UPI)", () => {
     const r = replay(melody, "melody", { ...over, rhythm: "E(3,8)" });
-    // E(3,8) on sixteenths: hits on steps 0, 3 and 6, a dotted-eighth apart.
+    // The pattern spans the phrase heard (one bar) once: E(3,8)'s eight steps are eighths, hits on 0, 3 and 6.
     expect(r.loop.notes.map((x) => x.start)).toEqual([0, 1.5, 3]);
   });
 

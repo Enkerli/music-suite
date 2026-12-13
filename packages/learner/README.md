@@ -113,7 +113,7 @@ the same as before.
 
 | option | does |
 |--------|------|
-| `rhythm` | a UPI rhythm (`E(3,8)`, `10010010`) to play the notes on, in place of the rhythm heard; `rhythmProblem` says why one can't be read |
+| `rhythm` | a UPI rhythm (`E(3,8)`, `10010010`) to play the notes on, in place of the rhythm heard. The pattern spans the phrase once (over two bars, `E(3,8)` steps in quarters). `rhythmProblem` says why one can't be read |
 | `pocket` | 0–1, push and pull in time, with dynamics, apart from the variety (a style's default stays half its variety; a replay's, none) |
 | `gate` | `staccato`, `tenuto`, `legato` or `mixed` (each note its own); `as-played` keeps the lengths heard |
 | `slide` | 0–1, how many joined steps of a line glide into the next note; each note then carries `glide` (ms, 0 for none), which the plugin sends as MIDI portamento (CC65, CC5) before the note |

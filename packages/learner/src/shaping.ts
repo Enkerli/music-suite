@@ -8,8 +8,11 @@
  * them set comes out exactly as before.
  *
  *   rhythm   a UPI rhythm ("E(3,8)", "10010010") to play the notes on, in
- *            place of the rhythm they were heard or sampled in. One voice has
- *            one rhythm: a pattern with lanes plays its first lane, and says so.
+ *            place of the rhythm they were heard or sampled in. The pattern is
+ *            spread once across the source phrase (the bars heard, or the
+ *            style's phrase), so E(3,8) over one bar steps in eighths and
+ *            over two bars in quarters. One voice has one rhythm: a pattern
+ *            with lanes plays its first lane, and says so.
  *   pocket   0..1, push and pull in time, with dynamics (accompaniment's
  *            express stage), apart from Variation. Left out, each source keeps
  *            what it did before: a replay has none, a style half its variety.
