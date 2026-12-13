@@ -24,6 +24,7 @@ Public Domain (CC0-1.0), like the rest of the suite.
 |---|---|
 | `index.html` | **The whole app.** One self-contained file: markup, styles and one script. No build step, no dependencies. `scripts/sync-apps.mjs` copies it to `docs/apps/twirl/` for Pages. |
 | `test/` | Browser tests (Vitest + Playwright). See [Tests](#tests). |
+| `tools/twirl-abc.mjs` | Inlines `@enkerli/abc`, the suite's abc reader, into `index.html` for the Music box's tunes. Run it after changing the package; `--check` says whether the page's copy is current (a test checks too). |
 | `tools/twirl-carla.py` | Builds a Carla project that plays Twirl's MIDI voices with Surge XT (and GM drums), on Linux. |
 | `PLAN.md` | The work in order: phases with checklists (who, how, where), and questions for each workshop. |
 | `LAYERS.md` | The sheet as a stack of layers (room, ground, staff, places, loops, hand, glass): what each is and does; the frame for zones, widgets, terrain and traces. |
