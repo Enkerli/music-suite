@@ -113,10 +113,11 @@ p.vp-hint { margin: 4px 0 0; }
 
 /* The view menu and the grid view */
 .vp-viewbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 0 4px 6px 44px; }
-.vp-viewbar[hidden], .vp-grid-opts[hidden] { display: none; }
-.vp-grid-opts { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.vp-viewbar[hidden], .vp-grid-opts[hidden], .vp-tubs-opts[hidden] { display: none; }
+.vp-grid-opts, .vp-tubs-opts { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .vp-viewbar select { font: inherit; background: var(--raised); color: var(--ink); border: 1px solid var(--border-strong); border-radius: 6px; padding: 3px 6px; min-height: 30px; }
-.vp-grid-about { font-size: 12px; color: var(--muted); }
+.vp-grid-about, .vp-tubs-about { font-size: 12px; color: var(--muted); }
 .vp-views canvas.vp-grid { height: 300px; cursor: default; }
+.vp-views canvas.vp-tubs { height: 200px; cursor: default; }   /* the player sets the height from the rows */
 .vp-views canvas[hidden], .vp-span-key[hidden] { display: none; }
 @media (max-width: 600px) { .vp-viewbar { padding-left: 4px; } .vp-views canvas.vp-grid { height: 240px; } }

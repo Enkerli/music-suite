@@ -240,7 +240,7 @@ describe("the player's grid view", () => {
     const { root } = await mount([[0, 2, 60], [0, 2, 64], [0, 2, 67]]);
     const bar = root.querySelector(".vp-viewbar"), sel = bar.querySelector(".vp-view-sel");
     expect(bar.hidden).toBe(false);
-    expect([...sel.options].map((o) => o.textContent)).toEqual(["Lanes", "Grid"]);
+    expect([...sel.options].map((o) => o.textContent)).toEqual(["Lanes", "Grid", "TUBS"]);
     expect(sel.value).toBe("lanes");
     sel.value = "grid"; sel.dispatchEvent(new Event("change"));
     const cv = root.querySelector("canvas.vp-grid"), roll = root.querySelector("canvas.vp-roll");
@@ -280,5 +280,109 @@ describe("the player's grid view", () => {
     const { root } = await mount([]);
     expect(root.querySelector(".vp-viewbar").hidden).toBe(true);
     expect(root.querySelector("canvas.vp-grid").hidden).toBe(true);
+  });
+});
+
+describe("the TUBS layout", () => {
+  // A bar of rock beat on the drum channel (channel 10, index 9): kick on 1 and 3, snare on 2 and 4, hats in eighths.
+  const beat = [[0, 0.25, 36, 9], [2, 0.25, 36, 9], [1, 0.25, 38, 9], [3, 0.25, 38, 9], ...[0, 1, 2, 3, 4, 5, 6, 7].map((k) => [k / 2, 0.25, 42, 9])];
+  const layout = (notes, step) => window.VanePlayer.tubsLayout(window.VanePlayer.parseMIDI(smf(notes).buffer), step);
+  const stepsOf = (L, label) => L.hits.filter((x) => L.rows[x.row].label === label).map((x) => x.step);
+
+  it("gives a drum part a row per drum, cymbals on top, and fills the box where each hit starts", () => {
+    const L = layout(beat);
+    expect(L.rows.map((r) => r.label)).toEqual(["Closed hat", "Snare", "Kick"]);
+    expect(L.perBar).toBe(16);
+    expect(L.bars).toBe(1);
+    expect(stepsOf(L, "Kick")).toEqual([0, 8]);
+    expect(stepsOf(L, "Snare")).toEqual([4, 12]);
+    expect(stepsOf(L, "Closed hat")).toEqual([0, 2, 4, 6, 8, 10, 12, 14]);
+    expect(L.loose).toBe(0);
+  });
+  it("counts in the box length asked for", () => {
+    const L = layout(beat, "8");
+    expect(L.perBar).toBe(8);
+    expect(stepsOf(L, "Closed hat")).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    expect(layout(beat, "16t").perBar).toBe(24);
+    expect(layout(beat, "32").perBar).toBe(32);
+  });
+  it("gives pitched notes a row per pitch, high to low, and a row per part past 16 rows", () => {
+    expect(layout([[0, 1, 60], [1, 1, 62], [2, 1, 64]]).rows.map((r) => r.label)).toEqual(["E4", "D4", "C4"]);
+    const many = layout(Array.from({ length: 20 }, (_, k) => [k / 4, 0.25, 50 + k]));
+    expect(many.rows.map((r) => r.label)).toEqual(["Notes"]);
+    expect(many.hits).toHaveLength(20);   // a box for each note's start, on the one row
+  });
+  it("says how many notes fall between boxes", () => {
+    expect(layout([[0.1, 1, 60], [1, 1, 60]]).loose).toBe(1);
+  });
+  it("follows the take's time signature and tempo changes", () => {
+    const { tubsLayout } = window.VanePlayer;
+    const notes = [{ t: 0, end: 0.5, n: 60, vel: 100, ch: 0, part: 0 }, { t: 3, end: 3.5, n: 62, vel: 100, ch: 0, part: 0 }];
+    const m = { notes, parts: [], bpm: 120, duration: 4, meter: [3, 4], tempoMap: [{ sec: 0, beat: 0, bpm: 120 }, { sec: 2, beat: 4, bpm: 60 }] };
+    const L = tubsLayout(m);
+    expect(L.perBar).toBe(12);
+    expect(L.hits.map((x) => x.step)).toEqual([0, 20]);   // 3 s: 4 beats at 120, then 1 at 60
+    expect(tubsLayout({ ...m, meter: [6, 8] }).perBar).toBe(12);
+    expect(tubsLayout({ ...m, meter: undefined, tempoMap: undefined }).perBar).toBe(16);
+  });
+});
+
+describe("the player's TUBS view", () => {
+  let rect;
+  beforeAll(() => {
+    rect = HTMLCanvasElement.prototype.getBoundingClientRect;
+    HTMLCanvasElement.prototype.getBoundingClientRect = function () { return this.classList.contains("vp-tubs") ? { width: 900, height: 110, left: 0, top: 0 } : rect.call(this); };
+  });
+  afterAll(() => { HTMLCanvasElement.prototype.getBoundingClientRect = rect; try { localStorage.clear(); } catch {} });
+  afterEach(() => { try { localStorage.clear(); } catch {} });
+  const mount = async (notes, data = {}) => {
+    files = { "take.mid": smf(notes) };
+    const root = document.createElement("div"); document.body.append(root);
+    const api = window.VanePlayer.mount(root, { midi: "take.mid", seconds: 4, ...data });
+    await vi.waitFor(() => { if (!api.state.base) throw Error("not loaded"); });
+    return { root, api };
+  };
+  const repaint = (root) => root.querySelector(".vp-seek").dispatchEvent(new Event("input"));
+  const drums = [[0, 0.25, 36, 9], [1, 0.25, 38, 9], [2, 0.25, 36, 9], [3, 0.25, 38, 9]];
+
+  it("is offered beside the grid, and shows the boxes instead of the roll", async () => {
+    const { root } = await mount(drums);
+    const sel = root.querySelector(".vp-view-sel");
+    expect([...sel.options].map((o) => o.textContent)).toEqual(["Lanes", "Grid", "TUBS"]);
+    sel.value = "tubs"; sel.dispatchEvent(new Event("change"));
+    const cv = root.querySelector("canvas.vp-tubs");
+    expect(cv.hidden).toBe(false);
+    expect(root.querySelector("canvas.vp-roll").hidden).toBe(true);
+    expect(root.querySelector("canvas.vp-span").hidden).toBe(true);
+    expect(root.querySelector("canvas.vp-grid").hidden).toBe(true);
+    expect(root.querySelector(".vp-tubs-opts").hidden).toBe(false);
+    expect(root.querySelector(".vp-grid-opts").hidden).toBe(true);
+    expect(root.querySelector(".vp-tubs-about").textContent).toBe("4/4, 16 boxes a bar");
+    expect(cv.getAttribute("aria-label")).toMatch(/^Boxes \(TUBS\), a row per voice or drum, a box per 1\/16 step, 16 to a bar in 4\/4: 2 rows \(Snare, Kick\); 4 filled over 1 bar\.$/);
+    drawn.clear(); repaint(root);
+    expect(textOn(cv)).toEqual(expect.arrayContaining(["Snare", "Kick", "Bar 1", "2", "3", "4"]));
+  });
+
+  it("changes the box length, and remembers it with the view", async () => {
+    const { root } = await mount(drums);
+    const sel = root.querySelector(".vp-view-sel"), box = root.querySelector(".vp-tubs-step");
+    sel.value = "tubs"; sel.dispatchEvent(new Event("change"));
+    box.value = "8"; box.dispatchEvent(new Event("change"));
+    expect(root.querySelector(".vp-tubs-about").textContent).toBe("4/4, 8 boxes a bar");
+    document.body.replaceChildren();
+    const again = await mount(drums);
+    expect(again.root.querySelector(".vp-view-sel").value).toBe("tubs");
+    expect(again.root.querySelector(".vp-tubs-step").value).toBe("8");
+  });
+
+  it("is set from the page or the API, and goes back to the lanes", async () => {
+    const { root, api } = await mount([[0, 1, 60], [0.1, 1, 64]], { view: "tubs", tubsStep: "32" });
+    expect(root.querySelector("canvas.vp-tubs").hidden).toBe(false);
+    expect(root.querySelector(".vp-tubs-step").value).toBe("32");
+    api.setView("tubs", "16");
+    expect(root.querySelector(".vp-tubs-about").textContent).toBe("4/4, 16 boxes a bar; 1 note falls between boxes");
+    api.setView("lanes");
+    expect(root.querySelector("canvas.vp-tubs").hidden).toBe(true);
+    expect(root.querySelector("canvas.vp-roll").hidden).toBe(false);
   });
 });

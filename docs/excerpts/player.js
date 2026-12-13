@@ -22,7 +22,7 @@
     if (format > 1) throw Error("Only MIDI format 0 and 1 are supported");
     if (ppq & 0x8000 || !ppq) throw Error("SMPTE MIDI timing is not supported");
     const events = [], tempos = [{ tick: 0, tempo: 500000 }], raw = [], markerTicks = [];
-    let maxTick = 0;
+    let maxTick = 0, meter = null;
     for (let tr = 0; tr < tracks && p.i < d.byteLength; tr++) {
       if (tag() !== "MTrk") throw Error("Expected MTrk");
       const len = u32(), end = Math.min(d.byteLength, p.i + len);   // (read the length first: p.i moves)
@@ -38,6 +38,7 @@
           const bytes = new Uint8Array(buffer, p.i, l);
           if (typ === 0x51 && l === 3) tempos.push({ tick, tempo: (bytes[0] << 16) | (bytes[1] << 8) | bytes[2] });
           else if (typ === 0x03 && !track.name) track.name = new TextDecoder().decode(bytes).trim();
+          else if (typ === 0x58 && l >= 2 && !meter) meter = [bytes[0], 2 ** bytes[1]];
           else if (typ === 0x06) markerTicks.push({ tick, text: new TextDecoder().decode(bytes).trim() });
           if (typ !== 0x51 && typ !== 0x2f) track.events.push({ tick, bytes: [0xff, typ, ...bytes] });
           p.i += l;
@@ -110,7 +111,8 @@
     const has = { breath: cc.length > 0, expr: expr.length > 0, pressure: notes.some((n) => n.press), slide: notes.some((n) => n.slide), bend: notes.some((n) => n.bend) };
     // Markers (meta 0x06), in seconds: chord names from GloriArp, ProgGenie and the like, or Vane's "Vane take: …".
     const markers = markerTicks.map((m) => ({ t: toSec(m.tick), text: m.text })).sort((a, b) => a.t - b.t);
-    return { notes, cc, expr, markers, duration, last: notes.reduce((x, n) => Math.max(x, n.end), 0), mpe, has, parts, bpm: 60e6 / map[0].tempo, tempoChanges: map.length - 1, raw: { ppq, toSec, tracks: raw } };
+    return { notes, cc, expr, markers, duration, last: notes.reduce((x, n) => Math.max(x, n.end), 0), mpe, has, parts, bpm: 60e6 / map[0].tempo, tempoChanges: map.length - 1,
+      meter: meter || [4, 4], tempoMap: map.map((t) => ({ sec: t.sec, beat: t.tick / ppq, bpm: 60e6 / t.tempo })), raw: { ppq, toSec, tracks: raw } };
   }
 
   // The same MIDI played `k` times as slow (k = file tempo / new tempo) and `offset` seconds later; parts
@@ -119,7 +121,8 @@
     if (k === 1 && !offset) return m;
     const T = (t) => t * k + offset, L = (list) => list && list.map((p) => ({ ...p, t: T(p.t) }));
     const notes = m.notes.map((n) => ({ ...n, t: T(n.t), end: T(n.end), bend: L(n.bend), press: L(n.press), slide: L(n.slide) }));
-    return { ...m, notes, cc: L(m.cc), expr: L(m.expr), markers: L(m.markers || []), duration: T(m.duration), last: T(m.last), voiceOf: null, _pl: null };
+    return { ...m, notes, cc: L(m.cc), expr: L(m.expr), markers: L(m.markers || []), duration: T(m.duration), last: T(m.last), voiceOf: null, _pl: null,
+      tempoMap: m.tempoMap && m.tempoMap.map((x) => ({ ...x, sec: T(x.sec), bpm: x.bpm / k })) };
   }
   function merge(list) { // [{ midi, name }] → one midi, a part each
     if (list.length === 1) return list[0].midi;
@@ -135,7 +138,7 @@
     }
     const by = (a, b) => a.t - b.t, has = {};
     for (const key of ["breath", "expr", "pressure", "slide", "bend"]) has[key] = list.some((x) => x.midi.has[key]);
-    return { notes: notes.sort(by), cc: cc.sort(by), expr: expr.sort(by), markers: markers.sort(by), duration: Math.max(...list.map((x) => x.midi.duration)), last: Math.max(...list.map((x) => x.midi.last)), mpe: list.some((x) => x.midi.mpe), has, parts, bpm: list[0].midi.bpm, tempoChanges: 0 };
+    return { notes: notes.sort(by), cc: cc.sort(by), expr: expr.sort(by), markers: markers.sort(by), duration: Math.max(...list.map((x) => x.midi.duration)), last: Math.max(...list.map((x) => x.midi.last)), mpe: list.some((x) => x.midi.mpe), has, parts, bpm: list[0].midi.bpm, tempoChanges: 0, meter: list[0].midi.meter, tempoMap: list[0].midi.tempoMap };
   }
   // A MIDI file's own name for the take: Vane's marker ("Vane take: …"), else the first track name.
   function nameOf(m) {
@@ -453,6 +456,104 @@
     }
     c.textAlign = "start"; c.textBaseline = "alphabetic";
   }
+  // ── TUBS (time unit box system): a row per voice or drum, a box per step, filled where a note starts.
+  // Steps are counted from the start of the file, in its tempo map and its first time signature (4/4 when
+  // it names none). A drum part (MIDI channel 10) gets a row per drum; pitched parts get a row per pitch
+  // while that keeps to 16 rows in all, else a row each.
+  const TUBS_STEPS = {
+    "8": { name: "1/8", per: 2 }, "16": { name: "1/16", per: 4 }, "16t": { name: "1/16 triplets", per: 6 }, "32": { name: "1/32", per: 8 },
+  };
+  const DRUMS = ["Kick 2", "Kick", "Side stick", "Snare", "Clap", "Snare 2", "Low floor tom", "Closed hat", "High floor tom", "Pedal hat", "Low tom", "Open hat", "Low-mid tom", "High-mid tom", "Crash", "High tom", "Ride", "China", "Ride bell", "Tambourine", "Splash", "Cowbell", "Crash 2", "Vibraslap", "Ride 2", "High bongo", "Low bongo", "Muted conga", "Open conga", "Low conga", "High timbale", "Low timbale", "High agogo", "Low agogo", "Cabasa", "Maracas", "Short whistle", "Long whistle", "Short guiro", "Long guiro", "Claves", "High wood block", "Low wood block", "Muted cuica", "Open cuica", "Muted triangle", "Open triangle"];
+  const drumName = (n) => DRUMS[n - 35] || pitch(n);
+  const isDrum = (n) => n.ch === 9;
+  /** Seconds → beats (quarter notes), through a tempo map [{ sec, beat, bpm }]. */
+  function beatOf(map, t) {
+    let k = map.length - 1; while (k > 0 && map[k].sec > t) k--;
+    return map[k].beat + ((t - map[k].sec) * map[k].bpm) / 60;
+  }
+  /** The boxes for a take. → { step, per, perBar, meter, rows: [{ label, part, drum, n }], hits: [{ row, step, vel, part, n }],
+   *  steps, bars, loose (notes more than a quarter of a step off their box), beat(t) } */
+  function tubsLayout(midi, step = "16") {
+    if (!TUBS_STEPS[step]) step = "16";
+    const per = TUBS_STEPS[step].per, meter = midi.meter || [4, 4], perBar = Math.max(1, Math.round((meter[0] * per * 4) / meter[1]));
+    const map = midi.tempoMap?.length ? midi.tempoMap : [{ sec: 0, beat: 0, bpm: midi.bpm || 120 }];
+    const parts = midi.parts.length > 1 ? midi.parts.map((p, i) => ({ name: p.name, i })) : [{ name: "", i: 0 }];
+    const of = (i) => midi.notes.filter((n) => n.part === i || (parts.length === 1 && i === 0));
+    const pitched = parts.map((p) => [...new Set(of(p.i).filter((n) => !isDrum(n)).map((n) => n.n))].sort((a, b) => b - a));
+    const drums = parts.map((p) => [...new Set(of(p.i).filter(isDrum).map((n) => n.n))].sort((a, b) => b - a));
+    const byPitch = pitched.reduce((x, l) => x + l.length, 0) + drums.reduce((x, l) => x + l.length, 0) <= 16;
+    const rows = [], rowOf = new Map();
+    const add = (key, row) => { rowOf.set(key, rows.length); rows.push(row); };
+    parts.forEach((p, k) => {
+      const lead = parts.length > 1 ? `${p.name}: ` : "";
+      if (pitched[k].length) {
+        if (byPitch) for (const n of pitched[k]) add(`${p.i}/p${n}`, { label: lead + pitch(n), part: p.i, drum: false, n });
+        else add(`${p.i}/p`, { label: p.name || "Notes", part: p.i, drum: false, n: null });
+      }
+      for (const n of drums[k]) add(`${p.i}/d${n}`, { label: lead + drumName(n), part: p.i, drum: true, n });
+    });
+    const hits = new Map();
+    let loose = 0, last = 0;
+    for (const n of midi.notes) {
+      const part = parts.length > 1 ? n.part : 0, row = rowOf.get(isDrum(n) ? `${part}/d${n.n}` : byPitch ? `${part}/p${n.n}` : `${part}/p`);
+      if (row == null) continue;
+      const x = beatOf(map, n.t) * per, at = Math.round(x);
+      if (Math.abs(x - at) > 0.25) loose++;
+      last = Math.max(last, at);
+      const key = row + ":" + at, had = hits.get(key);
+      if (!had || n.vel > had.vel) hits.set(key, { row, step: at, vel: n.vel, part, n: n.n });
+    }
+    const end = Math.max(last + 1, Math.ceil(beatOf(map, midi.duration || 0) * per));
+    const bars = Math.max(1, Math.ceil(end / perBar));
+    return { step, per, perBar, meter, rows, hits: [...hits.values()].sort((a, b) => a.step - b.step || a.row - b.row), steps: bars * perBar, bars, loose, beat: (t) => beatOf(map, t) };
+  }
+  // A page of two bars (one when a bar has more than 32 boxes) around the playhead.
+  function drawTubs(c, w, h, L, s, t, th, big = 1) {
+    c.fillStyle = th["vp-plot"]; c.fillRect(0, 0, w, h);
+    if (!L || !L.rows.length) return;
+    const midi = s.midi, map = midi?.tempoMap?.length ? midi.tempoMap : null;
+    const nowStep = Math.floor((map ? beatOf(map, t) : L.beat(t)) * L.per + 1e-6);
+    const page = L.perBar > 32 ? L.perBar : 2 * L.perBar, first = clamp(Math.floor(Math.max(0, nowStep) / page) * page, 0, Math.max(0, L.steps - 1));
+    const fs = Math.max(9, Math.min(12 * big, (h - 18 * big) / L.rows.length * 0.6));
+    c.font = `400 ${fs}px system-ui, sans-serif`;
+    const labelW = Math.min(w * 0.3, Math.max(40 * big, ...L.rows.map((r) => c.measureText(r.label).width + 14 * big)));
+    const head = 16 * big, x0 = labelW, bw = (w - x0 - RIGHT) / page, rh = (h - head - 2) / L.rows.length;
+    const colour = (part) => (midi && midi.parts.length > 1 ? th[VOICES[part % VOICES.length]] : th["vp-note"]);
+    c.textBaseline = "middle";
+    // The header: the bar's number on its first box, the beat's number on the others that start a beat.
+    for (let k = 0; k < page && first + k < L.steps; k++) {
+      const st = first + k, x = x0 + k * bw;
+      if (st === nowStep) { c.fillStyle = th["vp-cell-now"]; c.fillRect(x, head, bw, h - head); }
+      if (st % L.per === 0) {
+        const inBar = st % L.perBar, beatNo = Math.floor(inBar / L.per) + 1;
+        c.fillStyle = inBar === 0 ? th.ink : th.muted; c.font = `${inBar === 0 ? 700 : 400} ${Math.min(fs, 11 * big)}px system-ui, sans-serif`;
+        c.fillText(inBar === 0 ? `Bar ${Math.floor(st / L.perBar) + 1}` : String(beatNo), x + 2, head / 2);
+      }
+    }
+    c.font = `400 ${fs}px system-ui, sans-serif`;
+    const hit = new Map(L.hits.filter((x) => x.step >= first && x.step < first + page).map((x) => [x.row + ":" + x.step, x]));
+    L.rows.forEach((row, r) => {
+      const y = head + r * rh, hidden = s.hidden?.has(row.part) && midi?.parts.length > 1;
+      c.globalAlpha = hidden ? 0.35 : 1;
+      if (midi && midi.parts.length > 1) { c.fillStyle = colour(row.part); c.fillRect(0, y + 2, 3 * big, rh - 4); }
+      c.fillStyle = th.ink; c.fillText(row.label, 7 * big, y + rh / 2);
+      for (let k = 0; k < page && first + k < L.steps; k++) {
+        const st = first + k, x = x0 + k * bw, p = hit.get(r + ":" + st), pad = Math.max(1, Math.min(bw, rh) * 0.1);
+        c.fillStyle = th["vp-cell"]; c.globalAlpha = (hidden ? 0.35 : 1) * (st % L.per === 0 ? 1 : 0.6);
+        c.fillRect(x + pad / 2, y + pad / 2, bw - pad, rh - pad);
+        if (p) {
+          c.globalAlpha = (hidden ? 0.35 : 1) * (0.4 + (0.6 * p.vel) / 127); c.fillStyle = colour(row.part);
+          c.fillRect(x + pad, y + pad, bw - 2 * pad, rh - 2 * pad);
+          if (st === nowStep && !hidden) { c.globalAlpha = 1; c.strokeStyle = th.accent; c.lineWidth = 2 * big; c.strokeRect(x + pad, y + pad, bw - 2 * pad, rh - 2 * pad); }
+        }
+      }
+      c.globalAlpha = 1;
+    });
+    // Bar lines.
+    c.fillStyle = th.ink;
+    for (let k = 0; k <= page; k++) if ((first + k) % L.perBar === 0) c.fillRect(x0 + k * bw - 1, head, 1.5 * big, h - head);
+    c.textBaseline = "alphabetic";
+  }
   /** The last mark at or before time t (the change that holds now), or null. */
   function lastMark(marks, t) {
     let found = null;
@@ -736,17 +837,21 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
     const nowChord = el("b", { class: "vp-now-chord" });
     nowRow.firstChild.insertBefore(nowChord, nowNotes);
     if (marksIn) nowRow.firstChild.append(nowDid);
-    // The view menu: the lanes (the roll and the span) or a grid of the notes. Offered once the take has notes.
+    // The view menu: the lanes (the roll and the span), a grid of the notes or their boxes (TUBS). Offered once the take has notes.
     const remembered = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
     const remember = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
-    const viewSel = el("select", { class: "vp-view-sel", "aria-label": "View" }, el("option", { value: "lanes", text: "Lanes" }), el("option", { value: "grid", text: "Grid" }));
+    const viewSel = el("select", { class: "vp-view-sel", "aria-label": "View" }, el("option", { value: "lanes", text: "Lanes" }), el("option", { value: "grid", text: "Grid" }), el("option", { value: "tubs", text: "TUBS" }));
     const gridSel = el("select", { class: "vp-grid-sel", "aria-label": "Grid layout" }, ...Object.entries(GRIDS).map(([id, L]) => el("option", { value: id, text: L.name })));
     const gridAbout = el("span", { class: "vp-hint vp-grid-about" });
     const gridOpts = el("span", { class: "vp-grid-opts", hidden: true }, el("label", { class: "vp-check" }, "Layout ", gridSel), gridAbout);
-    const viewBar = el("div", { class: "vp-viewbar", hidden: true }, el("label", { class: "vp-check" }, "View ", viewSel), gridOpts);
+    const tubsSel = el("select", { class: "vp-tubs-step", "aria-label": "Box length" }, ...Object.entries(TUBS_STEPS).map(([id, x]) => el("option", { value: id, text: x.name })));
+    const tubsAbout = el("span", { class: "vp-hint vp-tubs-about" });
+    const tubsOpts = el("span", { class: "vp-tubs-opts", hidden: true }, el("label", { class: "vp-check" }, "Box ", tubsSel), tubsAbout);
+    const viewBar = el("div", { class: "vp-viewbar", hidden: true }, el("label", { class: "vp-check" }, "View ", viewSel), gridOpts, tubsOpts);
     const gridCv = el("canvas", { class: "vp-grid", role: "img", hidden: true });
-    let grid = null;
-    const views = el("div", { class: "vp-views" }, viewBar, screen, nowRow, partKey, spanCv, spanKey, gridCv, chordLaneEl, marksLaneEl, roll, outLane, ...partLanes, inLane);
+    const tubsCv = el("canvas", { class: "vp-tubs", role: "img", hidden: true });
+    let grid = null, tubs = null;
+    const views = el("div", { class: "vp-views" }, viewBar, screen, nowRow, partKey, spanCv, spanKey, gridCv, tubsCv, chordLaneEl, marksLaneEl, roll, outLane, ...partLanes, inLane);
 
     const play = el("button", { class: "vp-play", type: "button", disabled: true, text: "▶ Play" });
     const stop = el("button", { type: "button", disabled: true, text: "■ Stop" });
@@ -815,10 +920,11 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
     function paint() {
       s.labels = labels.checked;
       if (s.view === "grid") { const g = fit(gridCv); drawGrid(g.c, g.w, g.h, grid, s, now(), th); }
+      else if (s.view === "tubs") { const b = fit(tubsCv); drawTubs(b.c, b.w, b.h, tubs, s, now(), th); }
       else { const sp = fit(spanCv); drawSpan(sp.c, sp.w, sp.h, s, now(), th); }
       if (s.lane?.spans.length) { const ch = fit(chordsCv); drawChords(ch.c, ch.w, ch.h, s, now(), th); }
       if (marksCv) { const mk = fit(marksCv); drawMarks(mk.c, mk.w, mk.h, markRows(), s.total, now(), th); }
-      if (s.view !== "grid") { const r = fit(roll); drawRoll(r.c, r.w, r.h, s, now(), th); }
+      if (s.view !== "grid" && s.view !== "tubs") { const r = fit(roll); drawRoll(r.c, r.w, r.h, s, now(), th); }
       const o = fit(outWave); drawWave(o.c, o.w, o.h, s.out, s.total, now(), th, clockPart >= 0 && s.base?.parts.length > 1 ? th[VOICES[clockPart % VOICES.length]] : th["vp-wave"]);
       for (const pa of partAudio) { const c = fit(pa.cv); drawWave(c.c, c.w, c.h, pa.wave, s.total, now(), th, th[VOICES[pa.i % VOICES.length]]); }
       if (!inLane.hidden) { const i = fit(inWave); drawWave(i.c, i.w, i.h, s.inp, s.total, now(), th, th["vp-wave-in"]); }
@@ -860,16 +966,31 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
       gridCv.setAttribute("aria-label", `Grid of the notes as they sound: ${GRIDS[id].name}, ${GRIDS[id].about}; ${grid ? `${grid.rows} rows of ${grid.cols}` : "empty"}.${out}`);
       redraw();
     }
+    // TUBS: laid out for every note of the take too; a hidden part's rows are only dimmed.
+    function setTubs(id) {
+      if (!TUBS_STEPS[id]) id = "16";
+      tubsSel.value = id;
+      tubs = s.base ? tubsLayout(s.base, id) : null;
+      if (!tubs) return redraw();
+      const notes = tubs.hits.length, n = tubs.rows.length;
+      tubsAbout.textContent = `${tubs.meter[0]}/${tubs.meter[1]}, ${tubs.perBar} boxes a bar` + (tubs.loose ? `; ${tubs.loose} ${tubs.loose > 1 ? "notes fall" : "note falls"} between boxes` : "");
+      tubsCv.style.height = `${Math.max(120, 22 + 22 * n)}px`;
+      const names = tubs.rows.slice(0, 8).map((r) => r.label).join(", ") + (n > 8 ? ` and ${n - 8} more` : "");
+      tubsCv.setAttribute("aria-label", `Boxes (TUBS), a row per voice or drum, a box per ${TUBS_STEPS[id].name} step, ${tubs.perBar} to a bar in ${tubs.meter[0]}/${tubs.meter[1]}: ${n} row${n > 1 ? "s" : ""} (${names}); ${notes} filled over ${tubs.bars} bar${tubs.bars > 1 ? "s" : ""}.` + (tubs.loose ? ` ${tubs.loose} ${tubs.loose > 1 ? "notes fall" : "note falls"} between boxes.` : ""));
+      redraw();
+    }
     function setView(v) {
-      s.view = v === "grid" && grid ? "grid" : "lanes";
+      s.view = v === "grid" && grid ? "grid" : v === "tubs" && tubs?.rows.length ? "tubs" : "lanes";
       viewSel.value = s.view;
-      const g = s.view === "grid";
+      const g = s.view === "grid", b = s.view === "tubs";
       gridCv.hidden = gridOpts.hidden = !g;
-      roll.hidden = spanCv.hidden = spanKey.hidden = g;
+      tubsCv.hidden = tubsOpts.hidden = !b;
+      roll.hidden = spanCv.hidden = spanKey.hidden = g || b;
       redraw();
     }
     viewSel.onchange = () => { remember("vp-view", viewSel.value); setView(viewSel.value); };
     gridSel.onchange = () => { remember("vp-grid", gridSel.value); setGrid(gridSel.value); };
+    tubsSel.onchange = () => { remember("vp-tubs-step", tubsSel.value); setTubs(tubsSel.value); };
 
     // The marks on the MIDI's time line: they follow its offset and tempo, as the notes do.
     let marksAt = null, marksKey = "";
@@ -1022,6 +1143,7 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
         setTiming(s.off, s.bpm || s.base.bpm);
         if (s.base.notes.length) {   // a take with notes can show them on a grid
           setGrid(data.grid || remembered("vp-grid") || "harmonic");
+          setTubs(data.tubsStep || remembered("vp-tubs-step") || "16");
           viewBar.hidden = false;
           setView(data.view || remembered("vp-view") || "lanes");
         }
@@ -1078,7 +1200,8 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
       // A video frame (1280×720 by default), light palette, drawn off-screen. Used by tools/player-kit/video.mjs.
       frame(t, W = 1280, H = 720) { const cv = document.createElement("canvas"); cv.width = W; cv.height = H; return drawFrame(cv, t); },
       ready: () => !!(s.midi && s.out && (!data.input || s.inp)),
-      setView: (v, layout) => { if (layout) setGrid(layout); setView(v); },
+      // setView("grid", "wicki"), setView("tubs", "8"): the option is the grid's layout or the TUBS box.
+      setView: (v, option) => { if (option) (v === "tubs" ? setTubs : setGrid)(option); setView(v); },
     };
 
     // One video frame on a canvas of any size (laid out for 16:9), in the light palette.
@@ -1188,6 +1311,6 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
       players.push(mount(root, JSON.parse(json.textContent)));
     }
   }
-  window.VanePlayer = { mount, parseMIDI, retime, merge, guessAlign, fitAlign, zip, pageOf, players, gridLayout, GRIDS };
+  window.VanePlayer = { mount, parseMIDI, retime, merge, guessAlign, fitAlign, zip, pageOf, players, gridLayout, GRIDS, tubsLayout, TUBS_STEPS };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
 })();
