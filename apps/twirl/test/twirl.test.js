@@ -2798,7 +2798,7 @@ describe.skipIf(!browser)("Twirl · the Music box plays abc tunes (the Tunes tab
     writeFileSync(join(lib, "items", "take.json"), NOT_ABC);
     writeFileSync(join(lib, "items", "broken.abc"), "X:9\nT:No body\n");
     const { page, context, errors } = await openTwirl(browser);
-    await page.evaluate(() => { openShelf("tunes"); applySettings({ grid: "ionian" }); loops.splice(0).forEach(fadeOut); });
+    await page.evaluate(() => { openShelf("tunes"); applySettings({ grid: "ionian", spread: "even" }); loops.splice(0).forEach(fadeOut); });   // every step a row (by register, low rows thin out and a low note can move)
     expect(await page.isVisible("#tunesLibBtn")).toBe(true);
     await page.setInputFiles("#tunesLib", lib);
     await page.waitForFunction(() => abcBook.length === 3);
