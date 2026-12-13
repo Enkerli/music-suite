@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { isOwnPort, takeEcho } from "./midi-guard.js";
+import { isOwnPort, takeEcho, onListenChannel, hitGate } from "./midi-guard.js";
 
 const ports = {
   inputs: [{ id: "in-1", name: "IAC Driver Bus 1" }, { id: "in-2", name: "Launchpad X" }],
@@ -34,5 +34,35 @@ describe("takeEcho", () => {
     expect(takeEcho(sent, { note: 62, channel: 1 }, 1010)).toBe(false);
     expect(takeEcho(sent, { note: 60, channel: 1 }, 1300)).toBe(false);
     expect(sent.length).toBe(0);
+  });
+});
+
+describe("onListenChannel", () => {
+  it("listens on one channel, or on all of them with 0", () => {
+    expect(onListenChannel(1, 1)).toBe(true);
+    expect(onListenChannel(1, 2)).toBe(false);
+    expect(onListenChannel(0, 16)).toBe(true);
+  });
+});
+
+describe("hitGate", () => {
+  it("counts one note sent on all 16 channels as one hit, and notices", () => {
+    const g = {};
+    const r = [];
+    for (let ch = 1; ch <= 16; ch++) r.push(hitGate(g, { note: 60, channel: ch }, 1000 + ch * 0.1));
+    expect(r.filter((x) => x.hit).length).toBe(1);
+    expect(r[15].spread).toBe(true);
+  });
+  it("counts a chord as one hit without calling it spread", () => {
+    const g = {};
+    expect(hitGate(g, { note: 60, channel: 1 }, 1000).hit).toBe(true);
+    const r = hitGate(g, { note: 64, channel: 1 }, 1003);
+    expect(r.hit).toBe(false);
+    expect(r.spread).toBe(false);
+  });
+  it("lets the next hit through once the moment has passed", () => {
+    const g = {};
+    hitGate(g, { note: 60, channel: 1 }, 1000);
+    expect(hitGate(g, { note: 60, channel: 1 }, 1100).hit).toBe(true);
   });
 });

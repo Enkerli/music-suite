@@ -38,3 +38,33 @@ export function takeEcho(sent, e, now, windowMs = 200) {
   sent.splice(i, 1);
   return true;
 }
+
+/**
+ * One listening channel. Serpe (web version) listens on one MIDI channel by
+ * default, 1, or on all of them when `listen` is 0. A controller app set to
+ * send on "All" channels then still gives one note, not sixteen.
+ */
+export function onListenChannel(listen, channel) {
+  return !listen || listen === channel;
+}
+
+/**
+ * One hit, however many notes make it. Notes arriving within `windowMs` of
+ * the first are the same hit: a chord, a pad that sends two notes, or one
+ * note copied onto several channels. Serpe never needs two notes at once (a
+ * tap is a hit, the note-in sets one pitch, an advance is one step), so only
+ * the first counts.
+ *
+ * `gate` is a small object kept between calls ({} to start). Returns
+ * { hit, spread }: hit is true for the note that counts; spread becomes true
+ * once the same note number has arrived on more than one channel within one
+ * hit, so the page can say that the input is sending on several channels.
+ */
+export function hitGate(gate, e, now, windowMs = 20) {
+  if (gate.t != null && now - gate.t < windowMs) {
+    if (e.note === gate.note && e.channel !== gate.channel) gate.spread = true;
+    return { hit: false, spread: !!gate.spread };
+  }
+  gate.t = now; gate.note = e.note; gate.channel = e.channel; gate.spread = false;
+  return { hit: true, spread: false };
+}
