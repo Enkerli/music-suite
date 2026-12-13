@@ -212,7 +212,7 @@ describe.skipIf(!browser)("Twirl · keyboard and focus", () => {
     const { page, context } = await openTwirl(browser);
     expect(await page.isVisible("#forkMe")).toBe(true);
     expect(await page.evaluate(() => $("homeNote").hidden)).toBe(true);
-    expect(await page.getAttribute("#forkMe", "href")).toContain("github.com/Enkerli/music-suite");
+    expect(await page.getAttribute("#forkMe", "href")).toContain("github.com/Enkerli/mtilt-suite");
     await context.close();
   });
 
