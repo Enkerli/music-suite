@@ -348,6 +348,14 @@ server or account of its own.
 - **Linux and Windows** have no iCloud. `ENKERLI_LIBRARY_MIRROR_DIR` names any
   library folder to mirror with, one that another sync tool keeps, on any
   platform.
+- **Local-only items stay on their device.** Items with the facet
+  `localOnly: true` (§4: learned styles and models, choice logs, takes from
+  GloriArp and Vane) never go into the iCloud folder and are never brought
+  in from it, so the consent sheet's promise that choice logs stay on the
+  device holds with iCloud on. A copy that an earlier build put there is taken
+  out of the iCloud folder by the device that also has the item (its own copy
+  stays). Patterns, progressions, clips, presets and every other kind are
+  shared.
 - A file named `.no-mirror` in a device's library folder turns the mirror
   off there. Deleting an item means deleting it on both sides: a copy left in
   the other folder comes back.
@@ -355,7 +363,8 @@ server or account of its own.
 **Where it is** (branch `claude/suite-library-native` in each repo)
 
 - `SuiteLibrary.hpp`: `mirrorDir()`, `setMirrorDir()` and `mirrorNow()`, which
-  `listItemFiles()` and `writeNewItem()` call. Tests in `native/test.cpp`.
+  `listItemFiles()` and `writeNewItem()` call; `isLocalOnlyText()` and
+  `takeLocalOnlyOutOfMirror()` keep local-only items home. Tests in `native/test.cpp`.
 - `SuiteLibraryCloud.h` and `.mm`: `enkerliSuiteLibraryUseICloud()`, which an
   iPad app calls after the App Group call (in an AUv3 it does nothing). The
   JUCE plugin repos and Vane carry copies in `Source/`, checked by
