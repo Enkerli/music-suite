@@ -1465,6 +1465,43 @@ describe.skipIf(!browser)("Twirl · undoing what happened, the chord, templates"
     await context.close();
   });
 
+  it("walks through chords in the suite's bar notation: ready-made ways, numerals from the root, my chords, saved with the sheet", async () => {
+    const { page, context, errors } = await openTwirl(browser);
+    const r = await page.evaluate(() => {
+      Object.assign(state, { grid: "ionian", root: 0, tuning: "equal", walk: true, walkWay: "twofive", walkPace: 1, arc: "off" });
+      const labels = [0, 4, 8, 12, 16].map((b) => chordLabel(b));
+      const h = harmonyAt(0), dm7 = { shift: h.shift, tones: h.tones, fits: [0, 1, 2, 3, 4, 5, 6].map((d) => walkFor("fits", d, 0)) };
+      state.root = 7; const inG = chordLabel(0); state.root = 0;
+      // My chords start from the ones picked before; typing makes them the sheet's own.
+      const sel = $("walkWay"), field = $("walkChords");
+      sel.value = "chords"; sel.dispatchEvent(new Event("change"));
+      const prefilled = state.walkChords, shown = !field.hidden;
+      field.value = "Dm7 G7 | C/E | xyz"; field.dispatchEvent(new Event("input"));
+      const mine = [0, 2, 4].map((b) => chordLabel(b)), sent = chordOutNotes(harmonyAt(4)), invalid = field.getAttribute("aria-invalid");
+      const saved = serialize().settings;
+      applySettings({ walkWay: "four" }); const four = [0, 4, 8, 12].map((b) => chordLabel(b)), fieldShows = field.value;
+      applySettings({ walkWay: "steps" });
+      return { labels, dm7, inG, prefilled, shown, mine, sent, invalid, saved: [saved.walkWay, saved.walkChords], four, fieldShows,
+               stepsHidden: field.hidden, stepsProg: !!harmonyAt(4).prog, keptMine: state.walkChords };
+    });
+    expect(r.labels).toEqual(["chord: Dm7 · bar 1 of 4", "chord: G7 · bar 2 of 4", "chord: Cmaj7 · bar 3 of 4", "chord: Cmaj7 · bar 4 of 4", "chord: Dm7 · bar 1 of 4"]);
+    expect(r.dm7).toEqual({ shift: 1, tones: [0, 1, 3, 5], fits: [0, 1, 1, 3, 3, 5, 5] });   // as a followed Dm7
+    expect(r.inG).toBe("chord: Am7 · bar 1 of 4");                   // numerals follow the sheet's root
+    expect(r.prefilled).toBe("ii7 | V7 | Imaj7 | %");
+    expect(r.shown).toBe(true);
+    expect(r.mine).toEqual(["chord: Dm7 · bar 1 of 2", "chord: G7 · bar 1 of 2", "chord: C/E · bar 2 of 2"]);   // two chords share a bar
+    expect(r.sent).toEqual([40, 48, 55]);                            // Send chords: C/E with E lowest
+    expect(r.invalid).toBe("true");                                  // "xyz" isn't a chord
+    expect(r.saved).toEqual(["chords", "Dm7 G7 | C/E | xyz"]);
+    expect(r.four).toEqual(["chord: C · bar 1 of 4", "chord: G · bar 2 of 4", "chord: Am · bar 3 of 4", "chord: F · bar 4 of 4"]);
+    expect(r.fieldShows).toBe("I | V | vi | IV");
+    expect(r.stepsHidden).toBe(true);
+    expect(r.stepsProg).toBe(false);
+    expect(r.keptMine).toBe("Dm7 G7 | C/E | xyz");                   // the sheet keeps my chords for when I come back
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+
   it("?template=tadpoles opens a tadpole sea with a current, keeps your sheet aside, and only once", async () => {
     const ctx0 = await browser.newContext();
     const page = await ctx0.newPage();
