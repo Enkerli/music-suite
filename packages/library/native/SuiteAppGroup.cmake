@@ -13,7 +13,7 @@
 # account, Identifiers, App Groups). -DENKERLI_APP_GROUP= (empty) builds
 # without it: each app keeps its own folder, as before.
 
-set(ENKERLI_APP_GROUP "group.com.enkerli.suite" CACHE STRING "App Group the suite's iPad apps share (empty: none)")
+set(ENKERLI_APP_GROUP "group.com.enkerli.mtilt" CACHE STRING "App Group the suite's iPad apps share (empty: none)")
 set(_enkerli_suite_native "${CMAKE_CURRENT_LIST_DIR}")
 
 function(enkerli_suite_app_group impl app auv3)

@@ -116,7 +116,7 @@ Rules:
 | Plugin WebView | **file-backed over the bridge** (C++-owned JSON) | `juce://` opaque origin breaks IndexedDB — MIDIcurator's `library.json` already does this correctly |
 | Desktop standalone | app-data directory (`userApplicationDataDirectory/<App>/`) | where Vane/Serpe presets live today |
 | Desktop plugins (DPF) | **the suite library folder**, shared by every plugin: `~/Library/Application Support/Enkerli/Library` (macOS), `$XDG_DATA_HOME/enkerli/library`, else `~/.local/share/enkerli/library` (Linux), `%APPDATA%\Enkerli\Library` (Windows). One envelope file per item in `items/`, so two plugins saving at once never overwrite each other; an index can always be rebuilt by reading the folder | Learner is the first writer (2026-12) |
-| iPadOS shared | App Group container `group.com.enkerli.suite`: the suite library folder inside it (`Library/Application Support/Enkerli/Library`) | wired on branch `claude/suite-library-native` (2026-12-13) in every app and its AUv3; works once the group is registered and added to the App IDs in the Apple developer account. Until then, or in an unsigned build, each sandbox keeps its own folder |
+| iPadOS shared | App Group container `group.com.enkerli.mtilt`: the suite library folder inside it (`Library/Application Support/Enkerli/Library`) | wired on branch `claude/suite-library-native` (2026-12-13) in every app and its AUv3; works once the group is registered and added to the App IDs in the Apple developer account. Until then, or in an unsigned build, each sandbox keeps its own folder |
 | Interchange | explicit export: JSON file, or SMF with `MCURATOR:v1 PROG` text-meta | export is a user act; nothing syncs silently |
 
 A library on disk is: `library-index.json` (array of envelopes with
@@ -253,7 +253,7 @@ DPF or a JUCE shell includes the same file), with `setSharedContainer()` for
 an iPad shell to point it at its App Group folder, `copyNewItemsFrom()` to
 bring in what an app kept in its own folder before, and `setLibraryDir()` for
 tests. On iPad the shells join the group `ENKERLI_APP_GROUP`
-(`group.com.enkerli.suite`; `-DENKERLI_APP_GROUP=` leaves it out): Consort and
+(`group.com.enkerli.mtilt`; `-DENKERLI_APP_GROUP=` leaves it out): Consort and
 GloriArp through `packages/library/native/SuiteAppGroup.cmake` and
 `SuiteLibraryApple.mm`, the enkerli-juce plugins through `EnkerliPlugin.cmake`
 and `suitejuce::useAppGroup()`, Vane through its own CMake and
