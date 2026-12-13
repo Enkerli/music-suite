@@ -82,6 +82,8 @@ export function clockText(clock) {
  * @param {{source:"host"|"midi"|"own", bpm?:number} | null} [opts.clock] null: no clock or tempo shown (the page has its own)
  * @param {number | null} [opts.position] playhead position in beats; null hides it
  * @param {number} [opts.beatsPerBar]
+ * @param {string | null} [opts.unavailable] why there is nothing to play: the button stays pressable
+ *   (onToggle still runs, so the page can say why) and is marked aria-disabled with this as its title
  * @param {string} [opts.label] accessible name of the whole control
  * @param {(dir:string)=>void} [opts.onDirection]
  * @param {()=>void} [opts.onToggle]
@@ -99,6 +101,7 @@ export function createTransport(el, opts = {}) {
     label: "Playback",
     position: null,
     beatsPerBar: 4,
+    unavailable: null,
     onDirection: null, onToggle: null, onLoop: null, onTempo: null,
     ...opts,
   };
@@ -219,7 +222,10 @@ export function createTransport(el, opts = {}) {
       b.classList.toggle("es-active", active);
       b.setAttribute("aria-pressed", String(active && status === "playing"));
       b.tabIndex = active ? 0 : -1;
-      b.title = plain ? STATUS_WORDS[status] : DIRECTION_NAMES[dir];
+      b.title = s.unavailable || (plain ? STATUS_WORDS[status] : DIRECTION_NAMES[dir]);
+      // Nothing to play: aria-disabled, not disabled, so it stays focusable and a press can say why.
+      if (s.unavailable) b.setAttribute("aria-disabled", "true");
+      else b.removeAttribute("aria-disabled");
       if (plain) {
         // One plain button: the icon shows what a press does.
         b.replaceChild(icon(status === "playing" ? "pause" : "forward"), b.firstChild);

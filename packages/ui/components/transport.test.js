@@ -79,6 +79,19 @@ describe("createTransport — clock and loop length", () => {
     expect(clockText({ source: "midi", bpm: 120 })).toBe("MIDI clock, 120 BPM");
   });
 
+  it("with nothing to play, the button stays pressable and says why", () => {
+    const host = document.createElement("div");
+    const onToggle = vi.fn();
+    const t = createTransport(host, { directions: ["forward"], unavailable: "Nothing to play yet.", onToggle });
+    const b = host.querySelector(".es-transport-btn");
+    expect(b.getAttribute("aria-disabled")).toBe("true");
+    expect(b.title).toBe("Nothing to play yet.");
+    b.click();
+    expect(onToggle).toHaveBeenCalledTimes(1);
+    t.update({ unavailable: null });
+    expect(b.hasAttribute("aria-disabled")).toBe(false);
+  });
+
   it("a page with its own tempo box can leave the clock out", () => {
     const host = document.createElement("div");
     createTransport(host, { directions: ["forward"], clock: null });
