@@ -2,7 +2,7 @@
 # DPF's UI), a window of our own (GloriArpGlue.cpp on enkerli-dpf's glue,
 # plugins/GloriArp/GloriArpPageApple.mm), and clap-wrapper for the formats, as Consort's
 # apple/CMakeLists.txt does:
-#   macOS:  CLAP, VST3, AUv2 (a MIDI processor, aumi)
+#   macOS:  CLAP, VST3, AUv2 (a MIDI processor, aumi), and GloriArp.app
 #   iPadOS: the AUv3, in an app that is also a standalone GloriArp (-G Xcode)
 #
 #   cmake -S apple -B build-mac -DCMAKE_BUILD_TYPE=Release && cmake --build build-mac --config Release
@@ -51,6 +51,10 @@ else()
     include(FetchContent)
     FetchContent_Declare(clap-wrapper GIT_REPOSITORY https://github.com/free-audio/clap-wrapper GIT_TAG next)
     FetchContent_MakeAvailable(clap-wrapper)
+    # GloriArp has no audio ports on the Mac; this lets GloriArp.app open the output
+    # device as its clock (see the script). A checkout beside music-suite is left as it is.
+    execute_process(COMMAND "${CMAKE_COMMAND}" -DCW_SOURCE=${clap-wrapper_SOURCE_DIR}
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/clap-wrapper-note-effect.cmake")
 endif()
 
 # ── The page, built in ───────────────────────────────────────────────────────
@@ -90,6 +94,33 @@ else()
     set(GLORIARP_FORMATS CLAP VST3 AUV2)
 endif()
 
+# ── The Mac app: GloriArp without a DAW ──────────────────────────────────────
+# clap-wrapper's standalone (CoreAudio and CoreMIDI) around the same CLAP: a
+# window with the page, MIDI in and out picked in its Audio/MIDI settings or its
+# own virtual port. It gives no transport, as the iPad's app does not. Its icon
+# is Resources/icon.png, made into an .icns here with macOS's own sips and
+# iconutil, as for Consort.app.
+set(GLORIARP_STANDALONE "")
+set(GLORIARP_ICNS "")
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    set(GLORIARP_STANDALONE STANDALONE_CONFIGURATIONS standalone "GloriArp" "com.enkerli.gloriarp")
+    set(_iconset "${CMAKE_CURRENT_BINARY_DIR}/GloriArp.iconset")
+    set(GLORIARP_ICNS "${CMAKE_CURRENT_BINARY_DIR}/GloriArp.icns")
+    file(MAKE_DIRECTORY "${_iconset}")
+    foreach(_px 16 32 128 256 512)
+        math(EXPR _px2 "${_px} * 2")
+        execute_process(COMMAND sips -z ${_px} ${_px} "${GLORIARP_ROOT}/Resources/icon.png"
+                        --out "${_iconset}/icon_${_px}x${_px}.png" OUTPUT_QUIET ERROR_QUIET)
+        execute_process(COMMAND sips -z ${_px2} ${_px2} "${GLORIARP_ROOT}/Resources/icon.png"
+                        --out "${_iconset}/icon_${_px}x${_px}@2x.png" OUTPUT_QUIET ERROR_QUIET)
+    endforeach()
+    execute_process(COMMAND iconutil -c icns "${_iconset}" -o "${GLORIARP_ICNS}" RESULT_VARIABLE _icns_failed)
+    if(_icns_failed OR NOT EXISTS "${GLORIARP_ICNS}")
+        message(WARNING "GloriArp.icns not made (sips or iconutil failed): the Mac app gets the default icon")
+        set(GLORIARP_ICNS "")
+    endif()
+endif()
+
 make_clapfirst_plugins(
     TARGET_NAME gloriarp
     IMPL_TARGET gloriarp-impl
@@ -102,7 +133,20 @@ make_clapfirst_plugins(
     AUV2_MANUFACTURER_NAME "Enkerli"
     AUV2_MANUFACTURER_CODE "Enke"
     AUV2_SUBTYPE_CODE "GlAr"
-    AUV2_INSTRUMENT_TYPE "aumi")
+    AUV2_INSTRUMENT_TYPE "aumi"
+    STANDALONE_MACOS_ICON "${GLORIARP_ICNS}"
+    STANDALONE_WINDOW_SIZE "620x460"   # the page's own size (GloriArpGlue.cpp)
+    ${GLORIARP_STANDALONE})
+
+# clap-wrapper copies the icon into the app as Resources/Icon.icns but leaves
+# CFBundleIconFile empty, so Finder would show a blank app: name the icon, then
+# sign the bundle again (ad hoc; the suite installer signs it properly).
+if(TARGET gloriarp_standalone AND GLORIARP_ICNS)
+    add_custom_command(TARGET gloriarp_standalone POST_BUILD
+        COMMAND /usr/libexec/PlistBuddy -c "Set :CFBundleIconFile Icon" "$<TARGET_BUNDLE_DIR:gloriarp_standalone>/Contents/Info.plist"
+        COMMAND codesign --force --sign - "$<TARGET_BUNDLE_DIR:gloriarp_standalone>"
+        VERBATIM)
+endif()
 
 # ── The iPad's app: holds the AUv3, and is a standalone GloriArp ─────────────
 # Consort's, with GloriArp's names. The app and its AUv3 each have a sandbox of
