@@ -5,12 +5,14 @@
  * checks that every copy is byte-identical to the source, so a fix made in
  * one place can't quietly leave another plugin on the old rules.
  *
- *   midicurator-plugin         Source/SuiteLibrary.hpp, Source/SuiteLibraryJuce.h
- *   progression-studio-plugin  Source/SuiteLibrary.hpp, Source/SuiteLibraryJuce.h
- *   Vane                       Source/SuiteLibrary.hpp
+ *   midicurator-plugin         Source/SuiteLibrary.hpp, Source/SuiteLibraryJuce.h,
+ *                              Source/SuiteLibraryCloud.h, Source/SuiteLibraryCloud.mm
+ *   progression-studio-plugin  the same four
+ *   Vane                       Source/SuiteLibrary.hpp, Source/SuiteLibraryCloud.h,
+ *                              Source/SuiteLibraryCloud.mm
  *
  * To update a copy, from the plugin repo's folder:
- *   cp ../music-suite/packages/library/native/SuiteLibrary.hpp Source/
+ *   cp ../music-suite/packages/library/native/SuiteLibrary{.hpp,Cloud.h,Cloud.mm} Source/
  *
  * Like the bridge audit, it reads the plugin repos as siblings of this one
  * ($BRIDGE_SIBLINGS overrides) and skips when they aren't there; the `bridge`
@@ -27,9 +29,9 @@ const NATIVE = resolve(HERE, "../packages/library/native");
 const SIBLINGS = process.env.BRIDGE_SIBLINGS ? resolve(process.env.BRIDGE_SIBLINGS) : resolve(HERE, "../..");
 
 const COPIES = {
-  "midicurator-plugin": ["SuiteLibrary.hpp", "SuiteLibraryJuce.h"],
-  "progression-studio-plugin": ["SuiteLibrary.hpp", "SuiteLibraryJuce.h"],
-  Vane: ["SuiteLibrary.hpp"],
+  "midicurator-plugin": ["SuiteLibrary.hpp", "SuiteLibraryJuce.h", "SuiteLibraryCloud.h", "SuiteLibraryCloud.mm"],
+  "progression-studio-plugin": ["SuiteLibrary.hpp", "SuiteLibraryJuce.h", "SuiteLibraryCloud.h", "SuiteLibraryCloud.mm"],
+  Vane: ["SuiteLibrary.hpp", "SuiteLibraryCloud.h", "SuiteLibraryCloud.mm"],
 };
 
 describe("the suite library's C++ copies in the plugin repos", () => {
