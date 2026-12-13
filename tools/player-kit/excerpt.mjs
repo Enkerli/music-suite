@@ -251,7 +251,7 @@ ${e.files.video ? `<meta property="og:video" content="${SITE}excerpts/${e.slug}/
 <script type="application/json">${json(data)}</script>
 <noscript><p>This player needs JavaScript. <a href="${esc(data.midi)}">MIDI</a>${data.audio ? ` · <a href="${esc(data.audio)}">audio</a>` : ""}</p></noscript>
 </main>
-${standalone ? `<script>${standalone.js.replace(/<\/script/gi, "<\\/script")}</script>` : `<script src="${up}player.js"></script>`}
+${standalone ? `<script>${((standalone.chords ? standalone.chords + "\n" : "") + standalone.js).replace(/<\/script/gi, "<\\/script")}</script>` : `<script src="${up}chords.js"></script>\n<script src="${up}player.js"></script>`}
 </body>
 </html>
 `;
@@ -434,7 +434,7 @@ async function main() {
     const type = (f) => (/\.mid$/.test(f) ? "audio/midi" : /\.mp4$/.test(f) ? "video/mp4" : "audio/mp4");
     const toData = (f) => f && `data:${type(f)};base64,${readFileSync(join(dir, f)).toString("base64")}`;
     const html = pageHtml(entry, { standalone: {
-      css: readFileSync(join(OUT, "player.css"), "utf8"), js: readFileSync(join(OUT, "player.js"), "utf8"),
+      css: readFileSync(join(OUT, "player.css"), "utf8"), js: readFileSync(join(OUT, "player.js"), "utf8"), chords: readFileSync(join(OUT, "chords.js"), "utf8"),
       data: { ...outside, midi: toData(files.midi), audio: toData(files.audio), input: toData(files.voice), screen: toData(files.screen), parts: files.parts?.map((p) => ({ ...p, midi: toData(p.midi), audio: toData(p.audio) })) },
     } });
     writeFileSync(tilde(o.standalone), html);
@@ -466,7 +466,7 @@ To embed it in another page (a WordPress Custom HTML block, Ghost, any blog):
 
 Substack takes no iframes: link to the page, or upload a video of it.
 `;
-  const files = [["index.html", Buffer.from(html)], ["player.js", readFileSync(join(OUT, "player.js"))], ["player.css", readFileSync(join(OUT, "player.css"))], ["README.txt", Buffer.from(readme)],
+  const files = [["index.html", Buffer.from(html)], ["chords.js", readFileSync(join(OUT, "chords.js"))], ["player.js", readFileSync(join(OUT, "player.js"))], ["player.css", readFileSync(join(OUT, "player.css"))], ["README.txt", Buffer.from(readme)],
     ...[...new Set(media)].map((f) => [f, readFileSync(join(dir, f))])];
   for (const [name, buf] of files) writeFileSync(join(folder, name), buf);
   const zip = await Player.zip(files.map(([name, buf]) => ({ name: `${entry.slug}/${name}`, blob: new Blob([buf]) })));
