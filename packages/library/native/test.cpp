@@ -160,24 +160,151 @@ int main(int argc, char** argv)
         CHECK(lib::mirrorNow() == 0 && ! fs::exists(here / "items" / "later-12121212.json"), ".no-mirror turns it off");
         fs::remove(here / ".no-mirror");
         CHECK(lib::mirrorNow() == 1, "and without it, on again");
-        // Local-only items (takes, choice logs, learned styles) stay on the device, both ways.
+        // Private items (takes, choice logs, learned styles: "localOnly": true) sync too, both ways, since
+        // 2026-12-14; and nothing takes them out of the mirror any more.
         const std::string take = "{\"kind\":\"take\",\"facets\":{\"localOnly\" : true}}";
-        CHECK(lib::writeNewItem("take-13131313.json", take, err), "a local-only take saved");
-        CHECK(! fs::exists(cloud / "items" / "take-13131313.json"), "doesn't go to the mirror");
+        CHECK(lib::writeNewItem("take-13131313.json", take, err), "a private take saved");
+        CHECK(fs::exists(cloud / "items" / "take-13131313.json"), "goes to the mirror");
         std::ofstream(cloud / "items" / "their-take-14141414.json") << "{\"facets\":{\"localOnly\":true}}";
         std::ofstream(cloud / "items" / "shared-15151515.json") << "{\"facets\":{\"localOnly\":false}}";
-        CHECK(lib::mirrorNow() == 1, "only the shared one comes in");
-        CHECK(! fs::exists(here / "items" / "their-take-14141414.json") && fs::exists(cloud / "items" / "their-take-14141414.json"),
-              "a local-only item in the mirror stays there, not brought in");
-        CHECK(fs::exists(here / "items" / "shared-15151515.json"), "localOnly false is shared");
-        std::ofstream(cloud / "items" / "take-13131313.json") << take;
-        CHECK(lib::mirrorNow() == 0 && ! fs::exists(cloud / "items" / "take-13131313.json") && fs::exists(here / "items" / "take-13131313.json"),
-              "an earlier copy of a local-only item this device has is taken out of the mirror, and kept here");
+        CHECK(lib::mirrorNow() == 2, "a private and a shared one both come in");
+        CHECK(fs::exists(here / "items" / "their-take-14141414.json") && fs::exists(cloud / "items" / "their-take-14141414.json"),
+              "the private one is in both places");
+        CHECK(lib::mirrorNow() == 0 && fs::exists(cloud / "items" / "take-13131313.json"), "and stays in the mirror");
+        { const int n = lib::copyNewItemsInto(here / "items", tmp / "shareable", true); CHECK(n == 6, "a caller can still copy only what isn't private"); }
+        CHECK(! fs::exists(tmp / "shareable" / "take-13131313.json") && fs::exists(tmp / "shareable" / "shared-15151515.json"), "leaving private ones");
         CHECK(lib::isLocalOnlyText("{\"localOnly\":\ttrue}") && ! lib::isLocalOnlyText("{\"localOnly\":\"true\"}")
               && ! lib::isLocalOnlyText("{\"notLocalOnly\":1}") && ! lib::isLocalOnlyText("{}"), "local-only, read loosely");
         lib::setMirrorDir(fs::path());
         CHECK(lib::mirrorDir().empty(), "an empty mirror folder turns it off");
         lib::setLibraryDir(fs::path());
+    }
+
+    // A location chosen on this computer (LIBRARY_SPEC §10): moved, away, back, joined, brought home.
+    {
+        lib::setLibraryDir(fs::path());
+        lib::setSharedContainer(fs::path());
+        lib::setMirrorDir(fs::path());
+        unsetenv("ENKERLI_LIBRARY_DIR");
+        unsetenv("ENKERLI_TAKES_DIR");
+        unsetenv("ENKERLI_LIBRARY_MIRROR_DIR");
+        const fs::path home = tmp / "movehome";
+        setenv("HOME", home.string().c_str(), 1);
+        auto slurp = [](const fs::path& f) { std::ifstream i(f, std::ios::binary); std::stringstream b; b << i.rdbuf(); return b.str(); };
+        const fs::path usual = lib::platformLibraryDir(), usualTakes = lib::platformTakesDir();
+        CHECK(lib::libraryDir() == usual && lib::takesDir() == usualTakes, "nothing chosen: the usual places");
+#if defined(__APPLE__)
+        CHECK(usualTakes == home / "Music" / "MTILT" / "Takes" && lib::locationFile() == home / "Library" / "Application Support" / "MTILT" / "library-location", "a Mac's places");
+#elif ! defined(_WIN32)
+        CHECK(usualTakes == home / "Music" / "MTILT" / "Takes" && lib::locationFile() == home / ".local" / "share" / "mtilt" / "library-location", "Linux's places");
+#endif
+        std::string err, text;
+        CHECK(lib::writeNewItem("pattern-a1a1a1a1.json", "{\"p\":1}", err), "an item in the usual folder");
+        fs::create_directories(usualTakes / "Serpe" / "2026-12-13 10-00-00 Take 1");
+        std::string wav(200000, '\0');
+        for (size_t i = 0; i < wav.size(); ++i) wav[i] = (char) (i * 31 % 251);
+        std::ofstream(usualTakes / "Serpe" / "2026-12-13 10-00-00 Take 1" / "take.wav", std::ios::binary) << wav;
+        std::ofstream(usualTakes / "Serpe" / "2026-12-13 10-00-00 Take 1" / "take.json") << "{\"take\":1}";
+
+        // Refusals change nothing.
+        const fs::path drive = tmp / "Volumes" / "Ext";
+        fs::create_directories(drive);
+        CHECK(! lib::moveLibraryTo("relative/MTILT").ok, "a relative path is refused");
+        CHECK(! lib::moveLibraryTo(tmp / "Volumes" / "Gone" / "MTILT").ok, "a folder whose drive isn't here is refused");
+        CHECK(! fs::exists(tmp / "Volumes" / "Gone"), "and nothing is made there");
+        std::ofstream(drive / "holiday.jpg") << "x";
+        lib::MoveReport r = lib::moveLibraryTo(drive);
+        CHECK(! r.ok && r.error.find("empty folder") != std::string::npos, "a folder with other things in it is refused");
+        CHECK(! lib::moveLibraryTo(usual / "inside").ok && ! lib::moveLibraryTo(usualTakes / "inside").ok, "inside the library or the takes is refused");
+        CHECK(! fs::exists(lib::locationFile()) && lib::libraryDir() == usual, "refused: still the usual places");
+        setenv("ENKERLI_LIBRARY_DIR", (tmp / "over").string().c_str(), 1);
+        CHECK(! lib::moveLibraryTo(drive / "MTILT").ok && ! lib::whyNoChoice().empty(), "ENKERLI_LIBRARY_DIR: no choosing");
+        unsetenv("ENKERLI_LIBRARY_DIR");
+
+        // The move.
+        const fs::path chosen = drive / "MTILT";
+        r = lib::moveLibraryTo(chosen);
+        CHECK(r.ok && r.error.empty(), "moved: " + r.error);
+        CHECK(r.items == 1 && r.takeFiles == 2 && r.missing == 0, "one item and two take files copied");
+        CHECK(lib::chosenFolder() == chosen && fs::exists(chosen / ".mtilt-library"), "the pointer and the marker");
+        CHECK(lib::libraryDir() == chosen / "Library" && lib::takesDir() == chosen / "Takes", "the suite now uses the chosen folder");
+        CHECK(lib::readItem("pattern-a1a1a1a1.json", text, err) && text == "{\"p\":1}", "the item reads from there");
+        CHECK(slurp(chosen / "Takes" / "Serpe" / "2026-12-13 10-00-00 Take 1" / "take.wav") == wav, "the take's sound, byte for byte");
+        CHECK(fs::exists(usual / "items" / "pattern-a1a1a1a1.json") && slurp(usualTakes / "Serpe" / "2026-12-13 10-00-00 Take 1" / "take.wav") == wav,
+              "the old folders are left as they were");
+        CHECK(slurp(usual / ".moved-to").find(chosen.string()) == 0 && fs::exists(usualTakes / ".moved-to"), "with a note saying where");
+        CHECK(! lib::moveLibraryTo(chosen).ok, "moving to where it is is refused");
+        CHECK(lib::writeNewItem("progression-b2b2b2b2.json", "{\"q\":2}", err) && fs::exists(chosen / "Library" / "items" / "progression-b2b2b2b2.json")
+              && ! fs::exists(usual / "items" / "progression-b2b2b2b2.json"), "a save goes to the chosen folder only");
+
+        // The drive goes away.
+        const fs::path unplugged = tmp / "shelf";
+        fs::rename(drive, unplugged);
+        CHECK(lib::isChosenFolderAway(), "away");
+        CHECK(lib::libraryDir() == usual && lib::takesDir() == usualTakes, "away: the usual places, which hold everything up to the move");
+        CHECK(lib::writeNewItem("clip-c3c3c3c3.json", "{\"c\":3}", err) && fs::exists(usual / "items" / "clip-c3c3c3c3.json"), "a save while away goes home");
+        CHECK(fs::exists(usual / ".waiting-for-chosen"), "with a note that it waits");
+        fs::create_directories(lib::takesDir() / "Vane" / "2026-12-14 09-00-00 Breath");
+        std::ofstream(usualTakes / "Vane" / "2026-12-14 09-00-00 Breath" / "take.json") << "{\"v\":1}";
+        CHECK(! fs::exists(chosen), "nothing is made where the drive was");
+        r = lib::moveLibraryTo(tmp / "elsewhere");
+        CHECK(! r.ok && r.error.find("isn't here") != std::string::npos, "no moving while away");
+        CHECK(! lib::moveLibraryHome().ok && lib::chosenFolder() == chosen, "nor bringing it home");
+
+        // And comes back.
+        fs::rename(unplugged, drive);
+        CHECK(lib::libraryDir() == chosen / "Library", "back: the chosen folder again");
+        CHECK(fs::exists(chosen / "Library" / "items" / "clip-c3c3c3c3.json") && fs::exists(chosen / "Takes" / "Vane" / "2026-12-14 09-00-00 Breath" / "take.json"),
+              "what was saved meanwhile is copied over");
+        CHECK(! fs::exists(usual / ".waiting-for-chosen"), "and the note comes down");
+        CHECK(lib::listItemFiles() == std::vector<std::string>({ "clip-c3c3c3c3.json", "pattern-a1a1a1a1.json", "progression-b2b2b2b2.json" }), "all three listed");
+
+        // A move that can't copy everything changes nothing.
+        const fs::path other = tmp / "Other" / "MTILT";
+        fs::create_directories(other / "Takes" / "Serpe" / "2026-12-13 10-00-00 Take 1" / "take.wav"); // a folder where a file must go
+        std::ofstream(other / ".mtilt-library") << "";
+        r = lib::moveLibraryTo(other);
+        CHECK(! r.ok && r.missing == 1 && lib::chosenFolder() == chosen, "a file that couldn't be copied: refused, still the chosen folder");
+        fs::remove_all(other / "Takes" / "Serpe" / "2026-12-13 10-00-00 Take 1" / "take.wav");
+        // Joining a folder a library was moved to before: adds, never replaces.
+        std::ofstream(other / "Takes" / "Serpe" / "2026-12-13 10-00-00 Take 1" / "take.json") << "{\"take\":\"theirs\"}";
+        r = lib::moveLibraryTo(other);
+        CHECK(r.ok && r.differing == 1, "joined, one file differs");
+        CHECK(slurp(other / "Takes" / "Serpe" / "2026-12-13 10-00-00 Take 1" / "take.json") == "{\"take\":\"theirs\"}", "and it is kept as it was there");
+        CHECK(lib::chosenFolder() == other && fs::exists(chosen / "Library" / ".moved-to"), "now there; the first drive keeps its copy and a note");
+        CHECK(! fs::exists(other / "Takes" / ".moved-to"), "an old folder's note isn't copied along");
+
+        // A take item still names the old place: its folder is found where the takes are now.
+        CHECK(lib::findTakeFolder((usualTakes / "Serpe" / "2026-12-13 10-00-00 Take 1").string()) == other / "Takes" / "Serpe" / "2026-12-13 10-00-00 Take 1",
+              "a full old path finds the folder where the takes are now");
+        CHECK(lib::findTakeFolder("~/Music/MTILT/Takes/Vane/2026-12-14 09-00-00 Breath/") == other / "Takes" / "Vane" / "2026-12-14 09-00-00 Breath",
+              "so does a ~/ path, with a trailing slash");
+        fs::create_directories(home / "Music" / "Vane" / "Takes" / "Flute" / "own");
+        CHECK(lib::findTakeFolder("~/Music/Vane/Takes/Flute/own") == home / "Music" / "Vane" / "Takes" / "Flute" / "own", "one the move didn't carry: the path as given");
+        CHECK(lib::findTakeFolder("~/Music/MTILT/Takes/Serpe/never") .empty() && lib::findTakeFolder("").empty(), "nowhere: empty");
+
+        // Brought home.
+        CHECK(lib::writeNewItem("style-d4d4d4d4.json", "{\"s\":4}", err), "an item saved on the other drive");
+        r = lib::moveLibraryHome();
+        CHECK(r.ok && r.error.empty(), "brought home: " + r.error);
+        CHECK(! fs::exists(lib::locationFile()) && lib::libraryDir() == usual && lib::takesDir() == usualTakes, "the usual places again");
+        CHECK(fs::exists(usual / "items" / "style-d4d4d4d4.json") && fs::exists(usual / "items" / "progression-b2b2b2b2.json"), "with what was saved away from home");
+        CHECK(! fs::exists(usual / ".moved-to") && fs::exists(other / ".moved-to"), "the old note goes, a new one stays behind");
+        CHECK(! lib::moveLibraryHome().ok, "home again is refused");
+
+        // A pointer naming a relative path, or a shared container (an iPad), is not a choice.
+        std::ofstream(lib::locationFile()) << "Volumes/Ext/MTILT\n";
+        CHECK(lib::chosenFolder().empty() && lib::libraryDir() == usual, "a relative path is ignored");
+        std::ofstream(lib::locationFile()) << chosen.string() << "\n";
+        lib::setSharedContainer(tmp / "group");
+        CHECK(lib::locationFile().empty() && lib::libraryDir() == tmp / "group" / "Library" / "Application Support" / "MTILT" / "Library",
+              "an iPad's shared container ignores the pointer");
+        CHECK(! lib::moveLibraryTo(tmp / "ipad-elsewhere").ok, "and refuses a move");
+        lib::setSharedContainer(fs::path());
+        setenv("ENKERLI_TAKES_DIR", (tmp / "t").string().c_str(), 1);
+        CHECK(lib::takesDir() == tmp / "t", "ENKERLI_TAKES_DIR wins");
+        unsetenv("ENKERLI_TAKES_DIR");
+        fs::remove(lib::locationFile());
     }
 
     fs::remove_all(tmp);
