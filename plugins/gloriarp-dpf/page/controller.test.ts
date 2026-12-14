@@ -392,7 +392,13 @@ describe.skipIf(!existsSync(WEBUI))("the built page", () => {
     // Light by default, the suite's tokens, and the theme toggle; dark sticks.
     expect(doc.documentElement.getAttribute("data-theme")).toBe("light");
     expect(readFileSync(WEBUI, "utf8")).toContain("--es-bg-raised");
-    (doc.getElementById("theme-toggle") as HTMLButtonElement).click();
+    // The cluster's theme button became the Display and play panel's colour
+    // scheme choice (packages/ui, "ui/display-and-play"); main's committed
+    // page predated it, so this only failed once the page was rebuilt.
+    expect(doc.getElementById("display-toggle")).not.toBeNull();
+    const dark = doc.querySelector('input[name^="es-pref-colorScheme-"][value="dark"]') as HTMLInputElement;
+    dark.checked = true;
+    dark.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
     expect(doc.documentElement.getAttribute("data-theme")).toBe("dark");
     const lastUi = () => posted.map((s) => JSON.parse(s.slice("enkerli ".length))).filter((m) => m.id === "gloriarpUi").pop();
     expect(lastUi().payload.theme).toBe("dark");

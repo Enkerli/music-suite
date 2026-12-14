@@ -47,28 +47,41 @@ const storage = () => {
   try { return globalThis.localStorage ?? null; } catch { return null; }
 };
 
+// Where there is no working storage (a WebView with no localStorage, private
+// mode, a page with an opaque origin), the record lives here for as long as
+// the page does. Without it setPrefs() wrote nothing, read the defaults back
+// and applied those: GloriArp's page set "light" and was left with no
+// data-theme at all (found 2026-12-14 when its WebUI was rebuilt).
+let memoryRecord = null;
+let memoryLegacy = null;
+
 function readRecord() {
   try {
-    const raw = storage()?.getItem(PREFS_KEY);
+    const s = storage();
+    if (!s) return memoryRecord ? { ...memoryRecord } : {};
+    const raw = s.getItem(PREFS_KEY);
     const p = raw ? JSON.parse(raw) : {};
     return p && typeof p === "object" && !Array.isArray(p) ? p : {};
-  } catch { return {}; }
+  } catch { return memoryRecord ? { ...memoryRecord } : {}; }
 }
 
 function writeRecord(rec) {
+  memoryRecord = { ...rec };
   try { storage()?.setItem(PREFS_KEY, JSON.stringify(rec)); } catch { /* private mode, full storage */ }
 }
 
 function readLegacyTheme() {
   try {
-    const t = storage()?.getItem(LEGACY_THEME_KEY);
+    const s = storage();
+    const t = s ? s.getItem(LEGACY_THEME_KEY) : memoryLegacy;
     return t === "light" || t === "dark" ? t : null;
-  } catch { return null; }
+  } catch { return memoryLegacy; }
 }
 
 function writeLegacyTheme(scheme) {
+  memoryLegacy = scheme === "light" || scheme === "dark" ? scheme : null;
   try {
-    if (scheme === "light" || scheme === "dark") storage()?.setItem(LEGACY_THEME_KEY, scheme);
+    if (memoryLegacy) storage()?.setItem(LEGACY_THEME_KEY, scheme);
     else storage()?.removeItem(LEGACY_THEME_KEY);
   } catch { /* storage unavailable */ }
 }
