@@ -107,7 +107,7 @@ jobs:
         run: |
           set -euo pipefail
           for r in rhythm_pattern_explorer PitchFold Vane DrawnQurve \
-                   midicurator-plugin workspace-plugin progression-studio-plugin; do
+                   midicurator-plugin workspace-plugin progression-studio-plugin rnd-companion; do
             url="https://github.com/Enkerli/$r.git"
             ref=()
             if git ls-remote --exit-code --heads "$url" "$BRANCH" >/dev/null 2>&1; then

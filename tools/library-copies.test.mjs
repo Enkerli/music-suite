@@ -10,6 +10,7 @@
  *   progression-studio-plugin  the same four
  *   Vane                       Source/SuiteLibrary.hpp, Source/SuiteLibraryCloud.h,
  *                              Source/SuiteLibraryCloud.mm
+ *   rnd-companion              Source/SuiteLibrary.hpp (its takes' library items)
  *
  * To update a copy, from the plugin repo's folder:
  *   cp ../music-suite/packages/library/native/SuiteLibrary{.hpp,Cloud.h,Cloud.mm} Source/
@@ -32,6 +33,7 @@ const COPIES = {
   "midicurator-plugin": ["SuiteLibrary.hpp", "SuiteLibraryJuce.h", "SuiteLibraryCloud.h", "SuiteLibraryCloud.mm"],
   "progression-studio-plugin": ["SuiteLibrary.hpp", "SuiteLibraryJuce.h", "SuiteLibraryCloud.h", "SuiteLibraryCloud.mm"],
   Vane: ["SuiteLibrary.hpp", "SuiteLibraryCloud.h", "SuiteLibraryCloud.mm"],
+  "rnd-companion": ["SuiteLibrary.hpp"],
 };
 
 describe("the suite library's C++ copies in the plugin repos", () => {
