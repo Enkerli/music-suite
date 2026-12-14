@@ -512,6 +512,8 @@ export function playLooseFiles({ midi, audio = null }) {
 }
 /** The take that is open, or null. */
 export const currentTake = () => current;
+/** The player mounted now (player.js's api), or null. */
+export const currentPlayer = () => api;
 export const canKeepWithTake = (t) => !!(t && t.folderName && takesDir?.writable(t.folderName));
 
 // ── Small helpers ──

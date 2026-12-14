@@ -996,6 +996,7 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
     for (const e of extra) e.cv = el("canvas", { role: "img", "aria-label": `Waveform of ${e.name}` });
     const extraLanes = extra.map((e) => el("div", { class: "vp-lane vp-lane-sound" }, el("div", { class: "vp-lane-head" }, el("span", { text: e.name }), hearBox(e.k, e.name)), e.cv));
     if (extra.length) outLane.firstChild.append(hearBox("main", outName));
+    let outside = false;   // playing through somebody else (hostFeed, below)
     let heard = "main", shift = 0, holdAt = null, mainUrl = null;   // which sound the clock plays, and where that sound begins in the take
     const screen = data.screen ? el("video", { class: "vp-screen", src: data.screen, muted: true, playsinline: true, preload: "auto", "aria-label": "Screen capture, in sync with the sound" }) : null;
     if (screen) screen.muted = true;
@@ -1185,7 +1186,10 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
     nameIn.oninput = () => setTitle(nameIn.value || nameIn.placeholder, true);
 
     let th = readTheme(root), raf = 0, lastText = 0;
-    const now = () => holdAt ?? (audio.currentTime || 0) + shift;   // the take's time: the heard sound's, plus where it begins
+    // The take's time: the heard sound's, plus where it begins. `shownAt` is somebody else's clock (a host
+    // playing the take, api.showAt), which the cursor follows while it is set.
+    let shownAt = null;
+    const now = () => shownAt ?? holdAt ?? (audio.currentTime || 0) + shift;
     const setAt = (t) => { audio.currentTime = Math.max(0, t - shift); };
     function paint() {
       s.labels = labels.checked;
@@ -1268,7 +1272,8 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
     }
     // The sound heard: the take's own (or the sketch synth's), else one another piece added.
     const soundOf = (key) => (key === "main" ? { buf: s.outBuf, url: mainUrl, offset: 0, name: outName, real: hasSound } : { buf: extra[key].buf, url: extra[key].url, offset: extra[key].offset, name: extra[key].name, real: true });
-    const hearMuted = () => { audio.muted = heard === "main" && clockPart >= 0 && s.hidden.has(clockPart); };
+    const clockHidden = () => heard === "main" && clockPart >= 0 && s.hidden.has(clockPart);
+    const hearMuted = () => { audio.muted = outside || clockHidden(); };
     // Hear another sound of the take: the clock plays it from the same moment, and goes on playing if it was.
     function hearSound(key, save = true) {
       heard = key;
@@ -1285,6 +1290,7 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
       spec = specs.get(heard) || null; specCache.key = null;
       if (spec) describeSpec(); else if (shown("spectrogram")) ensureSpec();
       redraw();
+      feedChanged();
     }
     // The spectrogram of the sound heard, worked out once per sound.
     const specs = new Map();
@@ -1436,6 +1442,7 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
       const abs = Math.round((baked.offset * k + s.off) * 1000) / 1000;
       saveCode.textContent = [abs ? `--offset ${abs}` : "", keepBpm ? `--bpm ${+keepBpm.toFixed(3)}` : ""].filter(Boolean).join(" ") || "(nothing to change)";
       setTotal();
+      feedChanged();
     }
     offMs.oninput = () => setTiming((+offMs.value || 0) / 1000, s.bpm);
     bpmIn.oninput = () => { if (+bpmIn.value >= 20) setTiming(s.off, +bpmIn.value); };
@@ -1547,12 +1554,16 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
         s.outBuf = outBuf;
         mainUrl = URL.createObjectURL(new Blob([outBuf], { type: clockUrl ? (data.audio && data.audioType) || typeOf(clockUrl) : "audio/wav" }));
         // The sound heard first: the page's choice, else the kind picked last, else an effect's wet sound.
-        const want = data.hear || remembered("vp-hear") || "wet", first = want === "main" ? null : extra.find((e) => (e.x.role || "wet") === want);
+        // A take with no recorded sound of its own and a render beside it (the Take Player's Add a sound…) is heard
+        // through the render: the sketch synth is only a stand-in.
+        const want = data.hear || remembered("vp-hear") || "wet";
+        const first = want === "main" ? null : extra.find((e) => (e.x.role || "wet") === want) || (!hasSound ? extra.find((e) => e.x.role === "render") : null);
         if (first) try { await loadSound(first); } catch { /* the take's own sound, then */ }
         heard = first?.url ? first.k : "main";
         const snd = soundOf(heard); shift = snd.offset; audio.src = snd.url;
         for (const r of root.querySelectorAll(`input[name="${hearGroup}"]`)) r.checked = r.value === String(heard);
         hearMuted();
+        feedChanged();   // the sound is in: what the host plays is whole now
         if (shown("spectrogram")) ensureSpec();
         const kinds = SOURCES.filter((src) => s.base.has[src.id]);
         const P = s.base.parts;
@@ -1564,7 +1575,7 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
             const box = el("input", { type: "checkbox", checked: true });
             box.onchange = () => {
               if (box.checked) s.hidden.delete(i); else s.hidden.add(i);
-              const own = partAudio.find((pa) => pa.i === i); if (own) own.el.muted = !box.checked; if (i === clockPart) hearMuted();
+              const own = partAudio.find((pa) => pa.i === i); if (own) own.el.muted = outside || !box.checked; if (i === clockPart) hearMuted();
               setTiming(s.off, s.bpm);
             };
             partKey.append(el("label", {}, box, el("i", { style: `background:var(--${VOICES[i % VOICES.length]})` }), pt.name));
@@ -1600,8 +1611,40 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
       }
     })();
 
+    // ── Playing through somebody else ──
+    // Inside the Take Player plugin the host plays the take: its sound on the plugin's output and its notes on
+    // its MIDI out (plugins/takeplayer-dpf/core/HostPlayback.hpp). The page still decides everything (the sound
+    // heard, where it begins, the timing, the parts shown) and hands the result over: hostFeed() is that result,
+    // and a "vp-feed" event on the player's root says it changed. setOutside(true) silences the page's own sound
+    // (its clock keeps running, for the cursor); showAt(t) puts the cursor where the host is.
+    function feedChanged() { root.dispatchEvent(new CustomEvent("vp-feed")); }
+    function hostFeed() {
+      const snd = soundOf(heard), events = [];
+      const m = s.midi;
+      if (m) {
+        for (const n of m.notes) { const ch = n.ch & 15; events.push([n.t, 0x90 | ch, n.n, Math.max(1, Math.min(127, n.vel || 100))], [n.end, 0x80 | ch, n.n, 0]); }
+        // Breath (CC2) and expression (CC11) on the channel of their part's first note: the parser keeps their
+        // part, not their channel. Bends and pressure are drawn here but not sent yet.
+        const chOf = (part) => (m.notes.find((n) => part < 0 || n.part === part)?.ch ?? 0) & 15;
+        for (const p of m.cc || []) events.push([p.t, 0xb0 | chOf(p.part), 2, p.v]);
+        for (const p of m.expr || []) events.push([p.t, 0xb0 | chOf(p.part), 11, p.v]);
+      }
+      // In time order, a note's end before another's start at the same moment.
+      events.sort((a, b) => a[0] - b[0] || (a[1] & 0xf0) - (b[1] & 0xf0));
+      const recorded = snd.real && snd.buf ? { bytes: snd.buf, offset: snd.offset, name: snd.name } : null;
+      return { sound: recorded, events: events.filter((e) => e[0] >= 0).map((e) => [Math.round(e[0] * 1e5) / 1e5, ...e.slice(1)]), length: s.total };
+    }
+    function setOutside(on) {
+      outside = !!on;
+      hearMuted();
+      for (const pa of partAudio) pa.el.muted = outside || s.hidden.has(pa.i);
+    }
+
     const api = {
-      state: s, audio, voice, setTiming, guess: () => guessAlign(s.base, s.out.env, 100), fit: () => fitAlign(s.base, s.out.env, 100),
+      state: s, audio, voice, setTiming,
+      hostFeed, setOutside, loopBox: loop, now: () => now(),
+      showAt(t) { shownAt = t == null ? null : Math.max(0, t); redraw(); },
+      at(t) { setAt(t); redraw(); },   // move the take to t (seconds), playing or not guess: () => guessAlign(s.base, s.out.env, 100), fit: () => fitAlign(s.base, s.out.env, 100),
       exportData: () => exportData(),   // what a download keeps (the page's data, with the timing and the views as they are now)
       exportHtml: () => exportHtml(exportData()), exportZip: () => exportZip(exportData(), fileStem()), setTitle: (n) => { nameIn.value = n; setTitle(n, true); }, recordVideo: (o) => recordVideo(o),
       // A video frame (1280×720 by default), light palette, drawn off-screen. Used by tools/player-kit/video.mjs.
@@ -1663,8 +1706,8 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
         const src = ctx.createBufferSource(); src.buffer = await new Promise((ok, no) => ctx.decodeAudioData(buf.slice(0), ok, no));
         const g = ctx.createGain(); g.gain.value = gain; src.connect(g).connect(mix); sources.push({ src, delay });
       };
-      { const snd = soundOf(heard); await add(snd.buf, snd.offset, audio.muted ? 0 : 1); }
-      for (const pa of partAudio) if (pa.buf && !pa.el.muted) await add(pa.buf, pa.offset);
+      { const snd = soundOf(heard); await add(snd.buf, snd.offset, clockHidden() ? 0 : 1); }
+      for (const pa of partAudio) if (pa.buf && !s.hidden.has(pa.i)) await add(pa.buf, pa.offset);
       if (s.inBuf && !voice.muted) await add(s.inBuf);
       const cv = document.createElement("canvas"); cv.width = width; cv.height = height;
       drawFrame(cv, 0);

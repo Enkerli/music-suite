@@ -61,7 +61,8 @@ body { margin: 0; }
 .tp { display: grid; grid-template-columns: 1fr; align-items: start; }
 .tp-lib { max-width: none; margin: 0; }
 .tp-main { min-width: 0; }
-.tp-bar { max-width: none; padding: 8px 16px 0; margin: 0; }
+.tp-bar { max-width: none; padding: 8px 16px 0; margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.tp-host { display: inline-flex; align-items: center; gap: 6px; }
 .tp-take { max-width: 980px; margin: 0 auto; padding: 0 16px 24px; }
 .tp-take .lab-cur { border-top: 0; }
 body.tp-lib-off .tp-lib { display: none; }
@@ -110,6 +111,8 @@ body.tp-lib-off .tp-lib { display: none; }
 <div class="tp-main">
   <div class="tp-bar lab" id="tp-bar" hidden>
     <button type="button" id="tp-toggle" aria-controls="tp-lib" aria-expanded="true">Hide the takes</button>
+    <label class="lab-hint tp-host"><input type="checkbox" id="host-on" aria-describedby="host-out"> Play through the host (its mixer, its MIDI, its clock)</label>
+    <span class="lab-hint" id="host-out" role="status"></span>
   </div>
   <main class="vp" id="player" aria-live="polite"></main>
   <section class="tp-take lab" id="tp-take" aria-label="This take" hidden>

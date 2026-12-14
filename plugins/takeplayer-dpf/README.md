@@ -50,22 +50,36 @@ shell trade are §8.4.
   it for them.
 - **Opens a shared take** (*Open a shared take (.zip)*), including one the
   Finder compressed.
+- **Plays it into the host.** The take's sound comes out of the plugin's
+  stereo output and its notes out of its MIDI out, so the DAW's mixer, its
+  effects and its synths get them. While the host's transport runs, the take
+  follows it (it starts where the host's timeline starts, and a host loop
+  loops it) and the cursor follows the host; when the host is stopped, Play
+  in the page plays it through the host on the plugin's own clock. *Play
+  through the host* turns this off, and the page plays it through the
+  computer's output as the browser page does. The standalone app plays through
+  its audio device the same way.
 - **Remembers which take was open**, with the host's project.
 
-MIDI that comes in passes through untouched, so it can sit on any MIDI track or
-MIDI slot.
+It loads as an instrument (AU `aumu`), so a host gives it an audio track.
+MIDI that comes in passes through untouched, merged in time order with the
+take's own notes.
 
 ## What it doesn't do yet
 
 Said plainly, because each of these is the obvious next question:
 
-- **Its sound doesn't go through the host.** The page plays the take through
-  the computer's own output, as the browser page does, not through the DAW's
-  mixer, and it doesn't follow the host's transport. Playing the take's audio
-  and MIDI into the host, on its clock, is the next step for the plugin.
+- **Through the host, only the heard sound and the notes.** One sound at a
+  time goes to the host (the one picked with Hear), not the parts' own sounds
+  or the voice input, and of the MIDI only notes, breath (CC2) and expression
+  (CC11): bends and pressure are drawn but not sent yet. A take with no
+  recorded sound sends its notes only (the sketch synth stays in the page).
+- **No time stretch.** Following the host, a take plays at its own tempo from
+  the start of the host's timeline, whatever the project's tempo.
 - **Nobody has opened it in a host or on an iPad yet.** On Linux the plugin is
-  built and tested here (below); the Mac and iPad builds are compiled by CI
-  only. Nobody has listened to a take through it either.
+  built and tested here (below), the host playback block by block in a test
+  host; the Mac and iPad builds are compiled by CI only. Nobody has listened
+  to a take through it, through a host or otherwise.
 - **Large takes are slow to open.** Each file crosses from the shell to the page
   as base64 text; a few minutes of WAV is fine, an hour is not.
 - **Two take folders with the same name** (the same take under two takes
@@ -79,15 +93,19 @@ Said plainly, because each of these is the obvious next question:
 | | |
 |---|---|
 | `core/TakePlayerCore.hpp` | the messages, without DPF (session, save and open dialogs, and the two shared handlers below) |
+| `core/HostPlayback.hpp` | the take into the host: reads the WAV, plays it and the MIDI on the host's clock or its own, ends every note it starts (`takePlayerHost…` messages) |
 | `../consort-dpf/core/TakeMessages.hpp` | the takes folders: finding take folders, reading their files, writing `curation.json`, and the rules on what a page may reach |
 | `../consort-dpf/core/LibraryMessages.hpp` | the suite library, as every DPF shell answers it |
 | `plugins/TakePlayer/` | the DPF plugin, its Linux UI and its WKWebView page (Mac and iPad) |
-| `page/` | the page: `index.html` (the library panel's markup, same ids as `lab.html`), `main.mjs` (connects it to the shell), `shell.mjs` (asking the shell, matching answers) |
+| `page/` | the page: `index.html` (the library panel's markup, same ids as `lab.html`), `main.mjs` (connects it to the shell), `shell.mjs` (asking the shell, matching answers), `host.mjs` (the take through the host) |
 | `WebUI/index.html` | the page built into one file by `WebUI/build.mjs`, committed; CI checks it is current |
 | `apple/` | Mac and iPad, through enkerli-dpf's glue and clap-wrapper, as GloriArp |
 
-Identity, which never changes: CLAP `com.enkerli.takeplayer`, AU `aumi`
-`TkPl` `Enke`, bundle id `com.enkerli.takeplayer`.
+Identity, which never changes once a project has saved it: CLAP
+`com.enkerli.takeplayer`, AU `aumu` `TkPl` `Enke`, bundle id
+`com.enkerli.takeplayer`. It was `aumi` (a MIDI processor) on 2026-12-14
+only, before anyone saved a project with it, and became an instrument so its
+sound reaches the host.
 
 ## Building
 

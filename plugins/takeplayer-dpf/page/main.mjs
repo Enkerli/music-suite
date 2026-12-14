@@ -2,7 +2,8 @@
 // the excerpts page's own (docs/excerpts: lab-library.mjs and player.js, which this page carries built in);
 // this file connects them to the shell, which reads the library and the takes folders for them.
 import { createShell, folderDir } from "./shell.mjs";
-import { openFromShell, openZips, chooseByKey, takeKey, addSoundHere, playLooseFiles, currentTake, canKeepWithTake } from "../../../docs/excerpts/lab-library.mjs";
+import { openFromShell, openZips, chooseByKey, takeKey, addSoundHere, playLooseFiles, currentTake, canKeepWithTake, currentPlayer } from "../../../docs/excerpts/lab-library.mjs";
+import { connectHost } from "./host.mjs";
 
 const bridge = (window.__ENKERLI__ ??= {});
 const shell = createShell(bridge);
@@ -61,6 +62,9 @@ $("midi-open").addEventListener("click", async () => {
   playLooseFiles({ midi: new File([bytes], name, { type: "audio/midi" }) });
   say(`Playing ${name}. Add its sound (a render) under the player.`);
 });
+
+// The take's sound and notes through the host (host.mjs), unless the musicker turns it off.
+connectHost({ shell, root: $("player"), getPlayer: currentPlayer, box: $("host-on"), say: (t) => { $("host-out").textContent = t; } });
 
 let remembered = "", first = true;
 async function look() {

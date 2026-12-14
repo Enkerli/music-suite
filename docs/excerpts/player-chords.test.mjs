@@ -778,3 +778,28 @@ describe("moving lanes", () => {
     expect(o.indexOf("out")).toBeLessThan(o.indexOf("notes"));
   });
 });
+
+// Inside the Take Player plugin the host plays the take; the page hands it over (hostFeed) and goes quiet.
+describe("playing through the host", () => {
+  it("hands over the notes in time order, ends before starts, and the timing as set", async () => {
+    const { root, api } = await mountTake(smf([[0, 1, 60], [1, 1, 64, 2]], [], [[0.5, 2, 80]]));
+    const f = api.hostFeed();
+    expect(f.sound).toBe(null);   // a take with no recorded sound: its notes only (the sketch is the page's)
+    expect(f.events).toEqual([[0, 0x90, 60, 90], [0.25, 0xb0, 2, 80], [0.5, 0x80, 60, 0], [0.5, 0x92, 64, 90], [1, 0x82, 64, 0]]);
+    let told = 0;
+    root.addEventListener("vp-feed", () => told++);
+    api.setTiming(0.1, api.state.bpm);
+    expect(told).toBe(1);
+    expect(api.hostFeed().events[0]).toEqual([0.1, 0x90, 60, 90]);
+  });
+  it("goes quiet, and shows where the host is", async () => {
+    const { api } = await mountTake(smf([[0, 1, 60]]));
+    api.setOutside(true);
+    expect(api.audio.muted).toBe(true);
+    api.showAt(0.42);
+    expect(api.now()).toBe(0.42);
+    api.showAt(null); api.setOutside(false);
+    expect(api.audio.muted).toBe(false);
+    expect(api.now()).toBe(0);
+  });
+});
