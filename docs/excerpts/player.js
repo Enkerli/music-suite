@@ -943,7 +943,12 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
     e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, size, true); e.setUint32(16, off, true);
     return new Blob([...body, ...dir, e], { type: "application/zip" });
   }
-  function save(blob, name) { const a = el("a", { href: URL.createObjectURL(blob), download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
+  // A download. Inside a plugin or an app (the Take Player), a link can't download anything, so the page
+  // sets VanePlayer.saveFile(blob, name) and its shell shows a save dialog instead.
+  function save(blob, name) {
+    if (typeof window.VanePlayer?.saveFile === "function") return window.VanePlayer.saveFile(blob, name);
+    const a = el("a", { href: URL.createObjectURL(blob), download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  }
 
   // ── One player ──
   let mounted = 0;   // players on the page, so each one's radio buttons are a group of their own
@@ -1647,6 +1652,6 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
       players.push(mount(root, JSON.parse(json.textContent)));
     }
   }
-  window.VanePlayer = { mount, parseMIDI, retime, merge, guessAlign, fitAlign, zip, pageOf, players, gridLayout, gridRatio, GRIDS, tubsLayout, TUBS_STEPS, spectrumOf };
+  window.VanePlayer = { ...(window.VanePlayer || {}), mount, parseMIDI, retime, merge, guessAlign, fitAlign, zip, save, pageOf, players, gridLayout, gridRatio, GRIDS, tubsLayout, TUBS_STEPS, spectrumOf };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
 })();

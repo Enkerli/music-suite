@@ -84,10 +84,10 @@ $("lib-input").addEventListener("change", async (e) => {
 $("lib-q").addEventListener("input", render);
 
 // ── A take as one .zip (LIBRARY_SPEC §8.3) ──
-$("zip-open").addEventListener("click", () => $("zip-input").click());
-$("zip-input").addEventListener("change", async (e) => {
-  const picked = [...e.target.files];
-  e.target.value = "";
+$("zip-open").addEventListener("click", () => (shell?.openZip ? shell.openZip() : $("zip-input").click()));
+$("zip-input").addEventListener("change", (e) => { const picked = [...e.target.files]; e.target.value = ""; openZips(picked); });
+/** Opens shared takes: each a File, or a Blob with a name (from a plugin's open dialog). */
+export async function openZips(picked) {
   let added = 0, opened = 0;
   for (const f of picked) {
     let got;
@@ -108,7 +108,7 @@ $("zip-input").addEventListener("change", async (e) => {
   render();
   if (picked.length) status(added ? `${count(added, "take")} added from ${picked.length === 1 ? picked[0].name : count(picked.length, "zip")}. Choose one to play it.` : "Those takes were already in the list.");
   if (added === 1 && !current) choose(takes.find((t) => zipItems.some((z) => z.name === t.file)) || takes[0]);
-});
+}
 
 // The take chosen, shared: its files (the sounds other pieces added, its state), its rating and tags as they are
 // here, and the views in use, as <take name>.mtilt-take.zip. Its library item goes with it, its folder
@@ -129,9 +129,7 @@ $("share-zip").addEventListener("click", async () => {
   b.disabled = true; $("share-out").textContent = "Packing…";
   try {
     const blob = await shareTake(t, api && api.exportData()), name = shareName(t.title);
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    saveBlob(blob, name);
     $("share-out").textContent = `${name}, ${(blob.size / 1048576).toFixed(1)} MB. Whoever opens it here (Open a shared take) hears and sees it as you do.`;
   } catch (err) { $("share-out").textContent = `Couldn't pack it: ${err.message}`; }
   b.disabled = false;
@@ -203,7 +201,10 @@ function showCuration() {
     li.append(tag, x); return li;
   }));
   const folder = t.folderName && takesDir?.names.has(t.folderName);
-  $("cur-where").textContent = !t.folderName ? "Kept in this browser (this take has no folder of its own)."
+  $("cur-where").textContent = shell
+    ? (folder && takesDir.writable(t.folderName) ? "Kept with the take, in its folder (curation.json), where any computer that has the take finds them."
+      : "Kept in this player only: this take has no folder of its own here.")
+    : !t.folderName ? "Kept in this browser (this take has no folder of its own)."
     : folder && takesDir.writable(t.folderName) ? "Kept in this browser, and with the take, in its folder (curation.json)."
     : folder && !folderDir?.names.has(t.folderName) ? "Kept in this browser, and in the zip when you share the take again."
     : "Kept in this browser. Open the takes folder with the button the page offers (in Chromium) to keep them with the take too.";
@@ -261,6 +262,7 @@ $("lib-list").addEventListener("keydown", (e) => {
 // ── Playing a take ──
 async function choose(t) {
   current = t;
+  shell?.onChoose?.(t);
   render();
   showCuration();
   showShare();
@@ -324,7 +326,7 @@ function mount(t, midi, audio, screen = null, marks = null, sounds = []) {
     sounds: sounds.length ? sounds.map((x) => ({ name: x.name, audio: u(x.blob), audioType: x.blob.type || "audio/wav", start: x.start || undefined, role: x.role || undefined })) : undefined,
     appName: t.source === "vane" ? "Vane" : t.source === "mtilt" ? pieceName(t.piece) || undefined : undefined,
     drums: t.drums || undefined,
-    headingLevel: 2, indexHref: "./", suiteHref: "../",
+    headingLevel: 2, indexHref: shell ? undefined : "./", suiteHref: shell ? undefined : "../",
   });
   const also = sounds.length ? `, with ${sounds.map((x) => x.name).join(" and ")} (pick what you hear beside each sound)` : "";
   status(`Playing "${t.title}"${audio ? "" : t.source === "vane" ? " (its folder has no take.wav, so the sketch synth plays it)" : " through the sketch synth"}${also}.`);
@@ -334,6 +336,10 @@ function mount(t, midi, audio, screen = null, marks = null, sounds = []) {
 // ── Vane's takes folder ──
 function askForTakes(t) {
   const piece = pieceName(t.piece);
+  if (shell) {   // no folder to open: the shell already looked everywhere it knows
+    status(`The files of "${t.title}" aren't in the takes folders the player looks in${shell.roots?.length ? ` (${shell.roots.join(", ")})` : ""}. They may have been moved, or kept on another computer.`);
+    return;
+  }
   $("takes-why").textContent = takesDir
     ? `"${t.title}" isn't in the takes folder you opened (it was kept in a folder named "${t.folderName}"). Open the folder that holds it.`
     : t.source === "mtilt"
@@ -437,6 +443,44 @@ async function recall() {
   } catch { return null; }
 }
 if (canPick) recall().then((h) => { if (h) { $("takes-reopen").hidden = false; $("takes-reopen").textContent = `Use the takes folder from last time (${h.name})`; } });
+
+// ── Inside a plugin or an app (the Take Player, plugins/takeplayer-dpf) ──
+// There is no folder to pick: the shell lists the library and the takes folders and reads their files
+// (LIBRARY_SPEC §8.4), and the page hands both over here. `shell` also opens a zip through the shell's dialog
+// (openZip) and hears which take is chosen (onChoose). The buttons for picking folders are hidden by that page.
+let shell = null;
+/**
+ * items: [{ name, text }], the library items; dir: { names, file(folder, name), write?(folder, name, text) },
+ * as the takes folder's; roots: where the shell looked, to say so; hooks: { openZip?, onChoose? }.
+ */
+export async function openFromShell({ items, dir, roots = [], hooks = {} }) {
+  shell = { roots, ...hooks };
+  libItems = items;
+  listTakes();
+  folderDir = dir && { ...dir, write: dir.write };
+  joinDirs();
+  if (takesDir) await readFolderCurations();
+  $("lib-search-wrap").hidden = $("lib-list").hidden = !takes.length;
+  status(takes.length ? `${count(takes.length, "take")} in the library.` : "No takes in the library yet. Keep one in any piece of the suite, then press Look again.");
+  render();
+  if (current) { const again = takes.find((t) => takeKey(t) === takeKey(current)); current = null; if (again) await choose(again); }
+  return takes.length;
+}
+/** Chooses the take whose library item id (or file name) is this, when it is listed. */
+export function chooseByKey(key) {
+  const t = key && takes.find((x) => takeKey(x) === key);
+  if (t) choose(t);
+  return !!t;
+}
+export { takeKey };
+// A download, through the shell's save dialog when there is one (VanePlayer.save is the player's own, which a
+// plugin page hooks with VanePlayer.saveFile).
+function saveBlob(blob, name) {
+  if (window.VanePlayer?.save) return window.VanePlayer.save(blob, name);
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
 
 // ── Small helpers ──
 function segments(f) { return (f.webkitRelativePath || f.name).split("/").filter(Boolean); }
