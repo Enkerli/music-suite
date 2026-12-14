@@ -7,6 +7,8 @@ Briefs ready to work from:
 
 - `docs/handoff/BRIEF_TAKE_ZIP.md`: sharing a take as a .zip.
 - `docs/handoff/BRIEF_LIBRARY_READS.md`: suite library reads and iPad troubleshooting.
+- `docs/handoff/BRIEF_GROUP_TAKES.md`: group takes across tracks, first slice
+  (design in `docs/handoff/GROUP_TAKES.md`).
 
 House rules:
 
