@@ -776,6 +776,43 @@ describe("its own clock, where no host gives a transport", () => {
     expect(again.settings).toMatchObject({ clock: true, clockBpm: 96 });
   });
 
+  it("plays forward by default; a direction is sent, kept in the session and checked when it comes back", () => {
+    const h = fakeHost();
+    const c = new Controller(h);
+    c.receive("gloriarpSession", { settings: {}, ui: null, live: null, pending: [], clip: null });
+    expect(c.settings.direction).toBe("forward");
+    c.setSettings({ direction: "pingpong" });
+    expect(h.last("gloriarpSettings")).toMatchObject({ direction: "pingpong" });
+    c.receive("transport", { playing: true, beat: 3, travel: 5, direction: "pingpong", host: false, clock: true });
+    expect(c.transport).toMatchObject({ travel: 5, direction: "pingpong" });
+
+    const again = new Controller(fakeHost());
+    again.receive("gloriarpSession", { settings: h.last("gloriarpSettings"), ui: null, live: null, pending: [], clip: null });
+    expect(again.settings.direction).toBe("pingpong");
+    const odd = new Controller(fakeHost());
+    odd.receive("gloriarpSession", { settings: { direction: "sideways" }, ui: null, live: null, pending: [], clip: null });
+    expect(odd.settings.direction).toBe("forward");
+  });
+
+  it("never hears the port it plays to unless asked; the switch is sent, kept and only offered where the guard is", () => {
+    const h = fakeHost();
+    const c = new Controller(h);
+    c.receive("gloriarpSession", { settings: {}, ui: null, live: null, pending: [], clip: null });
+    expect(c.settings.listenToOwnPort).toBe(false);
+    expect(c.transport.guard).toBe(false);
+    c.receive("transport", { playing: false, host: false, guard: true });
+    expect(c.transport.guard).toBe(true);
+    c.setSettings({ listenToOwnPort: true });
+    expect(h.last("gloriarpSettings")).toMatchObject({ listenToOwnPort: true });
+
+    const again = new Controller(fakeHost());
+    again.receive("gloriarpSession", { settings: h.last("gloriarpSettings"), ui: null, live: null, pending: [], clip: null });
+    expect(again.settings.listenToOwnPort).toBe(true);
+    const odd = new Controller(fakeHost());
+    odd.receive("gloriarpSession", { settings: { listenToOwnPort: "yes" }, ui: null, live: null, pending: [], clip: null });
+    expect(odd.settings.listenToOwnPort).toBe(false);
+  });
+
   it("notes when each report came, for the playhead, and asks for a restart", () => {
     const h = fakeHost();
     const c = new Controller(h);

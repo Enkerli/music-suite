@@ -9,7 +9,7 @@ import { createTransport, bindPlayKey } from "@enkerli/ui/transport";
 import { createPlayhead } from "@enkerli/ui/playhead";
 import type { PlayState } from "@enkerli/ui/playback";
 import { octaveOf } from "@enkerli/theory";
-import { Controller, REST_SLOT, SLOTS, type Source } from "./controller";
+import { Controller, REST_SLOT, SLOTS, type Direction, type Source } from "./controller";
 
 declare global {
   interface Window {
@@ -48,6 +48,8 @@ for (const m of MODES) {
 const listen = $<HTMLInputElement>("listen");
 const play = $<HTMLInputElement>("play");
 const thru = $<HTMLInputElement>("thru");
+const ownPort = $<HTMLInputElement>("ownPort");
+const ownPortRow = $("ownPortRow");
 const follow = $<HTMLInputElement>("follow");
 const evolve = $<HTMLInputElement>("evolve");
 const progression = $<HTMLInputElement>("progression");
@@ -111,6 +113,7 @@ const noteName = (n: number) => `${NOTE_NAMES[n % 12]}${octaveOf(n)}`;
 listen.onchange = () => c.setSettings({ listening: listen.checked });
 play.onchange = () => c.setSettings({ playing: play.checked });
 thru.onchange = () => c.setSettings({ thru: thru.checked });
+ownPort.onchange = () => c.setSettings({ listenToOwnPort: ownPort.checked });
 patternCh.onchange = () => c.setSettings({ patternChannel: Number(patternCh.value) });
 chordCh.onchange = () => c.setSettings({ chordChannel: Number(chordCh.value) });
 follow.onchange = () => c.setUi({ follow: follow.checked });
@@ -225,13 +228,17 @@ function drawTransport() {
     transportHost = t.host;
     transport = createTransport(transportEl, {
       label: "GloriArp playback",
-      directions: t.host ? [] : ["forward"],
+      // The apps offer DrawnQurve's three directions: pressing the lit one plays or pauses, another turns.
+      directions: t.host ? [] : ["reverse", "pingpong", "forward"],
+      direction: c.settings.direction,
       onToggle: toggleClock,
+      onDirection: (dir: string) => c.setSettings({ direction: dir as Direction }),
       onTempo: (bpm: number) => c.setSettings({ clockBpm: bpm }),
     });
   }
   transport.update({
     state: playState(),
+    direction: c.settings.direction,
     clock: t.host ? { source: "host", bpm: t.bpm } : { source: "own", bpm: c.settings.clockBpm },
     position: positionBeat,
   });
@@ -263,6 +270,9 @@ function draw() {
   listen.checked = c.settings.listening;
   play.checked = c.settings.playing;
   thru.checked = c.settings.thru;
+  ownPort.checked = c.settings.listenToOwnPort;
+  // The switch means something only where the app's guard is (GloriArp.app on the Mac).
+  ownPortRow.hidden = !c.transport.guard;
   set(patternCh, String(c.settings.patternChannel));
   set(chordCh, String(c.settings.chordChannel));
   for (const r of sources) r.checked = r.value === c.ui.source;

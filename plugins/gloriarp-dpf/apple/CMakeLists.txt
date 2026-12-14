@@ -55,6 +55,10 @@ else()
     # device as its clock (see the script). A checkout beside music-suite is left as it is.
     execute_process(COMMAND "${CMAKE_COMMAND}" -DCW_SOURCE=${clap-wrapper_SOURCE_DIR}
         -P "${CMAKE_CURRENT_SOURCE_DIR}/clap-wrapper-note-effect.cmake")
+    # GloriArp listens and plays: this keeps GloriArp.app from hearing a port it plays
+    # to, unless its page's switch says to (the script, shared with Consort.app).
+    execute_process(COMMAND "${CMAKE_COMMAND}" -DCW_SOURCE=${clap-wrapper_SOURCE_DIR}
+        -P "${SUITE_ROOT}/plugins/consort-dpf/apple/clap-wrapper-no-feedback.cmake")
 endif()
 
 # ── The page, built in ───────────────────────────────────────────────────────
