@@ -192,6 +192,14 @@ the chips you press, and can put the best rated first. They're kept in this brow
 folder came from Chromium's picker, in the take's own folder as `curation.json` (LIBRARY_SPEC §8.2);
 the browser asks once before the page writes there.
 
+**Sharing a take as a .zip.** "Share this take as .zip" (in the library section, and "The take, to share"
+under the player's Details) packs the chosen take as `<take name>.mtilt-take.zip`: its folder, the sounds
+other pieces added, its state, its rating and tags, its library item (its folder rewritten to the path inside
+the zip, so no home path goes with it) and the views in use. "Open a shared take (.zip)" opens one, a zip a
+piece's Keep made in a browser (Twirl, Serpe), or a take folder compressed in the Finder; the take joins the
+list, with its rating, tags and views. Layout: LIBRARY_SPEC §8.3. `docs/excerpts/samples/zips` holds two
+zips to try.
+
 **Serpe's takes.** Serpe's notes pick General MIDI drums, so its takes say their notes lanes are drums:
 the sketch synth sounds them as drums (a thump, a noise burst, a click, as plain as the rest of the sketch;
 notes on channel 10 sound this way in any take), the TUBS view opens first unless you chose other views,

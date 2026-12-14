@@ -472,3 +472,58 @@ search box, by a lowest rating, and by tag chips, and can order them by rating.
 Reading and tidying are in `docs/excerpts/take-library.mjs` (`curation`,
 `readCuration`, `curationText`, `filterTakes`, `tagCounts`).
 
+### 8.3 Sharing a take: `<take name>.mtilt-take.zip` (2026-12-13, draft v1)
+
+A musicker shares a take as one .zip: to send it to someone, to move it to
+another computer, or to keep it outside the library. The zip has the layout
+a web page's Keep already hands over (Twirl, Serpe), so those zips open the
+same way, and unzipping one into `~/Music/MTILT` puts its take in place:
+
+```
+<take name>.mtilt-take.zip
+  Takes/<Piece>/<yyyy-mm-dd hh-mm-ss> <name>/
+    take.json, take.mid, <stem>.wav, screen.mp4, flow.json   as kept (§8)
+    lanes/<piece>.json, and the sounds they list               other pieces' add-ons (§8.1)
+    state/                                                    the piece's state (Serpe's patterns.json)
+    curation.json                                             rating and tags (§8.2), when there are any
+  Library/items/<id>.json      the take's library item, and items that point back at it (Serpe's patterns)
+  views.json                   optional: how the take was shown when it was shared
+```
+
+- **No home paths.** The take's item has `payload.folder` rewritten to the
+  path inside the zip (`Takes/<Piece>/<folder>`), so no `/Users/…`, `~` or
+  `$HOME` leaves the computer. A piece that unpacks the zip writes the
+  folder's real path back. Nothing else in the item changes: `localOnly`
+  stays `true`, since sharing is the musicker's own act, and the iCloud
+  mirror still skips it.
+- **The rating and tags** are the newest the sharer has (the browser's copy
+  or the folder's, §8.2), written as the take's `curation.json`.
+- **`views.json`** keeps the views chosen beside the lanes, the same keys the
+  Take Player keeps in an excerpt download. The one who opens it sees the
+  take as it was shared; a key that's missing keeps the player's own choice.
+
+```jsonc
+{
+  "format": "mtilt-take-views", "formatVersion": 1,
+  "views": ["tubs", "spectrogram"],   // in order, beside the lanes ([]: the lanes alone)
+  "gridPlace": "side",                // the grid beside the lanes ("side") or as a lane ("lane")
+  "grid": "wicki",                    // the grid's layout
+  "tubsStep": "8",                    // TUBS boxes per beat group
+  "brightness": true,                 // the spectrogram's brightness line
+  "hear": "wet"                       // which sound is heard: "main", or an add-on's role
+}
+```
+
+- **Writing.** Entries are stored, not deflated (WAV and MIDI barely shrink),
+  with UTF-8 names. The writer is the Take Player's `zip()` (`player.js`,
+  `VanePlayer.zip`); what goes in is listed by `shareEntries` in
+  `docs/excerpts/take-zip.mjs`.
+- **Reading** takes stored and deflated entries, so a take folder the
+  Finder compressed opens too (its `__MACOSX/` and `.DS_Store` are left out).
+  A take folder no item points at gets an item made from its `take.json`, so
+  it still lists. Reader: `docs/excerpts/zip-read.mjs`; turning a zip into
+  items and take folders: `takesInZip` in `take-zip.mjs`.
+- **In the Take Player** (`docs/excerpts/lab.html`): "Open a shared take
+  (.zip)" beside the library folder button, and "Share this take as .zip"
+  for the take chosen (also under the player's Details).
+
