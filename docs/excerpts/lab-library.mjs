@@ -123,9 +123,15 @@ async function shareTake(t, views) {
   const entries = shareEntries({ take: t, itemText: it, patternItems, files, curation: c.rating || c.tags.length || c.updatedAt ? c : null, views });
   return VanePlayer.zip(entries.map((x) => ({ name: x.name, blob: new Blob([x.data]) })));
 }
+let privateOk = null;   // the private take the musicker already said may be shared
 $("share-zip").addEventListener("click", async () => {
   const t = current, b = $("share-zip");
   if (!canShareTake(t)) return;
+  if (t.private && privateOk !== t) {
+    privateOk = t;
+    $("share-out").textContent = "This take is marked private: kept on your own devices until you decide otherwise. A shared .zip can go anywhere. Press Share again to go ahead.";
+    return;
+  }
   b.disabled = true; $("share-out").textContent = "Packing…";
   try {
     const blob = await shareTake(t, api && api.exportData()), name = shareName(t.title);
@@ -321,7 +327,7 @@ function mount(t, midi, audio, screen = null, marks = null, sounds = []) {
   api = VanePlayer.mount(playerRoot, {
     ...(views || {}),
     share: canShareTake(t) ? { make: (data) => shareTake(t, data), name: () => shareName(t.title) } : undefined,
-    title: t.title, sound: t.sound || undefined, seconds: t.seconds || undefined,
+    title: t.title, private: t.private || undefined, sound: t.sound || undefined, seconds: t.seconds || undefined,
     midi: u(midi), audio: u(audio), audioType: audio?.type || (audio ? "audio/wav" : undefined), screen: u(screen) || undefined, marks: marks || undefined,
     sounds: sounds.length ? sounds.map((x) => ({ name: x.name, audio: u(x.blob), audioType: x.blob.type || "audio/wav", start: x.start || undefined, role: x.role || undefined })) : undefined,
     appName: t.source === "vane" ? "Vane" : t.source === "mtilt" ? pieceName(t.piece) || undefined : undefined,

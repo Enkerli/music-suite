@@ -1400,11 +1400,15 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
         guessOut.textContent = `The notes span ${f.midiSpan.toFixed(2)} s, the sound ${f.soundSpan.toFixed(2)} s: ×${f.ratio.toFixed(3)}, so ${+f.bpm.toFixed(2)} BPM (the file says ${+s.base.bpm.toFixed(2)}), MIDI ${f.offset >= 0 ? "+" : "−"}${Math.abs(Math.round(f.offset * 1000))} ms; match ${f.score.toFixed(2)}.`;
       } catch (e) { guessOut.textContent = "Could not fit: " + e.message; }
     };
-    const exportData = () => ({ ...data, share: undefined, title, offset: s.off, bpm: s.base && s.bpm !== s.base.bpm ? s.bpm : undefined, video: null,
+    const exportData = () => ({ ...data, share: undefined, private: undefined, title, offset: s.off, bpm: s.base && s.bpm !== s.base.bpm ? s.bpm : undefined, video: null,
       view: undefined, hear: extra.length ? (heard === "main" ? "main" : extra[heard].x.role || "wet") : data.hear, views: s.views, gridPlace: gridSide ? "side" : "lane", grid: grid ? gridSel.value : data.grid, tubsStep: tubs ? tubsSel.value : data.tubsStep, brightness: specLine.checked });
     // A file name from the take's name: "Pretty Much (Wet)" → PrettyMuchWet, like the ones on the site.
     const fileStem = () => (title.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/['’]/g, "").split(/[^A-Za-z0-9]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join("") || "Take").slice(0, 60);
+    // A private take (data.private, from the library item's localOnly) leaves the musicker's devices only when
+    // they say so: the first download asks, the next goes ahead. Every download counts: a file anyone can open.
+    let privateOk = !data.private;
     const download = async (btn, make, name) => {
+      if (!privateOk) { privateOk = true; dlOut.textContent = "This take is marked private. What you download here is a file anyone you give it to can open. Press again to go ahead."; return; }
       btn.disabled = true; dlOut.textContent = "Packing…";
       try { const blob = await make(); save(blob, name); dlOut.textContent = `${name}, ${(blob.size / 1048576).toFixed(1)} MB`; }
       catch (e) { dlOut.textContent = "Could not pack it: " + e.message; }

@@ -54,7 +54,9 @@ export function takeEntry(file, text) {
   if (!o || typeof o !== "object" || o.envelope !== "enkerli-library-item" || o.kind !== "clip") return null;
   const f = o.facets && typeof o.facets === "object" ? o.facets : {};
   const p = o.payload && typeof o.payload === "object" ? o.payload : null;
-  const base = { file, id: str(o.id), title: str(o.title), savedAt: str(o.savedAt), chords: str(f.chords) };
+  // private: the item's localOnly facet, which since 2026-12-14 means private (synced between the musicker's own
+  // devices, never sent further unless the musicker decides to: LIBRARY_SPEC §4, §9).
+  const base = { file, id: str(o.id), title: str(o.title), savedAt: str(o.savedAt), chords: str(f.chords), private: f.localOnly === true };
   if (o.format === "vane-take") {
     const take = p && p.take && typeof p.take === "object" ? p.take : {};
     const folderName = folderNameOf(p && p.folder);

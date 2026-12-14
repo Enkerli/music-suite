@@ -79,6 +79,10 @@ describe("the lab page with takes as .zip files", () => {
     $("cur-tag").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
     expect(last().share).toBeTruthy();   // the player offers it under Details too
     made.length = 0;
+    $("share-zip").click();   // the sample take is private (localOnly): the first press asks
+    await settle();
+    expect($("share-out").textContent).toMatch(/marked private/);
+    expect(made.some((b) => b && b.type === "application/zip")).toBe(false);
     $("share-zip").click();
     await settle(150);
     expect($("share-out").textContent).toMatch(/^Twirl, Two rings\.mtilt-take\.zip, /);
