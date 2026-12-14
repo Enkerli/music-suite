@@ -134,6 +134,10 @@ All merged. Mac: 14 pieces plus the suite .pkg (unsigned until Developer ID
 secrets are added). Linux: 12 plus suite. Windows: 9 plus suite, unsigned.
 Gaps: no Vane FX or Cushion on Linux or Windows; no Windows builds for the
 DPF pieces; Consort.app and GloriArp.app only come from branches.
+Linux and Windows choices and portable builds (format presets, Windows
+"for me only", a portable zip, an asking `install.sh`, `linux-install`) are
+on enkerli-juce branch `installers/options-portable`, green in CI, not
+merged: see BRIEF_INSTALLERS_LINUX_WINDOWS.md.
 
 ## 4. Known issues
 
@@ -163,6 +167,8 @@ DPF pieces; Consort.app and GloriArp.app only come from branches.
    or ignore the generated file).
 8. **Performance list**: Vane on the Pi first, then TakeKeeper memory.
 9. **Security list**: bridge CORS first.
+10. **Linux and Windows installer choices**: try the Ubuntu steps in
+    BRIEF_INSTALLERS_LINUX_WINDOWS.md, then Alex decides on merging.
 
 ## 6. Docs
 
