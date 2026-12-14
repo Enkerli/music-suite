@@ -200,6 +200,17 @@ piece's Keep made in a browser (Twirl, Serpe), or a take folder compressed in th
 list, with its rating, tags and views. Layout: LIBRARY_SPEC §8.3. `docs/excerpts/samples/zips` holds two
 zips to try.
 
+To put a shared take on this computer, where the pieces and the library find it:
+
+```sh
+node tools/player-kit/unpack-take.mjs "Twirl, Two rings.mtilt-take.zip" --dry-run   # what it would write
+node tools/player-kit/unpack-take.mjs "Twirl, Two rings.mtilt-take.zip"
+```
+
+The take goes in `~/Music/MTILT/Takes/<Piece>/` (`--music` for another MTILT folder), its items in the
+library folder's `items/` (`--library`), each item's folder made the real path again. A take or an item
+already there is left as it is.
+
 **Serpe's takes.** Serpe's notes pick General MIDI drums, so its takes say their notes lanes are drums:
 the sketch synth sounds them as drums (a thump, a noise burst, a click, as plain as the rest of the sketch;
 notes on channel 10 sound this way in any take), the TUBS view opens first unless you chose other views,

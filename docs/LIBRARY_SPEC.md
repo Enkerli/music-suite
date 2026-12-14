@@ -526,4 +526,9 @@ same way, and unzipping one into `~/Music/MTILT` puts its take in place:
 - **In the Take Player** (`docs/excerpts/lab.html`): "Open a shared take
   (.zip)" beside the library folder button, and "Share this take as .zip"
   for the take chosen (also under the player's Details).
+- **Unpacking on a computer**, until the pieces do it themselves:
+  `tools/player-kit/unpack-take.mjs` puts the take in
+  `~/Music/MTILT/Takes/<Piece>/` and its items in the library folder's
+  `items/`, with `payload.folder` the real path again. A take folder or an
+  item already there is never written over.
 

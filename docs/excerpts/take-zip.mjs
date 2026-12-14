@@ -118,7 +118,8 @@ export function takesInZip(entries) {
     if (!byDir.has(dir)) byDir.set(dir, new Map());
     byDir.get(dir).set(leaf, e.data);
   }
-  const isTake = (dir) => { const m = byDir.get(dir); return !!m && (m.has("take.json") || m.has("take.mid")); };
+  // A take folder: one holding take.json or take.mid, named as a folder can be (not "." or "..").
+  const isTake = (dir) => { const m = byDir.get(dir); return !!m && (m.has("take.json") || m.has("take.mid")) && !/^\.\.?$/.test(folderNameOf(dir)); };
   const folders = new Map(), paths = new Map(), items = [];
   let views = null;
   for (const [dir, files] of byDir) {

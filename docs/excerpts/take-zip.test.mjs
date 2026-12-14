@@ -212,3 +212,48 @@ describe("Opening a zip", () => {
     expect(viewsOf({ views: [] })).toEqual({ views: [] });
   });
 });
+
+describe("Unpacking a shared take on a computer (tools/player-kit/unpack-take.mjs)", async () => {
+  const { unpackPlan, defaultLibrary } = await import("../../tools/player-kit/unpack-take.mjs");
+  const music = "/Users/someone/Music/MTILT", library = "/Users/someone/Library/Application Support/Enkerli/Library";
+
+  it("puts the take in Takes/<Piece>/ and its items in items/, each folder the real path again", async () => {
+    const serpe = libraryTakes().find((t) => t.piece === "serpe");
+    const plan = unpackPlan(await readZip(await zipOf(share(serpe))), { music, library });
+    const dir = `${music}/Takes/Serpe/${serpe.folderName}`;
+    expect(plan.write.map((w) => w.path).sort()).toEqual([
+      `${dir}/curation.json`, `${dir}/state/patterns.json`, `${dir}/take.json`, `${dir}/take.mid`,
+      `${library}/items/serpe-sample-01.json`, `${library}/items/serpe-sample-02.json`, `${library}/items/serpe-sample-03.json`,
+    ].sort());
+    const item = JSON.parse(dec.decode(plan.write.find((w) => w.path.endsWith("serpe-sample-01.json")).data));
+    expect(item.payload.folder).toBe(dir);
+    expect(item.facets.localOnly).toBe(true);
+    expect(plan.skip).toEqual([]);
+  });
+
+  it("a Finder zip of a take folder: the take goes under its piece, with an item made for it", async () => {
+    const plan = unpackPlan(await readZip(new Uint8Array(readFileSync(join(samples, "zips/finder-twirl-take.zip")))), { music, library });
+    const dir = `${music}/Takes/Twirl/2026-12-13 18-30-00 Two rings`;
+    expect(plan.write.map((w) => w.path)).toEqual(expect.arrayContaining([`${dir}/take.json`, `${dir}/lanes/cushion.json`, `${dir}/cushion-wet.wav`, `${library}/items/zip-2026-12-13 18-30-00 Two rings.json`]));
+  });
+
+  it("never writes over a take or an item already there", async () => {
+    const tw = libraryTakes().find((t) => t.piece === "twirl");
+    const dir = `${music}/Takes/Twirl/${tw.folderName}`;
+    const plan = unpackPlan(await readZip(await zipOf(share(tw))), { music, library, exists: (p) => p === dir || p.endsWith(`${tw.id}.json`) });
+    expect(plan.write).toEqual([]);
+    expect(plan.skip.map((s) => s.why)).toEqual(["a take is already there", "the library already has this item"]);
+  });
+
+  it("refuses names that climb out of the folders", async () => {
+    const bad = [{ name: "Takes/Twirl/../take.json", data: enc.encode(JSON.stringify({ format: "mtilt-take", piece: "../../x", lanes: [] })) }];
+    const plan = unpackPlan(bad, { music, library });
+    expect(plan.write.every((w) => w.path.startsWith(`${music}/Takes/`) || w.path.startsWith(`${library}/items/`))).toBe(true);
+    expect(plan.write.some((w) => w.path.includes(".."))).toBe(false);
+  });
+
+  it("knows where the library folder is on each system", () => {
+    expect(defaultLibrary("/Users/a", "darwin")).toBe("/Users/a/Library/Application Support/Enkerli/Library");
+    expect(defaultLibrary("/home/a", "linux", {})).toBe("/home/a/.local/share/enkerli/library");
+  });
+});
