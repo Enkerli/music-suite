@@ -22,3 +22,4 @@ apps/exquisite-fingerings/Exquis_Dev_Mode_EN.pdf
 # Evidence from one session on one machine — regenerate rather than commit, the
 # same way Vane's render probe output is never checked in (docs/DATAFLOW_AUDIT.md).
 scratch/
+!docs/excerpts/samples/zips/*.zip
