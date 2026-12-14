@@ -1,0 +1,139 @@
+# The Take Player on DPF (plugins/takeplayer-dpf), as gloriarp-dpf.yml does for GloriArp.
+# Linux: the page (built again and compared with the committed one, then run in
+# Chromium behind a pretend shell), DPF's JACK, LV2, CLAP and VST3, the core tests
+# (plain, ASan/UBSan, TSan), the built CLAP through a minimal host, and the Mac
+# glue against a stub.
+# macOS: DPF's CLAP wrapped by clap-wrapper (CLAP, VST3, AUv2 aumi), and the
+# same host test on that CLAP. iPadOS: the app with its AUv3, compiled for the
+# simulator, which needs no signing (clap-wrapper's embedding step wants a
+# signing identity for a device build; apple/build.sh --ios signs one on a Mac).
+# DPF is Consort's submodule, and its core headers (the clip scheduler, JSON,
+# the suite library folder, now in packages/library/native) are shared, so those parts of Consort's folder are
+# watched too; the glue, entry, scene delegate and DPF fixes are enkerli-dpf's
+# (plugins/enkerli-dpf).
+name: takeplayer-dpf
+on:
+  push:
+    paths: [ "plugins/takeplayer-dpf/**", "plugins/consort-dpf/dpf", "plugins/enkerli-dpf", "plugins/consort-dpf/core/**", "packages/library/native/**",
+             "plugins/consort-dpf/plugins/Consort/ConsortPageApple.hpp", "docs/excerpts/*.js", "docs/excerpts/*.mjs", "docs/excerpts/*.css",
+             "plugins/consort-dpf/apple/clap-wrapper-no-feedback.cmake", "plugins/gloriarp-dpf/apple/clap-wrapper-note-effect.cmake",
+             ".github/workflows/takeplayer-dpf.yml" ]
+  pull_request:
+    paths: [ "plugins/takeplayer-dpf/**", "plugins/consort-dpf/dpf", "plugins/enkerli-dpf", "plugins/consort-dpf/core/**", "packages/library/native/**",
+             "plugins/consort-dpf/plugins/Consort/ConsortPageApple.hpp", "docs/excerpts/*.js", "docs/excerpts/*.mjs", "docs/excerpts/*.css",
+             ".github/workflows/takeplayer-dpf.yml" ]
+  workflow_dispatch:
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: plugins/takeplayer-dpf
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Packages
+        run: sudo apt-get update && sudo apt-get install -y libx11-dev libxext-dev libxrandr-dev libxcursor-dev libgl1-mesa-dev libdbus-1-dev pkg-config
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: The page is current, and works behind a pretend shell
+        run: |
+          (cd ../.. && npm ci && npm i --no-save playwright && npx playwright install --with-deps chromium)
+          SKIP_SMOKE=1 node WebUI/build.mjs
+          git diff --exit-code WebUI/index.html || { echo "WebUI/index.html is stale: run node plugins/takeplayer-dpf/WebUI/build.mjs and commit it"; exit 1; }
+          node page/smoke.mjs
+      - name: Build
+        run: make -j4
+      - name: Test
+        run: |
+          make test
+          make -C tests glue
+      - uses: actions/upload-artifact@v4
+        with:
+          name: takeplayer-linux
+          path: plugins/takeplayer-dpf/bin/
+
+  macos:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: plugins/takeplayer-dpf
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Build
+        run: |
+          make -C ../consort-dpf patch
+          cmake -S apple -B build-mac -DCMAKE_BUILD_TYPE=Release -DTAKEPLAYER_INSTALL=OFF
+          cmake --build build-mac --config Release -j4
+      - name: Test
+        run: |
+          make -C tests core
+          make -C tests clap CLAP="../build-mac/TakePlayer.clap/Contents/MacOS/TakePlayer"
+      - name: The Mac app
+        run: |
+          set -euo pipefail
+          APP="$(find build-mac -maxdepth 3 -name TakePlayer.app -not -path '*/CMakeFiles/*' | head -1)"
+          test -n "$APP" || { echo "no TakePlayer.app in build-mac"; exit 1; }
+          echo "== $APP"
+          plutil -p "$APP/Contents/Info.plist" | grep -E '"(CFBundleIdentifier|CFBundleExecutable|CFBundleIconFile)"'
+          test -x "$APP/Contents/MacOS/TakePlayer"
+          test -f "$APP/Contents/Resources/Icon.icns"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIconFile' "$APP/Contents/Info.plist")" = Icon
+          codesign --verify --deep --strict "$APP"
+          # No audio ports: the standalone must still open the output device (GloriArp's patch)
+          grep -q "gloriarp: a note effect runs on the output device" \
+            build-mac/_deps/clap-wrapper-src/src/detail/standalone/standalone_host_audio.cpp
+          # MIDI passes through: the standalone must not hear a port it plays to
+          grep -q "enkerli: no input from a port it plays to" \
+            build-mac/_deps/clap-wrapper-src/src/detail/standalone/macos/coremidi_backend.cpp
+      # upload-artifact strips executable bits, so each bundle is zipped with
+      # ditto first (keeps modes, symlinks and the ad-hoc signature) and the
+      # plug-in zips unpack straight into ~/Library/Audio/Plug-Ins on a Mac,
+      # TakePlayer.app's into /Applications (enkerli-juce's make-pkg does both).
+      - name: Zip Mac bundles
+        run: |
+          set -euo pipefail
+          mkdir -p mac-bundles
+          find build-mac -maxdepth 2 -not -path '*/CMakeFiles/*' \
+            \( -name '*.component' -o -name '*.vst3' -o -name '*.clap' -o -name 'TakePlayer.app' \) -prune -print |
+            while IFS= read -r b; do
+              echo "== $b"
+              ditto -c -k --keepParent "$b" "mac-bundles/$(basename "$b").zip"
+            done
+          ls -l mac-bundles
+          test -n "$(ls mac-bundles)"
+      - name: Upload Mac bundles
+        uses: actions/upload-artifact@v4
+        with:
+          name: takeplayer-macos
+          retention-days: 14
+          path: plugins/takeplayer-dpf/mac-bundles/*.zip
+
+  ipados:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: plugins/takeplayer-dpf
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Build (simulator, unsigned)
+        run: |
+          make -C ../consort-dpf patch
+          cmake -S apple -B build-ios -G Xcode -DCMAKE_SYSTEM_NAME=iOS
+          xcodebuild -project build-ios/TakePlayer.xcodeproj -target takeplayer_ios_host -configuration Release \
+                     -sdk iphonesimulator CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+                     -quiet
+      - name: Check the app holds its AUv3
+        run: |
+          APP=build-ios/Release-iphonesimulator/TakePlayer.app
+          test -d "$APP/PlugIns/TakePlayer.appex"
+          plutil -p "$APP/PlugIns/TakePlayer.appex/Info.plist" | grep -E '"(type|subtype|manufacturer)"'
+          plutil -p "$APP/Info.plist" | grep '"UISceneDelegateClassName" => "TakePlayerSceneDelegate"'
+          ls "$APP"

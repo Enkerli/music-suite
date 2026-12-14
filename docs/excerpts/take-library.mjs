@@ -54,13 +54,17 @@ export function takeEntry(file, text) {
   if (!o || typeof o !== "object" || o.envelope !== "enkerli-library-item" || o.kind !== "clip") return null;
   const f = o.facets && typeof o.facets === "object" ? o.facets : {};
   const p = o.payload && typeof o.payload === "object" ? o.payload : null;
-  const base = { file, id: str(o.id), title: str(o.title), savedAt: str(o.savedAt), chords: str(f.chords) };
+  // private: the item's localOnly facet, which since 2026-12-14 means private (synced between the musicker's own
+  // devices, never sent further unless the musicker decides to: LIBRARY_SPEC §4, §9).
+  const base = { file, id: str(o.id), title: str(o.title), savedAt: str(o.savedAt), chords: str(f.chords), private: f.localOnly === true };
   if (o.format === "vane-take") {
     const take = p && p.take && typeof p.take === "object" ? p.take : {};
     const folderName = folderNameOf(p && p.folder);
     if (!folderName) return null;
     return {
-      ...base, source: "vane", folderName,
+      // product: which instrument kept it. Frankensax keeps its takes through Vane's Keep (app "vane"), and
+      // since Vane #35 says so in its facets and take.json.
+      ...base, source: "vane", folderName, product: str(f.product) || str(take.product) || "Vane",
       title: base.title || [str(take.sound), str(take.when).slice(0, 10)].filter(Boolean).join(", ") || folderName,
       sound: str(f.sound) || str(take.sound), seconds: num(f.seconds) || num(take.seconds),
       bpm: num(f.bpm) || num(take.bpm), notes: num(f.notes) || num(take.notes),
@@ -108,7 +112,7 @@ export function searchTakes(takes, query, tagsOf = () => []) {
   const words = fold(query).split(/\s+/).filter(Boolean);
   if (!words.length) return takes;
   return takes.filter((t) => {
-    const from = t.source === "mtilt" ? [pieceName(t.piece), ...t.lanes.flatMap((l) => [l.kind, l.name]), t.families, t.readings] : [t.source === "gloriarp" ? "gloriarp" : "vane"];
+    const from = t.source === "mtilt" ? [pieceName(t.piece), ...t.lanes.flatMap((l) => [l.kind, l.name]), t.families, t.readings] : (t.source === "gloriarp" ? ["gloriarp"] : ["vane", t.product]);
     const hay = fold([t.title, t.sound, t.chords, t.savedAt.slice(0, 10), ...from, ...tagsOf(t)].join(" "));
     return words.every((w) => hay.includes(w));
   });
@@ -118,7 +122,7 @@ const secs = (s) => (s >= 60 ? `${Math.floor(s / 60)} min ${Math.round(s % 60)} 
 
 /** A few words on a take for its row: where it came from and what it holds. */
 export function describeTake(t) {
-  const bits = [t.source === "vane" ? (t.sound ? `Vane, ${t.sound}` : "Vane") : t.source === "mtilt" ? pieceName(t.piece) || "Take" : "GloriArp"];
+  const bits = [t.source === "vane" ? (t.sound ? `${t.product || "Vane"}, ${t.sound}` : t.product || "Vane") : t.source === "mtilt" ? pieceName(t.piece) || "Take" : "GloriArp"];
   if (t.seconds) bits.push(secs(t.seconds));
   if (t.bars) bits.push(`${t.bars} bar${t.bars === 1 ? "" : "s"}`);
   if (t.bpm) bits.push(`${Math.round(t.bpm)} BPM`);

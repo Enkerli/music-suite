@@ -943,7 +943,12 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
     e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, size, true); e.setUint32(16, off, true);
     return new Blob([...body, ...dir, e], { type: "application/zip" });
   }
-  function save(blob, name) { const a = el("a", { href: URL.createObjectURL(blob), download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
+  // A download. Inside a plugin or an app (the Take Player), a link can't download anything, so the page
+  // sets VanePlayer.saveFile(blob, name) and its shell shows a save dialog instead.
+  function save(blob, name) {
+    if (typeof window.VanePlayer?.saveFile === "function") return window.VanePlayer.saveFile(blob, name);
+    const a = el("a", { href: URL.createObjectURL(blob), download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  }
 
   // ── One player ──
   let mounted = 0;   // players on the page, so each one's radio buttons are a group of their own
@@ -1395,11 +1400,15 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
         guessOut.textContent = `The notes span ${f.midiSpan.toFixed(2)} s, the sound ${f.soundSpan.toFixed(2)} s: ×${f.ratio.toFixed(3)}, so ${+f.bpm.toFixed(2)} BPM (the file says ${+s.base.bpm.toFixed(2)}), MIDI ${f.offset >= 0 ? "+" : "−"}${Math.abs(Math.round(f.offset * 1000))} ms; match ${f.score.toFixed(2)}.`;
       } catch (e) { guessOut.textContent = "Could not fit: " + e.message; }
     };
-    const exportData = () => ({ ...data, share: undefined, title, offset: s.off, bpm: s.base && s.bpm !== s.base.bpm ? s.bpm : undefined, video: null,
+    const exportData = () => ({ ...data, share: undefined, private: undefined, title, offset: s.off, bpm: s.base && s.bpm !== s.base.bpm ? s.bpm : undefined, video: null,
       view: undefined, hear: extra.length ? (heard === "main" ? "main" : extra[heard].x.role || "wet") : data.hear, views: s.views, gridPlace: gridSide ? "side" : "lane", grid: grid ? gridSel.value : data.grid, tubsStep: tubs ? tubsSel.value : data.tubsStep, brightness: specLine.checked });
     // A file name from the take's name: "Pretty Much (Wet)" → PrettyMuchWet, like the ones on the site.
     const fileStem = () => (title.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/['’]/g, "").split(/[^A-Za-z0-9]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join("") || "Take").slice(0, 60);
+    // A private take (data.private, from the library item's localOnly) leaves the musicker's devices only when
+    // they say so: the first download asks, the next goes ahead. Every download counts: a file anyone can open.
+    let privateOk = !data.private;
     const download = async (btn, make, name) => {
+      if (!privateOk) { privateOk = true; dlOut.textContent = "This take is marked private. What you download here is a file anyone you give it to can open. Press again to go ahead."; return; }
       btn.disabled = true; dlOut.textContent = "Packing…";
       try { const blob = await make(); save(blob, name); dlOut.textContent = `${name}, ${(blob.size / 1048576).toFixed(1)} MB`; }
       catch (e) { dlOut.textContent = "Could not pack it: " + e.message; }
@@ -1647,6 +1656,6 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
       players.push(mount(root, JSON.parse(json.textContent)));
     }
   }
-  window.VanePlayer = { mount, parseMIDI, retime, merge, guessAlign, fitAlign, zip, pageOf, players, gridLayout, gridRatio, GRIDS, tubsLayout, TUBS_STEPS, spectrumOf };
+  window.VanePlayer = { ...(window.VanePlayer || {}), mount, parseMIDI, retime, merge, guessAlign, fitAlign, zip, save, pageOf, players, gridLayout, gridRatio, GRIDS, tubsLayout, TUBS_STEPS, spectrumOf };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
 })();

@@ -19,6 +19,8 @@ export default defineConfig({
       "docs/excerpts/**/*.test.mjs",
       // The GloriArp plugin's page (formerly Learner): its logic, and the built page in a DOM.
       "plugins/gloriarp-dpf/page/**/*.test.ts",
+      // The Take Player plugin's page: its side of the shell's messages.
+      "plugins/takeplayer-dpf/page/**/*.test.mjs",
     ],
     exclude: [
       "**/node_modules/**",
