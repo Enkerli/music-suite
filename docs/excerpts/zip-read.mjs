@@ -24,7 +24,7 @@ export function crc32(u8) {
 
 /** Deflated bytes, inflated (raw deflate, no header), by the platform's own decompressor. */
 async function inflateRaw(bytes) {
-  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+  const stream = new Response(bytes).body.pipeThrough(new DecompressionStream("deflate-raw"));
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
@@ -38,6 +38,7 @@ export const isClutter = (name) => /(^|\/)__MACOSX\//.test(name) || /(^|\/)\.DS_
  */
 export async function readZip(bytes) {
   if (bytes && typeof bytes.arrayBuffer === "function" && !(bytes instanceof Uint8Array)) bytes = new Uint8Array(await bytes.arrayBuffer());
+  else if (bytes && typeof Blob !== "undefined" && bytes instanceof Blob) bytes = new Uint8Array(await new Response(bytes).arrayBuffer());
   else if (bytes instanceof ArrayBuffer) bytes = new Uint8Array(bytes);
   if (!(bytes instanceof Uint8Array)) throw new Error("it isn't a file");
   const d = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);

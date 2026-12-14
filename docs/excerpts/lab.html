@@ -56,7 +56,7 @@
   <p>If the notes and the sound drift apart, open <b>Line up the MIDI with the sound</b> under the player: <b>Guess from the sound</b> finds the offset and the tempo, and you can nudge them by ear. Under <b>Details</b>, name the take, then download it, settings included, as one HTML file, a folder for any web host, or a video of the player.</p>
   <section class="lab-lib" aria-labelledby="lib-h">
     <h2 id="lib-h">Your takes in the suite library</h2>
-    <p>When you keep a take, Vane (Frankensax included) and GloriArp add it to the suite library folder on your computer, and so does any piece that keeps takes in the suite's take format (its files go in <code>Music/MTILT/Takes</code>). Open the library folder here to find a take and play it. Nothing leaves this tab, even if your browser's dialog says "upload".</p>
+    <p>When you keep a take, Vane (Frankensax included) and GloriArp add it to the suite library folder on your computer, and so does any piece that keeps takes in the suite's take format (its files go in <code>Music/MTILT/Takes</code>). Open the library folder here to find a take and play it, or open a take someone shared as a .zip. Nothing leaves this tab, even if your browser's dialog says "upload".</p>
     <details class="lab-hint"><summary>Where the library folder is</summary>
       <p>macOS: <code>~/Library/Application Support/Enkerli/Library</code>. In the dialog, press Cmd+Shift+G and paste that path.<br>
       Windows: <code>%APPDATA%\Enkerli\Library</code>, which you can paste into the dialog's address bar.<br>
@@ -65,6 +65,8 @@
     <div class="row">
       <button type="button" class="primary" id="lib-open">Open the library folder…</button>
       <input id="lib-input" type="file" webkitdirectory multiple hidden>
+      <button type="button" id="zip-open">Open a shared take (.zip)…</button>
+      <input id="zip-input" type="file" accept=".zip,application/zip" multiple hidden>
       <label class="lab-hint" id="lib-search-wrap" hidden>Find <input id="lib-q" type="search" placeholder="Sound, chords, date…" aria-describedby="lib-status"></label>
     </div>
     <div class="row" id="lib-filters" hidden>
@@ -88,6 +90,10 @@
       </div>
       <p class="lab-hint" id="cur-where"></p>
     </section>
+    <div class="row" id="share-row" hidden>
+      <button type="button" id="share-zip">Share this take as .zip</button>
+      <span class="lab-hint" id="share-out" role="status"></span>
+    </div>
     <div id="takes-need" class="row" hidden>
       <p class="lab-hint" id="takes-why"></p>
       <button type="button" id="takes-open">Open the takes folder…</button>

@@ -160,8 +160,8 @@ export function takesInZip(entries) {
   return { items, folders, views };
 }
 
-/** Whether any of these entries' text holds a home path (a folder under /Users/, /home/, ~/ or $HOME). */
+/** The text entries (JSON, text) whose text holds a home path (a folder under /Users/, /home/, ~/ or $HOME). */
 export function homePathsIn(entries) {
   const re = /\/Users\/|\/home\/|\$HOME|(^|["'\s])~\//;
-  return entries.filter((e) => re.test(dec.decode(e.data))).map((e) => e.name);
+  return entries.filter((e) => /\.(json|txt|md|html?)$/i.test(e.name) && re.test(dec.decode(e.data))).map((e) => e.name);
 }

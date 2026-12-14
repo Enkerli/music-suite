@@ -1077,6 +1077,10 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
     const dlHtml = el("button", { type: "button", class: "vp-small", text: "One HTML file" }), dlZip = el("button", { type: "button", class: "vp-small", text: "Folder (.zip)" }), dlOut = el("span", { class: "vp-hint", role: "status" });
     const nameIn = el("input", { type: "text", class: "vp-name", value: named ? title : "", placeholder: title, maxlength: 120, spellcheck: "false", "aria-label": "Name of this take (used in the downloads)" });
     const dlVideo = el("button", { type: "button", class: "vp-small", text: "Video", hidden: !videoSupport() });
+    // A page that holds the take's own files (the lab page) can hand it over whole, to share (LIBRARY_SPEC §8.3):
+    // data.share = { make(exportData) → Promise<Blob>, name(title) → file name }. The views chosen go with it.
+    const canShare = !!(data.share && typeof data.share.make === "function");
+    const dlShare = el("button", { type: "button", class: "vp-small", text: "The take, to share (.zip)", hidden: !canShare });
     const chordCh = el("select", { class: "vp-chord-ch", "aria-label": "Chord channel" }, ...[["16", "16"], ["1", "1"], ["0", "none"]].map(([v, t]) => el("option", { value: v, text: t })));
     chordCh.value = String([0, 1, 16].includes(+data.chordChannel) ? +data.chordChannel : 16);
     const chordChLabel = el("label", { class: "vp-check", hidden: true }, "Chord channel ", chordCh);
@@ -1085,7 +1089,7 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
       data.midi && !/^(data|blob):/.test(data.midi) ? link(data.midi, "MIDI file") : null,
       data.video ? link(data.video, "Video (MP4)") : null);
     const nameBody = el("div", { class: "vp-more-body" }, el("label", { class: "vp-check vp-name-label" }, "Name ", nameIn));
-    const dlBody = el("div", { class: "vp-more-body" }, el("span", { text: "Download this excerpt:" }), dlHtml, dlZip, dlVideo, dlOut);
+    const dlBody = el("div", { class: "vp-more-body" }, el("span", { text: "Download this excerpt:" }), dlHtml, dlZip, dlVideo, dlShare, dlOut);
     const more = el("details", { class: "vp-more" }, el("summary", { text: "Details" }), moreBody, nameBody, dlBody);
     if (data.video) more.append(el("video", { class: "vp-video", src: data.video, controls: true, playsinline: true, preload: "none" }));
 
@@ -1391,7 +1395,7 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
         guessOut.textContent = `The notes span ${f.midiSpan.toFixed(2)} s, the sound ${f.soundSpan.toFixed(2)} s: ×${f.ratio.toFixed(3)}, so ${+f.bpm.toFixed(2)} BPM (the file says ${+s.base.bpm.toFixed(2)}), MIDI ${f.offset >= 0 ? "+" : "−"}${Math.abs(Math.round(f.offset * 1000))} ms; match ${f.score.toFixed(2)}.`;
       } catch (e) { guessOut.textContent = "Could not fit: " + e.message; }
     };
-    const exportData = () => ({ ...data, title, offset: s.off, bpm: s.base && s.bpm !== s.base.bpm ? s.bpm : undefined, video: null,
+    const exportData = () => ({ ...data, share: undefined, title, offset: s.off, bpm: s.base && s.bpm !== s.base.bpm ? s.bpm : undefined, video: null,
       view: undefined, hear: extra.length ? (heard === "main" ? "main" : extra[heard].x.role || "wet") : data.hear, views: s.views, gridPlace: gridSide ? "side" : "lane", grid: grid ? gridSel.value : data.grid, tubsStep: tubs ? tubsSel.value : data.tubsStep, brightness: specLine.checked });
     // A file name from the take's name: "Pretty Much (Wet)" → PrettyMuchWet, like the ones on the site.
     const fileStem = () => (title.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/['’]/g, "").split(/[^A-Za-z0-9]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join("") || "Take").slice(0, 60);
@@ -1403,6 +1407,7 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
     };
     dlHtml.onclick = () => download(dlHtml, () => exportHtml(exportData()), `${fileStem()}.html`);
     dlZip.onclick = () => download(dlZip, () => exportZip(exportData(), fileStem()), `${fileStem()}.zip`);
+    if (canShare) dlShare.onclick = () => download(dlShare, () => data.share.make(exportData()), typeof data.share.name === "function" ? data.share.name(title) : `${fileStem()}.mtilt-take.zip`);
 
     play.onclick = () => { if (audio.paused) audio.play().catch((e) => (status.textContent = "Playback: " + e.message)); else audio.pause(); };
     stop.onclick = () => { audio.pause(); setAt(0); follow(); redraw(); };

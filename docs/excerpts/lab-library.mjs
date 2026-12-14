@@ -13,6 +13,13 @@
 // format (mtilt-take, from Twirl, DrawnQurve, RND Companion and the pieces after them) work like Vane's:
 // their files are in Music/MTILT/Takes/<Piece>/<take>, and the takes folder opened can be MTILT/Takes, a
 // piece's folder in it, or one take's folder.
+//
+// A take can also come as one .zip (LIBRARY_SPEC §8.3): one shared from here, one a piece's Keep made in a web
+// page (Twirl, Serpe), or a take folder the Finder compressed. Its takes join the list, its files are read from
+// the zip, and its views.json, when there is one, sets the views. A take whose folder is here can be shared
+// the same way: its files, the sounds other pieces added, its state, its rating and tags, and the views in use.
+import { readZip } from "./zip-read.mjs";
+import { shareEntries, shareName, takesInZip, patternIdsOf } from "./take-zip.mjs";
 import {
   takesFrom, searchTakes, describeTake, takeFiles, smfBytes, pieceName, flowMarks, addonSounds, patternMarks,
   takeKey, splitTags, curation, newerCuration, readCuration, curationText, filterTakes, tagCounts, stars,
@@ -20,9 +27,44 @@ import {
 
 const $ = (id) => document.getElementById(id);
 const playerRoot = $("player");
-let takes = [], shown = [], current = null;
-let takesDir = null;   // { names: Map<folder, string[]>, file(folder, name): Promise<File>, write?(folder, name, text): Promise<boolean> }
+let takes = [], shown = [], current = null, api = null;
+// Where takes' files are: the takes folder opened, and the zips opened. takesDir joins them (the folder first):
+// { names: Map<folder, string[]>, file(folder, name): Promise<File|Blob>, write?(folder, name, text): Promise<boolean>, writable(folder) }
+let takesDir = null, folderDir = null;
+const zipDirs = [];   // per zip: { names, files: Map<folder, Map<name, Uint8Array>> }
+const zipViews = new Map();   // take folder name → the views its zip was shared with
 const urls = [];
+
+// The library items, by where they came from: the library folder, and each zip opened. The texts are kept, to share a take.
+let libItems = [];
+const zipItems = [];
+function listTakes() {
+  const seen = new Set(), all = [];
+  for (const f of [...libItems, ...zipItems]) {
+    let id = "";
+    try { id = JSON.parse(f.text).id || ""; } catch { continue; }
+    if (id && seen.has(id)) continue;
+    if (id) seen.add(id);
+    all.push(f);
+  }
+  takes = takesFrom(all);
+}
+const itemText = (t) => [...libItems, ...zipItems].find((f) => f.name === t.file)?.text || null;
+const itemTextById = (id) => [...libItems, ...zipItems].find((f) => { try { return JSON.parse(f.text).id === id; } catch { return false; } })?.text || null;
+
+function joinDirs() {
+  const names = new Map(), owner = new Map();
+  for (const z of zipDirs) for (const [k, v] of z.names) { names.set(k, v); owner.set(k, z); }
+  if (folderDir) for (const [k, v] of folderDir.names) { names.set(k, v); owner.set(k, folderDir); }
+  if (!names.size) { takesDir = null; return; }
+  takesDir = {
+    names,
+    file: async (d, n) => { const o = owner.get(d); return o === folderDir ? folderDir.file(d, n) : new Blob([o.files.get(d).get(n)], { type: typeOf(n) }); },
+    write: folderDir?.write ? async (d, n, text) => owner.get(d) === folderDir && folderDir.write(d, n, text) : undefined,
+    writable: (d) => !!folderDir?.write && owner.get(d) === folderDir,
+  };
+}
+const typeOf = (n) => (/\.wav$/i.test(n) ? "audio/wav" : /\.mid$/i.test(n) ? "audio/midi" : /\.mp4$/i.test(n) ? "video/mp4" : /\.json$/i.test(n) ? "application/json" : "");
 
 // ── The library folder ──
 $("lib-open").addEventListener("click", () => $("lib-input").click());
@@ -31,8 +73,8 @@ $("lib-input").addEventListener("change", async (e) => {
   // The items are .json files in items/, or right in the folder picked (if that was items/ itself).
   const items = files.filter((f) => /\.json$/i.test(f.name) && !f.name.startsWith(".") && parentOf(f, 1) !== null)
     .filter((f) => { const p = segments(f); return p.length === 2 || p[p.length - 2] === "items"; });
-  const read = await Promise.all(items.map(async (f) => ({ name: f.name, text: await f.text() })));
-  takes = takesFrom(read);
+  libItems = await Promise.all(items.map(async (f) => ({ name: f.name, text: await f.text() })));
+  listTakes();
   $("lib-search-wrap").hidden = $("lib-list").hidden = !takes.length;
   status(takes.length
     ? `${count(takes.length, "take")} in ${segments(files[0])[0] || "the folder"}.`
@@ -40,6 +82,66 @@ $("lib-input").addEventListener("change", async (e) => {
   render();
 });
 $("lib-q").addEventListener("input", render);
+
+// ── A take as one .zip (LIBRARY_SPEC §8.3) ──
+$("zip-open").addEventListener("click", () => $("zip-input").click());
+$("zip-input").addEventListener("change", async (e) => {
+  const picked = [...e.target.files];
+  e.target.value = "";
+  let added = 0, opened = 0;
+  for (const f of picked) {
+    let got;
+    try { got = takesInZip(await readZip(f)); } catch (err) { status(`Couldn't open ${f.name}: ${err.message}.`); continue; }
+    if (!got.folders.size && !got.items.length) { status(`${f.name} holds no take.`); continue; }
+    opened++;
+    zipDirs.push({ names: new Map([...got.folders].map(([k, v]) => [k, [...v.keys()]])), files: got.folders });
+    for (const k of got.folders.keys()) if (got.views) zipViews.set(k, got.views); else zipViews.delete(k);
+    const before = takes.length;
+    zipItems.push(...got.items.map((it) => ({ ...it, name: `${f.name}/${it.name}` })));
+    listTakes();
+    added += takes.length - before;
+  }
+  if (!opened) return;   // the message says why
+  joinDirs();
+  await readFolderCurations();
+  $("lib-search-wrap").hidden = $("lib-list").hidden = !takes.length;
+  render();
+  if (picked.length) status(added ? `${count(added, "take")} added from ${picked.length === 1 ? picked[0].name : count(picked.length, "zip")}. Choose one to play it.` : "Those takes were already in the list.");
+  if (added === 1 && !current) choose(takes.find((t) => zipItems.some((z) => z.name === t.file)) || takes[0]);
+});
+
+// The take chosen, shared: its files (the sounds other pieces added, its state), its rating and tags as they are
+// here, and the views in use, as <take name>.mtilt-take.zip. Its library item goes with it, its folder
+// rewritten to the path inside the zip; Serpe's pattern items go too.
+const canShareTake = (t) => !!(t && t.source === "mtilt" && takesDir?.names.has(t.folderName) && itemText(t));
+async function shareTake(t, views) {
+  const names = takesDir.names.get(t.folderName);
+  const files = await Promise.all(names.map(async (n) => ({ name: n, data: new Uint8Array(await (await takesDir.file(t.folderName, n)).arrayBuffer()) })));
+  const it = itemText(t);
+  const patternItems = patternIdsOf(it).map((id) => ({ id, text: itemTextById(id) })).filter((x) => x.text);
+  const c = curOf(t);
+  const entries = shareEntries({ take: t, itemText: it, patternItems, files, curation: c.rating || c.tags.length || c.updatedAt ? c : null, views });
+  return VanePlayer.zip(entries.map((x) => ({ name: x.name, blob: new Blob([x.data]) })));
+}
+$("share-zip").addEventListener("click", async () => {
+  const t = current, b = $("share-zip");
+  if (!canShareTake(t)) return;
+  b.disabled = true; $("share-out").textContent = "Packing…";
+  try {
+    const blob = await shareTake(t, api && api.exportData()), name = shareName(t.title);
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    $("share-out").textContent = `${name}, ${(blob.size / 1048576).toFixed(1)} MB. Whoever opens it here (Open a shared take) hears and sees it as you do.`;
+  } catch (err) { $("share-out").textContent = `Couldn't pack it: ${err.message}`; }
+  b.disabled = false;
+});
+function showShare() {
+  const ok = canShareTake(current);
+  $("share-row").hidden = !current || current.source !== "mtilt";
+  $("share-zip").disabled = !ok;
+  $("share-out").textContent = ok ? "" : current && current.source === "mtilt" ? "Open the takes folder (or a zip) that holds this take to share it." : "";
+}
 
 // ── Rating and tagging (LIBRARY_SPEC §8.2) ──
 // Kept in this browser, by the take's library item; and with the take, in its folder as curation.json, when
@@ -58,7 +160,7 @@ async function setCuration(t, change) {
   const c = { ...curOf(t), ...change, updatedAt: new Date().toISOString() };
   store[takeKey(t)] = curation(c); saveStore();
   render(); showCuration();
-  if (!t.folderName || !takesDir?.write || !takesDir.names.has(t.folderName)) return;
+  if (!t.folderName || !takesDir?.writable(t.folderName)) return;
   try {
     if (await takesDir.write(t.folderName, "curation.json", curationText(c))) fromFolders.set(t.folderName, curation(c));
     else $("cur-where").textContent = "Kept in this browser: the browser didn't let the page write in the take's folder.";
@@ -102,7 +204,8 @@ function showCuration() {
   }));
   const folder = t.folderName && takesDir?.names.has(t.folderName);
   $("cur-where").textContent = !t.folderName ? "Kept in this browser (this take has no folder of its own)."
-    : folder && takesDir.write ? "Kept in this browser, and with the take, in its folder (curation.json)."
+    : folder && takesDir.writable(t.folderName) ? "Kept in this browser, and with the take, in its folder (curation.json)."
+    : folder && !folderDir?.names.has(t.folderName) ? "Kept in this browser, and in the zip when you share the take again."
     : "Kept in this browser. Open the takes folder with the button the page offers (in Chromium) to keep them with the take too.";
 }
 
@@ -160,6 +263,7 @@ async function choose(t) {
   current = t;
   render();
   showCuration();
+  showShare();
   $("takes-need").hidden = true;
   if (t.source === "gloriarp") {
     let bytes;
@@ -211,7 +315,10 @@ async function gestures(t, file) {
 function mount(t, midi, audio, screen = null, marks = null, sounds = []) {
   urls.splice(0).forEach(URL.revokeObjectURL);
   const u = (f) => { if (!f) return null; const x = URL.createObjectURL(f); urls.push(x); return x; };
-  VanePlayer.mount(playerRoot, {
+  const views = t.folderName ? zipViews.get(t.folderName) : null;   // the views a shared take came with
+  api = VanePlayer.mount(playerRoot, {
+    ...(views || {}),
+    share: canShareTake(t) ? { make: (data) => shareTake(t, data), name: () => shareName(t.title) } : undefined,
     title: t.title, sound: t.sound || undefined, seconds: t.seconds || undefined,
     midi: u(midi), audio: u(audio), audioType: audio?.type || (audio ? "audio/wav" : undefined), screen: u(screen) || undefined, marks: marks || undefined,
     sounds: sounds.length ? sounds.map((x) => ({ name: x.name, audio: u(x.blob), audioType: x.blob.type || "audio/wav", start: x.start || undefined, role: x.role || undefined })) : undefined,
@@ -254,7 +361,8 @@ $("takes-input").addEventListener("change", (e) => {
     if (!byFolder.has(folder)) byFolder.set(folder, new Map());
     byFolder.get(folder).set(name, f);
   }
-  takesDir = { names: new Map([...byFolder].map(([k, v]) => [k, [...v.keys()]])), file: async (d, n) => byFolder.get(d).get(n) };
+  folderDir = { names: new Map([...byFolder].map(([k, v]) => [k, [...v.keys()]])), file: async (d, n) => byFolder.get(d).get(n) };
+  joinDirs();
   readFolderCurations().then(() => { if (current) choose(current); else render(); });
 });
 $("takes-reopen").addEventListener("click", async () => {
@@ -297,7 +405,8 @@ async function useHandle(h) {
     names.set(folder, [...new Set([...names.get(folder), name])]);
     return true;
   };
-  takesDir = { names, file: async (d, n) => fileIn(dirs.get(d), n), write };
+  folderDir = { names, file: async (d, n) => fileIn(dirs.get(d), n), write };
+  joinDirs();
   await readFolderCurations();
   if (current) choose(current); else render();
 }
