@@ -71,6 +71,13 @@ Not done: .zip sharing; video export draws lanes only; grand staff view; the
 Twirl plugin has no audio lane; nothing has been tried in a real browser or
 host yet.
 
+Next for takes (added 2026-12-14): **group takes**, one take across several
+tracks and instances (Consort into several Frankensax, RND's four tracks),
+with Cushion as the group's end point. Design in GROUP_TAKES.md, first slice
+in BRIEF_GROUP_TAKES.md (both in this folder). The first slice also fixes a
+problem that exists now: every Cushion adds its sound to every take, even
+one it didn't hear.
+
 Waits on Alex: try Keep in Serpe's plugin. Install from CI:
 
 ```sh
@@ -167,7 +174,10 @@ merged: see BRIEF_INSTALLERS_LINUX_WINDOWS.md.
    or ignore the generated file).
 8. **Performance list**: Vane on the Pi first, then TakeKeeper memory.
 9. **Security list**: bridge CORS first.
-10. **Linux and Windows installer choices**: try the Ubuntu steps in
+10. **Group takes, first slice** (BRIEF_GROUP_TAKES.md): after step 1, since
+    it builds on the take spec; it also stops Cushions answering takes they
+    didn't hear.
+11. **Linux and Windows installer choices**: try the Ubuntu steps in
     BRIEF_INSTALLERS_LINUX_WINDOWS.md, then Alex decides on merging.
 
 ## 6. Docs
