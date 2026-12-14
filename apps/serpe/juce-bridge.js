@@ -77,6 +77,9 @@ export function initJuceBridge(onEvent) {
   // (Alex, 2026-07-29; found by logging the C++ side and seeing correct pushes
   // arrive nowhere).
   juceOn('polyState',     p => onEvent({ type: 'polyState', ...p }));
+  // Keep (docs/SERPE_KEEP.md): what the engine played, and the answer once a take is written.
+  juceOn('keepHits',      r => onEvent({ type: 'keepHits', reply: r }));
+  juceOn('keepWritten',   r => onEvent({ type: 'keepWritten', ...r }));
   juceEmit('uiReady', {});
 }
 
@@ -102,3 +105,11 @@ export function sendBPM(bpm) { juceEmit('setBPM', { bpm }); }
 /** Edit a step by tapping it (toggle onset / toggle its accent). */
 export function sendToggleStep(step)   { juceEmit('toggleStep',   { step }); }
 export function sendToggleAccent(step) { juceEmit('toggleAccent', { step }); }
+
+// ── Keep in the plugin (docs/SERPE_KEEP.md) ──────────────────────────────────
+/** Ask the engine for what it played in the last `secs`; the answer comes as 'keepHits'. */
+export function askKeptHits(secs) { juceEmit('keepAsk', { secs }); }
+/** Hand a take's files over to be written (keep-host.js filesForPlugin); the answer comes as 'keepWritten'. */
+export function sendKeptFiles(files) { juceEmit('keepWrite', { files }); }
+/** Show a kept take's folder in the Finder. */
+export function revealKeptTake(folder) { juceEmit('keepReveal', { folder }); }

@@ -55,6 +55,11 @@ const haveSiblings = existsSync(join(SIBLINGS, "rhythm_pattern_explorer"));
  */
 const KNOWN = {
   MIDIcurator: ["state"],
+  // Serpe's Keep in the plugin (docs/SERPE_KEEP.md), 2026-12-13: the C++ half
+  // is on rhythm_pattern_explorer's serpe/keep-takes branch, and the bridge job
+  // clones its main. Both halves audit clean side by side. Delete this line
+  // when that branch merges.
+  Serpe: ["keepAsk", "keepWrite", "keepReveal"],
   // DrawnQurve setDirection — RESOLVED 2026-07-30, and the resolution is the
   // more interesting result. The audit was right that nothing listened; my
   // first reading of what that MEANT was wrong. Direction was never broken:
