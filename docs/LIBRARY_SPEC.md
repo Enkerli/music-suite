@@ -508,7 +508,7 @@ same way, and unzipping one into `~/Music/MTILT` puts its take in place:
   "views": ["tubs", "spectrogram"],   // in order, beside the lanes ([]: the lanes alone)
   "gridPlace": "side",                // the grid beside the lanes ("side") or as a lane ("lane")
   "grid": "wicki",                    // the grid's layout
-  "tubsStep": "8",                    // TUBS boxes per beat group
+  "tubsStep": "8",                    // the TUBS box length: "8", "16", "16t" (triplets) or "32"
   "brightness": true,                 // the spectrogram's brightness line
   "hear": "wet"                       // which sound is heard: "main", or an add-on's role
 }
