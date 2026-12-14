@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Take Player · MTILT</title>
+<!--
+  The Take Player's page, built into one file by WebUI/build.mjs. The library section is the excerpts lab
+  page's (docs/excerpts/lab.html), with the same element ids, because lab-library.mjs drives both: keep them in
+  step. What differs: no folder pickers (the shell reads the folders, page/main.mjs), a Look again button,
+  and where the shell looked. The player's styles and script are inserted at the markers.
+-->
+<!-- player css -->
+<style>
+.lab { max-width: 980px; margin: 0 auto; padding: 20px 16px 0; }
+.lab h1 { font-family: var(--sans); font-size: 26px; margin: 8px 0 4px; }
+.lab p { color: var(--ink2); margin: 0 0 12px; }
+.lab-files { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+.lab-files label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--ink2); background: var(--raised); border: 1px solid var(--border); border-radius: 10px; padding: 10px; }
+.lab-files b { color: var(--ink); }
+.lab input[type=file] { font-size: 12px; color: var(--muted); max-width: 100%; }
+.lab h2 { font-family: var(--sans); font-size: 19px; margin: 18px 0 4px; }
+.lab-lib { background: var(--raised); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; margin: 14px 0; }
+.lab-lib .row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin: 8px 0; }
+.lab button { font: 600 14px var(--sans); border-radius: 999px; padding: 8px 16px; border: 1px solid var(--border-strong); background: var(--bg); color: var(--ink); cursor: pointer; min-height: 40px; }
+.lab button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.lab input[type=search] { font: inherit; min-height: 36px; padding: 4px 10px; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--bg); color: var(--ink); min-width: 220px; }
+.lab-takes { list-style: none; margin: 6px 0 0; padding: 0; max-height: 320px; overflow: auto; border-top: 1px solid var(--border); }
+.lab-takes li { border-bottom: 1px solid var(--border); }
+.lab-takes button { all: unset; box-sizing: border-box; display: block; width: 100%; padding: 8px 6px; cursor: pointer; border-radius: 6px; }
+.lab-takes button:hover, .lab-takes button[aria-current="true"] { background: var(--sunken); }
+.lab-takes b { display: block; color: var(--ink); font-weight: 600; }
+.lab-takes span { color: var(--muted); font-size: 13px; }
+.lab-hint { font-size: 13px; color: var(--muted); }
+.lab-hint code { font-family: var(--mono); font-size: 12px; }
+.lab-takes .lab-stars { color: var(--accent); letter-spacing: 1px; }
+.lab-takes .lab-tagline { display: block; }
+.lab select { font: inherit; min-height: 36px; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--bg); color: var(--ink); }
+.lab-filter { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.lab .lab-chip { min-height: 32px; padding: 4px 12px; font-size: 13px; font-weight: 500; }
+.lab .lab-chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.lab-cur { border-top: 1px solid var(--border); margin-top: 10px; padding-top: 8px; }
+.lab-cur h3 { font: 600 15px var(--sans); margin: 4px 0 6px; color: var(--ink); }
+.lab-stars-pick { display: inline-flex; gap: 2px; border: 0; margin: 0; padding: 0; }
+.lab-stars-pick legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.lab-stars-pick input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.lab-stars-pick label { font-size: 26px; line-height: 1; padding: 4px; cursor: pointer; color: var(--border-strong); border-radius: 6px; }
+.lab-stars-pick label.lit { color: var(--accent); }
+.lab-stars-pick input:focus-visible + label { outline: 2px solid var(--accent); outline-offset: 1px; }
+.lab-tags-now { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; }
+.lab-tags-now li { display: inline-flex; align-items: center; gap: 2px; background: var(--sunken); border-radius: 999px; padding: 2px 4px 2px 10px; font-size: 13px; }
+.lab .lab-tags-now button { min-height: 28px; padding: 0 8px; border: 0; background: transparent; font-size: 15px; }
+.lab [hidden] { display: none !important; }
+.lab :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+body { margin: 0; }
+.lab { padding-top: 8px; }
+.lab h1 { margin-top: 0; }
+#where { word-break: break-all; }
+</style>
+</head>
+<body>
+<div class="lab">
+  <section class="lab-lib" aria-labelledby="lib-h">
+    <h1 id="lib-h">Takes</h1>
+    <p>Every take the suite's pieces kept, from the suite library and the takes folders on this computer. Choose one to play it with its lanes; rate it, tag it, and share it as a .zip or as one HTML file anyone can open.</p>
+    <p class="lab-hint" id="where"></p>
+    <div class="row">
+      <button type="button" class="primary" id="look-again">Look again</button>
+      <button type="button" id="lib-open" hidden>Open the library folder…</button>
+      <input id="lib-input" type="file" webkitdirectory multiple hidden>
+      <button type="button" id="zip-open">Open a shared take (.zip)…</button>
+      <input id="zip-input" type="file" accept=".zip,application/zip" multiple hidden>
+      <label class="lab-hint" id="lib-search-wrap" hidden>Find <input id="lib-q" type="search" placeholder="Sound, chords, date…" aria-describedby="lib-status"></label>
+    </div>
+    <div class="row" id="lib-filters" hidden>
+      <label class="lab-hint">Rated at least <select id="lib-min">
+        <option value="0">any rating</option><option value="1">1 star</option><option value="2">2 stars</option>
+        <option value="3">3 stars</option><option value="4">4 stars</option><option value="5">5 stars</option></select></label>
+      <label class="lab-hint">Order <select id="lib-sort"><option value="newest">newest first</option><option value="rating">best rated first</option></select></label>
+      <div class="lab-filter" id="lib-tags" role="group" aria-label="Show only the takes tagged" hidden></div>
+    </div>
+    <p class="lab-hint" id="lib-status" role="status"></p>
+    <ul class="lab-takes" id="lib-list" aria-label="Takes in the library" hidden></ul>
+    <section class="lab-cur" id="cur" aria-labelledby="cur-h" hidden>
+      <h3 id="cur-h">Rate and tag this take</h3>
+      <div class="row">
+        <fieldset class="lab-stars-pick" id="cur-stars"><legend>Rating</legend></fieldset>
+        <button type="button" class="lab-chip" id="cur-clear">No rating</button>
+      </div>
+      <div class="row">
+        <label class="lab-hint">Add tags <input id="cur-tag" type="search" placeholder="warm, bridge idea…" aria-describedby="cur-where"></label>
+        <ul class="lab-tags-now" id="cur-tags" aria-label="Its tags"></ul>
+      </div>
+      <p class="lab-hint" id="cur-where"></p>
+    </section>
+    <div class="row" id="share-row" hidden>
+      <button type="button" id="share-zip">Share this take as .zip</button>
+      <span class="lab-hint" id="share-out" role="status"></span>
+    </div>
+    <div id="takes-need" class="row" hidden>
+      <p class="lab-hint" id="takes-why"></p>
+      <button type="button" id="takes-open">Open the takes folder…</button>
+      <button type="button" id="takes-reopen" hidden>Use the takes folder from last time</button>
+      <input id="takes-input" type="file" webkitdirectory multiple hidden>
+    </div>
+  </section>
+</div>
+<main class="vp" id="player" aria-live="polite"></main>
+<!-- player js -->
+</body>
+</html>
