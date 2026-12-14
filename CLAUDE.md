@@ -10,6 +10,8 @@ Briefs ready to work from:
 - `docs/handoff/BRIEF_GROUP_TAKES.md`: group takes across tracks, first slice
   (design in `docs/handoff/GROUP_TAKES.md`).
 
+Ideas not yet planned: `docs/BACKLOG.md` (status rows in `docs/STATUS.md` §4).
+
 House rules:
 
 - Atomic commits. Push working branches freely. No PR or merge unless Alex asks.
