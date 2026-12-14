@@ -108,6 +108,8 @@ export async function smoke(playwright, pageFile, monorepo) {
     check(/marked private/.test(await page.textContent("#share-out")) && !saved.length, "a private take asks before it is shared");
     await page.click("#share-zip");
     await page.waitForFunction(() => /MB/.test(document.getElementById("share-out").textContent), null, { timeout: 15000 });
+    // The page says it's done before the shell has the bytes (the message crosses after): wait for those.
+    for (let i = 0; i < 50 && !saved.some((s) => s.name.endsWith(".mtilt-take.zip")); i++) await page.waitForTimeout(100);
     const zip = saved.find((s) => s.name.endsWith(".mtilt-take.zip"));
     check(!!zip, "Share this take as .zip goes to the save dialog");
     if (zip) {
@@ -162,7 +164,11 @@ export async function smoke(playwright, pageFile, monorepo) {
       const order = () => page.$$eval("#player .vp-lanes > [data-lane]:not([hidden])", (ls) => ls.map((l) => l.dataset.lane));
       await page.setViewportSize({ width: 1300, height: 1500 });
       const g = await page.$("#player .vp-lane-notes .vp-grip"), target = await page.$("#player [data-lane^='sound:']");
-      const a = await g.boundingBox(), b = await target.boundingBox();
+      // The page may still be settling (a status line wrapping above the player moved the grip 25 px once, and the
+      // press missed it): measure until two looks 100 ms apart agree.
+      let a = await g.boundingBox();
+      for (let i = 0; i < 20; i++) { await page.waitForTimeout(100); const again = await g.boundingBox(); if (again.y === a.y) break; a = again; }
+      const b = await target.boundingBox();
       await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
       await page.mouse.down();
       await page.mouse.move(a.x + a.width / 2, b.y + b.height - 2, { steps: 8 });
