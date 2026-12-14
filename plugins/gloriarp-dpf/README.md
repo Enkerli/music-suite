@@ -23,9 +23,13 @@ shared glue and DPF fixes in [enkerli-dpf](../enkerli-dpf).
   installs them in `~/Library/Audio/Plug-Ins`. Beside them, **GloriArp.app**:
   clap-wrapper's standalone around the same CLAP, GloriArp without a DAW, its
   MIDI in and out picked in its Audio/MIDI settings (or its own virtual port).
-  No host gives it a transport, so the page shows **Run its own clock** and a
-  tempo: 4/4, from bar 1 each time it starts, for learning and playing takes.
-  The switch shows wherever GloriArp gets no transport at all.
+  No host gives it a transport, so it runs its own clock, with Play and Pause
+  and a tempo: 4/4, for learning and playing takes. A pause holds its place,
+  and Shift+Space goes back to bar 1. It doesn't hear a port it plays to
+  (an IAC bus, or one port of a device), so it can't learn its own playback;
+  listening on one port and playing on another works as before. "Hear the
+  port it plays to", beside Listen, turns that off, for a port that also
+  carries what you play.
 - **Linux:** JACK, LV2, CLAP and VST3 (`make`, then `make install`).
 - **iPad:** an AUv3 (`aumi`), in an app that is also a standalone GloriArp,
   as Consort's is. `apple/build.sh --ios` builds, signs and installs it.
@@ -157,9 +161,9 @@ style. **Export take (.mid)**, **Export model (.json)** and **Export style
 so the rest of the suite can find it. The library is a folder shared by the
 suite's desktop plugins (`docs/LIBRARY_SPEC.md` §3):
 
-- macOS: `~/Library/Application Support/Enkerli/Library/items/`
-- Linux: `$XDG_DATA_HOME/enkerli/library/items/` (else `~/.local/share/…`)
-- Windows: `%APPDATA%\Enkerli\Library\items\`
+- macOS: `~/Library/Application Support/MTILT/Library/items/`
+- Linux: `$XDG_DATA_HOME/mtilt/library/items/` (else `~/.local/share/…`)
+- Windows: `%APPDATA%\MTILT\Library\items\`
 
 (`ENKERLI_LIBRARY_DIR` points it elsewhere.) Saving never replaces anything:
 a name already in the library becomes "… 2", "… 3", and each item is its own
@@ -214,11 +218,13 @@ host MIDI ──► core (C++)                         page (TypeScript, web vie
   `main.ts` (the controls). `make page` (or `node WebUI/build.mjs`) builds the
   packages, then bundles the page into one `WebUI/index.html` as a classic
   script, which the bundles carry and which is committed, like Consort's.
-- `../consort-dpf/core/SuiteLibrary.hpp`: the suite library folder, shared
-  with Consort (moved there 2026-12-13, beside the other shared core headers). The page asks the core
-  to list, load and save items (`gloriarpLibraryList`, `gloriarpLibraryLoad`,
-  `gloriarpLibrarySave`); the core writes a new file each time, refusing a
-  name that exists or one that could leave `items/`.
+- The suite library folder: `packages/library/native/SuiteLibrary.hpp` (the
+  one copy for the suite) and `../consort-dpf/core/LibraryMessages.hpp` (the
+  messages, shared with Consort). The page asks the core to list, load and
+  save items with the suite's names (`enkerliLibraryList` for its own kinds,
+  `enkerliLibraryLoad`, `enkerliLibrarySave`); the core writes a new file each
+  time, refusing a name that exists or one that could leave `items/`. The
+  older `gloriarpLibrary*` names are still answered.
 - One state key, `session`:
   `{"v":1,"settings":…,"ui":…,"live":{mode,models},"pending":[bars],"clip":…}`.
 

@@ -12,6 +12,14 @@
  * The setup (an MPE zone, bend ranges) goes out once, at the start of the
  * block after it changes.
  *
+ * Direction (DrawnQurve's three, as the scheduler's): the lane keeps the
+ * clip's events as given and plays a directed copy, placed by the scheduler's
+ * travelBeat. A controller holds its value until its next change, so in
+ * reverse each stream (a status, and a controller number for CC and poly
+ * pressure) takes value m_i where its next change was: at L - b_(i+1), with
+ * the last value at 0 and, looping, at L - b_0 too. Ping-pong is the forward
+ * events, then the reversed ones a clip later, over twice the length.
+ *
  * Threads as the scheduler's: set()/clear()/reclaim() on one non-real-time
  * thread, process() on the audio thread, which neither locks, allocates nor
  * frees (Handoff below).
@@ -138,18 +146,78 @@ public:
         bool loop = true;
     };
 
-    /** Non-real-time: a clip's events, sorted here. */
+    /** Non-real-time: a clip's events, sorted here; played in the lane's direction. */
     void setEvents(std::vector<Event> events, double lengthBeats, bool loop)
     {
-        Lane* const lane = new Lane();
-        lane->lengthBeats = lengthBeats;
-        lane->loop = loop;
         events.erase(std::remove_if(events.begin(), events.end(),
                                     [](const Event& e) { return e.message.size == 0 || ! (e.beat >= 0.0); }),
                      events.end());
         std::stable_sort(events.begin(), events.end(), [](const Event& a, const Event& b) { return a.beat < b.beat; });
-        lane->events = std::move(events);
-        fLane.publish(lane);
+        fBase.events = std::move(events);
+        fBase.lengthBeats = lengthBeats;
+        fBase.loop = loop;
+        fLane.publish(new Lane(directed(fBase, fDirection)));
+    }
+
+    /** Non-real-time: the way the events play from now on (as the scheduler's setDirection). */
+    void setDirection(Direction d)
+    {
+        if (d == fDirection)
+            return;
+        fDirection = d;
+        if (! fBase.events.empty())
+            fLane.publish(new Lane(directed(fBase, fDirection)));
+    }
+
+    /** A lane played in a direction (the header's mapping). */
+    static Lane directed(const Lane& base, Direction d)
+    {
+        const double L = base.lengthBeats;
+        if (d == Direction::Forward || ! (L > 0.0) || base.events.empty())
+            return base;
+        std::vector<Event> back;
+        // Each stream's events in order, then each value where its next change was.
+        auto key = [](const RawMessage& m) {
+            const int kind = m.bytes[0] & 0xf0;
+            return (int) m.bytes[0] * 128 + ((kind == 0xb0 || kind == 0xa0) ? m.bytes[1] : 0);
+        };
+        std::vector<int> keys;
+        for (const Event& e : base.events)
+            if (e.beat < L && std::find(keys.begin(), keys.end(), key(e.message)) == keys.end())
+                keys.push_back(key(e.message));
+        for (int k : keys)
+        {
+            std::vector<const Event*> stream;
+            for (const Event& e : base.events)
+                if (e.beat < L && key(e.message) == k)
+                    stream.push_back(&e);
+            for (size_t i = 0; i < stream.size(); ++i)
+            {
+                const double next = i + 1 < stream.size() ? stream[i + 1]->beat : L;
+                back.push_back({ L - next, stream[i]->message });
+            }
+            if (base.loop && stream.front()->beat > 0.0)
+                back.push_back({ L - stream.front()->beat, stream.back()->message });
+        }
+        std::stable_sort(back.begin(), back.end(), [](const Event& a, const Event& b) { return a.beat < b.beat; });
+        Lane lane;
+        lane.loop = base.loop;
+        if (d == Direction::Reverse)
+        {
+            lane.lengthBeats = L;
+            lane.events = std::move(back);
+            return lane;
+        }
+        lane.lengthBeats = 2.0 * L;
+        for (const Event& e : base.events)
+            if (e.beat < L)
+                lane.events.push_back(e);
+        for (Event e : back)
+        {
+            e.beat += L;
+            lane.events.push_back(e);
+        }
+        return lane;
     }
 
     /** Non-real-time: a setup goes out once, and only when it differs from the last one sent. */
@@ -162,7 +230,11 @@ public:
         fSetup.publish(new std::vector<RawMessage>(std::move(setup)));
     }
 
-    void clear() { fLane.publish(new Lane()); }
+    void clear()
+    {
+        fBase = Lane();
+        fLane.publish(new Lane());
+    }
 
     void reclaim()
     {
@@ -178,7 +250,8 @@ public:
                 out.add(0, m.bytes[0], m.bytes[1], m.bytes[2], m.size, 0);
     }
 
-    /** Audio thread: the events of the block the scheduler just placed at `clipBeat` (-1: not running). */
+    /** Audio thread: the events of the block the scheduler just placed at `clipBeat` (-1: not running);
+     *  with a direction, the scheduler's travelBeat. */
     void process(double clipBeat, double beatsPerFrame, uint32_t frames, EventBlock& out) noexcept
     {
         fLane.update();
@@ -225,6 +298,8 @@ private:
         return true;
     }
 
+    Lane fBase;                                    // non-real-time: the events as given
+    Direction fDirection = Direction::Forward;     // non-real-time
     Handoff<Lane> fLane;
     Handoff<std::vector<RawMessage>> fSetup;
     std::vector<RawMessage> fLastSetup; // non-real-time

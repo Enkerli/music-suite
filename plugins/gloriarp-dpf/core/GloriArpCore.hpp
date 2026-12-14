@@ -45,7 +45,8 @@
 
 #include "../../consort-dpf/core/ClipScheduler.hpp"
 #include "../../consort-dpf/core/Json.hpp"
-#include "../../consort-dpf/core/SuiteLibrary.hpp"
+#include "../../consort-dpf/core/StandaloneMidi.hpp"
+#include "../../consort-dpf/core/LibraryMessages.hpp"
 
 #include <algorithm>
 #include <array>
@@ -130,6 +131,12 @@ public:
     void setPatternChannel(int ch) noexcept { fPatternChannel.store(std::clamp(ch, 0, 16), std::memory_order_relaxed); }
     void setChordChannel(int ch) noexcept { fChordChannel.store(std::clamp(ch, 0, 16), std::memory_order_relaxed); }
     void setThru(bool on) noexcept { fThru.store(on, std::memory_order_relaxed); }
+    /** In the Mac app, also hear a port it plays to (off: what it plays never comes back in). */
+    void setListenToOwnPort(bool on) noexcept
+    {
+        fListenToOwnPort.store(on, std::memory_order_relaxed);
+        enkerli::standalone_midi::listenToOwnPort(on);
+    }
     void setTapping(bool on)
     {
         fTapping.store(on, std::memory_order_relaxed);
@@ -148,7 +155,15 @@ public:
     /** Its own clock, for where no host gives a transport (the Mac and iPad apps): 4/4 at clockBpm, from bar 1.
      *  A pause holds its place (the suite's shared playback: docs, @enkerli/ui/playback); restartClock() goes back to bar 1. */
     void setClock(bool on) noexcept { fClockOn.store(on, std::memory_order_relaxed); }
-    void restartClock() noexcept { fClockRewind.store(true, std::memory_order_relaxed); }
+    void restartClock() noexcept
+    {
+        fClockRewind.store(true, std::memory_order_relaxed);
+        fScheduler.rewind();
+    }
+    /** Which way the kept clip plays (DrawnQurve's three: forward, reverse, pingpong). A turn keeps its place on
+     *  its own clock; under a host it follows the host's position. */
+    void setDirection(const std::string& name) { fScheduler.setDirection(enkerli::directionFromName(name)); }
+    std::string direction() const { return enkerli::directionName(fScheduler.direction()); }
     void setClockBpm(double bpm) noexcept { if (bpm > 0.0) fClockBpm.store(std::clamp(bpm, 20.0, 400.0), std::memory_order_relaxed); }
     bool clockOn() const noexcept { return fClockOn.load(std::memory_order_relaxed); }
     double clockBpm() const noexcept { return fClockBpm.load(std::memory_order_relaxed); }
@@ -158,6 +173,7 @@ public:
     int patternChannel() const noexcept { return fPatternChannel.load(std::memory_order_relaxed); }
     int chordChannel() const noexcept { return fChordChannel.load(std::memory_order_relaxed); }
     bool thru() const noexcept { return fThru.load(std::memory_order_relaxed); }
+    bool listenToOwnPort() const noexcept { return fListenToOwnPort.load(std::memory_order_relaxed); }
     bool tapping() const noexcept { return fTapping.load(std::memory_order_relaxed); }
     bool steering() const noexcept { return fSteering.load(std::memory_order_relaxed); }
     /** The chord-channel notes held now, as a pitch-class set (bit 0 = C). */
@@ -289,28 +305,16 @@ public:
             return true;
         }
         if (id == "enkerliOpenFile") { shell.openFile(p.text("patterns", "*")); return true; }
+        // The suite library (LibraryMessages.hpp, shared with Consort):
+        // enkerliLibraryList / Load / Save, the names every page uses.
+        if (enkerli::suitelib::handleLibraryMessage(id, p, shell)) return true;
+        // GloriArp's own older names, kept so saved pages and tests stay valid:
+        // the same folder, its listing kept to what GloriArp saves.
         if (id == "gloriarpLibraryList") { shell.emit("gloriarpLibrary", libraryListing()); return true; }
-        if (id == "gloriarpLibraryLoad")
-        {
-            const std::string file = p.text("file");
-            std::string text, error;
-            Json o = Json::object();
-            o.set("file", Json::string(file));
-            if (enkerli::suitelib::readItem(file, text, error)) o.set("text", Json::string(text));
-            else o.set("error", Json::string(error));
-            shell.emit("gloriarpLibraryItem", o.dump());
-            return true;
-        }
+        if (id == "gloriarpLibraryLoad") { shell.emit("gloriarpLibraryItem", enkerli::suitelib::loadJson(p.text("file"))); return true; }
         if (id == "gloriarpLibrarySave")
         {
-            const std::string file = p.text("file");
-            std::string error;
-            const bool ok = enkerli::suitelib::writeNewItem(file, p.text("text"), error);
-            Json o = Json::object();
-            o.set("file", Json::string(file));
-            o.set("ok", Json::boolean(ok));
-            if (! ok) o.set("error", Json::string(error));
-            shell.emit("gloriarpLibrarySaved", o.dump());
+            shell.emit("gloriarpLibrarySaved", enkerli::suitelib::saveJson(p.text("file"), p.text("text")));
             shell.emit("gloriarpLibrary", libraryListing());
             return true;
         }
@@ -322,38 +326,7 @@ public:
      * models, GloriArp styles and takes. Each item's file, id, kind, format,
      * title, savedAt and facets, without its payload.
      */
-    static std::string libraryListing()
-    {
-        struct Entry { std::string savedAt; Json summary; };
-        std::vector<Entry> entries;
-        for (const std::string& file : enkerli::suitelib::listItemFiles())
-        {
-            std::string text, error;
-            if (! enkerli::suitelib::readItem(file, text, error))
-                continue;
-            bool ok = false;
-            const Json item = Json::parse(text.data(), text.size(), &ok);
-            if (! ok || item.text("envelope") != "enkerli-library-item" || ! isLearnerSave(item))
-                continue;
-            Json e = Json::object();
-            e.set("file", Json::string(file));
-            e.set("id", Json::string(item.text("id")));
-            e.set("kind", Json::string(item.text("kind")));
-            e.set("format", Json::string(item.text("format")));
-            e.set("title", Json::string(item.text("title", file)));
-            e.set("savedAt", Json::string(item.text("savedAt")));
-            e.set("facets", item.get("facets"));
-            entries.push_back({ item.text("savedAt"), std::move(e) });
-        }
-        std::stable_sort(entries.begin(), entries.end(), [](const Entry& a, const Entry& b) { return a.savedAt > b.savedAt; });
-        Json list = Json::array();
-        for (Entry& e : entries)
-            list.push(std::move(e.summary));
-        Json o = Json::object();
-        o.set("dir", Json::string(enkerli::suitelib::libraryDir().string()));
-        o.set("items", std::move(list));
-        return o.dump();
-    }
+    static std::string libraryListing() { return enkerli::suitelib::listingJson(isLearnerSave); }
 
     /** A model, a GloriArp style or a take, as GloriArp writes them (packages/learner/src/library.ts; formats kept from Learner). */
     static bool isLearnerSave(const Json& item)
@@ -406,6 +379,10 @@ public:
         t.set("bar", Json::number(fHostBar.load(std::memory_order_relaxed)));
         t.set("bpm", Json::number(fScheduler.runningBpm()));
         t.set("beat", Json::number(fScheduler.clipBeat()));
+        t.set("travel", Json::number(fScheduler.travelBeat()));
+        // the Mac app's guard against hearing its own playback is there: the page shows its switch
+        t.set("guard", Json::boolean(enkerli::standalone_midi::available()));
+        t.set("direction", Json::string(direction()));
         t.set("hearing", Json::number(fHeard.load(std::memory_order_relaxed)));
         t.set("slot", Json::number(slot()));
         t.set("host", Json::boolean(! fHostless.load(std::memory_order_relaxed)));
@@ -530,6 +507,7 @@ private:
         const int bar = (int) std::floor(fClockQ / 4.0);
         t.valid = true;
         t.playing = true;
+        t.own = true;
         t.bpm = bpm;
         t.ppq = fClockQ;
         hb.valid = true;
@@ -922,12 +900,14 @@ private:
         s.set("patternChannel", Json::number(patternChannel()));
         s.set("chordChannel", Json::number(chordChannel()));
         s.set("thru", Json::boolean(thru()));
+        s.set("listenToOwnPort", Json::boolean(listenToOwnPort()));
         s.set("tapping", Json::boolean(tapping()));
         s.set("tapChannel", Json::number(tapChannel()));
         s.set("tapBase", Json::number(tapBase()));
         s.set("steer", Json::boolean(steering()));
         s.set("clock", Json::boolean(clockOn()));
         s.set("clockBpm", Json::number(clockBpm()));
+        s.set("direction", Json::string(direction()));
         return s;
     }
 
@@ -939,11 +919,15 @@ private:
         setPatternChannel((int) s.number("patternChannel", patternChannel()));
         setChordChannel((int) s.number("chordChannel", chordChannel()));
         setThru(s.flag("thru", thru()));
+        setListenToOwnPort(s.flag("listenToOwnPort", listenToOwnPort()));
         setTapChannel((int) s.number("tapChannel", tapChannel()));
         setTapBase((int) s.number("tapBase", tapBase()));
         setSteering(s.flag("steer", steering()));
         setClockBpm(s.number("clockBpm", clockBpm()));
         setClock(s.flag("clock", clockOn()));
+        const Json& dir = s.get("direction");
+        if (dir.isString())
+            setDirection(dir.asString());
         setTapping(s.flag("tapping", tapping()));
         setPlaying(s.flag("playing", playing()));
     }
@@ -1097,7 +1081,7 @@ private:
     uint64_t fSerial = 0, fSentUpTo = 0;
     bool fPageReady = false;
 
-    std::atomic<bool> fListening { true }, fPlaying { false }, fThru { true }, fTapping { false }, fSteering { false };
+    std::atomic<bool> fListening { true }, fPlaying { false }, fThru { true }, fListenToOwnPort { false }, fTapping { false }, fSteering { false };
     std::array<std::atomic<uint32_t>, kMapSize> fChordMap {};   // (mask << 8) | (slot + 1); 0 ends the list
     std::atomic<uint16_t> fHeldMask { 0 };
     std::atomic<int> fPatternChannel { 0 }, fChordChannel { 16 }, fTapChannel { 15 }, fTapBase { 36 };

@@ -75,9 +75,9 @@ describe.skipIf(!existsSync(FUNKA))("the GloriArp page", () => {
     const c = new Controller(h);
     c.receive("gloriarpBars", { bars });
     c.setName("Funkastic comping");
-    c.receive("gloriarpLibrary", { dir: "/lib", items: [{ file: "funkastic-comping-aaaa1111.json", id: "aaaa1111", title: "Funkastic comping", savedAt: "2026-12-12T13:00:00Z" }] });
+    c.receive("enkerliLibrary", { dir: "/lib", items: [{ file: "funkastic-comping-aaaa1111.json", id: "aaaa1111", title: "Funkastic comping", savedAt: "2026-12-12T13:00:00Z" }] });
     c.saveToLibrary();
-    const save = h.last("gloriarpLibrarySave");
+    const save = h.last("enkerliLibrarySave");
     const item = JSON.parse(save.text);
     expect(item.title).toBe("Funkastic comping 2");
     expect(c.modelName()).toBe("Funkastic comping 2");
@@ -86,12 +86,12 @@ describe.skipIf(!existsSync(FUNKA))("the GloriArp page", () => {
     expect(item.facets).toMatchObject({ mode: "comping", localOnly: true });
     expect(item.payload.kind).toBe("enkerli.learner");
     expect(save.file).toMatch(/^funkastic-comping-2-[A-Za-z0-9]{1,8}\.json$/);
-    c.receive("gloriarpLibrarySaved", { file: save.file, ok: true });
+    c.receive("enkerliLibrarySaved", { file: save.file, ok: true });
     expect(c.message).toContain("Funkastic comping 2");
 
     // Loading it back, as a fresh page would.
     const d = new Controller(fakeHost());
-    d.receive("gloriarpLibraryItem", { file: save.file, text: save.text });
+    d.receive("enkerliLibraryItem", { file: save.file, text: save.text });
     expect(d.session.model()?.cells.length).toBe(c.session.model()?.cells.length);
     expect(d.modelName()).toBe("Funkastic comping 2");
     expect(d.message).toContain("Loaded");
@@ -161,21 +161,21 @@ describe.skipIf(!existsSync(FUNKA))("the GloriArp page", () => {
     c.setName("Funk vamp");
     expect(c.takeName()).toBe("Funk vamp take 1");
     c.saveTake();
-    const save = h.last("gloriarpLibrarySave");
+    const save = h.last("enkerliLibrarySave");
     const item = JSON.parse(save.text);
     expect([item.kind, item.format, item.title]).toEqual(["clip", "learner-take", "Funk vamp take 1"]);
     expect(item.facets).toMatchObject({ mode: "comping", source: "learned", model: "Funk vamp", localOnly: true });
     expect(item.payload.notes.length).toBe(c.take!.notes.length);
     expect(String.fromCharCode(...fromBase64(item.payload.smf).slice(0, 4))).toBe("MThd");
     expect(h.last("enkerliSaveFile").name).toBe("funk-vamp-take-1.mid");
-    c.receive("gloriarpLibrarySaved", { file: save.file, ok: true });
+    c.receive("enkerliLibrarySaved", { file: save.file, ok: true });
     expect(c.message).toBe("Saved the take “Funk vamp take 1” to the suite library.");
     expect(c.takeName()).toBe("Funk vamp take 2");     // the next save never takes the same name
 
     c.setTakeName("Ghost notes");
     expect(c.takeName()).toBe("Ghost notes");
     c.saveTake();
-    expect(JSON.parse(h.last("gloriarpLibrarySave").text).title).toBe("Ghost notes");
+    expect(JSON.parse(h.last("enkerliLibrarySave").text).title).toBe("Ghost notes");
     expect(h.last("enkerliSaveFile").name).toBe("ghost-notes.mid");
     c.setTakeName("Ghost notes");
     expect(c.takeName()).toBe("Ghost notes 2");
@@ -189,7 +189,7 @@ describe.skipIf(!existsSync(FUNKA))("the GloriArp page", () => {
     const c = new Controller(h);
     c.receive("gloriarpBars", { bars });
     c.setName("Funk vamp");
-    const all = () => h.sent.filter((m) => m.id === "gloriarpLibrarySave").map((m) => JSON.parse(m.payload.text));
+    const all = () => h.sent.filter((m) => m.id === "enkerliLibrarySave").map((m) => JSON.parse(m.payload.text));
     const saves = () => all().filter((s) => s.kind !== "clip");
     const takes = () => all().filter((s) => s.kind === "clip");
     expect(takes()).toHaveLength(1);                      // the first take was kept as it came
@@ -271,7 +271,7 @@ describe.skipIf(!existsSync(FUNKA))("the GloriArp page", () => {
   it("keeps each new take in the library as it comes, once, and only while asked", () => {
     const h = fakeHost();
     const c = new Controller(h);
-    const kept = () => h.sent.filter((m) => m.id === "gloriarpLibrarySave").map((m) => JSON.parse(m.payload.text)).filter((s) => s.kind === "clip");
+    const kept = () => h.sent.filter((m) => m.id === "enkerliLibrarySave").map((m) => JSON.parse(m.payload.text)).filter((s) => s.kind === "clip");
     c.receive("gloriarpBars", { bars: bars.slice(0, 1) });
     expect(kept()).toHaveLength(1);
     c.keepTake();                                          // kept already: nothing new
@@ -301,22 +301,22 @@ describe.skipIf(!existsSync(FUNKA))("the GloriArp page", () => {
     c.receive("gloriarpBars", { bars });
     c.setName("Funk vamp");
     c.saveStyle();
-    const item = JSON.parse(h.last("gloriarpLibrarySave").text);
+    const item = JSON.parse(h.last("enkerliLibrarySave").text);
     c.saveStyle();                                         // unchanged: no second style
-    expect(h.sent.filter((m) => m.id === "gloriarpLibrarySave" && JSON.parse(m.payload.text).kind === "style-model" && JSON.parse(m.payload.text).format === "gloriarp-style-model")).toHaveLength(1);
+    expect(h.sent.filter((m) => m.id === "enkerliLibrarySave" && JSON.parse(m.payload.text).kind === "style-model" && JSON.parse(m.payload.text).format === "gloriarp-style-model")).toHaveLength(1);
 
     const h2 = fakeHost();
     const d = new Controller(h2);
-    d.receive("gloriarpLibrary", { dir: "/lib", items: [{ file: "funk.json", id: item.id, kind: item.kind, format: item.format, title: item.title, savedAt: "" }] });
+    d.receive("enkerliLibrary", { dir: "/lib", items: [{ file: "funk.json", id: item.id, kind: item.kind, format: item.format, title: item.title, savedAt: "" }] });
     expect(d.libraryStyles().map((e) => e.title)).toEqual(["Funk vamp"]);
     d.chooseStyle("funk.json");
-    expect(h2.last("gloriarpLibraryLoad")).toEqual({ file: "funk.json" });
-    d.receive("gloriarpLibraryItem", { file: "funk.json", text: JSON.stringify(item) });
+    expect(h2.last("enkerliLibraryLoad")).toEqual({ file: "funk.json" });
+    d.receive("enkerliLibraryItem", { file: "funk.json", text: JSON.stringify(item) });
     expect(d.ui.source).toBe("style");
     expect(d.ui.style?.title).toBe("Funk vamp");
     const loop = h2.last("gloriarpSetClip");
     expect(loop.notes.length).toBeGreaterThan(10);
-    const take = JSON.parse(h2.last("gloriarpLibrarySave").text);   // the style's first take, kept as it came
+    const take = JSON.parse(h2.last("enkerliLibrarySave").text);   // the style's first take, kept as it came
     expect([take.kind, take.title, take.facets.source]).toEqual(["clip", "Funk vamp take 1", "style"]);
     expect(d.takeName()).toBe("Funk vamp take 2");
     expect(d.summary()).toMatch(/Funk vamp/);
@@ -392,7 +392,13 @@ describe.skipIf(!existsSync(WEBUI))("the built page", () => {
     // Light by default, the suite's tokens, and the theme toggle; dark sticks.
     expect(doc.documentElement.getAttribute("data-theme")).toBe("light");
     expect(readFileSync(WEBUI, "utf8")).toContain("--es-bg-raised");
-    (doc.getElementById("theme-toggle") as HTMLButtonElement).click();
+    // The cluster's theme button became the Display and play panel's colour
+    // scheme choice (packages/ui, "ui/display-and-play"); main's committed
+    // page predated it, so this only failed once the page was rebuilt.
+    expect(doc.getElementById("display-toggle")).not.toBeNull();
+    const dark = doc.querySelector('input[name^="es-pref-colorScheme-"][value="dark"]') as HTMLInputElement;
+    dark.checked = true;
+    dark.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
     expect(doc.documentElement.getAttribute("data-theme")).toBe("dark");
     const lastUi = () => posted.map((s) => JSON.parse(s.slice("enkerli ".length))).filter((m) => m.id === "gloriarpUi").pop();
     expect(lastUi().payload.theme).toBe("dark");
@@ -586,7 +592,7 @@ describe("tap to play: one loop per memorized chord, and taps as choices", () =>
     expect(item.kind).toBe("choice-log");
     expect(item.title).toBe("shuffle, take 1");
     expect(item.facets).toMatchObject({ idea: "shuffle", choices: 2, localOnly: true });
-    const saved = h.last("gloriarpLibrarySave");
+    const saved = h.last("enkerliLibrarySave");
     expect(saved.file).toMatch(/^shuffle-take-1-.*\.json$/);
     const log = JSON.parse(saved.text).payload;
     expect(log.format).toBe("enkerli-choice-log");
@@ -613,7 +619,7 @@ describe("tap to play: one loop per memorized chord, and taps as choices", () =>
     expect(c.choices[2]!.strength).toBeCloseTo(0.75);   // halfway to an end: half as strong
     const item = c.keepChoices()!;
     expect(item.facets).toMatchObject({ dimensions: "chord,rhythm", choices: 4 });   // the tap still playing counts too
-    expect(JSON.parse(h.last("gloriarpLibrarySave").text).payload.choices).toHaveLength(4);
+    expect(JSON.parse(h.last("enkerliLibrarySave").text).payload.choices).toHaveLength(4);
   });
 
   it("Pocket and Slides set by hand are steering choices too, each about what it shapes", () => {
@@ -776,6 +782,43 @@ describe("its own clock, where no host gives a transport", () => {
     expect(again.settings).toMatchObject({ clock: true, clockBpm: 96 });
   });
 
+  it("plays forward by default; a direction is sent, kept in the session and checked when it comes back", () => {
+    const h = fakeHost();
+    const c = new Controller(h);
+    c.receive("gloriarpSession", { settings: {}, ui: null, live: null, pending: [], clip: null });
+    expect(c.settings.direction).toBe("forward");
+    c.setSettings({ direction: "pingpong" });
+    expect(h.last("gloriarpSettings")).toMatchObject({ direction: "pingpong" });
+    c.receive("transport", { playing: true, beat: 3, travel: 5, direction: "pingpong", host: false, clock: true });
+    expect(c.transport).toMatchObject({ travel: 5, direction: "pingpong" });
+
+    const again = new Controller(fakeHost());
+    again.receive("gloriarpSession", { settings: h.last("gloriarpSettings"), ui: null, live: null, pending: [], clip: null });
+    expect(again.settings.direction).toBe("pingpong");
+    const odd = new Controller(fakeHost());
+    odd.receive("gloriarpSession", { settings: { direction: "sideways" }, ui: null, live: null, pending: [], clip: null });
+    expect(odd.settings.direction).toBe("forward");
+  });
+
+  it("never hears the port it plays to unless asked; the switch is sent, kept and only offered where the guard is", () => {
+    const h = fakeHost();
+    const c = new Controller(h);
+    c.receive("gloriarpSession", { settings: {}, ui: null, live: null, pending: [], clip: null });
+    expect(c.settings.listenToOwnPort).toBe(false);
+    expect(c.transport.guard).toBe(false);
+    c.receive("transport", { playing: false, host: false, guard: true });
+    expect(c.transport.guard).toBe(true);
+    c.setSettings({ listenToOwnPort: true });
+    expect(h.last("gloriarpSettings")).toMatchObject({ listenToOwnPort: true });
+
+    const again = new Controller(fakeHost());
+    again.receive("gloriarpSession", { settings: h.last("gloriarpSettings"), ui: null, live: null, pending: [], clip: null });
+    expect(again.settings.listenToOwnPort).toBe(true);
+    const odd = new Controller(fakeHost());
+    odd.receive("gloriarpSession", { settings: { listenToOwnPort: "yes" }, ui: null, live: null, pending: [], clip: null });
+    expect(odd.settings.listenToOwnPort).toBe(false);
+  });
+
   it("notes when each report came, for the playhead, and asks for a restart", () => {
     const h = fakeHost();
     const c = new Controller(h);
@@ -788,5 +831,27 @@ describe("its own clock, where no host gives a transport", () => {
     expect(c.transport.at).toBe(1100);
     c.restartClock();
     expect(h.sent.some((m) => m.id === "gloriarpRestartClock")).toBe(true);
+  });
+});
+
+describe("the suite library's messages", () => {
+  it("asks for its own kinds, keeps only GloriArp's items, and lists again after a save", () => {
+    const h = fakeHost();
+    const c = new Controller(h);
+    c.start();
+    expect(h.last("enkerliLibraryList")).toEqual({ kinds: ["style-model", "clip"] });
+    c.receive("enkerliLibrary", { dir: "/lib", items: [
+      { file: "funk-aaaa1111.json", id: "aaaa1111", kind: "style-model", format: "gloriarp-style-model", title: "Funk", savedAt: "" },
+      { file: "take-bbbb2222.json", id: "bbbb2222", kind: "clip", format: "learner-take", title: "Take", savedAt: "" },
+      { file: "clip-cccc3333.json", id: "cccc3333", kind: "clip", format: "midicurator-clip", title: "Someone else's clip", savedAt: "" },
+    ] });
+    expect(c.libraryStyles().map((e) => e.file)).toEqual(["funk-aaaa1111.json"]);
+    expect(c.library.map((e) => e.file)).toEqual(["funk-aaaa1111.json", "take-bbbb2222.json"]);
+    const asked = h.sent.filter((m) => m.id === "enkerliLibraryList").length;
+    c.receive("enkerliLibrarySaved", { file: "new-dddd4444.json", ok: true });
+    expect(h.sent.filter((m) => m.id === "enkerliLibraryList").length).toBe(asked + 1);
+    c.receive("enkerliLibrarySaved", { file: "new-dddd4444.json", ok: false, error: "the library already has it" });
+    expect(h.sent.filter((m) => m.id === "enkerliLibraryList").length).toBe(asked + 1);
+    expect(c.message).toContain("Couldn't save");
   });
 });

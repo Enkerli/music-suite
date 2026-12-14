@@ -44,6 +44,10 @@ endif()
 # ── enkerli-dpf: the glue, entry, scene and page helpers the DPF plugins share
 include("${SUITE_ROOT}/plugins/enkerli-dpf/apple/EnkerliDpf.cmake")
 
+# ── The suite library's App Group (iPadOS): the app and its AUv3 share the
+# suite's library folder with the other suite apps (ENKERLI_APP_GROUP).
+include("${SUITE_ROOT}/packages/library/native/SuiteAppGroup.cmake")
+
 # ── clap-wrapper ─────────────────────────────────────────────────────────────
 set(CLAP_WRAPPER_DOWNLOAD_DEPENDENCIES TRUE CACHE BOOL "")
 if(EXISTS "${SUITE_ROOT}/../clap-wrapper/CMakeLists.txt")
@@ -56,6 +60,11 @@ else()
     # clock (see the script). A checkout beside music-suite is left as it is.
     execute_process(COMMAND "${CMAKE_COMMAND}" -DCW_SOURCE=${clap-wrapper_SOURCE_DIR}
         -P "${CMAKE_CURRENT_SOURCE_DIR}/clap-wrapper-note-effect.cmake")
+    # Consort listens and plays: this keeps Consort.app from hearing a port it plays
+    # to, so recording from MIDI in never takes in its own playback (the script, shared
+    # with GloriArp.app).
+    execute_process(COMMAND "${CMAKE_COMMAND}" -DCW_SOURCE=${clap-wrapper_SOURCE_DIR}
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/clap-wrapper-no-feedback.cmake")
 endif()
 
 # ── The page, built in ───────────────────────────────────────────────────────
@@ -177,8 +186,10 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
         AU_MANUFACTURER "Enke"
         DEVELOPMENT_TEAM "${CONSORT_IOS_TEAM}"
         ICON_ASSET_CATALOG "${CMAKE_CURRENT_SOURCE_DIR}/Assets.xcassets"   # Resources/icon.png
-        EXTRA_INFO_PLIST_ENTRIES "${CONSORT_SCENE_PLIST}")
+        EXTRA_INFO_PLIST_ENTRIES "${CONSORT_SCENE_PLIST}${ENKERLI_SUITE_ICLOUD_PLIST}")
     # The AUv3 shows Consort's icon too (in AUM and other hosts), as the app does.
     target_sources(consort_auv3 PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/Assets.xcassets")
     set_target_properties(consort_auv3 PROPERTIES XCODE_ATTRIBUTE_ASSETCATALOG_COMPILER_APPICON_NAME "AppIcon")
 endif()
+# The library code is in every build; the App Group only on the iPad.
+enkerli_suite_app_group(consort-impl consort_ios_host consort_auv3)

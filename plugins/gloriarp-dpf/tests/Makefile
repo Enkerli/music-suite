@@ -7,11 +7,11 @@ all: core core-asan core-tsan
 $(OUT):
 	mkdir -p $@
 core: core_test.cpp ../core/*.hpp | $(OUT)
-	$(CXX) $(FLAGS) -O2 $< -o $(OUT)/$@ -lpthread && $(OUT)/$@
+	$(CXX) $(FLAGS) -O2 $< -o $(OUT)/$@ -rdynamic -lpthread && $(OUT)/$@
 core-asan: core_test.cpp ../core/*.hpp | $(OUT)
-	$(CXX) $(FLAGS) -O1 -g -fsanitize=address,undefined -fno-sanitize-recover $< -o $(OUT)/$@ -lpthread && $(OUT)/$@
+	$(CXX) $(FLAGS) -O1 -g -fsanitize=address,undefined -fno-sanitize-recover $< -o $(OUT)/$@ -rdynamic -lpthread && $(OUT)/$@
 core-tsan: core_test.cpp ../core/*.hpp | $(OUT)
-	$(CXX) $(FLAGS) -O1 -g -fsanitize=thread $< -o $(OUT)/$@ -lpthread && $(OUT)/$@
+	$(CXX) $(FLAGS) -O1 -g -fsanitize=thread $< -o $(OUT)/$@ -rdynamic -lpthread && $(OUT)/$@
 
 # The built CLAP, through a minimal host (the page closed): make clap
 CLAP ?= ../bin/GloriArp.clap/GloriArp.clap

@@ -13,14 +13,16 @@
  *   gloriarpTaps   { taps: [{slot, q}] }                          taps since (Tap to play)
  *   gloriarpChordHeard { mask, bass }                              a chord on the chord channel no memorized chord matches (Follow at once)
  *   fileOpened     { name, b64 }                                  after enkerliOpenFile
- *   gloriarpLibrary      { dir, items: [{file, id, kind, format, title, savedAt, facets}] }   GloriArp's models, styles and takes in the suite library
- *   gloriarpLibrarySaved { file, ok, error? }                       after gloriarpLibrarySave
- *   gloriarpLibraryItem  { file, text | error }                     after gloriarpLibraryLoad
+ *   enkerliLibrary      { dir, items: [{file, id, kind, format, title, savedAt, app?, facets?}] }   the suite library's items (the page keeps GloriArp's models, styles and takes)
+ *   enkerliLibrarySaved { file, ok, error? }                        after enkerliLibrarySave
+ *   enkerliLibraryItem  { file, text | error }                      after enkerliLibraryLoad
+ *   (the suite's names, as every shell answers them: LibraryMessages.hpp; the older
+ *   gloriarpLibrary, gloriarpLibrarySaved and gloriarpLibraryItem are still understood)
  * Page → plugin:
  *   uiReady, gloriarpSettings {listening, playing, patternChannel, chordChannel, thru, tapping, tapChannel, tapBase, steer},
  *   gloriarpUi {…}, gloriarpLive {mode, models, heard}, gloriarpLearned {upTo},
  *   gloriarpSetClip {notes, lengthQ}, enkerliSaveFile {name, b64}, enkerliOpenFile {patterns},
- *   gloriarpLibraryList, gloriarpLibrarySave {file, text}, gloriarpLibraryLoad {file},
+ *   enkerliLibraryList {kinds}, enkerliLibrarySave {file, text}, enkerliLibraryLoad {file},
  *   gloriarpTap {slot}, gloriarpTapsKept {count}, gloriarpChordMap {entries: [{mask, slot}]},
  *   gloriarpRestartClock (its own clock back to bar 1)
  *
@@ -80,6 +82,8 @@ export interface Settings {
   /** 0 = none. */
   chordChannel: number;
   thru: boolean;
+  /** Mac app only: also hear a port it plays to (off: what it plays never comes back in as learning). */
+  listenToOwnPort: boolean;
   /** Tap to play: notes on the tap channel choose a memorized chord. */
   tapping: boolean;
   /** 1-16. */
@@ -92,7 +96,11 @@ export interface Settings {
   clock: boolean;
   /** The clock's tempo, 20-400. */
   clockBpm: number;
+  /** Which way the take plays (DrawnQurve's three): forward, reverse, or forward then back (pingpong). */
+  direction: Direction;
 }
+
+export type Direction = "forward" | "reverse" | "pingpong";
 
 /**
  * Where a take comes from: a new phrase from what the mode's model learned,
@@ -176,8 +184,9 @@ export const REST_SLOT = SLOTS;
 export const ROUNDS = [1, 2, 4, 8];
 
 export const DEFAULT_SETTINGS: Settings = {
-  listening: true, playing: false, patternChannel: 0, chordChannel: 16, thru: true,
+  listening: true, playing: false, patternChannel: 0, chordChannel: 16, thru: true, listenToOwnPort: false,
   tapping: false, tapChannel: 15, tapBase: 36, steer: false, clock: false, clockBpm: 120,
+  direction: "forward",
 };
 export const DEFAULT_UI: UiState = {
   source: "learned", progression: "Dm7 | G7 | Cmaj7 | A7", follow: false, learnOver: "",
@@ -242,7 +251,7 @@ export class Controller {
    * beat: where the take is, in beats (-1: not playing); at: when this report came (ms, `clock`),
    * so the playhead can glide between reports.
    */
-  transport = { playing: false, bar: -1, bpm: 120, beat: -1, hearing: 0, slot: REST_SLOT, host: true, clock: false, at: 0 };
+  transport = { playing: false, bar: -1, bpm: 120, beat: -1, travel: -1, direction: "forward" as Direction, hearing: 0, slot: REST_SLOT, host: true, clock: false, guard: false, at: 0 };
   /** The loop last made, as sent (or not) to the plugin. */
   private lastLoop: LoopClip | null = null;
   /** The take's length in beats (quarters), for the playhead to wrap at; 0 with no take. */
@@ -274,7 +283,7 @@ export class Controller {
 
   start(): void {
     this.host.send("uiReady");
-    this.host.send("gloriarpLibraryList");
+    this.listLibrary();
   }
 
   receive(id: string, p: any): void {
@@ -285,12 +294,14 @@ export class Controller {
       if (this.transport.slot < REST_SLOT) this.used(this.transport.slot);
     }
     else if (id === "fileOpened") this.openFile(p?.name ?? "", p?.b64 ?? "");
-    else if (id === "gloriarpLibrary") {
-      this.library = Array.isArray(p?.items) ? p.items : [];
+    else if (id === "enkerliLibrary" || id === "gloriarpLibrary") {
+      // The folder holds every piece's items; GloriArp keeps its own kinds.
+      this.library = (Array.isArray(p?.items) ? p.items : []).filter((e: LibraryEntry) => entryKind(e) !== null);
       this.libraryDir = typeof p?.dir === "string" ? p.dir : "";
-    } else if (id === "gloriarpLibrarySaved") {
+    } else if (id === "enkerliLibrarySaved" || id === "gloriarpLibrarySaved") {
       this.message = p?.ok ? `Saved ${this.describeFile(p.file)} to the suite library.` : `Couldn't save to the library: ${p?.error ?? "unknown error"}`;
-    } else if (id === "gloriarpLibraryItem") this.libraryItem(p?.file ?? "", p?.text, p?.error);
+      if (p?.ok && id === "enkerliLibrarySaved") this.listLibrary();
+    } else if (id === "enkerliLibraryItem" || id === "gloriarpLibraryItem") this.libraryItem(p?.file ?? "", p?.text, p?.error);
     else if (id === "gloriarpTaps") this.takeTaps(Array.isArray(p?.taps) ? p.taps : []);
     else if (id === "gloriarpChordHeard") this.chordHeard(Number(p?.mask), Number(p?.bass));
     this.onChange();
@@ -300,6 +311,8 @@ export class Controller {
 
   private restore(p: any): void {
     this.settings = { ...DEFAULT_SETTINGS, ...(p?.settings ?? {}) };
+    if (!["forward", "reverse", "pingpong"].includes(this.settings.direction)) this.settings.direction = "forward";
+    if (typeof this.settings.listenToOwnPort !== "boolean") this.settings.listenToOwnPort = false;
     const saved = p?.ui && typeof p.ui === "object" ? p.ui : {};
     this.ui = { ...DEFAULT_UI, ...saved };
     if (!this.ui.names || typeof this.ui.names !== "object") this.ui.names = {};
@@ -469,7 +482,7 @@ export class Controller {
   chooseStyle(file: string): void {
     if (!file) return;
     this.pendingStyle = file;
-    this.host.send("gloriarpLibraryLoad", { file });
+    this.host.send("enkerliLibraryLoad", { file });
   }
 
   private adoptStyle(style: ChosenStyle): void {
@@ -706,7 +719,7 @@ export class Controller {
 
   private toLibrary(item: ReturnType<typeof wrapLearnerModel>): void {
     const file = itemFileName(item);
-    this.host.send("gloriarpLibrarySave", { file, text: serializeItem(item) });
+    this.host.send("enkerliLibrarySave", { file, text: serializeItem(item) });
     this.library = [{
       file, id: item.id, kind: item.kind, format: item.format, title: item.title, savedAt: item.savedAt,
       ...(item.facets ? { facets: item.facets } : {}),
@@ -724,11 +737,16 @@ export class Controller {
   }
 
   loadFromLibrary(file: string): void {
-    if (file) this.host.send("gloriarpLibraryLoad", { file });
+    if (file) this.host.send("enkerliLibraryLoad", { file });
   }
 
   refreshLibrary(): void {
-    this.host.send("gloriarpLibraryList");
+    this.listLibrary();
+  }
+
+  /** Asks the shell for the folder's items of GloriArp's kinds (models, styles, takes). */
+  private listLibrary(): void {
+    this.host.send("enkerliLibraryList", { kinds: ["style-model", "clip"] });
   }
 
   private titleOf(file: string): string {
@@ -1063,7 +1081,7 @@ export class Controller {
     const log = { ...emptyLog(this.ui.idea || undefined), choices: this.choices };
     const name = `${this.ui.idea || "Tapped chords"}, take ${this.tapTake}`;
     const item = wrapChoiceLog(log, { name, app: "gloriarp", savedAt: this.now().toISOString() });
-    this.host.send("gloriarpLibrarySave", { file: itemFileName(item), text: serializeItem(item) });
+    this.host.send("enkerliLibrarySave", { file: itemFileName(item), text: serializeItem(item) });
     this.message = `Kept ${this.choices.length} choice(s) as “${name}” in the suite library.`;
     this.choices = [];
     this.settling = null;

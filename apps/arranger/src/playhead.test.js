@@ -16,6 +16,10 @@ describe("playhead", () => {
     expect(fromTick(notes, 0)).toBe(notes);
   });
 
+  it("pluginTick runs back in reverse and turns in ping-pong, from the travel the plugin reports", () => {
+    expect(pluginTick({ beat: 7, travel: 1, direction: "reverse", at: 0, bpm: 120 }, 500, 8, 480)).toBeCloseTo(6 * 480);
+    expect(pluginTick({ beat: 7.5, travel: 7.5, direction: "pingpong", at: 0, bpm: 120 }, 500, 8, 480)).toBeCloseTo(7.5 * 480);
+  });
   it("pluginTick moves the last transport on by the time since, wrapped to the clip", () => {
     expect(pluginTick({ beat: -1, at: 0, bpm: 120 }, 1000, 8, 480)).toBeNull();
     expect(pluginTick({ beat: 1, at: 0, bpm: 120 }, 500, 8, 480)).toBeCloseTo(2 * 480);   // half a second at 120 = a beat

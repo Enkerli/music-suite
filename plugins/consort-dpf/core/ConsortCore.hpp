@@ -15,8 +15,8 @@
  *     host's Play; an audition that was playing with the host waits for it
  *     once it stops;
  *   - captures notes from MIDI in with their beat positions (recording);
- *   - writes the page's choices to the suite library folder, one new file per
- *     item, never replacing one (enkerliLibrarySave, SuiteLibrary.hpp): the
+ *   - lists, reads and writes the suite library folder for the page (its
+ *     choices, one new file per item, never replacing one; LibraryMessages.hpp): the
  *     record MTILT learns from (docs/SMALL_LOCAL_MODEL.md);
  *   - keeps the page's whole state in the session:
  *       { "v": 1, "ui": <the page's state>, "clip": <the chosen clip> }
@@ -33,7 +33,7 @@
 #include "ClipScheduler.hpp"
 #include "ExpressionLane.hpp"
 #include "Json.hpp"
-#include "SuiteLibrary.hpp"
+#include "LibraryMessages.hpp"
 
 #include <array>
 #include <cstring>
@@ -107,23 +107,13 @@ public:
             return true;
         }
         if (id == "enkerliOpenFile") { shell.openFile(p.text("patterns", "*")); return true; }
-        if (id == "enkerliLibrarySave")
-        {
-            // The page names the file and writes the envelope; the folder is
-            // the suite's (SuiteLibrary.hpp), shared with GloriArp and the rest.
-            const std::string file = p.text("file");
-            std::string error;
-            const bool ok = enkerli::suitelib::writeNewItem(file, p.text("text"), error);
-            Json o = Json::object();
-            o.set("file", Json::string(file));
-            o.set("ok", Json::boolean(ok));
-            if (! ok) o.set("error", Json::string(error));
-            shell.emit("enkerliLibrarySaved", o.dump());
-            return true;
-        }
+        // The suite library: list, load and save, answered as every shell
+        // answers them (LibraryMessages.hpp, shared with GloriArp).
+        if (enkerli::suitelib::handleLibraryMessage(id, p, shell)) return true;
         if (id == "consortFreeRun") { setFreeRun(p.flag("on", false), p.number("bpm", 0.0)); return true; }
         if (id == "consortAudition") { setAudition(p.flag("on", false), p.number("bpm", 0.0)); return true; }
         if (id == "consortSeek") { fScheduler.seek(p.number("beat", 0.0)); return true; }
+        if (id == "consortDirection") { setDirection(p.text("direction", "forward")); return true; }
         if (id == "consortWaitForHost") { setWaitForHost(p.flag("on", false)); return true; }
         if (id == "consortRecord") { setRecording(p.flag("on", false), p.number("bpm", 0.0)); return true; }
         return false;
@@ -274,6 +264,17 @@ public:
             fRestartClock.store(true, std::memory_order_release);
     }
 
+    /** Which way the clip plays (DrawnQurve's three: forward, reverse, pingpong), notes and expression alike.
+        On its own clock a turn keeps its place; with the host it follows the host's position. */
+    void setDirection(const std::string& name)
+    {
+        const enkerli::Direction d = enkerli::directionFromName(name);
+        const std::lock_guard<std::mutex> lock(fMutex);
+        fScheduler.setDirection(d);
+        fExpression.setDirection(d);
+    }
+    std::string direction() const { return enkerli::directionName(fScheduler.direction()); }
+
     /** "off", "host" (playing with the host), "free" (its own clock) or "waiting". */
     const char* auditionState() const noexcept
     {
@@ -290,6 +291,8 @@ public:
         t.set("bpm", Json::number(fScheduler.runningBpm()));
         t.set("playing", Json::boolean(hostPlaying()));
         t.set("beat", Json::number(fScheduler.clipBeat()));
+        t.set("travel", Json::number(fScheduler.travelBeat()));
+        t.set("direction", Json::string(direction()));
         t.set("audition", Json::string(auditionState()));
         return t.dump();
     }
@@ -349,7 +352,7 @@ public:
         // put the clip, ahead of its notes (a note's bend before its note-on).
         fExpression.processSetup(out);
         fScheduler.process(t, sampleRate, frames, out);
-        fExpression.process(fScheduler.clipBeat(), fScheduler.runningBpm() / 60.0 / sampleRate, frames, out);
+        fExpression.process(fScheduler.travelBeat(), fScheduler.runningBpm() / 60.0 / sampleRate, frames, out);
         out.sort();
     }
 

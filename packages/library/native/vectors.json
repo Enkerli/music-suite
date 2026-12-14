@@ -1,0 +1,33 @@
+{
+  "about": "Cases every copy of the suite library folder rules must agree on: SuiteLibrary.hpp (C++ shells) and the pages' TypeScript. Checked by native/test.cpp and packages/learner/src/library-vectors.test.ts.",
+  "safeNames": [
+    "consort-melody-c0ffee12.json",
+    "funkastic-comping-aaaa1111.json",
+    "model-00000000.json",
+    "a.json",
+    "Mixed_Case-1.2.json"
+  ],
+  "unsafeNames": [
+    "../escape.json",
+    ".hidden.json",
+    "no-extension",
+    "notes.txt",
+    "with space.json",
+    "slash/inside.json",
+    "back\\slash.json",
+    "double..dot.json",
+    "colon:name.json",
+    "é-accent.json",
+    ".json",
+    ""
+  ],
+  "itemFileNames": [
+    { "title": "Funkastic comping", "id": "aaaa1111-2222-3333-4444-555566667777", "file": "funkastic-comping-aaaa1111.json" },
+    { "title": "Consort: melody", "id": "c0ffee12-x", "file": "consort-melody-c0ffee12.json" },
+    { "title": "Café crème brûlée", "id": "deadbeef", "file": "cafe-creme-brulee-deadbeef.json" },
+    { "title": "Œuvre ß Ø", "id": "12-34-56-78-90", "file": "oeuvre-ss-o-12345678.json" },
+    { "title": "", "id": "ffff0000", "file": "model-ffff0000.json" },
+    { "title": "!!!", "id": "", "file": "model-.json" },
+    { "title": "A very long title that goes on and on well past the sixty characters a slug keeps", "id": "abcdef0123", "file": "a-very-long-title-that-goes-on-and-on-well-past-the-sixty-ch-abcdef01.json" }
+  ]
+}

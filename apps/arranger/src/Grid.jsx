@@ -161,8 +161,11 @@ function Playhead({ id, x, y1, y2, end, beat = 480 }) {
     const lx = line.getBoundingClientRect().left - box.getBoundingClientRect().left;
     if (lx < box.clientWidth * 0.1 || lx > box.clientWidth * 0.85) box.scrollLeft += lx - box.clientWidth * 0.25;
   });
-  if (t === null || t > end) return null;
-  return <line ref={ref} x1={x(t)} x2={x(t)} y1={y1} y2={y2} className={here ? "ar-grid-playhead" : "ar-grid-cue"} />;
+  // Past the grid's end (a clip padded to whole bars plays a little silence there), the playing line
+  // waits at the end rather than vanishing; the cue alone is hidden past it.
+  if (t === null || (!here && t > end)) return null;
+  const at = Math.min(t, end);
+  return <line ref={ref} x1={x(at)} x2={x(at)} y1={y1} y2={y2} className={here ? "ar-grid-playhead" : "ar-grid-cue"} />;
 }
 
 /** The chord row as a strip to scrub along: pointer, or arrow keys (a beat; Shift: a bar's worth of 4). */

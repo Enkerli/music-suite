@@ -2632,7 +2632,16 @@ describe.skipIf(!browser)("Twirl · new sounds: a music box, a Foley kit, more s
     const { page, context, errors } = await openTwirl(browser);
     const db = await page.evaluate(async () => {
       loops.splice(0); state.drone = false;
-      // the loudest 50 ms of each, offline, dry: twice, as the grains and noise are random
+      // the loudest 50 ms of each, offline, dry: twice, as the grains and noise are random.
+      // Math.random is seeded for the measurement. Unseeded, four local runs put
+      // the rainstick from -0.33 to +0.66 dB against the egg and the tambourine up
+      // to +3.72 (the ceiling is +4), and CI measured the rainstick at -1.08, under
+      // the -1 floor, twice on 2026-12-14 with no change to any sound. Seeded, the
+      // draws replay the same (rainstick +0.15, tambourine +3.03 here), so a change
+      // to a voice still moves the number and still fails.
+      const origRandom = Math.random;
+      let seed = 0x2f6b1d;
+      Math.random = () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
       const loudest = async (kind) => {
         const off = new OfflineAudioContext(1, 24000, 48000);
         ctx = off; shakerNow = kind;
@@ -2646,7 +2655,8 @@ describe.skipIf(!browser)("Twirl · new sounds: a music box, a Foley kit, more s
         return 10 * Math.log10(best);
       };
       const out = {};
-      for (const k of SHAKER_KINDS) out[k] = ((await loudest(k)) + (await loudest(k))) / 2;
+      try { for (const k of SHAKER_KINDS) out[k] = ((await loudest(k)) + (await loudest(k))) / 2; }
+      finally { Math.random = origRandom; }
       return out;
     });
     expect(Object.keys(db)).toEqual(["egg", "maraca", "cabasa", "tambourine", "rainstick"]);

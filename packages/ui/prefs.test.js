@@ -143,3 +143,19 @@ describe("the older theme key (enkerli.theme) is migrated, not dropped", () => {
     expect(getPrefs().colorScheme).toBe("system");
   });
 });
+
+describe("with no working storage", () => {
+  it("a choice still holds for as long as the page is open (GloriArp's built page lost its theme)", () => {
+    const spy = vi.spyOn(globalThis, "localStorage", "get").mockImplementation(() => { throw new Error("SecurityError"); });
+    try {
+      setTheme("light");
+      expect(html().getAttribute("data-theme")).toBe("light");
+      expect(getTheme()).toBe("light");
+      setPrefs({ colorScheme: "dark", textSize: "large" });
+      expect(html().getAttribute("data-theme")).toBe("dark");
+      expect(getPrefs()).toMatchObject({ colorScheme: "dark", textSize: "large" });
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});

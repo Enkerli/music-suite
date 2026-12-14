@@ -775,3 +775,6 @@ export function unwrapPattern(item: LibraryItem): PatternEntry {
 
 // ── Index rules (store.ts): read/write an index without losing entries ──────
 export * from "./store.js";
+
+// ── The folder's file names (folder.ts), the shells' rule ─────────────────
+export * from "./folder.js";

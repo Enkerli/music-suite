@@ -98,13 +98,23 @@ jobs:
       # fetches just that. If one is ever made private this step fails loudly,
       # which is the right outcome: a silently unscanned plugin is exactly the
       # blindness the audit exists to prevent.
+      # A change that spans repos is pushed under one branch name in each of
+      # them, so a plugin with a branch of this name is read from it, and the
+      # others from their default branch.
       - name: Clone the plugin repos beside it (Source trees only)
+        env:
+          BRANCH: ${{ github.head_ref || github.ref_name }}
         run: |
           set -euo pipefail
           for r in rhythm_pattern_explorer PitchFold Vane DrawnQurve \
                    midicurator-plugin workspace-plugin progression-studio-plugin; do
-            git clone --depth 1 --filter=blob:none --sparse \
-              "https://github.com/Enkerli/$r.git" "$r"
+            url="https://github.com/Enkerli/$r.git"
+            ref=()
+            if git ls-remote --exit-code --heads "$url" "$BRANCH" >/dev/null 2>&1; then
+              ref=(--branch "$BRANCH")
+              echo "$r: branch $BRANCH"
+            fi
+            git clone --depth 1 --filter=blob:none --sparse "${ref[@]}" "$url" "$r"
             git -C "$r" sparse-checkout set Source
           done
       - uses: actions/setup-node@v4
@@ -140,3 +150,7 @@ jobs:
       - name: Bridge audit
         working-directory: music-suite
         run: npx vitest run tools/bridge-audit.test.mjs
+      # The plugins' copies of the suite library's C++ match packages/library/native.
+      - name: Library code copies
+        working-directory: music-suite
+        run: npx vitest run tools/library-copies.test.mjs

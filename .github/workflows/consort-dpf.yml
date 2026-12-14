@@ -6,9 +6,9 @@
 name: consort-dpf
 on:
   push:
-    paths: [ "plugins/consort-dpf/**", "plugins/enkerli-dpf", ".github/workflows/consort-dpf.yml" ]
+    paths: [ "plugins/consort-dpf/**", "packages/library/native/**", "plugins/enkerli-dpf", ".github/workflows/consort-dpf.yml" ]
   pull_request:
-    paths: [ "plugins/consort-dpf/**", "plugins/enkerli-dpf", ".github/workflows/consort-dpf.yml" ]
+    paths: [ "plugins/consort-dpf/**", "packages/library/native/**", "plugins/enkerli-dpf", ".github/workflows/consort-dpf.yml" ]
   workflow_dispatch:
 
 jobs:
@@ -27,6 +27,13 @@ jobs:
         run: make -j4
       - name: Test
         run: make test
+      - name: Test the shared library folder rules (packages/library/native)
+        run: make -C ../../packages/library/native
+      - name: Test the JUCE plugins' library messages (SuiteLibraryJuce.h, against juce_core)
+        run: |
+          git clone -q --depth 1 --branch 9.0.7 --filter=blob:none --sparse https://github.com/juce-framework/JUCE.git "$RUNNER_TEMP/JUCE"
+          git -C "$RUNNER_TEMP/JUCE" sparse-checkout set modules/juce_core
+          make -C ../../packages/library/native test-juce JUCE_DIR="$RUNNER_TEMP/JUCE"
       - uses: actions/upload-artifact@v4
         with:
           name: consort-linux
@@ -64,6 +71,10 @@ jobs:
           # Consort has no audio ports: the standalone must still open the output device
           grep -q "consort: a note effect runs on the output device" \
             build-mac/_deps/clap-wrapper-src/src/detail/standalone/standalone_host_audio.cpp
+          # Consort listens (Record from MIDI in) and plays: the standalone must not hear a
+          # port it plays to (the guard shared with GloriArp.app)
+          grep -q "enkerli: no input from a port it plays to" \
+            build-mac/_deps/clap-wrapper-src/src/detail/standalone/macos/coremidi_backend.cpp
       # upload-artifact strips executable bits, so each bundle is zipped with
       # ditto first (keeps modes, symlinks and the ad-hoc signature). The
       # plug-in zips unpack straight into ~/Library/Audio/Plug-Ins on a Mac,

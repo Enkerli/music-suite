@@ -17,6 +17,7 @@ declare module "@enkerli/ui/transport" {
     beatsPerBar?: number;
     label?: string;
     onToggle?: () => void;
+    onDirection?: (dir: string) => void;
     onTempo?: (bpm: number) => void;
     [k: string]: unknown;
   }
@@ -28,7 +29,7 @@ declare module "@enkerli/ui/transport" {
 declare module "@enkerli/ui/playhead" {
   export interface PlayheadFrame { beat: number | null; drawAt: number | null; text: string }
   export function createPlayhead(opts: {
-    read: () => { playing?: boolean; beat?: number; bpm?: number; at?: number } | null;
+    read: () => { playing?: boolean; beat?: number; bpm?: number; at?: number; travel?: number; direction?: string } | null;
     onFrame: (frame: PlayheadFrame) => void;
     lengthBeats?: () => number;
     beatsPerBar?: number;

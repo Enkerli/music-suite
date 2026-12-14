@@ -49,6 +49,8 @@
     <label><input type="checkbox" id="listen" /> Listen</label>
     <label><input type="checkbox" id="play" /> Play</label>
     <label><input type="checkbox" id="thru" /> Pass input through</label>
+    <!-- Only in the Mac app, which never hears a port it plays to unless this is on. -->
+    <label id="ownPortRow" hidden title="Off: GloriArp doesn't hear a port it also plays to, so it never learns its own playback. On: it hears that port too, for a port that also carries what you play."><input type="checkbox" id="ownPort" /> Hear the port it plays to</label>
     <span id="hearing" class="muted"></span>
   </div>
   <!-- The suite's shared playback control (@enkerli/ui/transport): under a host, the host's

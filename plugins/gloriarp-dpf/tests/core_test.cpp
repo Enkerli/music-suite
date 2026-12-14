@@ -76,6 +76,11 @@ struct Host
     }
 };
 
+// Stands in for the Mac app's MIDI guard (clap-wrapper-no-feedback.cmake): the core finds it
+// at run time, as it would in GloriArp.app (the tests link with -rdynamic, so it can).
+static int gOwnPort = -1;
+extern "C" __attribute__((visibility("default"))) void enkerli_standalone_listen_to_own_port(int on) { gOwnPort = on; }
+
 static std::array<double, 4> on(double q, int ch, int p, int v = 100) { return { q, (double) (0x90 | (ch - 1)), (double) p, (double) v }; }
 static std::array<double, 4> off(double q, int ch, int p) { return { q, (double) (0x80 | (ch - 1)), (double) p, 0 }; }
 
@@ -320,6 +325,21 @@ int main()
         CHECK(shell.sent[0].second.find("abc12345") != std::string::npos);
         CHECK(shell.sent[0].second.find("\"file\":\"a-take.json\",\"id\":\"\",\"kind\":\"clip\",\"format\":\"learner-take\"") != std::string::npos);
         CHECK(shell.sent[0].second.find("\"file\":\"a-style.json\"") < shell.sent[0].second.find("a-take.json"));   // newest first
+
+        // The suite's own names (LibraryMessages.hpp, as Consort answers them): every item, other apps' too.
+        shell.sent.clear();
+        CHECK(core.handle("enkerliLibraryList", Json::object(), shell));
+        CHECK(shell.sent.size() == 1 && shell.sent[0].first == "enkerliLibrary");
+        CHECK(shell.sent[0].second.find("a-clip") != std::string::npos && shell.sent[0].second.find("abc12345") != std::string::npos);
+        shell.sent.clear();
+        CHECK(core.handle("enkerliLibraryLoad", load, shell));
+        CHECK(shell.sent.size() == 1 && shell.sent[0].first == "enkerliLibraryItem" && Json::parse(shell.sent[0].second).text("text") == item);
+        shell.sent.clear();
+        Json fresh = Json::object();
+        fresh.set("file", Json::string("new-style-ffff0000.json"));
+        fresh.set("text", Json::string("{}"));
+        CHECK(core.handle("enkerliLibrarySave", fresh, shell));
+        CHECK(shell.sent.size() == 1 && shell.sent[0].first == "enkerliLibrarySaved" && Json::parse(shell.sent[0].second).flag("ok", false));
         fs::remove_all(dir);
         unsetenv("ENKERLI_LIBRARY_DIR");
     }
@@ -575,6 +595,83 @@ int main()
         after = core.pendingBars();
         CHECK(after.size() == learnedBefore + 2);
         if (after.size() == learnedBefore + 2) CHECK(after.back().index == 0);
+    }
+
+    // 10. Direction on its own clock: reverse plays the take back to front, the setting travels
+    //      in the session and the page's transport, and a restart begins reverse at the end.
+    {
+        GloriArpCore core;
+        NullShell shell;
+        Host host;
+        host.hostless = true;
+        bool ok = false;
+        const Json clip = Json::parse(R"({"lengthQ":4,"notes":[{"start":0,"len":0.5,"pitch":60,"vel":90,"ch":3},)"
+                                      R"({"start":1,"len":0.5,"pitch":64,"vel":90,"ch":3},)"
+                                      R"({"start":2,"len":0.5,"pitch":67,"vel":90,"ch":3}]})", &ok);
+        CHECK(ok);
+        core.handle("gloriarpSetClip", clip, shell);
+        Json s = Json::object();
+        s.set("playing", Json::boolean(true));
+        s.set("direction", Json::string("reverse"));
+        s.set("clock", Json::boolean(true));
+        s.set("clockBpm", Json::number(120));
+        core.handle("gloriarpSettings", s, shell);
+        CHECK(core.direction() == "reverse");
+        CHECK(core.sessionState().find("\"direction\":\"reverse\"") != std::string::npos);
+        host.run(core, 4.0);
+        std::vector<int> order;
+        for (auto& e : host.heard)
+            if ((e.data[0] & 0xF0) == 0x90 && e.data[2] > 0) order.push_back(e.data[1]);
+        CHECK((order == std::vector<int> { 67, 64, 60 }));
+
+        // The page hears where it is going: travel runs on, the place in the clip runs back.
+        core.handle("uiReady", Json::object(), shell);
+        shell.sent.clear();
+        core.handle("gloriarpRestartClock", Json::object(), shell);
+        host.q = 0.0;
+        host.run(core, 0.5);
+        core.idle(shell);
+        std::string transport;
+        for (auto& m : shell.sent) if (m.first == "transport") transport = m.second;
+        Json tj = Json::parse(transport, &ok);
+        CHECK(ok && tj.get("direction").isString() && tj.get("direction").asString() == "reverse");
+        CHECK(ok && std::fabs(tj.number("travel", -1) - 0.5) < 0.1);
+        CHECK(ok && std::fabs(tj.number("beat", -1) - 3.5) < 0.1);
+
+        // A restored session keeps the direction.
+        GloriArpCore restored;
+        restored.restoreSession(core.sessionState());
+        CHECK(restored.direction() == "reverse");
+    }
+
+    // 11. Listen anyway: the setting reaches the app's guard, is kept in the session, and the
+    //      page hears that the guard is there (so it shows the switch).
+    {
+        GloriArpCore core;
+        NullShell shell;
+        CHECK(! core.listenToOwnPort());
+        CHECK(core.sessionState().find("\"listenToOwnPort\":false") != std::string::npos);
+        Json s = Json::object();
+        s.set("listenToOwnPort", Json::boolean(true));
+        core.handle("gloriarpSettings", s, shell);
+        CHECK(core.listenToOwnPort());
+        CHECK(gOwnPort == 1);
+        gOwnPort = -1;
+        GloriArpCore restored;
+        restored.restoreSession(core.sessionState());
+        CHECK(restored.listenToOwnPort() && gOwnPort == 1);
+        s.set("listenToOwnPort", Json::boolean(false));
+        restored.handle("gloriarpSettings", s, shell);
+        CHECK(gOwnPort == 0);
+
+        restored.handle("uiReady", Json::object(), shell);
+        shell.sent.clear();
+        restored.idle(shell);
+        bool ok = false;
+        std::string transport;
+        for (auto& m : shell.sent) if (m.first == "transport") transport = m.second;
+        const Json tj = Json::parse(transport, &ok);
+        CHECK(ok && tj.flag("guard", false));
     }
 
     if (failures == 0)

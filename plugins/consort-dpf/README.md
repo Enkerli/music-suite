@@ -14,6 +14,9 @@ Consort is built on [DPF](https://github.com/DISTRHO/DPF), by the route
   VST3 and AUv2 (`aumi`, a MIDI processor), with the page in WKWebView; and
   **Consort.app**, clap-wrapper's standalone around the same CLAP: Consort without a DAW, its MIDI in
   and out picked in its Audio/MIDI settings (or its own virtual port), playing on its own clock.
+  It doesn't hear a port it plays to (an IAC bus, or one port of a device), so recording
+  from MIDI in never takes in its own playback; listening on one port and playing on
+  another works as before.
 - **iPad:** the AUv3, inside an app that is also a standalone Consort.
 
 Until 2026-12-07 Consort was a JUCE plug-in (`plugins/arranger`, on
@@ -85,7 +88,10 @@ class id is DPF's, not JUCE's. Sessions saved with **Consort Next** (`Arrn`,
   the tastes, and it is what MTILT, the small local model, learns from beside
   GloriArp's taps (docs/LIBRARY_SPEC.md §7). The page asks the core
   (`enkerliLibrarySave`), which writes a new file in `items/` and never
-  replaces one (`core/SuiteLibrary.hpp`, shared with GloriArp).
+  replaces one (`core/LibraryMessages.hpp` over
+  `packages/library/native/SuiteLibrary.hpp`, shared with GloriArp). The
+  core also answers `enkerliLibraryList` and `enkerliLibraryLoad`, for when
+  the page reads the folder.
 - **Mute and solo.** Each part's name in step 3 has an **M** (mute) and an
   **S** (solo) button. With any part soloed, only the soloed parts are heard;
   otherwise every part but the muted ones. This changes what is heard (the
