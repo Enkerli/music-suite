@@ -92,6 +92,11 @@ its takes in its own sandbox. Not done: Mac plugins from the branch; nothing
 tested on device beyond that first try. Items saved into `Enkerli/Library`
 after the one-time copy won't come over. `twirl-dpf` isn't on this branch.
 
+Next for the library (added 2026-12-14): a library folder that can move to
+another drive, sync with Linux and Windows, and encryption. Design in
+LIBRARY_LOCATION_SYNC.md, work in BRIEF_LIBRARY_LOCATION_SYNC.md (both in
+this folder). It starts after the iCloud work is pushed.
+
 ### Playback
 
 Shared transport is merged. `playback/gloriarp-app` and
