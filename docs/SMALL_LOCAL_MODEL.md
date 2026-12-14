@@ -252,6 +252,10 @@ You settled the plan's eight open questions on December 13. The first two set ho
 7. **A teaching view for MTILT:** shown on request, worded as what the musicker kept, never as a grade.
 8. **After Answer:** three takes on one idea first (next step 3), before choosing between breath taught by example and your feel.
 
+## The model above the learners, December 14
+
+The plan for MTILT the model itself (a small symbolic model taught by a larger open one, with personal layers per profile, and how takes become training data) is in [MTILT_MODEL_PLAN.md](MTILT_MODEL_PLAN.md).
+
 ## Sources
 
 All pages were opened on 2026-12-12 for this doc. Suite facts come from the `enkerli/music-suite` repository (main at 19988df, and the `suite-map` branch): INTENT, GLORIARP\_BRIEF, GLORIARP, SUITE\_MAP, HARMONIZE, INTONATION, WIND\_JAM, PLAN\_2026-12, TRAINING\_PLAN.
