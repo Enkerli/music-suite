@@ -488,12 +488,83 @@ static void testThreads()
     CHECK(gAllocs.load() == before, "no allocation or free in process() (%ld)", gAllocs.load() - before);
 }
 
+static void testDirection()
+{
+    std::puts("direction");
+    using XL = enkerli::ExpressionLane;
+    using Lane = XL::Lane;
+    auto ev = [](double beat, int a, int b, int c) {
+        XL::Event e;
+        e.beat = beat;
+        e.message.bytes[0] = (uint8_t) a; e.message.bytes[1] = (uint8_t) b; e.message.bytes[2] = (uint8_t) c;
+        e.message.size = 3;
+        return e;
+    };
+    Lane base;
+    base.lengthBeats = 2.0;
+    base.loop = true;
+    // A bend stream (72, 66, 60) and two controllers that must not mix.
+    base.events = { ev(0, 0xE1, 0, 72), ev(0.5, 0xE1, 0, 66), ev(1.5, 0xE1, 0, 60), ev(0.25, 0xB1, 74, 10), ev(1.0, 0xB1, 74, 20),
+                    ev(0.75, 0xB1, 1, 99) };
+    // In reverse, at x the value is forward's at L - x.
+    const Lane rev = XL::directed(base, enkerli::Direction::Reverse);
+    auto valueAt = [](const Lane& l, double x, int status, int d1) {
+        int v = -1;
+        for (const auto& e : l.events)
+            if (e.beat <= x + 1e-9 && e.message.bytes[0] == status && ((status & 0xF0) != 0xB0 || e.message.bytes[1] == d1))
+                v = (status & 0xF0) == 0xE0 ? e.message.bytes[2] : e.message.bytes[2];
+        return v;
+    };
+    bool mirrored = rev.lengthBeats == 2.0;
+    for (double x : { 0.1, 0.3, 0.6, 0.9, 1.1, 1.4, 1.6, 1.9 })
+    {
+        const double f = 2.0 - x;
+        mirrored = mirrored && valueAt(rev, x, 0xE1, 0) == valueAt(base, f, 0xE1, 0);
+        // CC74's forward value before its first change is its last (looping).
+        const int fwd74 = f < 0.25 ? 20 : valueAt(base, f, 0xB1, 74);
+        mirrored = mirrored && valueAt(rev, x, 0xB1, 74) == fwd74;
+    }
+    CHECK(mirrored, "reverse: each controller holds, back to front, what it held forward");
+    int mod = 0;
+    for (const auto& e : rev.events) mod += e.message.bytes[0] == 0xB1 && e.message.bytes[1] == 1;
+    CHECK(mod == 2, "a stream of one change is its value from the start and where it came (%d)", mod);
+
+    const Lane pp = XL::directed(base, enkerli::Direction::PingPong);
+    CHECK(pp.lengthBeats == 4.0 && valueAt(pp, 1.6, 0xE1, 0) == 60 && valueAt(pp, 2.1, 0xE1, 0) == 60
+              && valueAt(pp, 3.6, 0xE1, 0) == 72, "ping-pong: there, then back");
+
+    // The core: notes play back to front, expression with them, and the page hears where it is going.
+    ConsortCore p;
+    Host host;
+    FakeShell shell;
+    const char* extra = ",\"events\":[[0,225,0,72],[1,225,0,60]]";
+    p.applyClip(clip({ note(0, 0.5, 60, 2), note(1, 0.5, 64, 2) }, 2, false, extra));
+    bool ok = false;
+    p.handle("consortDirection", Json::parse("{\"direction\":\"reverse\"}", &ok), shell);
+    CHECK(p.direction() == "reverse", "the page chooses reverse");
+    p.setFreeRun(true, 120.0);
+    std::vector<int> order;
+    int bendAtOn = -1, bend = -1;
+    for (const Msg& m : host.run(p, 90))
+    {
+        const int kind = m.d[0] & 0xF0;
+        if (kind == 0xE0) bend = m.d[2];
+        if (kind == 0x90 && m.d[2] > 0) { order.push_back(m.d[1]); if (m.d[1] == 64 && bendAtOn < 0) bendAtOn = bend; }
+    }
+    CHECK(order.size() >= 2 && order[0] == 64 && order[1] == 60, "reverse: the second note first");
+    CHECK(bendAtOn == 60, "its bend is the one it had forward (%d)", bendAtOn);
+    const Json t = Json::parse(p.transportJson(), &ok);
+    CHECK(ok && t.get("direction").asString() == "reverse" && t.number("travel", -1) >= 0.0, "the transport carries direction and travel");
+    p.setFreeRun(false, 0.0);
+}
+
 int main()
 {
     testPlaybackAndSession();
     testCapture();
     testAuditions();
     testExpression();
+    testDirection();
     testMessages();
     testJson();
     testThreads();

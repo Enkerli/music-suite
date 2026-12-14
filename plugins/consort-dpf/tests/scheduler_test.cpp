@@ -45,6 +45,7 @@ struct Host
     std::mt19937 rng { 1234 };
     long frame = 0;           // absolute frame at block start
     double ppq = 0.0;
+    bool own = false;          // a piece's own clock, filled in host-style
     std::vector<Out> events;
     EventBlock* block = new EventBlock();
     explicit Host(ClipScheduler& s) : sch(s) {}
@@ -57,7 +58,7 @@ struct Host
         while (done < frames)
         {
             const uint32_t n = (uint32_t) std::min<long>(d(rng), frames - done);
-            Transport t; t.valid = valid; t.playing = playing; t.ppq = ppq; t.bpm = bpm;
+            Transport t; t.valid = valid; t.playing = playing; t.ppq = ppq; t.bpm = bpm; t.own = own;
             block->clear();
             gCounting = true;
             sch.process(t, sr, n, *block);
@@ -362,6 +363,111 @@ static void testSlides()
     }
 }
 
+/** The ons heard, as (beat, pitch), from frame 0. */
+static std::vector<std::pair<double, int>> onsOf(const Host& h)
+{
+    std::vector<std::pair<double, int>> res;
+    for (const Out& e : h.events)
+        if (isOn(e)) res.push_back({ e.frame * h.bpm / 60.0 / h.sr, e.d1 });
+    return res;
+}
+
+static void testDirections()
+{
+    std::puts("direction: Reverse mirrors the clip, Ping-pong goes there and back");
+    {
+        // fourNotes: 60 @0, 64 @1, 68 @2, 72 @3, half a beat each. Mirrored: 72 @0.5, 68 @1.5, 64 @2.5, 60 @3.5.
+        ClipScheduler s; s.setDirection(Direction::Reverse); s.setClip(fourNotes()); s.setRunWithoutTransport(true);
+        Host h(s);
+        h.run(h.beatToFrame(1.0), false, false, 64, 64);
+        CHECK(s.clipBeat() > 2.9 && s.clipBeat() < 3.1, "reverse starts at the end and goes back: %f", s.clipBeat());
+        CHECK(s.travelBeat() > 0.9 && s.travelBeat() < 1.1, "travel goes on: %f", s.travelBeat());
+        h.run(h.beatToFrame(3.0) - 64, false, false, 64, 64);
+        const auto ons = onsOf(h);
+        const int want[4] = { 72, 68, 64, 60 };
+        CHECK(ons.size() == 4, "4 ons in reverse, got %zu", ons.size());
+        for (size_t i = 0; i < ons.size() && i < 4; ++i)
+        {
+            CHECK(ons[i].second == want[i], "reverse on %zu: pitch %d", i, ons[i].second);
+            CHECK(std::abs(ons[i].first - (0.5 + (double) i)) < 0.01, "reverse on %zu at %f", i, ons[i].first);
+        }
+        s.setRunWithoutTransport(false);
+        h.run(2048, false, false);
+        CHECK(checkBalance(h.events, "reverse") == 0, "left sounding after reverse");
+    }
+    {
+        ClipScheduler s; s.setClip(fourNotes()); s.setDirection(Direction::PingPong); s.setRunWithoutTransport(true);
+        Host h(s);
+        h.run(h.beatToFrame(8.0) - 64, false, false, 64, 64);
+        const auto ons = onsOf(h);
+        const int want[8] = { 60, 64, 68, 72, 72, 68, 64, 60 };
+        const double at[8] = { 0, 1, 2, 3, 4.5, 5.5, 6.5, 7.5 };
+        CHECK(ons.size() == 8, "8 ons in one round of ping-pong, got %zu", ons.size());
+        for (size_t i = 0; i < ons.size() && i < 8; ++i)
+        {
+            CHECK(ons[i].second == want[i], "ping-pong on %zu: pitch %d", i, ons[i].second);
+            CHECK(std::abs(ons[i].first - at[i]) < 0.01, "ping-pong on %zu at %f", i, ons[i].first);
+        }
+        CHECK(s.clipBeat() > 0.0 && s.clipBeat() < 0.1, "ping-pong is back near the start: %f", s.clipBeat());
+        CHECK(s.direction() == Direction::PingPong, "the direction set is the one shown");
+        s.setRunWithoutTransport(false);
+        h.run(2048, false, false);
+        CHECK(checkBalance(h.events, "ping-pong") == 0, "left sounding after ping-pong");
+    }
+    {
+        std::puts("a turn keeps the place in the clip, on its own clock and the host-style own clock");
+        for (int own = 0; own < 2; ++own)
+        {
+            ClipScheduler s; s.setClip(fourNotes());
+            if (! own) s.setRunWithoutTransport(true);
+            Host h(s); h.own = own != 0;
+            const bool valid = own != 0, playing = own != 0;
+            h.run(h.beatToFrame(1.25), playing, valid, 64, 64);
+            const double before = s.clipBeat();
+            s.setDirection(Direction::Reverse);
+            const size_t heard = h.events.size();
+            h.run(64, playing, valid, 64, 64);
+            CHECK(std::abs(s.clipBeat() - before) < 0.02, "turned at %f, now at %f (own %d)", before, s.clipBeat(), own);
+            h.run(h.beatToFrame(0.5), playing, valid, 64, 64);
+            CHECK(s.clipBeat() < before, "and going back: %f (own %d)", s.clipBeat(), own);
+            // Going back from 1.25, the next note struck is the first one (60), mirrored to start at 0.5 in the clip.
+            h.run(h.beatToFrame(0.5), playing, valid, 64, 64);
+            int first = -1;
+            for (size_t i = heard; i < h.events.size(); ++i) if (isOn(h.events[i])) { first = h.events[i].d1; break; }
+            CHECK(first == 60, "first note after the turn: %d (own %d)", first, own);
+            s.setDirection(Direction::Forward);
+            h.run(64, playing, valid, 64, 64);
+            const double back = s.clipBeat();
+            h.run(h.beatToFrame(0.25), playing, valid, 64, 64);
+            CHECK(s.clipBeat() > back, "forward again from where it was: %f then %f (own %d)", back, s.clipBeat(), own);
+            if (own)
+            {
+                // Back to its start: Reverse begins at the clip's end again.
+                s.setDirection(Direction::Reverse);
+                h.run(64, playing, valid, 64, 64);
+                s.rewind(); h.ppq = 0.0;
+                h.run(h.beatToFrame(0.5), playing, valid, 64, 64);
+                CHECK(s.clipBeat() > 3.4 && s.clipBeat() < 3.6, "a rewind starts reverse at the end: %f", s.clipBeat());
+            }
+            if (! own) s.setRunWithoutTransport(false);
+            h.run(2048, false, valid);
+            CHECK(checkBalance(h.events, "turn") == 0, "left sounding after turns (own %d)", own);
+        }
+    }
+    {
+        std::puts("under a host, the host's position decides the direction's place");
+        ClipScheduler s; s.setClip(fourNotes());
+        Host h(s);
+        h.run(h.beatToFrame(1.25), true, true, 64, 64);
+        s.setDirection(Direction::Reverse);
+        h.run(64, true, true, 64, 64);
+        CHECK(std::abs(s.clipBeat() - (4.0 - std::fmod(h.ppq - 64 * h.bpm / 60.0 / h.sr, 4.0))) < 0.02,
+              "anchored to the host: %f at ppq %f", s.clipBeat(), h.ppq);
+        h.run(2048, false);
+        CHECK(checkBalance(h.events, "host turn") == 0, "left sounding after a host turn");
+    }
+}
+
 int main()
 {
     testTiming();
@@ -374,6 +480,7 @@ int main()
     testSwapStress();
     testGroups();
     testSlides();
+    testDirections();
     CHECK(gAllocsWhileCounting.load() == 0, "process() allocated or freed %ld times", gAllocsWhileCounting.load());
     std::printf("%d checks, %d failures\n", gChecks, gFailures);
     return gFailures ? 1 : 0;

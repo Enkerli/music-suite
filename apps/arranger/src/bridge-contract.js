@@ -82,6 +82,10 @@ export const PAGE_TO_SHELL = {
   consortFreeRun: { check: onBpm, doc: "Run the clip on the shell's own clock (recording over the chords)." },
   consortAudition: { check: onBpm, doc: "Audition on/off: with the host while it plays, else own clock unless waiting." },
   consortSeek: { check: fields({ beat: [(v) => num(v) && v >= 0, "a number ≥ 0 (clip beats)"] }), doc: "Move a free-running audition to this clip beat (scrubbing). Ignored while the host plays." },
+  consortDirection: {
+    check: fields({ direction: [(v) => ["forward", "reverse", "pingpong"].includes(v), '"forward" | "reverse" | "pingpong"'] }),
+    doc: "Which way the clip plays, notes and expression together (DrawnQurve's three). On the own clock a turn keeps its place; with the host it follows the host's position.",
+  },
   consortWaitForHost: { check: fields({ on: [bool, "a boolean"] }), doc: "Auditions wait for the host's Play instead of the own clock." },
   consortRecord: { check: onBpm, doc: "Start/stop a recording; the free clock restarts at beat 0." },
 };
@@ -93,7 +97,7 @@ export const SHELL_TO_PAGE = {
       bpm: [num, "a number"], playing: [bool, "a boolean"], beat: [num, "a number (clip beat, -1 when not running)"],
       audition: [(v) => ["off", "host", "free", "waiting"].includes(v), '"off" | "host" | "free" | "waiting"'],
     }),
-    doc: "About 10 Hz.",
+    doc: "About 10 Hz. The DPF build adds travel (beats played, always forward; over twice the clip in ping-pong) and direction, for the playhead.",
   },
   runtime: { check: (p) => (obj(p) ? [] : ["payload must be an object"]), doc: "Host, format, standalone; DPF adds framework, hasHostTransport, canGenerateHeadless." },
   consortCapture: {
