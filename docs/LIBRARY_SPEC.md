@@ -607,6 +607,7 @@ for the takes the way every page asks for the library (§7):
 | `enkerliTakesList` `{}` | `enkerliTakes` `{ roots: [path…], folders: [{ path, name, files }] }` |
 | `enkerliTakeRead` `{ path, file }` | `enkerliTakeFile` `{ path, file, b64 }` or `{ path, file, error }` |
 | `enkerliTakeWrite` `{ path, file, text }` | `enkerliTakeWritten` `{ path, file, ok, error? }` |
+| `enkerliTakeAddSound` `{ path, name, b64, laneName? }` | `enkerliTakeSoundAdded` `{ path, ok, file?, error? }` |
 
 - **Where the shell looks:** `takesDir()` (the suite's takes folder,
   `ENKERLI_TAKES_DIR` first), Vane's older `Music/Vane/Takes`, and on the
@@ -621,6 +622,16 @@ for the takes the way every page asks for the library (§7):
   still in that folder; a write only of `curation.json` (§8.2), only a
   `mtilt-take-curation` object, written whole (temporary name, then renamed).
   Nothing else a piece kept is ever written.
+- **A sound the musicker brings** (`enkerliTakeAddSound`, the player's *Add a
+  sound…*, such as a render bounced from the DAW): the shell writes it into the
+  take folder under a name that isn't taken (`Bounce.wav`, else `Bounce-2.wav`…;
+  only wav, aif, aiff, flac, m4a, mp3, ogg or caf) and lists it in
+  `lanes/musicker.json`, an add-on lanes file of its own (§8.1:
+  `{ format: "mtilt-take-lanes", formatVersion: 1, piece: "musicker", lanes }`),
+  as `{ id: "musicker-N", kind: "audio", name, file, role: "render", start: 0 }`.
+  Lanes already in that file are kept; a file there that isn't a lanes file is
+  refused rather than replaced. It never replaces a file, and if the lanes file
+  can't be written the sound is taken away again.
 - Answers carry what they answer (`path` and `file`), so a page can have
   several reads out at once. Files travel as base64, which is fine for takes
   of minutes and slow for an hour of WAV.

@@ -2,8 +2,8 @@
 CXX ?= g++
 OUT = ../build/tests
 FLAGS = -std=c++17 -Wall -Wextra
-.PHONY: all core core-asan core-tsan
-all: core core-asan core-tsan
+.PHONY: all core core-asan core-tsan host host-asan
+all: core core-asan core-tsan host host-asan
 $(OUT):
 	mkdir -p $@
 core: core_test.cpp ../core/*.hpp ../../consort-dpf/core/TakeMessages.hpp | $(OUT)
@@ -12,6 +12,12 @@ core-asan: core_test.cpp ../core/*.hpp ../../consort-dpf/core/TakeMessages.hpp |
 	$(CXX) $(FLAGS) -O1 -g -fsanitize=address,undefined -fno-sanitize-recover $< -o $(OUT)/$@ -rdynamic -lpthread && $(OUT)/$@
 core-tsan: core_test.cpp ../core/*.hpp ../../consort-dpf/core/TakeMessages.hpp | $(OUT)
 	$(CXX) $(FLAGS) -O1 -g -fsanitize=thread $< -o $(OUT)/$@ -rdynamic -lpthread && $(OUT)/$@
+
+# Playing into the host (core/HostPlayback.hpp), block by block.
+host: host_test.cpp ../core/HostPlayback.hpp | $(OUT)
+	$(CXX) $(FLAGS) -O2 $< -o $(OUT)/$@ -lpthread && $(OUT)/$@
+host-asan: host_test.cpp ../core/HostPlayback.hpp | $(OUT)
+	$(CXX) $(FLAGS) -O1 -g -fsanitize=address,undefined -fno-sanitize-recover $< -o $(OUT)/$@ -lpthread && $(OUT)/$@
 
 # The built CLAP, through a minimal host (the page closed): make clap
 CLAP ?= ../bin/TakePlayer.clap/TakePlayer.clap

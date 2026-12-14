@@ -720,3 +720,86 @@ describe("a take of drums (Serpe's)", () => {
     } finally { window.OfflineAudioContext = had; }
   });
 });
+
+// Seen in the Take Player app (2026-12-14): a take with no recorded sound has no spectrogram, so adding the grid
+// and then TUBS from the menu used up every view, the menu was disabled while it held the focus, and focus
+// went to null.focus(). The keyboard now lands on the Remove button of the view just added.
+describe("adding the last view from the menu", () => {
+  it("keeps the focus somewhere useful", async () => {
+    const { root, api } = await mountTake(smf([[0, 1, 60], [1, 1, 64], [2, 1, 67], [3, 1, 72]]));
+    const errors = [];
+    const onErr = (e) => errors.push(e.error || e.message);
+    window.addEventListener("error", onErr);
+    const menu = root.querySelector(".vp-add-view");
+    const options = () => [...menu.options].map((o) => o.value).filter(Boolean);
+    for (const v of options()) {
+      menu.focus();
+      menu.value = v;
+      menu.onchange();
+    }
+    window.removeEventListener("error", onErr);
+    expect(errors).toEqual([]);
+    expect(api.state.views.length).toBeGreaterThan(0);
+    expect(menu.disabled).toBe(true);
+    expect(document.activeElement?.classList.contains("vp-view-off")).toBe(true);
+  });
+});
+
+// Alex, 2026-12-14: "We should be able to drag and drop lanes." Each lane has a grip; the arrow keys on it move
+// the lane as a drag does, and the order goes with a download and comes back from one.
+describe("moving lanes", () => {
+  const order = (root) => [...root.querySelector(".vp-lanes").children].filter((c) => c.dataset.lane && !c.hidden).map((c) => c.dataset.lane);
+  const key = (el, k) => el.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true }));
+  it("moves a lane with the arrow keys on its grip, and keeps the order with a download", async () => {
+    try { localStorage.clear(); } catch {}
+    const { root, api } = await mountTake(smf([[0, 1, 60], [1, 1, 64]]));
+    const before = order(root);
+    expect(before.indexOf("notes")).toBeLessThan(before.indexOf("out"));
+    const grip = root.querySelector(".vp-lane-notes .vp-grip");
+    expect(grip.getAttribute("aria-label")).toMatch(/^Move the notes lane: drag, or use the up and down arrow keys$/);
+    grip.focus();
+    key(grip, "ArrowDown");
+    key(grip, "ArrowDown");
+    const after = order(root);
+    expect(after.indexOf("notes")).toBeGreaterThan(after.indexOf("out"));
+    expect(document.activeElement).toBe(grip);
+    expect(root.querySelector(".vp-sr").textContent).toBe("Notes moved down.");
+    expect(api.exportData().laneOrder).toEqual([...root.querySelector(".vp-lanes").children].filter((c) => c.dataset.lane).map((c) => c.dataset.lane));
+    key(grip, "ArrowUp"); key(grip, "ArrowUp"); key(grip, "ArrowUp"); key(grip, "ArrowUp"); key(grip, "ArrowUp");
+    expect(order(root)[0]).toBe("notes");   // and no further than the top
+  });
+  it("opens with the order a download kept", async () => {
+    try { localStorage.clear(); } catch {}
+    files = { "take.mid": smf([[0, 1, 60], [1, 1, 64]]) };
+    const root = document.createElement("div"); document.body.append(root);
+    const api = window.VanePlayer.mount(root, { midi: "take.mid", seconds: 4, laneOrder: ["out", "notes"] });
+    await vi.waitFor(() => { if (!api.state.lane) throw Error("no lane yet"); });
+    const o = order(root);
+    expect(o.indexOf("out")).toBeLessThan(o.indexOf("notes"));
+  });
+});
+
+// Inside the Take Player plugin the host plays the take; the page hands it over (hostFeed) and goes quiet.
+describe("playing through the host", () => {
+  it("hands over the notes in time order, ends before starts, and the timing as set", async () => {
+    const { root, api } = await mountTake(smf([[0, 1, 60], [1, 1, 64, 2]], [], [[0.5, 2, 80]]));
+    const f = api.hostFeed();
+    expect(f.sound).toBe(null);   // a take with no recorded sound: its notes only (the sketch is the page's)
+    expect(f.events).toEqual([[0, 0x90, 60, 90], [0.25, 0xb0, 2, 80], [0.5, 0x80, 60, 0], [0.5, 0x92, 64, 90], [1, 0x82, 64, 0]]);
+    let told = 0;
+    root.addEventListener("vp-feed", () => told++);
+    api.setTiming(0.1, api.state.bpm);
+    expect(told).toBe(1);
+    expect(api.hostFeed().events[0]).toEqual([0.1, 0x90, 60, 90]);
+  });
+  it("goes quiet, and shows where the host is", async () => {
+    const { api } = await mountTake(smf([[0, 1, 60]]));
+    api.setOutside(true);
+    expect(api.audio.muted).toBe(true);
+    api.showAt(0.42);
+    expect(api.now()).toBe(0.42);
+    api.showAt(null); api.setOutside(false);
+    expect(api.audio.muted).toBe(false);
+    expect(api.now()).toBe(0);
+  });
+});

@@ -65,6 +65,12 @@ export function createShell(bridge, { timeoutMs = 20000 } = {}) {
       const got = await ask("enkerliTakeWrite", { path, file, text }, "enkerliTakeWritten", (p) => p.path === path && p.file === file);
       return !!got.ok;
     },
+    /** Adds a sound to a take's folder (§8.4); resolves with the file name used. */
+    async addSound(path, name, bytes, laneName = "") {
+      const got = await ask("enkerliTakeAddSound", { path, name, b64: bytesToB64(bytes), laneName }, "enkerliTakeSoundAdded", (p) => p.path === path);
+      if (!got.ok) throw new Error(got.error || "not added");
+      return got.file;
+    },
     saveFile: (name, bytes) => send("enkerliSaveFile", { name, b64: bytesToB64(bytes) }),
     /** The open dialog; resolves with { name, bytes }, or never, when the musicker cancels (no answer comes). */
     openFile: (patterns) => new Promise((ok) => {
