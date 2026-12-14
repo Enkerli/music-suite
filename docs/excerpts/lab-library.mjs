@@ -330,7 +330,7 @@ function mount(t, midi, audio, screen = null, marks = null, sounds = []) {
     title: t.title, private: t.private || undefined, sound: t.sound || undefined, seconds: t.seconds || undefined,
     midi: u(midi), audio: u(audio), audioType: audio?.type || (audio ? "audio/wav" : undefined), screen: u(screen) || undefined, marks: marks || undefined,
     sounds: sounds.length ? sounds.map((x) => ({ name: x.name, audio: u(x.blob), audioType: x.blob.type || "audio/wav", start: x.start || undefined, role: x.role || undefined })) : undefined,
-    appName: t.source === "vane" ? "Vane" : t.source === "mtilt" ? pieceName(t.piece) || undefined : undefined,
+    appName: t.source === "vane" ? t.product || "Vane" : t.source === "mtilt" ? pieceName(t.piece) || undefined : undefined,
     drums: t.drums || undefined,
     headingLevel: 2, indexHref: shell ? undefined : "./", suiteHref: shell ? undefined : "../",
   });

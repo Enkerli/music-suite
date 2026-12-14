@@ -329,3 +329,19 @@ describe("Serpe's takes (the sample, as Serpe's Keep writes them)", () => {
     expect(patternMarks({ format: "serpe-take-patterns", patterns: [{ upi: "" }, { at: "soon", upi: "E(3,8)" }] })).toBeNull();
   });
 });
+
+describe("a Frankensax take kept through Vane's Keep (Vane #35)", () => {
+  it("is named and found as Frankensax", async () => {
+    const { takesFrom, describeTake, searchTakes } = await import("./take-library.mjs");
+    const item = { envelope: "enkerli-library-item", kind: "clip", format: "vane-take", id: "fx1", app: "vane",
+      title: "Frankensax: Reedy, 2026-12-14", savedAt: "2026-12-14T05:00:00Z", tags: ["take", "frankensax"],
+      facets: { product: "Frankensax", sound: "Reedy", seconds: 4, localOnly: true },
+      payload: { folder: "/Users/someone/Music/Vane/Takes/2026-12-14 00-00-00 Reedy", take: { sound: "Reedy", product: "Frankensax" } } };
+    const [t] = takesFrom([{ name: "fx1.json", text: JSON.stringify(item) }]);
+    expect(t.product).toBe("Frankensax");
+    expect(describeTake(t)).toMatch(/^Frankensax, Reedy/);
+    expect(searchTakes([t], "frankensax")).toHaveLength(1);
+    const [v] = takesFrom([{ name: "v.json", text: JSON.stringify({ ...item, facets: { sound: "Reedy" }, payload: { ...item.payload, take: {} } }) }]);
+    expect(describeTake(v)).toMatch(/^Vane, Reedy/);
+  });
+});
