@@ -9,8 +9,9 @@
  *                            enkerliOpenFile { patterns }       → fileOpened { name, b64 }  (a shared .zip)
  *   the session              takePlayerHello                    → takePlayerSession { take }
  *                            takePlayerRemember { take }        the take that is open, kept with the host's project
+ *   playing into the host    takePlayerHost…                    (HostPlayback.hpp: the take's sound and MIDI on the host's clock)
  *
- * Nothing here runs on the audio thread: messages arrive on the page's thread.
+ * Messages arrive on the page's thread. Only host().render() runs on the audio thread.
  */
 #ifndef TAKEPLAYER_CORE_HPP_INCLUDED
 #define TAKEPLAYER_CORE_HPP_INCLUDED
@@ -18,6 +19,7 @@
 #include "../../consort-dpf/core/Json.hpp"
 #include "../../consort-dpf/core/LibraryMessages.hpp"
 #include "../../consort-dpf/core/TakeMessages.hpp"
+#include "HostPlayback.hpp"
 
 #include <cstring>
 #include <mutex>
@@ -94,6 +96,7 @@ public:
             return true;
         }
         if (id == "enkerliOpenFile") { shell.openFile(p.text("patterns", "*")); return true; }
+        if (fHost.handle(id, p, [&](const char* rid, const std::string& json) { shell.emit(rid, json); })) return true;
         if (enkerli::suitelib::handleLibraryMessage(id, p, shell)) return true;
         if (enkerli::takes::handleTakeMessage(id, p, shell)) return true;
         return false;
@@ -121,7 +124,10 @@ public:
         return o.dump();
     }
 
+    HostPlayback& host() { return fHost; }
+
 private:
+    HostPlayback fHost;
     mutable std::mutex fMutex;
     std::string fTake;
 };

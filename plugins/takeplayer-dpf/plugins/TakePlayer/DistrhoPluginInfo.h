@@ -36,32 +36,31 @@
 #endif
 #define DISTRHO_PLUGIN_IS_RT_SAFE       1
 #define DISTRHO_PLUGIN_NUM_INPUTS       0
-// An AU MIDI processor (aumi) needs an output bus on the iPad: hosts such as AUM
-// fail to initialize one without (OSStatus -10875). So, as GloriArp and Consort,
-// a silent stereo output there (run() clears it).
-#if defined(__APPLE__)
-# include <TargetConditionals.h>
-#endif
-#if defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE
+// A stereo output everywhere: the take's sound plays into the host
+// (core/HostPlayback.hpp). It is also what lets the Mac app open the output
+// device without the "No audio input or output device" warning, and what an
+// iPad host needs to initialize an audio unit at all (AUM: OSStatus -10875).
 #define DISTRHO_PLUGIN_NUM_OUTPUTS      2
-#else
-#define DISTRHO_PLUGIN_NUM_OUTPUTS      0
-#endif
+#define DISTRHO_PLUGIN_IS_SYNTH         1
 #define DISTRHO_PLUGIN_WANT_MIDI_INPUT  1
 #define DISTRHO_PLUGIN_WANT_MIDI_OUTPUT 1
 // One state key, "session": the take that was open, so a host project opens on it again.
 #define DISTRHO_PLUGIN_WANT_STATE       1
 #define DISTRHO_PLUGIN_WANT_FULL_STATE  1
 #define DISTRHO_PLUGIN_WANT_DIRECT_ACCESS 1
+// The host's transport: a take follows the host's song position while it plays.
+#define DISTRHO_PLUGIN_WANT_TIMEPOS     1
 #ifndef TAKEPLAYER_APPLE
 #define DISTRHO_UI_WEB_VIEW             1
 #define DISTRHO_UI_USE_WEB_VIEW         0
 #define DISTRHO_UI_USER_RESIZABLE       1
 #endif
 
-#define DISTRHO_PLUGIN_LV2_CATEGORY    "lv2:MIDIPlugin"
-#define DISTRHO_PLUGIN_VST3_CATEGORIES "Fx|Tools"
-#define DISTRHO_PLUGIN_CLAP_FEATURES   "note-effect", "utility"
+// An instrument (AU aumu), so a host gives it an audio track: it makes sound
+// (the take's) and sends MIDI (the take's notes, and what comes in, passed on).
+#define DISTRHO_PLUGIN_LV2_CATEGORY    "lv2:InstrumentPlugin"
+#define DISTRHO_PLUGIN_VST3_CATEGORIES "Instrument|Tools"
+#define DISTRHO_PLUGIN_CLAP_FEATURES   "instrument", "sampler", "utility"
 
 // The player wants room: the lanes, a view beside them, the take list above.
 #define DISTRHO_UI_DEFAULT_WIDTH  900
