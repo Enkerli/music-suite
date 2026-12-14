@@ -287,7 +287,7 @@ above for what was actually happening.
   "pure dead code", already explained and left deliberately. Harmless; listed
   so a future census doesn't treat it as a find.
 
-## D. Deliberate pre-migration copies (music-suite) — decide, don't drift
+## D. Deliberate pre-migration copies (mtilt-suite) — decide, don't drift
 
 Kept on purpose during the theory/UI consolidation, each referenced only by a
 comment saying so:

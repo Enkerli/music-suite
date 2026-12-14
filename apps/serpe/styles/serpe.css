@@ -361,3 +361,26 @@ select.es-control {
 }
 .trig-chip .trig-n { background: var(--es-accent); color: var(--es-accent-fg); padding: 0 .45em; }
 .trig-chip .trig-what { background: var(--es-bg-sunken); color: var(--es-fg-2); padding: 0 .45em; }
+
+/* ── Tap it in (tap-panel.js) ── */
+.tap-pad { position: relative; display: block; width: 100%; min-height: 84px; margin: 0 0 8px;
+  border: 1px dashed var(--es-border-strong); border-radius: 10px; background: var(--es-surface-2, transparent);
+  color: var(--es-fg-muted); font-size: 14px; cursor: pointer; touch-action: manipulation; user-select: none; }
+.tap-pad:focus-visible { outline: 2px solid var(--es-accent); outline-offset: 2px; }
+.tap-pad.live { border-style: solid; color: var(--es-fg); }
+.tap-dots { position: absolute; left: 12px; right: 12px; bottom: 10px; height: 8px; }
+.tap-dots i { position: absolute; top: 0; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%;
+  background: var(--es-accent); }
+.tap-actions { display: flex; gap: 8px; margin: 4px 0 8px; }
+.tap-heard { font-size: 12px; margin: 6px 0; }
+.tap-msg { font-size: 12px; color: var(--es-fg-muted); }
+.upi-chip.on { border-color: var(--es-accent); color: var(--es-fg); }
+.tap-feel-toggle { display: block; font-size: 12px; margin-top: 8px; }
+
+/* Tap it in: taps on Serpe's playing loop, as a lane on top of the others */
+.tap-lane-viz { margin-bottom: 8px; }
+.tap-lane { border-top: none; }
+.tap-rec { color: var(--es-dim-pressure, #d33); font-size: 10px; }
+.tap-lane-cells { position: relative; }
+.tap-lane .poly-cell.on { opacity: .55; }
+.loop-tap { position: absolute; top: 3px; height: 18px; width: 2px; margin-left: -1px; background: var(--es-ink, currentColor); border-radius: 1px; pointer-events: none; }

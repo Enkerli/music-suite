@@ -1,4 +1,4 @@
-# Enkerli Music Suite — handoff
+# MTILT Suite — handoff
 
 *Written 2026-07-01 so the project can be picked up through other means —
 another person, another agent, another toolchain — without access to any
@@ -48,7 +48,7 @@ Three principles that override habit:
 
 | Repo | Where | Role |
 |---|---|---|
-| **music-suite** (this repo) | github.com/Enkerli/music-suite | Monorepo: `packages/` (theory, ui, midi, webmidi, codegen, corpus-tools), `apps/` (ten web UIs incl. the plugin WebViews), `docs/` (Pages site, generated from `site.md` by CI) |
+| **mtilt-suite** (this repo) | github.com/Enkerli/mtilt-suite | Monorepo: `packages/` (theory, ui, midi, webmidi, codegen, corpus-tools), `apps/` (ten web UIs incl. the plugin WebViews), `docs/` (Pages site, generated from `site.md` by CI) |
 | **enkerli-juce** | github.com/Enkerli/enkerli-juce | The shared plugin foundation: ~921 LOC C++/ObjC (BridgedWebView, MidiClipScheduler, MidiInputCollector, FileImport/Export) + CMake archetypes encoding host-quirk scar tissue; TESTING.md is the validation ladder |
 | **Vane** | github.com/Enkerli/Vane (local: `~/Vane`) | Flagship instrument (JUCE 8). `Tools/wasm/` builds its real DSP to WASM for the browser standalone |
 | **rhythm_pattern_explorer** (Serpe) | github.com/Enkerli/rhythm_pattern_explorer (local: `~/Desktop/rhythm_pattern_explorer`) | Rhythm engine, production plugin. `Documentation/FEATURE_PARITY.md` is the recovery scope for the WebView UI — the ledger, not the design doc, is authoritative |

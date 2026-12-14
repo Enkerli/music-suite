@@ -1,5 +1,7 @@
 // Shared UI primitives — sketchbook-styled buttons, sliders, dial, range slider, playback segmented control.
 
+import { DIRECTION_NAMES, STATUS_WORDS, initialPlayState, playStatus, segmentName } from '@enkerli/ui/playback';
+
 function Btn({ active, onClick, children, style = {}, small, paper = window.PAPER, tone }) {
   const ink = tone === 'active' ? paper.amberInk : paper.ink;
   return (
@@ -495,47 +497,77 @@ function LogSlider({
   );
 }
 
-// Playback segmented control — direction + transport overlay badge
+// Playback segmented control — direction + transport overlay badge.
+// Words, names and keys come from the suite's shared playback rules
+// (@enkerli/ui/playback), so this control says the same things as every
+// other piece: each segment's name says its state and what a press does,
+// a state word sits beside the dot, and arrows move between directions.
+const PB_DIR = { rev: 'reverse', pp: 'pingpong', fwd: 'forward' };
+
 function PlaybackControl({ direction, setDirection, playing, setPlaying, paper = window.PAPER }) {
   const segs = [
-    { id: 'rev', label: <svg width="16" height="16" viewBox="0 0 16 16"><path d="M10 3L4 8l6 5V3z" fill="currentColor"/></svg>, title: 'Reverse' },
-    { id: 'pp',  label: <svg width="20" height="16" viewBox="0 0 20 16"><path d="M6 3L2 8l4 5V3zm8 0v10l4-5-4-5z" fill="currentColor"/></svg>, title: 'Ping-Pong' },
-    { id: 'fwd', label: <svg width="16" height="16" viewBox="0 0 16 16"><path d="M6 3l6 5-6 5V3z" fill="currentColor"/></svg>, title: 'Forward' },
+    { id: 'rev', label: <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M10 3L4 8l6 5V3z" fill="currentColor"/></svg> },
+    { id: 'pp',  label: <svg width="20" height="16" viewBox="0 0 20 16" aria-hidden="true" focusable="false"><path d="M6 3L2 8l4 5V3zm8 0v10l4-5-4-5z" fill="currentColor"/></svg> },
+    { id: 'fwd', label: <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M6 3l6 5-6 5V3z" fill="currentColor"/></svg> },
   ];
+  // The page's own play flag, seen as the shared play state (no host clock
+  // on the page; the plugin applies the pause that holds on its side).
+  const state = { ...initialPlayState(), clockRunning: !!playing };
+  const status = playStatus(state);
+  const current = PB_DIR[direction] || 'forward';
+  const refs = React.useRef([]);
+  const onKeyDown = (e) => {
+    const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
+    if (!step) return;
+    const i = refs.current.indexOf(document.activeElement);
+    if (i < 0) return;
+    e.preventDefault();
+    refs.current[(i + step + segs.length) % segs.length]?.focus();
+  };
   return (
-    <div style={{
-      display: 'inline-flex', border: `1px solid ${paper.ink}`, borderRadius: 2,
-      overflow: 'hidden', background: paper.card,
-    }}>
-      {segs.map((s, i) => {
-        const active = direction === s.id;
-        return (
-          <button key={s.id}
-            onClick={() => { if (active) setPlaying(!playing); else setDirection(s.id); }}
-            title={s.title}
-            style={{
-              border: 'none',
-              borderLeft: i > 0 ? `1px solid ${paper.ink}` : 'none',
-              background: active ? paper.ink : 'transparent',
-              color: active ? paper.bg : paper.ink70,
-              padding: '6px 10px', cursor: 'pointer',
-              position: 'relative',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              minWidth: 36,
-            }}
-          >
-            {s.label}
-            {active && (
-              <span style={{
-                position: 'absolute', bottom: 2, right: 2,
-                width: 10, height: 10, borderRadius: '50%',
-                background: playing ? 'oklch(80% 0.15 140)' : 'oklch(80% 0.05 60)',
-                border: `1.5px solid ${paper.bg}`,
-              }} />
-            )}
-          </button>
-        );
-      })}
+    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+      <div role="group" aria-label="Playback" onKeyDown={onKeyDown} style={{
+        display: 'inline-flex', border: `1px solid ${paper.ink}`, borderRadius: 2,
+        overflow: 'hidden', background: paper.card,
+      }}>
+        {segs.map((s, i) => {
+          const active = direction === s.id;
+          return (
+            <button key={s.id}
+              ref={(el) => { refs.current[i] = el; }}
+              onClick={() => { if (active) setPlaying(!playing); else setDirection(s.id); }}
+              title={DIRECTION_NAMES[PB_DIR[s.id]]}
+              aria-label={segmentName(PB_DIR[s.id], current, state)}
+              aria-pressed={active && status === 'playing'}
+              tabIndex={active ? 0 : -1}
+              style={{
+                border: 'none',
+                borderLeft: i > 0 ? `1px solid ${paper.ink}` : 'none',
+                background: active ? paper.ink : 'transparent',
+                color: active ? paper.bg : paper.ink70,
+                padding: '6px 10px', cursor: 'pointer',
+                position: 'relative',
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                minWidth: 36,
+              }}
+            >
+              {s.label}
+              {active && (
+                <span aria-hidden="true" style={{
+                  position: 'absolute', bottom: 2, right: 2,
+                  width: 10, height: 10, borderRadius: '50%',
+                  background: playing ? 'oklch(80% 0.15 140)' : 'oklch(80% 0.05 60)',
+                  border: `1.5px solid ${paper.bg}`,
+                }} />
+              )}
+            </button>
+          );
+        })}
+      </div>
+      <span aria-hidden="true" style={{
+        fontFamily: 'Inter Tight, Inter, system-ui, sans-serif', fontSize: 11,
+        letterSpacing: 0.2, color: playing ? paper.ink : paper.ink50, minWidth: 44,
+      }}>{STATUS_WORDS[status]}</span>
     </div>
   );
 }

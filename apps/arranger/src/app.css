@@ -25,6 +25,7 @@ body { margin: 0; background: var(--es-bg); }
 .ar-picked { border-color: var(--es-accent); box-shadow: 0 0 0 1px var(--es-accent); }
 .ar-version-head { display: flex; gap: var(--es-space-2); align-items: center; flex-wrap: wrap; }
 .ar-version-head .ar-note { flex: 1 1 12rem; }
+.ar-mark { align-items: center; margin-top: var(--es-space-2); }
 .ar-grid-wrap { overflow-x: auto; border-radius: var(--es-radius-sm); }
 .ar-grid { width: 100%; min-width: 640px; height: auto; display: block; background: var(--es-bg-sunken); border-radius: var(--es-radius-sm); }
 .ar-grid-c { stroke: var(--es-border-soft); stroke-width: 1; }
@@ -142,6 +143,7 @@ details.ar-note ul { margin: var(--es-space-1) 0 0; padding-left: 1.2em; }
    Narrow (<700): one column, the layers in a sheet opened from the tab bar at the bottom. */
 .ar-brand { margin: 0; font-size: var(--es-text-lg); color: var(--es-fg); margin-right: auto; }
 .ar-transport { display: flex; align-items: center; gap: var(--es-space-2); flex-wrap: wrap; }
+.ar-shared-transport { display: contents; }
 .ar-tempo input { width: 4.5rem; }
 .ar-inline { display: inline-flex; align-items: center; gap: var(--es-space-1); }
 .ar-work { display: grid; gap: var(--es-space-3); align-items: start; min-width: 0; }

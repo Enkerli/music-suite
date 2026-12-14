@@ -11,7 +11,7 @@ where, by whom. The [roadmap](ROADMAP.md) keeps the reasons and every idea.*
 **Who.** **Alex** = on a device (playing, listening, reporting). **Claude** =
 in a session (code, tests, docs, PRs). Most items need both.
 
-**Where.** The page: `apps/twirl/` in music-suite, on a `twirl/<topic>`
+**Where.** The page: `apps/twirl/` in mtilt-suite, on a `twirl/<topic>`
 branch, merged with CI green; Pages serves `main`. The plugin:
 [Enkerli/twirl-dpf](https://github.com/Enkerli/twirl-dpf), which copies the
 page in at build time. Reports come back as **⇧Q** pasted into the

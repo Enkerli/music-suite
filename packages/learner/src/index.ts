@@ -29,8 +29,8 @@ export { playStyle, sampledSource, STYLE_SOURCE_BARS, type StyleTakeOptions } fr
 export {
   DIMENSIONS, SIGNALS, SIGNAL_STRENGTH, CHOICE_LOG_FORMAT, CHOICE_LOG_V,
   emptyLog, choiceStrength, checkChoice,
-  fromProgGenieTransition, fromProgGenieRating, fromVersionPick, versionOption, fromTap, fromSlider, fromLibraryItem,
+  fromProgGenieTransition, fromProgGenieRating, fromVersionPick, fromSpanMark, versionOption, fromTap, fromSlider, fromLibraryItem,
   contextSimilarity, profile, stability, wrapChoiceLog, unwrapChoiceLog,
-  type Dimension, type Signal, type ChoiceOption, type ChoiceContext, type Choice, type ChoiceLog,
+  type Dimension, type Signal, type ChoiceOption, type ChoiceContext, type Choice, type ChoiceSpan, type ChoiceLog,
   type ProfileOptions, type OptionScore, type WrapChoiceLogOptions,
 } from "./choice.js";

@@ -41,6 +41,9 @@ import { createGlobalCluster } from '@enkerli/ui/global-cluster';
 import { createLibraryBrowser } from '@enkerli/ui/library-browser';
 import { toast } from '@enkerli/ui/toast';
 import { midiName } from '@enkerli/ui/range-slider'; // C4 = 60, the suite rule
+import { TapPanel, TapLaneView } from './tap-panel.js';
+import { tapFeelScales, appendLane } from './engine/tap-feel.js';
+import { isOwnPort, takeEcho, onListenChannel, hitGate } from './engine/midi-guard.js';
 
 // ── theme: the ONE shared mechanism (shared frame) ──
 // Serpe used to persist its own 'serpe.theme'; migrate it to the suite-wide
@@ -411,6 +414,9 @@ function SerpeApp() {
   // Microtiming (Keil participatory discrepancies): push/pull around the beat.
   const [pdDepth, setPdDepth] = useState(+LS.get('pdDepth', 0));
   const [pdSeed, setPdSeed] = useState(1);
+  // Tap it in (tap-panel.js): the feel captured from the musicker's own taps,
+  // tied to the exact pattern it was tapped on. null until something is tapped.
+  const [tapFeel, setTapFeel] = useState(null);
   const [pdCycle, setPdCycle] = useState(0);   // bumped each cycle so passes differ
   useEffect(() => { LS.set('lsMin', lsMin); LS.set('lsMax', lsMax); LS.set('lsDepth', lsDepth);
                     LS.set('pdDepth', pdDepth); },
@@ -591,6 +597,28 @@ function SerpeApp() {
   // Advance-on-note-in is a SPECIAL CASE, not the default (user call: an IAC
   // echo or any incoming note shouldn't silently rotate the pattern).
   const [midiAdvance, setMidiAdvance] = useState(() => LS.get('midiAdvance', false));
+  // Tap it in can take its taps from the MIDI input (web version). While on,
+  // a note-on is a tap and nothing else: no pitch change, no advance.
+  const [midiTaps, setMidiTaps] = useState(() => LS.get('midiTaps', false));
+  const midiTapRef = useRef(null);
+  // The suite's MIDI loop guard (engine/midi-guard.js): input from the port
+  // Serpe plays to is dropped unless the musicker turns this on.
+  const [hearOwnPort, setHearOwnPort] = useState(() => LS.get('hearOwnPort', false));
+  const ownPort = runtime === 'webapp' && isOwnPort(midiInId, midiOutId, midiPorts);
+  // Where the playing loop is: set at each start of a cycle by the scheduler
+  // ({ start, cycleMs, n }, performance.now() timeline), null when stopped.
+  // Tap it in reads it to place taps on the loop.
+  const loopClock = useRef(null);
+  // Taps placed on that loop ({ n, cycleMs, phases }), shown as a lane on top
+  // of the pattern while they are recorded; starts over when the loop's
+  // length changes. loopX: the loop's own grid, or twice as fine.
+  const [tapLoop, setTapLoop] = useState(null);
+  const [tapLoopX, setTapLoopX] = useState(1);
+  // One listening channel (1 by default, 0 = all), and one hit per moment:
+  // a note copied onto every channel, or a chord, counts once.
+  const [midiInChan, setMidiInChan] = useState(() => LS.get('midiInChan', 1));
+  const hitGateRef = useRef({});
+  const [multiChan, setMultiChan] = useState(false);   // the input sends each note on several channels
 
   const live = useRef({});
   // What is SOUNDING — see engine/sounding.js for why this is one named source
@@ -601,7 +629,7 @@ function SerpeApp() {
   live.current = { ...sounding,
                    accentPattern, accText, editAccent, tempo, group, swing, waOn, waVol,
                    midiNote, accVel, unaccVel, accPitch, midiChan, midiInId, midiOutId,
-                   polyUi, polyLock, drumKit, midiAdvance, pdDepth, pdSeed, pdCycle };
+                   polyUi, polyLock, drumKit, midiAdvance, pdDepth, pdSeed, pdCycle, tapFeel, ownPort, hearOwnPort, midiInChan };
 
   // Notes we've sent out recently, so we can drop their echo when the same port
   // is routed back into our input (e.g. IAC In == Out) — otherwise each output
@@ -614,14 +642,20 @@ function SerpeApp() {
   const onMidiNoteRef = useRef(() => {});
   onMidiNoteRef.current = (e) => {
     const L = live.current;
-    // Echo guard: only a concern when In and Out are the same port. Drop an
-    // incoming note that matches one we just sent on the same channel.
-    if (L.midiInId && L.midiInId === L.midiOutId) {
-      const now = performance.now();
-      sentEcho.current = sentEcho.current.filter(s => now - s.t < 200);
-      const i = sentEcho.current.findIndex(s => s.n === e.note && s.c === e.channel);
-      if (i >= 0) { sentEcho.current.splice(i, 1); return; }
+    // Loop guard: input from the port Serpe plays to (an IAC bus routed back,
+    // one port of a device) is dropped, the suite's rule. With "hear the port
+    // Serpe plays to" on, only the echo of each note Serpe just sent is.
+    if (L.ownPort) {
+      if (!L.hearOwnPort) return;
+      if (takeEcho(sentEcho.current, e, performance.now())) return;
     }
+    if (!onListenChannel(L.midiInChan, e.channel)) return;
+    const gate = hitGate(hitGateRef.current, e, performance.now());
+    if (gate.spread) setMultiChan(true);
+    if (!gate.hit) return;
+    // Tap it in is listening: the note is a tap, stamped on arrival (the
+    // bridge's note events carry no timestamp). See tap-panel.js.
+    if (midiTapRef.current) { midiTapRef.current(performance.now()); return; }
     setMidiNote(Math.max(0, Math.min(127, e.note)));
     // Advancing the pattern from a note-in is opt-in (Timing & output →
     // "advance on note-in") — the special case, not the default. Without the
@@ -677,6 +711,14 @@ function SerpeApp() {
       setLsMin(p.longShort.min); setLsMax(p.longShort.max); setLsDepth(p.longShort.depth);
     }
     if (p.microtiming) { setPdDepth(p.microtiming.depth); setPdSeed(p.microtiming.seed); }
+  }
+
+  // Tap it in: keep what's on stage and add the tap as one more poly lane.
+  // The Accents field folds into lane 1 (poly lanes carry accents inline),
+  // and the tempo stays: the existing pattern sets the clock.
+  function addTapLane({ upi }) {
+    const base = upiText.trim() ? fullUPI() : '';
+    resetProgressive(); setAccText(''); setUpiText(appendLane(base, upi));
   }
 
   // The full engine string: the Accents field prepends as {…} unless the
@@ -1000,12 +1042,25 @@ function SerpeApp() {
     if (!L.midiOutId) return;
     const note = Math.max(0, Math.min(127, L.midiNote + (accent ? L.accPitch : 0)));
     sendMidiNoteOn(note, accent ? L.accVel : L.unaccVel, L.midiChan);
-    if (L.midiInId && L.midiInId === L.midiOutId) sentEcho.current.push({ n: note, c: L.midiChan, t: performance.now() });
+    if (L.ownPort) sentEcho.current.push({ n: note, c: L.midiChan, t: performance.now() });
     setTimeout(() => sendMidiNoteOff(note, L.midiChan), Math.max(30, stepDur(idx) * 0.9));
+  }
+  // How much later than the scheduler's tick a click is heard: the audio
+  // output's own latency, when Serpe's click is what the musicker hears.
+  function heardLatencyMs() {
+    const ac = audioCtx.current;
+    if (!live.current.waOn || !ac) return 0;
+    return ((ac.outputLatency || 0) + (ac.baseLatency || 0)) * 1000;
   }
   function stepDur(idx) {
     const L = live.current; const grp = L.group || 4;
     const base = (60 / L.tempo) / grp; const s = L.swing / 100 * 0.5;
+    // A tapped feel (Tap it in) already holds whatever swing the musicker
+    // played, so it replaces both swing and the push/pull walk while the
+    // tapped pattern is on stage. Same differenced-displacement scales as the
+    // walk, so the cycle keeps its length.
+    const tf = tapFeelScales(L.tapFeel, L.steps);
+    if (tf) return base * 1000 * (tf[idx % tf.length] ?? 1);
     let ms = (s <= 0) ? base * 1000 : base * (idx % 2 === 0 ? 1 + s : 1 - s) * 1000;
     // Microtiming rides ON TOP of swing: swing is a fixed, repeating subdivision;
     // push/pull is a correlated walk that differs per cycle. Applied as a scale
@@ -1102,7 +1157,7 @@ function SerpeApp() {
         // Echo guard, same as mono's midiHit: register what we sent so an
         // IAC-style In==Out routing doesn't feed our own hits back as input
         // (which would swirl the pattern one rotation per hit).
-        if (L.midiInId && L.midiInId === L.midiOutId) sentEcho.current.push({ n: note, c: chan, t: performance.now() });
+        if (L.ownPort) sentEcho.current.push({ n: note, c: chan, t: performance.now() });
         setTimeout(() => sendMidiNoteOff(note, chan), Math.max(30, laneStepMs(lane) * 0.9));
       }
     }, delay);
@@ -1121,6 +1176,10 @@ function SerpeApp() {
     const len = lane.steps.length || 1;
     const next = ((lanePhRef.current[li] ?? -1) + 1) % len;
     lanePhRef.current[li] = next;
+    // Lane 1 is the loop (cycle lock). Its hits sound POLY_LAG_MS plus its
+    // own offset after this tick, so that is where the 1 is heard.
+    if (next === 0 && li === 0) loopClock.current = { start: performance.now() + POLY_LAG_MS + laneOffsetMs(lane) + heardLatencyMs(),
+                                                      cycleMs: laneStepMs(lane) * len, n: len };
     if (next === 0) {
       const seen = laneCycles.current[li] || 0;
       // seen === 0 is this lane's FIRST arrival at step 0, i.e. the start of
@@ -1167,7 +1226,10 @@ function SerpeApp() {
       const L = live.current;
       const n = L.steps.length || 1;
       const next = (ph + 1) % n;
-      if (next === 0) setPdCycle(c => (c + 1) % 1024);   // a new walk each cycle
+      if (next === 0) {
+        setPdCycle(c => (c + 1) % 1024);   // a new walk each cycle
+        loopClock.current = { start: performance.now() + heardLatencyMs(), cycleMs: n * (60 / L.tempo) / (L.group || 4) * 1000, n };
+      }
       // at the cycle boundary, advance the accent phase by this cycle's onset
       // count so the displayed accents precess like the engine's onset counter
       if (next === 0 && L.accentPattern && L.accentPattern.length) {
@@ -1192,7 +1254,7 @@ function SerpeApp() {
     else timer.current = setTimeout(tick, stepDur(0));
   }
   function pause() {
-    setPlaying(false); clearTimeout(timer.current); polyStopTimers();
+    setPlaying(false); clearTimeout(timer.current); polyStopTimers(); loopClock.current = null;
     const L = live.current;
     if (L.midiOutId) {
       allMidiNotesOff(L.midiChan);
@@ -1495,6 +1557,10 @@ function SerpeApp() {
           h('div', { className: 'upi-chips' }, chips.map(([v, t]) =>
             h('button', { key: v, className: 'upi-chip', onClick: () => applyChip(v) }, h('b', null, v), ' ' + t)))),
 
+        // The tap lane being recorded sits on top of the pattern's own lanes.
+        h(TapLaneView, { loop: tapLoop, loopX: tapLoopX, setLoopX: setTapLoopX, setLoop: setTapLoop,
+          onKeep: addTapLane, playhead: playing ? (poly ? lanePh[0] : playhead) : -1 }),
+
         poly
         ? h(PolyLanesPanel, { poly: withPrecessedAccents(sounding.poly, laneAccOff), lanePh, lanePolys, setLanePoly,
             polyLock, setPolyLock: v => {
@@ -1534,6 +1600,23 @@ function SerpeApp() {
 
       // control rail — MIDI routing moved to the cluster's chip (slot 2)
       h('div', { className: 'serpe-rail' },
+        // Tap it in — play a rhythm in instead of typing it (tap-panel.js).
+        // First in the rail: it is a way IN to a pattern, like the generators,
+        // and the front door for musickers who would rather not type notation.
+        h(Section, { title: 'Tap it in', open: true },
+          h(TapPanel, { group, tapFeel, setTapFeel, inPlugin: !cfg.web,
+            onUse: ({ upi, bpm }) => {
+              loadPattern(upi);
+              if (bpm != null && !synced) { setTempo(bpm); LS.set('tempo', bpm); if (juceAvailable()) sendBPM(bpm); }
+            },
+            onAddLane: addTapLane,
+            midiTapRef, midiTaps,
+            setMidiTaps: (v) => { setMidiTaps(v); LS.set('midiTaps', v); },
+            midiAvailable: runtime === 'webapp' && !midiErr && midiSupported(),
+            midiInName: (midiPorts.inputs.find((p) => p.id === midiInId) || {}).name || '',
+            midiBlocked: ownPort && !hearOwnPort, midiInChan, multiChan,
+            playing: playing && !cfg.host, loopClock, setLoop: setTapLoop })),
+
         // Generators
         h(Section, { title: 'Generators', open: true },
           h(Field, { label: 'Type' },
@@ -1648,6 +1731,11 @@ function SerpeApp() {
             h('input', { type: 'checkbox', checked: midiAdvance,
               onChange: e => { setMidiAdvance(e.target.checked); LS.set('midiAdvance', e.target.checked); } }),
             ' advance on note-in'),
+          runtime === 'webapp' && h('label', { className: 'iconbtn', style: { height: 30, fontSize: 12, gap: 6, marginBottom: 8 },
+            title: 'Off: notes coming in from the port Serpe plays to are ignored, so a virtual port routed back cannot loop. On: they count, except the echo of each note Serpe just played.' },
+            h('input', { type: 'checkbox', checked: hearOwnPort,
+              onChange: e => { setHearOwnPort(e.target.checked); LS.set('hearOwnPort', e.target.checked); } }),
+            ' hear the port Serpe plays to'),
           h(Field, { label: 'Pattern length' },
             h('select', { className: 'es-control', value: lenUnit,
               onChange: e => { const u = +e.target.value; setLenUnit(u);
@@ -1680,7 +1768,12 @@ function SerpeApp() {
               [[36, 'kick'], [38, 'snare'], [42, 'hat'], [60, 'middle C']].map(([v, t]) => h('option', { key: v, value: v }, `${midiName(v)} (${v}), ${t}`)))),
           h(Field, { label: 'MIDI channel' },
             h('select', { className: 'es-control', value: midiChan, onChange: e => setMidiChan(+e.target.value) },
-              [1, 2, 3, 10].map(v => h('option', { key: v, value: v }, v))))),
+              [1, 2, 3, 10].map(v => h('option', { key: v, value: v }, v)))),
+          runtime === 'webapp' && h(Field, { label: 'Listen on channel' },
+            h('select', { className: 'es-control', value: midiInChan,
+              title: 'Notes from the MIDI input count only on this channel. A note arriving on several channels at once counts once either way.',
+              onChange: e => { const v = +e.target.value; setMidiInChan(v); LS.set('midiInChan', v); setMultiChan(false); } },
+              [...Array.from({ length: 16 }, (_, i) => [i + 1, String(i + 1)]), [0, 'all']].map(([v, t]) => h('option', { key: v, value: v }, t))))),
 
         // Patterns: presets / library / history — available everywhere (web,
         // plugin, standalone). Was mistakenly gated on cfg.web, which also

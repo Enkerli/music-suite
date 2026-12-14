@@ -421,9 +421,11 @@ from them.
 
 ## Comfort
 
-Every app shares the same top-right controls: **theme** (light/dark —
-your choice sticks across all suite apps), **MIDI** status, and
-**density** ("Cozy" spreads things out; compact fits more on screen).
+Every app shares the same top-right controls: **Display and play**, the
+**MIDI** status and, where an app saves things, the **Library**. Display and
+play holds your colour scheme, text size, spacing and motion. Each starts on
+System (your device's own setting), and a choice you make there holds in
+every suite app on this device. Nothing about it is sent anywhere.
 Controls are keyboard-reachable, color never carries a meaning by
 itself, and touch targets are sized for fingers. If something here falls
 short for you, that's a bug worth reporting, not a fact of life.

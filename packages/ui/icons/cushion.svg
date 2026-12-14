@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-  <!-- Cushion: a cushion, and the room's reflections rising from it, fading as they come later (the music-suite
-       icon family: paper tile, ink outline, the suite's colours; render with music-suite's render-icon.swift) -->
+  <!-- Cushion: a cushion, and the room's reflections rising from it, fading as they come later (the MTILT Suite
+       icon family: paper tile, ink outline, the suite's colours; render with the suite's render-icon.swift) -->
   <rect x="16" y="16" width="992" height="992" rx="208" fill="#f5f2eb"/>
   <rect x="16" y="16" width="992" height="992" rx="208" fill="none" stroke="#ddd6ca" stroke-width="12"/>
 

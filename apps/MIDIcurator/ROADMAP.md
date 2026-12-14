@@ -1,5 +1,26 @@
 # MIDI Curator Roadmap
 
+> **Status, December 2026.** This roadmap stopped in February 2026, with phases B and A marked done, when
+> MIDIcurator still lived in its own repository (now archived). The work went on here in mtilt-suite, and
+> several later phases happened in this app or in other suite pieces, often in a different form. Each phase below now carries a **December 2026** line saying what became of it, checked
+> against mtilt-suite's main branch on 2026-12-13. Where something could not be confirmed from the code,
+> the line says so. The suite keeps current status in one place:
+> [docs/STATUS.md](../../docs/STATUS.md). The rest of this file
+> is kept as it was written.
+>
+> | Phase | December 2026 |
+> |---|---|
+> | B: Piano roll and playback | Done (v0.2.0); its backlog is still open |
+> | A: Harmonic awareness | Done, including range selection, marked non-chord tones and a light theme |
+> | A-V: Chord validation | Faded: no work, no decision |
+> | C1: Single-chord realization | Built: realize a clip on a chosen chord |
+> | C2: Progression application | Built through leadsheets; Roman numerals live in ProgGenie and harmonize |
+> | D: Serpe integration | Faded here; UPI lives in Serpe and `@enkerli/upi` |
+> | C3: Markov progressions | Built elsewhere: `packages/proggen` and ProgGenie, imported into MIDIcurator |
+> | G: Curation and taxonomy | Partly: tags, facets, flagging, the suite library; no duplicate detection |
+> | E: Feedback and live learning | Answered elsewhere: the choice record and GloriArp |
+> | F: JUCE plugin | Built as a different design: `midicurator-plugin`, a JUCE shell around this web app |
+
 ## Strategy
 
 Stay in the webapp for algorithm development. Every feature built here transfers
@@ -37,6 +58,9 @@ output; Safari testing is deferred to the plugin phase.
 - Playback transpose (by steps and octaves) for low-register clips
 - Piano roll fold mode (hide unused pitches, show only notes present in clip)
 
+**December 2026**: done as listed. The A/B comparison view and both backlog items are still open (no code
+for them in `apps/MIDIcurator` on 2026-12-13).
+
 ---
 
 ### Phase A: Harmonic Awareness
@@ -63,6 +87,12 @@ output; Safari testing is deferred to the plugin phase.
 - Chord sidecar MIDI files (block chords synced to timeline) for export
 - Chord data DB export (filename/ID + chord info, simple format)
 
+**December 2026**: done. Built since February: "Clear all clips", the light theme, range selection on the
+piano roll (its chord takes priority in the stats), non-chord tones marked by role, and a download of the
+chord detection data as JSON. Not found: chord sidecar MIDI files. Not checked: the ChordBar's alignment
+and the playhead-following chord box. The chord dictionary is now the suite's `chord-dictionary` (172
+qualities).
+
 **Value**: Foundation for everything harmonic. Unblocks C1, C2, C3, E.
 **Tests**: Chord detection for known triads/sevenths/extensions, edge cases
 (enharmonic, ambiguous voicings).
@@ -80,6 +110,8 @@ output; Safari testing is deferred to the plugin phase.
   first-party likely wrong
 - Report on systematic detection errors → improve algorithm
 - Also: syncopation measurement spot-checking via user subjective testing
+
+**December 2026**: faded. No validation tool or labelling workflow was built, and no decision was taken.
 
 **Value**: Confidence in detection accuracy before building on top of it.
 **Risk**: Finding a reliable third-party source; syncopation has no ground truth.
@@ -100,6 +132,10 @@ Later enhancements (C1+):
 - User NCT annotations feed into smarter realization
 - Full voicing notation (register, spread, voice-leading quality metrics)
 
+**December 2026**: built. MIDIcurator realizes a clip on a target chord (`ChordRealizeControls`), with the
+leadsheet's chord as the source where there is one. Chord-tone spelling follows the suite's structural
+rules (`@enkerli/theory`).
+
 **Value**: First real musical transformation beyond density.
 **Tests**: Voice-leading distance metrics, round-trip (realize then detect).
 
@@ -114,6 +150,11 @@ Later enhancements (C1+):
 - Passing tones / approach notes within chord context
 - Progression naming and relationships between progressions
 
+**December 2026**: built in another form. Progressions arrive as leadsheets in bar notation, typed or
+imported from ProgGenie, and are realized through `@enkerli/theory`; GloriArp's engine
+(`@enkerli/accompaniment`) plays a part over them. Roman numerals live in ProgGenie, `proggen` and
+`harmonize`, not here.
+
 **Value**: Patterns become musically adaptive.
 **Tests**: Progression parsing, per-bar realization, passing tone generation.
 
@@ -127,6 +168,9 @@ Later enhancements (C1+):
 - UPI notation display in clip detail
 - Barlow dilution/concentration as alternative density transforms
 
+**December 2026**: faded here. UPI is the suite's `@enkerli/upi` package and the Serpe plugin; MIDIcurator
+does not convert clips to or from it.
+
 **Value**: Mathematical rhythm framework integrated with MIDI workflows.
 **Tests**: Euclidean pattern generation, round-trip conversion, recognition.
 
@@ -139,6 +183,9 @@ Later enhancements (C1+):
 - Load major/minor transition tables (~2,000 from-states)
 - Controllable "conventionality" parameter
 - Feed generated progressions directly into C2
+
+**December 2026**: built elsewhere. The Markov generator is mtilt-suite's `packages/proggen`, used by
+ProgGenie (web and plugin). MIDIcurator imports ProgGenie's progressions from its MIDI files.
 
 **Value**: Infinite jazz-informed chord progressions.
 **Tests**: Transition probability validation, START/END handling, mode selection.
@@ -156,6 +203,11 @@ Later enhancements (C1+):
   (analysis/resynthesis: store abstract representation, recreate full clip)
 - BPM as approximate range; double/half-speed transforms with simplification
 
+**December 2026**: partly built. Tags with filtering, facets (bpm, rating, flagged), flagging for triage,
+and the suite library's envelope format (`@enkerli/library`) are built; MIDIcurator reads the shared library
+folder since 2026-12-12 and does not write it yet. Pattern compression came back as GloriArp phrases and
+styles. Duplicate detection and the BPM transforms are open.
+
 **Value**: The "curator" in MIDI Curator — organizing a growing library.
 **Tests**: Tag CRUD, deduplication metrics, compression round-trip.
 
@@ -167,6 +219,10 @@ Later enhancements (C1+):
 - E1 (2 sessions): Rating system → generation weights, "more/less like this"
 - E2 (3–4 sessions): Web MIDI API stream capture, segment every N bars,
   route to instrument-specific models (bass, comping, drums)
+
+**December 2026**: answered elsewhere. Ratings feeding generation became the suite's choice record
+(`packages/learner/src/choice.ts`), which MIDIcurator does not write yet. Live capture became GloriArp,
+which listens to MIDI in a plugin and learns a part.
 
 **Value**: The tool learns from your workflow.
 **Tests**: Rating persistence, model weight updates, MIDI stream segmentation.
@@ -182,6 +238,10 @@ Later enhancements (C1+):
 - Pattern storage via ValueTree or SQLite
 - JUCE UI for clip list, piano roll, transform controls, chord detection
 - DAW host delegates: playback, audio, MIDI routing, transport
+
+**December 2026**: built as a different design. [midicurator-plugin](https://github.com/Enkerli/midicurator-plugin)
+(JUCE, `aumi Mcur`) wraps this web app in a web view instead of porting it to C++, and reads the suite
+library folder. Its move to DPF is part of the suite's JUCE and DPF task.
 
 **Value**: DAW-integrated workflow — the end goal.
 **Tests**: JUCE unit tests, plugin validation (auval, pluginval), DAW testing.
@@ -210,6 +270,8 @@ Later enhancements (C1+):
 | Chord validation API/lib | TBD (research in Phase A-V) | Phase A-V |
 
 ## Versioning
+
+*December 2026: the version stayed at 0.2.0 while the phases below moved on; this scheme was not followed.*
 
 - `0.1.x` — Scaffolding + density transforms
 - `0.2.x` — Phase B (piano roll + playback)

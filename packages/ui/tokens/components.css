@@ -209,7 +209,8 @@ input[type="radio"] { accent-color: var(--es-accent); }
   --es-section-header: 22px;
   --es-text-md: 0.875rem;
 }
-.es-dense .es-section > .es-section-body { padding: var(--es-space-2); }
+.es-dense .es-section > .es-section-body,
+:root[data-es-spacing="compact"] .es-section > .es-section-body { padding: var(--es-space-2); }
 
 /* ── Form controls: custom select (no OS chrome) ─────────────────────
    The native <select> falls back to platform chrome that breaks the
@@ -696,8 +697,8 @@ select.es-control option { background: var(--es-bg-raised); color: var(--es-fg);
    One frame for all ten apps: a chrome bar with named slots — brand
    (left) · optional transport (center, host-owned in plugins) · the
    global-controls cluster (right). The cluster order is fixed
-   everywhere: theme · MIDI · density · Library. Stable identities:
-   #theme-toggle #midi-chip #density-toggle #library-toggle. The
+   everywhere: Display and play · MIDI · Library. Stable identities:
+   #display-toggle #midi-chip #library-toggle. The
    Library slot opens the LibraryBrowser below (Design pass · Q2) — the
    two design efforts converged on that one surface; this block is only
    the surrounding chrome (bar, cluster, popover), not a competing
@@ -716,7 +717,7 @@ select.es-control option { background: var(--es-bg-raised); color: var(--es-fg);
 .es-shellbar .mid { flex: 1 1 auto; display: flex; justify-content: center; min-width: 0; }
 
 /* THE global-controls cluster — same order, every app:
-   theme · MIDI · density · Library. Wraps (never clips) when the host rail
+   Display and play · MIDI · Library. Wraps (never clips) when the host rail
    is too narrow for all four in one row — every control stays reachable;
    see .mc-sidebar-header / .topbar for the sidebar-header wrap partner. */
 .es-cluster { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex: none; }
@@ -755,6 +756,60 @@ select.es-control option { background: var(--es-bg-raised); color: var(--es-fg);
 [data-theme="dark"] .es-popover { box-shadow: 0 14px 40px rgba(0,0,0,0.5); }
 .es-popover .pop-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
 .es-popover .pop-head .es-eyebrow { flex: 1; }
+
+/* Display and play panel (cluster slot 1) — a disclosure that opens in
+   place under its button. Native radios in fieldsets; every choice is a
+   whole-label target, at least the control height, and focus always shows.
+   Sized in rem so it grows with the Text size it sets. */
+.es-popover.es-prefs {
+  box-sizing: border-box; /* the width cap includes padding and border */
+  width: min(22rem, calc(100vw - 16px));
+  max-height: min(80vh, 40rem); overflow: auto;
+  display: flex; flex-direction: column; gap: var(--es-space-3);
+}
+.es-popover.es-prefs[hidden] { display: none; }
+.es-prefs .pop-head { margin-bottom: 0; }
+.es-prefs-field { border: 0; margin: 0; padding: 0; min-width: 0; }
+.es-prefs-legend {
+  padding: 0; margin-bottom: var(--es-space-2);
+  font-size: var(--es-text-sm); font-weight: 600; color: var(--es-fg);
+}
+.es-prefs-choices { display: flex; flex-wrap: wrap; gap: 6px; }
+.es-prefs-choice {
+  position: relative; display: inline-flex; align-items: center; gap: 6px;
+  min-height: var(--es-ctl-h); padding: 0 var(--es-space-3);
+  border: 1px solid var(--es-border-strong); border-radius: var(--es-radius-sm);
+  background: var(--es-bg); color: var(--es-fg);
+  font-size: var(--es-text-sm); cursor: pointer;
+}
+.es-prefs-choice:hover { background: var(--es-bg-sunken); }
+/* The radio stays a real, focusable radio; its dot is drawn here so the
+   chosen state reads by shape (a filled dot and a thicker border) as well
+   as by colour. */
+.es-prefs-choice input {
+  appearance: none; -webkit-appearance: none; margin: 0; flex: none;
+  width: 0.875rem; height: 0.875rem; border-radius: 50%;
+  border: 2px solid var(--es-fg-muted); background: transparent;
+}
+.es-prefs-choice input:checked {
+  border-color: var(--es-accent);
+  background: radial-gradient(circle, var(--es-accent) 0 45%, transparent 50%);
+}
+.es-prefs-choice:has(input:checked) {
+  border: 2px solid var(--es-accent); padding: 0 calc(var(--es-space-3) - 1px);
+  background: var(--es-bg-raised); font-weight: 600;
+}
+.es-prefs-choice:has(input:focus-visible) { outline: var(--es-focus-ring); outline-offset: var(--es-focus-offset); }
+@supports selector(:has(*)) { .es-prefs-choice input:focus-visible { outline: none; } }
+.es-prefs-hint, .es-prefs-note {
+  margin: var(--es-space-2) 0 0; font-size: var(--es-text-xs); line-height: 1.45; color: var(--es-fg-muted);
+}
+.es-prefs-foot {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--es-space-2);
+  border-top: 1px solid var(--es-border-soft); padding-top: var(--es-space-3);
+}
+.es-prefs-foot .es-prefs-note { margin: 0; flex: 1 1 12rem; }
+.es-display-toggle:focus-visible, .es-prefs-reset:focus-visible { outline: var(--es-focus-ring); outline-offset: var(--es-focus-offset); }
 
 /* ── LibraryBrowser (Design pass · Q2) — the one library-browser pattern.
    Config-driven; scales by count (facet rail hides below the threshold).
@@ -1022,3 +1077,50 @@ select.es-control option { background: var(--es-bg-raised); color: var(--es-fg);
   display: flex; align-items: center; gap: 4px; width: max-content;
 }
 .es-piano-roll-list { margin: 0; padding-left: 1.5em; max-height: 12em; overflow: auto; }
+
+/* ── Transport — the suite's one playback control (components/transport.js) ──
+   DrawnQurve's direction-and-play segments: ink-filled lit segment, a dot
+   that is green while playing and muted otherwise. The state is never the
+   dot alone: a visible word sits beside it and each segment's name says it.
+   Segments keep the touch-target height on coarse pointers. */
+.es-transport {
+  display: inline-flex; flex-wrap: wrap; align-items: center;
+  gap: var(--es-space-2); font-size: var(--es-text-sm); color: var(--es-fg);
+}
+.es-transport-seg {
+  display: inline-flex; border: 1px solid var(--es-border-strong);
+  border-radius: var(--es-radius-sm); overflow: hidden; background: var(--es-bg-raised);
+}
+.es-transport-btn {
+  position: relative; display: inline-flex; align-items: center; justify-content: center;
+  min-width: 36px; min-height: var(--es-ctl-h); padding: 0 10px;
+  border: none; background: transparent; color: var(--es-fg-muted);
+  cursor: pointer; font: inherit;
+}
+.es-transport-btn + .es-transport-btn { border-left: 1px solid var(--es-border-strong); }
+.es-transport-btn:hover { background: var(--es-bg-sunken); color: var(--es-fg); }
+.es-transport-btn.es-active { background: var(--es-fg); color: var(--es-bg-raised); }
+.es-transport-btn:focus-visible { outline: var(--es-focus-ring); outline-offset: -3px; }
+.es-transport-dot {
+  display: none; position: absolute; right: 2px; bottom: 2px;
+  width: 9px; height: 9px; border-radius: 50%;
+  border: 1.5px solid var(--es-bg-raised);
+  background: var(--es-playing-off, oklch(78% 0.05 60));
+}
+.es-transport-btn.es-active .es-transport-dot { display: block; }
+.es-transport[data-status="playing"] .es-transport-dot {
+  background: var(--es-playing, oklch(78% 0.15 140));
+}
+.es-transport-word { min-width: 4.5em; color: var(--es-fg-muted); }
+.es-transport[data-status="playing"] .es-transport-word { color: var(--es-fg); }
+.es-transport-clock, .es-transport-loop, .es-transport-tempo {
+  display: inline-flex; align-items: center; gap: var(--es-space-1);
+}
+.es-transport-tempo input { width: 4.5em; }
+.es-transport-length { width: 9em; accent-color: var(--es-accent); }
+.es-transport-loop output { min-width: 4.5em; }
+.es-transport [hidden] { display: none; }
+@media (pointer: coarse) {
+  .es-transport-btn { min-width: var(--es-touch-target); min-height: var(--es-touch-target); }
+}
+.es-transport-pos { min-width: 8.5em; color: var(--es-fg-2); }

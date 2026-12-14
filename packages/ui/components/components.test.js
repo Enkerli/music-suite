@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createPcsRing, maskToPcs, pcsToMask } from "./pcs-ring.js";
 import { createPitchGrid, layoutCells } from "./pitch-grid.js";
 import { describeLanes } from "./rhythm-views.js";
@@ -389,38 +389,163 @@ describe("collapsible section", () => {
 });
 
 describe("global cluster (the shared frame)", () => {
-  it("renders the four slots in the canonical order with stable ids", () => {
+  afterEach(() => {
+    localStorage.clear();
+    for (const a of ["data-theme", "data-es-text-size", "data-es-spacing", "data-es-motion"]) {
+      document.documentElement.removeAttribute(a);
+    }
+    document.body.textContent = "";
+  });
+
+  it("renders the slots in the canonical order with stable ids", () => {
     const el = document.createElement("div");
     createGlobalCluster(el, {
       midi: { outputs: [{ id: "o1", name: "IAC Bus 1" }] },
-      densityTarget: el,
       library: { count: 3, onToggle: () => {} },
     });
-    const ids = [...el.querySelectorAll("button")].map((b) => b.id);
-    expect(ids).toEqual(["theme-toggle", "midi-chip", "density-toggle", "library-toggle"]);
+    const ids = [...el.querySelectorAll(".es-cluster > * > button, .es-cluster > button")].map((b) => b.id);
+    expect(ids).toEqual(["display-toggle", "midi-chip", "library-toggle"]);
     expect(el.querySelector(".lib-count-badge").textContent).toBe("3");
   });
 
-  it("omits MIDI/density/library slots when not configured — nothing reflows", () => {
+  it("omits MIDI/library slots when not configured — nothing reflows", () => {
     const el = document.createElement("div");
     createGlobalCluster(el, {});
-    const ids = [...el.querySelectorAll("button")].map((b) => b.id);
-    expect(ids).toEqual(["theme-toggle"]);
+    expect(el.querySelector("#display-toggle")).not.toBeNull();
+    expect(el.querySelector("#midi-chip")).toBeNull();
+    expect(el.querySelector("#library-toggle")).toBeNull();
   });
 
-  it("theme toggle flips [data-theme] via the shared mechanism and relabels", () => {
-    localStorage.removeItem("enkerli.theme");
+  it("the theme button and the Cozy/Dense toggle are gone", () => {
     const el = document.createElement("div");
+    createGlobalCluster(el, { densityTarget: document.createElement("div") });
+    expect(el.querySelector("#theme-toggle")).toBeNull();
+    expect(el.querySelector("#density-toggle")).toBeNull();
+    expect(el.textContent).not.toMatch(/Cozy|Dense/);
+  });
+
+  it("Display and play is a disclosure: labelled, expands, never a modal", () => {
+    const el = document.createElement("div");
+    document.body.appendChild(el);
+    createGlobalCluster(el, {});
+    const btn = el.querySelector("#display-toggle");
+    const panel = document.getElementById(btn.getAttribute("aria-controls"));
+    expect(btn.textContent).toContain("Display and play");
+    expect(btn.getAttribute("aria-expanded")).toBe("false");
+    expect(panel.hidden).toBe(true);
+    expect(panel.getAttribute("role")).toBe("group");
+    expect(panel.getAttribute("aria-modal")).toBeNull();
+    expect(document.getElementById(panel.getAttribute("aria-labelledby")).textContent).toBe("Display and play");
+    btn.click();
+    expect(btn.getAttribute("aria-expanded")).toBe("true");
+    expect(panel.hidden).toBe(false);
+    expect(btn.nextElementSibling).toBe(panel); // Tab goes straight into it
+    btn.click();
+    expect(panel.hidden).toBe(true);
+  });
+
+  it("has the four options as labelled radio groups, System checked first", () => {
+    const el = document.createElement("div");
+    document.body.appendChild(el);
+    createGlobalCluster(el, {});
+    el.querySelector("#display-toggle").click();
+    const fields = [...el.querySelectorAll("fieldset")];
+    expect(fields.map((f) => f.querySelector("legend").textContent))
+      .toEqual(["Colour scheme", "Text size", "Spacing", "Motion"]);
+    for (const f of fields) {
+      const radios = [...f.querySelectorAll('input[type="radio"]')];
+      expect(radios.length).toBe(3);
+      expect(new Set(radios.map((r) => r.name)).size).toBe(1); // one group: arrows move within it
+      for (const r of radios) expect(r.closest("label").textContent.trim()).not.toBe("");
+      expect(radios[0].checked).toBe(true);
+    }
+    expect(fields[0].querySelector("label").textContent).toMatch(/^System \((Light|Dark)\)$/);
+  });
+
+  it("a choice applies at once, is saved for the suite, and reaches the app hook", () => {
+    const el = document.createElement("div");
+    document.body.appendChild(el);
     const onThemeChange = vi.fn();
     createGlobalCluster(el, { onThemeChange });
-    const btn = el.querySelector("#theme-toggle");
-    expect(btn.textContent).toContain("Dark"); // names the TARGET mode
-    btn.click();
+    el.querySelector("#display-toggle").click();
+    const pick = (value, field) => {
+      const r = el.querySelectorAll("fieldset")[field].querySelector(`input[value="${value}"]`);
+      r.checked = true;
+      r.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    pick("dark", 0);
     expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
     expect(onThemeChange).toHaveBeenCalledWith("dark");
-    expect(btn.textContent).toContain("Light");
-    btn.click(); // restore
-    localStorage.removeItem("enkerli.theme");
+    pick("larger", 1);
+    pick("spacious", 2);
+    pick("still", 3);
+    const root = document.documentElement;
+    expect(root.getAttribute("data-es-text-size")).toBe("larger");
+    expect(root.getAttribute("data-es-spacing")).toBe("spacious");
+    expect(root.getAttribute("data-es-motion")).toBe("still");
+    expect(JSON.parse(localStorage.getItem("enkerli.prefs.v1")))
+      .toMatchObject({ colorScheme: "dark", textSize: "larger", spacing: "spacious", motion: "still" });
+  });
+
+  it("Reset to System undoes every choice", () => {
+    const el = document.createElement("div");
+    document.body.appendChild(el);
+    localStorage.setItem("enkerli.prefs.v1", JSON.stringify({ textSize: "large", motion: "reduced" }));
+    createGlobalCluster(el, {});
+    el.querySelector("#display-toggle").click();
+    expect(el.querySelector('input[value="large"]').checked).toBe(true);
+    el.querySelector(".es-prefs-reset").click();
+    expect(el.querySelector('fieldset:nth-of-type(2) input[value="system"]').checked).toBe(true);
+    expect(document.documentElement.hasAttribute("data-es-text-size")).toBe(false);
+    expect(document.documentElement.hasAttribute("data-es-motion")).toBe(false);
+  });
+
+  it("Escape closes the panel and puts focus back on its button", () => {
+    const el = document.createElement("div");
+    document.body.appendChild(el);
+    createGlobalCluster(el, {});
+    const btn = el.querySelector("#display-toggle");
+    btn.click();
+    const radio = el.querySelector('input[type="radio"]');
+    radio.focus();
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(btn.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(btn);
+  });
+
+  it("an app's update() (MIDI ports changing) leaves the open panel alone", () => {
+    const el = document.createElement("div");
+    document.body.appendChild(el);
+    const c = createGlobalCluster(el, { midi: { outputs: [] } });
+    el.querySelector("#display-toggle").click();
+    const radio = el.querySelector('input[type="radio"]');
+    radio.focus();
+    c.update({ midi: { outputs: [{ id: "o", name: "Exquis" }] } });
+    expect(el.querySelector("#display-toggle").getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(radio);
+    expect(el.querySelector("#midi-chip").textContent).toContain("MIDI · 1");
+  });
+
+  it("Compact spacing still sets .es-dense on an app's old density target", () => {
+    const el = document.createElement("div");
+    const target = document.createElement("div");
+    createGlobalCluster(el, { densityTarget: target });
+    el.querySelector("#display-toggle").click();
+    const compact = el.querySelector('input[value="compact"]');
+    compact.checked = true;
+    compact.dispatchEvent(new Event("change"));
+    expect(target.classList.contains("es-dense")).toBe(true);
+    const comfy = el.querySelector('input[value="comfortable"]');
+    comfy.checked = true;
+    comfy.dispatchEvent(new Event("change"));
+    expect(target.classList.contains("es-dense")).toBe(false);
+  });
+
+  it("doesn't undo an app's own .es-dense at start", () => {
+    const target = document.createElement("div");
+    target.classList.add("es-dense"); // e.g. Serpe's AUv3 config
+    createGlobalCluster(document.createElement("div"), { densityTarget: target });
+    expect(target.classList.contains("es-dense")).toBe(true);
   });
 
   it("MIDI chip states: counts ports, flags no-Web-MIDI", () => {
@@ -468,19 +593,8 @@ describe("global cluster (the shared frame)", () => {
     el.querySelector("#midi-chip").click();
     const names = [...el.querySelectorAll(".es-device-name")].map((n) => n.textContent);
     expect(names).toEqual(["MIDI Out"]); // out-only app: no dead In row
-    expect(el.querySelector("select option").textContent).toBe("Internal (Web Audio)");
+    expect(el.querySelector(".es-device-select select option").textContent).toBe("Internal (Web Audio)");
     el.remove();
-  });
-
-  it("density toggle flips .es-dense on the target", () => {
-    const el = document.createElement("div");
-    const target = document.createElement("div");
-    createGlobalCluster(el, { densityTarget: target });
-    const btn = el.querySelector("#density-toggle");
-    expect(btn.textContent).toContain("Cozy");
-    btn.click();
-    expect(target.classList.contains("es-dense")).toBe(true);
-    expect(btn.textContent).toContain("Dense");
   });
 });
 

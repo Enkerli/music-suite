@@ -1,37 +1,31 @@
 /**
  * Theme machinery: light is the default design target, dark is a
  * first-class variant, and the OS preference is respected until the
- * person chooses. Persisted per app; works in browsers, JUCE WebViews,
- * and SSR (no-ops without a DOM).
+ * person chooses. Works in browsers, JUCE WebViews, and SSR (no-ops
+ * without a DOM).
+ *
+ * The choice now lives in the suite's Display and play record
+ * (prefs.js, "enkerli.prefs.v1") as its colour scheme option; this module
+ * keeps the older API every app already calls. initTheme() applies all of
+ * the Display and play options, so an app that calls it gets them without
+ * other changes.
  */
 
-const KEY = "enkerli.theme";
+import { getPrefs, setPrefs, resolvedColorScheme, initPrefs } from "./prefs.js";
 
 /** "light" | "dark" | "auto" */
 export function getTheme() {
-  try {
-    const saved = globalThis.localStorage?.getItem(KEY);
-    if (saved === "light" || saved === "dark") return saved;
-  } catch { /* storage unavailable */ }
-  return "auto";
+  const scheme = getPrefs().colorScheme;
+  return scheme === "light" || scheme === "dark" ? scheme : "auto";
 }
 
 export function setTheme(theme) {
-  try {
-    if (theme === "auto") globalThis.localStorage?.removeItem(KEY);
-    else globalThis.localStorage?.setItem(KEY, theme);
-  } catch { /* storage unavailable */ }
-  apply(theme);
+  setPrefs({ colorScheme: theme === "light" || theme === "dark" ? theme : "system" });
 }
 
 /** The theme actually in effect right now ("light" | "dark"). */
 export function resolvedTheme() {
-  const t = getTheme();
-  if (t !== "auto") return t;
-  try {
-    return globalThis.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-  } catch { /* no matchMedia */ }
-  return "light";
+  return resolvedColorScheme();
 }
 
 /** Flip between light and dark (an explicit choice, persisted). */
@@ -41,14 +35,7 @@ export function toggleTheme() {
   return next;
 }
 
-/** Call once at startup. */
+/** Call once at startup: applies the theme and the other Display and play options. */
 export function initTheme() {
-  apply(getTheme());
-}
-
-function apply(theme) {
-  const root = globalThis.document?.documentElement;
-  if (!root) return;
-  if (theme === "light" || theme === "dark") root.setAttribute("data-theme", theme);
-  else root.removeAttribute("data-theme");
+  initPrefs();
 }

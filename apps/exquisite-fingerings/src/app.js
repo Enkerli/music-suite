@@ -674,7 +674,7 @@ class ExquisFingerings {
    */
   // ── The shared frame: cluster + the one Library (Design pass · Q2) ──────
 
-  /** Mount the global cluster (theme · MIDI · density · Library) in the rail
+  /** Mount the global cluster (Display and play · MIDI · Library) in the rail
    *  header, and the Library browser (hidden until toggled) right below it.
    *  Theme is the shared mechanism; MIDI feeds from midiManager (permission
    *  probed only if already granted — the send/capture flows still prompt

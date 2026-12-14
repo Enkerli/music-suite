@@ -95,7 +95,7 @@ Whichever way the decision goes, these hold:
 
 - **Nothing builds without `enkerli-swift` checked out beside the plug-in repo**
   (`../enkerli-swift`, or `../../enkerli-swift` for MelGen). MelGen's checks
-  against the TypeScript also want a `music-suite` checkout beside it.
+  against the TypeScript also want a suite checkout (mtilt-suite, or a folder still named music-suite) beside it.
 - **Xcode's test targets reach almost nothing.** The real check is the
   `verify.sh` script in each repo's `Scripts` folder, run from a terminal on a Mac.
 - **The component codes and bundle ids are permanent.** Each repo's

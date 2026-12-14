@@ -1,7 +1,7 @@
 /* Excerpt player: MIDI piano roll + CC2 breath, the rendered sound, and an optional voice input,
  * all on one time axis. Every [data-vane-player] element holding a <script type="application/json">
  * becomes a player. Media are URLs (sibling files on Pages, or data: URLs in a standalone page).
- * No dependencies. Public Domain (CC0-1.0), like the rest of music-suite. */
+ * No dependencies. Public Domain (CC0-1.0), like the rest of the MTILT Suite. */
 (() => {
   "use strict";
 
@@ -1095,7 +1095,7 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
 
     const foot = el("p", { class: "vp-foot" });
     if (data.appHref) foot.append("Made with ", link(data.appHref, data.appName || "the suite"), " · ");
-    foot.append(link(data.suiteHref || "https://enkerli.github.io/mtilt-suite/", "MTILT music suite"));
+    foot.append(link(data.suiteHref || "https://enkerli.github.io/mtilt-suite/", "MTILT Suite"));
     if (data.indexHref) foot.append(" · ", link(data.indexHref, "More excerpts"));
     if (inFrame && data.pageHref) foot.append(" · ", link(data.pageHref, "Open full page"));
 
