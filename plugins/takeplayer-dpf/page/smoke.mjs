@@ -158,6 +158,19 @@ export async function smoke(playwright, pageFile, monorepo) {
     check(/Logic bounce/.test(await page.textContent("#player")), "and it plays as a lane beside the others");
     const options = await page.$$eval("#player .vp-add-view option", (os) => os.map((o) => o.value));
     check(options.includes("spectrogram"), "with a spectrogram to show, now that the take has a sound");
+    {
+      const order = () => page.$$eval("#player .vp-lanes > [data-lane]:not([hidden])", (ls) => ls.map((l) => l.dataset.lane));
+      await page.setViewportSize({ width: 1300, height: 1500 });
+      const g = await page.$("#player .vp-lane-notes .vp-grip"), target = await page.$("#player [data-lane^='sound:']");
+      const a = await g.boundingBox(), b = await target.boundingBox();
+      await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(a.x + a.width / 2, b.y + b.height - 2, { steps: 8 });
+      await page.mouse.up();
+      const o = await order();
+      check(o.indexOf("notes") > o.indexOf("out"), `dragging the Notes grip moves the lane down (${o.join(", ")})`);
+      if (process.env.SHOTDIR) await page.screenshot({ path: `${process.env.SHOTDIR}/lanes-moved.png`, fullPage: true });
+    }
     toOpen = { name: "Loose.mid", b64: readFileSync(join(twirl, "take.mid")).toString("base64") };
     await page.click("#midi-open");
     await page.waitForFunction(() => /Loose/.test(document.querySelector("#player h2, #player h3")?.textContent || ""), null, { timeout: 15000 }).catch(() => {});

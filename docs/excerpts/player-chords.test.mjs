@@ -744,3 +744,37 @@ describe("adding the last view from the menu", () => {
     expect(document.activeElement?.classList.contains("vp-view-off")).toBe(true);
   });
 });
+
+// Alex, 2026-12-14: "We should be able to drag and drop lanes." Each lane has a grip; the arrow keys on it move
+// the lane as a drag does, and the order goes with a download and comes back from one.
+describe("moving lanes", () => {
+  const order = (root) => [...root.querySelector(".vp-lanes").children].filter((c) => c.dataset.lane && !c.hidden).map((c) => c.dataset.lane);
+  const key = (el, k) => el.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true }));
+  it("moves a lane with the arrow keys on its grip, and keeps the order with a download", async () => {
+    try { localStorage.clear(); } catch {}
+    const { root, api } = await mountTake(smf([[0, 1, 60], [1, 1, 64]]));
+    const before = order(root);
+    expect(before.indexOf("notes")).toBeLessThan(before.indexOf("out"));
+    const grip = root.querySelector(".vp-lane-notes .vp-grip");
+    expect(grip.getAttribute("aria-label")).toMatch(/^Move the notes lane: drag, or use the up and down arrow keys$/);
+    grip.focus();
+    key(grip, "ArrowDown");
+    key(grip, "ArrowDown");
+    const after = order(root);
+    expect(after.indexOf("notes")).toBeGreaterThan(after.indexOf("out"));
+    expect(document.activeElement).toBe(grip);
+    expect(root.querySelector(".vp-sr").textContent).toBe("Notes moved down.");
+    expect(api.exportData().laneOrder).toEqual([...root.querySelector(".vp-lanes").children].filter((c) => c.dataset.lane).map((c) => c.dataset.lane));
+    key(grip, "ArrowUp"); key(grip, "ArrowUp"); key(grip, "ArrowUp"); key(grip, "ArrowUp"); key(grip, "ArrowUp");
+    expect(order(root)[0]).toBe("notes");   // and no further than the top
+  });
+  it("opens with the order a download kept", async () => {
+    try { localStorage.clear(); } catch {}
+    files = { "take.mid": smf([[0, 1, 60], [1, 1, 64]]) };
+    const root = document.createElement("div"); document.body.append(root);
+    const api = window.VanePlayer.mount(root, { midi: "take.mid", seconds: 4, laneOrder: ["out", "notes"] });
+    await vi.waitFor(() => { if (!api.state.lane) throw Error("no lane yet"); });
+    const o = order(root);
+    expect(o.indexOf("out")).toBeLessThan(o.indexOf("notes"));
+  });
+});

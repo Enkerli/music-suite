@@ -29,6 +29,9 @@ shell trade are §8.4.
 - **Gets out of the way.** On a wide window the takes are a column on the
   left of the player; on a narrow one they fold away once a take plays.
   *Hide the takes* / *Show the takes* does either by hand.
+- **Lets you put the lanes in your order.** Drag a lane by the grip at the
+  start of its name (mouse, pen or finger), or focus the grip and use the up
+  and down arrow keys. The order is remembered and goes with a download.
 - **Takes a sound you bring.** *Add a sound…* (say, the render you bounced in
   your DAW) keeps it in the take's folder and lists it in
   `lanes/musicker.json`, so it plays as a lane, with a spectrogram, every time

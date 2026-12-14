@@ -1050,7 +1050,72 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
     }
     const addons = el("div", { class: "vp-addons" }), side = el("div", { class: "vp-side", hidden: true });
     const viewBar = el("div", { class: "vp-viewbar", hidden: true }, addSel);
-    const lanesCol = el("div", { class: "vp-lanes" }, screen, nowRow, partKey, spanCv, spanKey, chordLaneEl, marksLaneEl, roll, addons, outLane, ...extraLanes, ...partLanes, inLane);
+    // The notes get a lane of their own (a head with a name), so they can be moved like the others.
+    const notesLane = el("div", { class: "vp-lane vp-lane-notes" }, el("div", { class: "vp-lane-head" }, el("span", { text: "Notes" })), roll);
+    const lanesCol = el("div", { class: "vp-lanes" }, screen, nowRow, partKey, spanCv, spanKey, chordLaneEl, marksLaneEl, notesLane, addons, outLane, ...extraLanes, ...partLanes, inLane);
+    // ── Lanes in the musicker's order ──
+    // Each lane has a grip at the start of its head: drag it up or down (mouse, pen or finger), or focus it and
+    // use the up and down arrow keys. The added views (grid, TUBS, spectrogram) move as one block among the
+    // lanes, and keep their own up/down buttons among themselves. The order is remembered, and goes with a
+    // download (data.laneOrder), as keys that mean the same lane in another take: "notes", "out", "chords",
+    // "marks", "views", "input", "sound:<name>", "part:<name>".
+    const laneKeyed = [[chordLaneEl, "chords", "chords"], [marksLaneEl, "marks", "what changed"], [notesLane, "notes", "notes"], [addons, "views", null],
+      [outLane, "out", "rendered sound"], ...extraLanes.map((l, i) => [l, `sound:${extra[i].name}`, extra[i].name]),
+      ...partLanes.map((l, i) => [l, `part:${partsIn[partAudio[i].i].name || partAudio[i].i + 1}`, partsIn[partAudio[i].i].name || `part ${partAudio[i].i + 1}`]), [inLane, "input", "voice input"]]
+      .filter(([l]) => l);
+    for (const [l, key] of laneKeyed) l.dataset.lane = key;
+    const movable = () => [...lanesCol.children].filter((c) => c.dataset.lane);
+    const laneOrder = () => movable().map((c) => c.dataset.lane);
+    const keepOrder = () => { s.laneOrder = laneOrder(); remember("vp-lane-order", s.laneOrder.join("\n")); };
+    const setLaneOrder = (keys) => {   // lanes not named keep their place after the named ones, in the order they had
+      const at = (c) => { const i = keys.indexOf(c.dataset.lane); return i < 0 ? keys.length : i; };
+      const now = movable(), sorted = now.map((c, i) => [c, i]).sort((a, b) => at(a[0]) - at(b[0]) || a[1] - b[1]).map(([c]) => c);
+      if (now.length) now[now.length - 1].after(...sorted);
+    };
+    const laneSay = el("span", { class: "vp-sr", "aria-live": "polite" });
+    for (const [l, key, name] of laneKeyed) {
+      if (!name) continue;
+      const grip = el("button", { type: "button", class: "vp-grip", text: "\u2807", title: "Drag to move this lane",
+        "aria-label": `Move the ${name} lane: drag, or use the up and down arrow keys` });
+      l.firstChild.prepend(grip);
+      const move = (dir) => {
+        const ms = movable().filter((c) => !c.hidden), i = ms.indexOf(l), j = i + dir;
+        if (i < 0 || j < 0 || j >= ms.length) return false;
+        if (dir < 0) ms[j].before(l); else ms[j].after(l);
+        return true;
+      };
+      grip.addEventListener("keydown", (e) => {
+        const dir = { ArrowUp: -1, ArrowDown: 1 }[e.key];
+        if (!dir) return;
+        e.preventDefault();
+        if (move(dir)) { keepOrder(); grip.focus(); laneSay.textContent = `${name[0].toUpperCase() + name.slice(1)} moved ${dir < 0 ? "up" : "down"}.`; }
+      });
+      // Dragging with pointer events rather than HTML drag and drop, which a finger on an iPad doesn't start.
+      grip.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        // Listened for on the window, not with pointer capture on the grip: moving the lane takes the grip out of
+        // the page for a moment, and that lets go of a capture, so the drag stopped after one step.
+        const id = e.pointerId;
+        l.classList.add("vp-lane-moving");
+        const onMove = (ev) => {
+          if (ev.pointerId !== id) return;
+          if (ev.clientY > innerHeight - 40) scrollBy(0, 24); else if (ev.clientY < 40) scrollBy(0, -24);   // a lane dragged to the window's edge
+          const ms = movable().filter((c) => !c.hidden && c !== l);
+          const below = ms.find((c) => { const r = c.getBoundingClientRect(); return ev.clientY < r.top + r.height / 2; });
+          if (below) { if (l.nextElementSibling !== below) below.before(l); }
+          else if (ms.length && ms[ms.length - 1].nextElementSibling !== l) ms[ms.length - 1].after(l);
+        };
+        const onUp = (ev) => {
+          if (ev.pointerId !== id) return;
+          removeEventListener("pointermove", onMove); removeEventListener("pointerup", onUp); removeEventListener("pointercancel", onUp);
+          l.classList.remove("vp-lane-moving");
+          keepOrder();
+        };
+        addEventListener("pointermove", onMove); addEventListener("pointerup", onUp); addEventListener("pointercancel", onUp);
+      });
+    }
+    lanesCol.append(laneSay);
+    { const kept = data.laneOrder || remembered("vp-lane-order")?.split("\n").filter(Boolean); if (kept?.length) { setLaneOrder(kept); s.laneOrder = laneOrder(); } }
     const views = el("div", { class: "vp-views" }, viewBar, el("div", { class: "vp-views-row" }, lanesCol, side));
 
     const play = el("button", { class: "vp-play", type: "button", disabled: true, text: "▶ Play" });
@@ -1404,7 +1469,7 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
       } catch (e) { guessOut.textContent = "Could not fit: " + e.message; }
     };
     const exportData = () => ({ ...data, share: undefined, private: undefined, title, offset: s.off, bpm: s.base && s.bpm !== s.base.bpm ? s.bpm : undefined, video: null,
-      view: undefined, hear: extra.length ? (heard === "main" ? "main" : extra[heard].x.role || "wet") : data.hear, views: s.views, gridPlace: gridSide ? "side" : "lane", grid: grid ? gridSel.value : data.grid, tubsStep: tubs ? tubsSel.value : data.tubsStep, brightness: specLine.checked });
+      view: undefined, hear: extra.length ? (heard === "main" ? "main" : extra[heard].x.role || "wet") : data.hear, views: s.views, laneOrder: s.laneOrder, gridPlace: gridSide ? "side" : "lane", grid: grid ? gridSel.value : data.grid, tubsStep: tubs ? tubsSel.value : data.tubsStep, brightness: specLine.checked });
     // A file name from the take's name: "Pretty Much (Wet)" → PrettyMuchWet, like the ones on the site.
     const fileStem = () => (title.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/['’]/g, "").split(/[^A-Za-z0-9]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join("") || "Take").slice(0, 60);
     // A private take (data.private, from the library item's localOnly) leaves the musicker's devices only when
