@@ -87,7 +87,8 @@ pull request or commit, when it lands.
 
 ## 4. Ideas from the suite's plans
 
-The rows of LANDSCAPE §5.1, rechecked where the code can answer.
+The rows of LANDSCAPE §5.1, rechecked where the code can answer, then new
+ideas from [BACKLOG.md](BACKLOG.md) as they are added.
 
 | Idea | Written in | Status | Confirmed | Evidence |
 |---|---|---|---|---|
@@ -142,6 +143,13 @@ The rows of LANDSCAPE §5.1, rechecked where the code can answer.
 | Data rules enforced in code (a `localOnly` flag honoured on export) | PLAN_2027 §3.1.1, INTENT D7 | Open: choice logs set `localOnly`, the library does not act on it | code | `packages/learner/src/choice.ts#localOnly` |
 | An evaluation harness across harmonize, proggen and GloriArp | LANDSCAPE §8.2 | Open | | |
 | GloriArp learning headless | LANDSCAPE §8.2 | Open; Consort's engine already runs in QuickJS | not rechecked | |
+| Grid pads: layout, PC number, colour coding, microtuning | [BACKLOG](BACKLOG.md) §1 | Open | Alex, 12-14 | |
+| Didactic on drop-2 and other voicings | [BACKLOG](BACKLOG.md) §2 | Open | Alex, 12-14 | |
+| Chord library in shared library (equivalent chords/inversions, etc.) | [BACKLOG](BACKLOG.md) §3 | Open | Alex, 12-14 | |
+| Scale library, with modes | [BACKLOG](BACKLOG.md) §4 | Open | Alex, 12-14 | |
+| Prepping setlists and chordpads and scale lists for modulation/transposition | [BACKLOG](BACKLOG.md) §5 | Open | Alex, 12-14 | |
+| Prepared chord progs | [BACKLOG](BACKLOG.md) §6 | Open | Alex, 12-14 | |
+| Leadsheets as takes | [BACKLOG](BACKLOG.md) §7 | Open | Alex, 12-14 | |
 
 ## 5. Per-piece roadmaps
 
