@@ -400,6 +400,34 @@ folder, so it hands over a .zip with both parts: `Takes/…` goes in
 `~/Music/MTILT`, and `Library/items/<id>.json` in the suite library folder's
 `items/` (§ the table above).
 
+**RND Companion's Keep** (rnd-companion `Source/Takes/RndTakes.cpp`, 2026-12-14)
+keeps what the RND played since its seed last changed (`keep.reach`
+`since-change`, or `everything` when no change is in its ten-minute memory),
+from the device's note stream, one MIDI channel per RND track:
+`Takes/RND Companion/<date time> RND <seed>/` with a `notes` lane per track
+that played (`Track 2 (Pluck)` when the device named the engine), a `markers`
+lane on track 0 with a marker per seed, and a `seed` lane, `state/rnd.json`:
+
+```jsonc
+{ "format": "rnd-companion-take-state", "formatVersion": 1,
+  "seed": "0xaa442ce7",                       // the seed as the take starts
+  "seeds": [ { "at": 0, "seed": "0x…" }, … ], // only when it changed during the take
+  "reported": { "seed": "0x…", "tempoBpm": 125, "tonic": "D", "scale": "Dorian",
+                "engines": [ { "track": 1, "engine": "FM" } ] },   // only what the device reported, only fields it sent
+  "mutedTracks": [3],                         // 1-based, when muted from the companion for this seed
+  "notesFrom": "direct port" }                // or "host stream"
+```
+
+No `clock`: `take.mid` is at 120 BPM with its times right in seconds, since the
+tempo the RND reports isn't proven to match its note grid. The companion hears
+no sound; its keep call lets Cushion on the RND's audio add it (§8.1). Item
+facets add `seed` and `tracks`; tags `take`, `rnd`.
+
+**Vane and Frankensax** still write `vane-take` (§ above). Since 2026-12-14
+their take.json and item facets carry `product` (`Vane`, or `Frankensax` for
+the private build), and a Frankensax item is tagged `frankensax` and titled
+`Frankensax: <Sound>, <date>`.
+
 ### 8.1 Another piece adds its sound to a take: the keep call (2026-12-13, draft v1)
 
 An effect hears a piece's sound after the piece has played it, so its sound
