@@ -566,6 +566,46 @@ same way, and unzipping one into `~/Music/MTILT` puts its take in place:
   `items/`, with `payload.folder` the real path again. A take folder or an
   item already there is never written over.
 
+### 8.4 The Take Player in a plugin or an app: the takes messages (2026-12-14, draft v1)
+
+A page in a plugin or an app can't open a folder (an AUv3 can't even show a
+picker), so the Take Player's page (`plugins/takeplayer-dpf`) asks its shell
+for the takes the way every page asks for the library (§7):
+
+| Page sends | Shell answers |
+|---|---|
+| `enkerliTakesList` `{}` | `enkerliTakes` `{ roots: [path…], folders: [{ path, name, files }] }` |
+| `enkerliTakeRead` `{ path, file }` | `enkerliTakeFile` `{ path, file, b64 }` or `{ path, file, error }` |
+| `enkerliTakeWrite` `{ path, file, text }` | `enkerliTakeWritten` `{ path, file, ok, error? }` |
+
+- **Where the shell looks:** `takesDir()` (the suite's takes folder,
+  `ENKERLI_TAKES_DIR` first), Vane's older `Music/Vane/Takes`, and on the
+  iPad `<App Group>/Takes` and the app's own `Documents/Takes`. A take folder
+  is one that holds `take.json` or `take.mid`, three folders down at most.
+- **`files`** are the folder's own files and those of its `lanes/` and
+  `state/` as `lanes/<name>` and `state/<name>`; hidden files are left out.
+  `name` is the folder's own name, which is how a page matches it to a take's
+  item (`payload.folder`'s last part), so a take found after a move still plays.
+- **What a page may reach is narrow:** a read only inside a take folder under
+  one of the roots, by a plain name, and only if the file, links resolved, is
+  still in that folder; a write only of `curation.json` (§8.2), only a
+  `mtilt-take-curation` object, written whole (temporary name, then renamed).
+  Nothing else a piece kept is ever written.
+- Answers carry what they answer (`path` and `file`), so a page can have
+  several reads out at once. Files travel as base64, which is fine for takes
+  of minutes and slow for an hour of WAV.
+- **Downloads** go to the shell's save dialog: `enkerliSaveFile { name, b64 }`
+  (the name without any folder), as GloriArp's page already does. A shared zip
+  comes in through `enkerliOpenFile { patterns }` → `fileOpened { name, b64 }`.
+- **Private takes** (`localOnly: true`) ask once before any share or download
+  leaves the player: in the plugin, in the app and in the browser page alike.
+
+Shell side: `plugins/consort-dpf/core/TakeMessages.hpp` (any DPF shell can
+answer these with one call, `handleTakeMessage`), tested in
+`plugins/takeplayer-dpf/tests/core_test.cpp`. Page side:
+`plugins/takeplayer-dpf/page/shell.mjs` and `lab-library.mjs`'s
+`openFromShell`.
+
 ## 9. Sharing between the Mac and the iPad through iCloud (2026-12-13)
 
 *Written as §8 on its branch while the takes section was §8 on `main`; the
