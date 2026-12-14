@@ -20,9 +20,9 @@ export { LiveSession, barToClip, chordSpansFromNotes, followedProgression, takeT
 export { heardPhrase, replay, type HeardPhrase, type ReplayOptions, type ReplayResult, type ShapedNote } from "./replay.js";
 export { GATES, GLIDE_MS, isGate, rhythmProblem, shapingOptions, type Gate, type Shaping } from "./shaping.js";
 export {
-  defaultModelName, slugify, uniqueName, wrapLearnerModel, unwrapLearnerModel, readModelText, itemFileName, isLearnerItem, serializeItem,
+  defaultModelName, slugify, uniqueName, wrapLearnerModel, unwrapLearnerModel, readModelText, itemFileName, isLearnerItem, serializeItem, distinctItems,
   wrapGloriArpStyle, wrapLearnerTake, nextTakeName, learnerSaveKind, MODEL_FORMAT, STYLE_FORMAT, TAKE_FORMAT, TAKE_V,
-  type ReadModel, type WrapModelOptions, type WrapStyleOptions, type WrapTakeOptions, type LearnerTake, type TakeSource,
+  type ReadModel, type ListedItem, type WrapModelOptions, type WrapStyleOptions, type WrapTakeOptions, type LearnerTake, type TakeSource,
 } from "./library.js";
 export { toStyleModel, mostHeardChord, type StyleExportOptions } from "./gloriarp.js";
 export { playStyle, sampledSource, STYLE_SOURCE_BARS, type StyleTakeOptions } from "./style.js";

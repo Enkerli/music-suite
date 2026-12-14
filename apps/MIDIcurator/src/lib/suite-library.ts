@@ -24,6 +24,7 @@
  *    its `items/`) with a folder input (filesSuiteLibrary). A directory
  *    handle also works (folderSuiteLibrary), for a page that has one.
  */
+import { distinctItems } from '@enkerli/learner';
 import { b64ToBytes } from './juce-bridge';
 
 /** One item in the folder, without its payload. */
@@ -36,6 +37,8 @@ export interface SuiteItemSummary {
   savedAt: string;
   app?: string;
   facets?: Record<string, unknown>;
+  /** How many items in the folder look just like this one (see usableItems); 1 when it stands alone. */
+  copies?: number;
 }
 
 /** What MIDIcurator does with an item: a style for GloriArp, or a clip. */
@@ -79,10 +82,44 @@ export function summarize(file: string, text: string): SuiteItemSummary | null {
   };
 }
 
-/** The items MIDIcurator can use, newest first. */
+/**
+ * The items MIDIcurator can use, newest first. Items that would read the same
+ * (a style kept from GloriArp and again from here) show once, as the newest,
+ * with `copies` counting them: on the iPad every GloriArp style was listed
+ * twice. The files themselves stay; the library never deletes.
+ */
 export function usableItems(items: SuiteItemSummary[]): SuiteItemSummary[] {
-  return items.filter((e) => suiteUse(e) !== null)
-    .sort((a, b) => (a.savedAt < b.savedAt ? 1 : a.savedAt > b.savedAt ? -1 : 0));
+  return distinctItems(items.filter((e) => suiteUse(e) !== null)
+    .sort((a, b) => (a.savedAt < b.savedAt ? 1 : a.savedAt > b.savedAt ? -1 : 0)));
+}
+
+/**
+ * The listed style a learned style would repeat: same title, and the same
+ * style inside (compared by `sameStyle`, which reads the item). Keeping it
+ * again would only add a copy, so the panel says it's there instead.
+ */
+export async function alreadyKept(
+  items: SuiteItemSummary[] | null, title: string, text: string, read: (file: string) => Promise<string>,
+): Promise<SuiteItemSummary | null> {
+  const payload = stylePayload(text);
+  if (payload === null) return null;
+  for (const e of items ?? []) {
+    if (suiteUse(e) !== 'style' || e.title.trim() !== title.trim()) continue;
+    try {
+      if (stylePayload(await read(e.file)) === payload) return e;
+    } catch { /* unreadable: not a match */ }
+  }
+  return null;
+}
+
+/** A style item's payload as text, to compare two items' styles; null when it isn't one. */
+function stylePayload(text: string): string | null {
+  try {
+    const o = JSON.parse(text) as { payload?: unknown };
+    return o && typeof o === 'object' && o.payload !== undefined ? JSON.stringify(o.payload) : null;
+  } catch {
+    return null;
+  }
 }
 
 /** A few words on an item for its row: what it is and what it was made of. */
@@ -93,7 +130,8 @@ export function describeItem(e: SuiteItemSummary): string {
   const role = typeof f.mode === 'string' ? f.mode : typeof f.role === 'string' ? f.role : '';
   const bars = typeof f.bars === 'number' ? `${f.bars} bar${f.bars === 1 ? '' : 's'}` : '';
   const chords = typeof f.chords === 'string' && f.chords ? `over ${f.chords}` : '';
-  return [what, role, bars, chords].filter(Boolean).join(', ');
+  const copies = (e.copies ?? 1) > 1 ? `kept ${e.copies} times` : '';
+  return [what, role, bars, chords, copies].filter(Boolean).join(', ');
 }
 
 /** A GloriArp take's MIDI file, chords and bars, from its item's text. */

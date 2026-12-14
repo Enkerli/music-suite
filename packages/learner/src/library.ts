@@ -142,6 +142,54 @@ export function readModelText(text: string): ReadModel {
   return unwrapLearnerModel(parsed);
 }
 
+/** What a library listing says about an item: enough to tell two items apart on screen. */
+export interface ListedItem {
+  kind?: string;
+  format?: string;
+  title: string;
+  savedAt: string;
+  facets?: Record<string, unknown>;
+}
+
+/**
+ * The listing with repeats folded together: items that would look the same on
+ * screen (same kind, format and title, and the same role, bars and chords)
+ * show once, as the newest of them, with `copies` saying how many there are.
+ *
+ * Why: one file per item, never replaced, means the same style kept twice
+ * (from GloriArp and again from MIDIcurator, or copied in from an earlier
+ * folder under another name) is two files. On the iPad that showed every
+ * GloriArp style twice in both apps' lists, with nothing to choose between
+ * them. Nothing is deleted here; the files stay, and only the lists fold.
+ * Order is kept: each group stands where its newest item stood.
+ */
+export function distinctItems<T extends ListedItem>(items: readonly T[]): (T & { copies: number })[] {
+  const keyOf = (e: T) => {
+    const f = e.facets ?? {};
+    return JSON.stringify([e.kind ?? "", e.format ?? "", e.title.trim(), f.role ?? f.mode ?? "", f.bars ?? "", f.chords ?? ""]);
+  };
+  const groups = new Map<string, { best: T; copies: number }>();
+  for (const e of items) {
+    const k = keyOf(e);
+    const g = groups.get(k);
+    if (!g) groups.set(k, { best: e, copies: 1 });
+    else {
+      g.copies += 1;
+      if (e.savedAt > g.best.savedAt) g.best = e;
+    }
+  }
+  const seen = new Set<string>();
+  const out: (T & { copies: number })[] = [];
+  for (const e of items) {
+    const k = keyOf(e);
+    const g = groups.get(k)!;
+    if (seen.has(k) || g.best !== e) continue;
+    seen.add(k);
+    out.push({ ...e, copies: g.copies });
+  }
+  return out;
+}
+
 /** The file an item is kept in: its name, then the start of its id so two of one name never clash. */
 export function itemFileName(item: LibraryItem): string {
   return `${slugify(item.title)}-${item.id.replace(/[^A-Za-z0-9]/g, "").slice(0, 8)}.json`;

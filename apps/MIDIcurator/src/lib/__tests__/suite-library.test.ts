@@ -5,7 +5,7 @@ import {
 } from '@enkerli/learner';
 import { createSMF } from '@enkerli/midi';
 import {
-  summarize, suiteUse, usableItems, describeItem, takeFromText, takeFileName, loopChords,
+  summarize, suiteUse, usableItems, describeItem, alreadyKept, takeFromText, takeFileName, loopChords,
   bridgeSuiteLibrary, folderSuiteLibrary, filesSuiteLibrary, type DirHandle, type PickedFile,
 } from '../suite-library';
 import { importStyleFromJson, allStyleNames } from '../gloriarp-clip';
@@ -57,6 +57,26 @@ describe('summarize and suiteUse', () => {
     expect(describeItem(take)).toContain('take');
     expect(describeItem(take)).toContain('4 bars');
     expect(describeItem(items[1]!)).toContain('GloriArp model');
+  });
+
+  it('lists a style kept twice once, newest, and says it was kept twice', () => {
+    const older = { ...summarize('s1.json', styleText)!, savedAt: '2026-12-13T01:00:00Z' };
+    const newer = { ...summarize('s2.json', styleText)!, savedAt: '2026-12-13T02:00:00Z' };
+    const out = usableItems([older, newer]);
+    expect(out.map((e) => e.file)).toEqual(['s2.json']);
+    expect(describeItem(out[0]!)).toContain('kept 2 times');
+    expect(describeItem(summarize('s.json', styleText)!)).not.toContain('kept');
+  });
+
+  it('finds a style already kept, by its title and the style inside', async () => {
+    const listed = [summarize('s.json', styleText)!];
+    const read = async () => styleText;
+    const o = JSON.parse(styleText);
+    expect(await alreadyKept(listed, o.title, styleText, read)).toMatchObject({ file: 's.json' });
+    const changed = JSON.stringify({ ...o, payload: { ...o.payload, changed: true } });
+    expect(await alreadyKept(listed, o.title, changed, read)).toBeNull();
+    expect(await alreadyKept(listed, 'Another name', styleText, read)).toBeNull();
+    expect(await alreadyKept(null, o.title, styleText, read)).toBeNull();
   });
 });
 
