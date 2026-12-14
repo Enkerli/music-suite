@@ -104,8 +104,9 @@ problem is in MIDIcurator's reading (its AUv3 or app not resolving the group
 path, see `SuiteLibraryApple.mm`). If the item isn't there, GloriArp isn't
 writing to the group.
 
-Also worth knowing: the iCloud mirror (`SuiteLibraryCloud.mm`) skips
-`localOnly` items, so takes never arrive on another device through iCloud.
+Also worth knowing: since 2026-12-14 the iCloud mirror carries `localOnly`
+items too (LIBRARY_SPEC §9), so a take's item reaches the other device; its
+folder of files does not sync yet.
 
 ## Step 3: let MIDIcurator read Vane takes (when Alex says go)
 

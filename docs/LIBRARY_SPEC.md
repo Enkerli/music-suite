@@ -143,7 +143,9 @@ A library on disk is: `library-index.json` (array of envelopes with
   cells and transitions, and `gloriarp-style-model`, GloriArp's per-slot
   `StyleModel`. These
   models are kept locally and not published, so their license is
-  `NOASSERTION` and they carry the facet `localOnly: true`) ·
+  `NOASSERTION` and they carry the facet `localOnly: true`, which means
+  *private*: synced between the musicker's own devices, §9, and never sent
+  anywhere else without asking) ·
   `choice-log` (what a musicker chose, wherever in the suite: each
   choice says when, which app, which dimension, its context, what was
   offered, what was kept and how the keep was shown. Format
@@ -556,8 +558,8 @@ same way, and unzipping one into `~/Music/MTILT` puts its take in place:
   path inside the zip (`Takes/<Piece>/<folder>`), so no `/Users/…`, `~` or
   `$HOME` leaves the computer. A piece that unpacks the zip writes the
   folder's real path back. Nothing else in the item changes: `localOnly`
-  stays `true`, since sharing is the musicker's own act, and the iCloud
-  mirror still skips it.
+  stays `true`, since sharing is the musicker's own act (§9: the flag means
+  private, and the musicker sharing it is the one who decides).
 - **The rating and tags** are the newest the sharer has (the browser's copy
   or the folder's, §8.2), written as the take's `curation.json`.
 - **`views.json`** keeps the views chosen beside the lanes, the same keys the
@@ -641,14 +643,18 @@ server or account of its own.
 - **Linux and Windows** have no iCloud. `ENKERLI_LIBRARY_MIRROR_DIR` names any
   library folder to mirror with, one that another sync tool keeps, on any
   platform.
-- **Local-only items stay on their device.** Items with the facet
-  `localOnly: true` (§4: learned styles and models, choice logs, takes from
-  GloriArp and Vane) never go into the iCloud folder and are never brought
-  in from it, so the consent sheet's promise that choice logs stay on the
-  device holds with iCloud on. A copy that an earlier build put there is taken
-  out of the iCloud folder by the device that also has the item (its own copy
-  stays). Patterns, progressions, clips, presets and every other kind are
-  shared.
+- **Every item syncs, private ones too** (decided by Alex, 2026-12-14). Items
+  with the facet `localOnly: true` (§4: learned styles and models, choice
+  logs, takes) go through the iCloud folder like every other kind. The iCloud
+  folder is the musicker's own storage, so one library in one place wins over
+  a promise about devices. The facet now means *private*: it guards what
+  leaves the musicker's own devices (a shared zip, an export, data offered to
+  anyone else's model), not what syncs between them. Until that date the
+  mirror kept these items out and took earlier copies out of the iCloud
+  folder; both are gone, so the mirror deletes nothing. What still does not
+  sync is a take's *folder* (its sound, video and MIDI files): only its item
+  does, so on another device the take lists and its files are missing until
+  the takes folder syncs too. That is next.
 - A file named `.no-mirror` in a device's library folder turns the mirror
   off there. Deleting an item means deleting it on both sides: a copy left in
   the other folder comes back.
@@ -656,8 +662,8 @@ server or account of its own.
 **Where it is** (merged into mtilt-suite `main` on 2026-12-14; in the JUCE repos and Vane, branch `claude/suite-library-native` until each merges)
 
 - `SuiteLibrary.hpp`: `mirrorDir()`, `setMirrorDir()` and `mirrorNow()`, which
-  `listItemFiles()` and `writeNewItem()` call; `isLocalOnlyText()` and
-  `takeLocalOnlyOutOfMirror()` keep local-only items home. Tests in `native/test.cpp`.
+  `listItemFiles()` and `writeNewItem()` call; `isLocalOnlyText()` reads the
+  private flag (no longer used by the mirror). Tests in `native/test.cpp`.
 - `SuiteLibraryCloud.h` and `.mm`: `enkerliSuiteLibraryUseICloud()`, which an
   iPad app calls after the App Group call (in an AUv3 it does nothing). The
   JUCE plugin repos and Vane carry copies in `Source/`, checked by
@@ -675,3 +681,78 @@ Non-goals, permanently: a cloud service of the suite's own, accounts,
 telemetry, DRM, and any "store." Sharing between devices goes only through
 the musicker's own iCloud Drive, and only when they have it on. A library is
 the musician's own material, described well.
+
+## 10. Moving the library on a computer (2026-12-14, draft v1)
+
+Takes add up, since pieces keep one on every Keep and some save on their own,
+and disk on a computer is expensive. So on a Mac, Linux or Windows the
+musicker can move the library and the takes together to another folder, an
+external drive say. Library items stay small; the takes are why this exists.
+
+**One choice for every piece.** Each plugin runs in its own process, often in
+several hosts at once, so the choice can't be a setting of any one of them.
+It is a one-line file, `library-location`, beside the usual library folder,
+naming the chosen folder:
+
+| | the pointer | usual library | usual takes |
+|---|---|---|---|
+| macOS | `~/Library/Application Support/MTILT/library-location` | `…/MTILT/Library` | `~/Music/MTILT/Takes` |
+| Linux | `~/.local/share/mtilt/library-location` | `…/mtilt/library` | `~/Music/MTILT/Takes` |
+| Windows | `%APPDATA%\MTILT\library-location` | `…\MTILT\Library` | `%USERPROFILE%\Music\MTILT\Takes` |
+
+The chosen folder holds `Library/` (with `items/`, as usual), `Takes/`
+(`<Piece>/<date time name>/`, §8), and a marker, `.mtilt-library`. Every
+piece reads the pointer each time it lists or saves, so a move reaches the
+plugins already open. Order, in `libraryDir()` and `takesDir()`: a folder set
+in code, `ENKERLI_LIBRARY_DIR` / `ENKERLI_TAKES_DIR`, the iPad's shared
+container, the chosen folder (when its marker is there), the usual place.
+
+**A move copies, checks, then switches.** `moveLibraryTo(folder)` takes an
+empty folder, one not there yet (its parent must be), or one a library was
+moved to before (then the two are joined, adding and never replacing). It
+copies the items and every take file, then reads every file back and compares
+it byte for byte. Only when nothing is missing does it write the pointer.
+Then it copies once more, for anything a plugin saved during the copy. A move
+with any file missing changes nothing the suite reads; files that iCloud had
+not downloaded to this computer are named as the reason. `moveLibraryHome()`
+brings it back the same way and removes the pointer.
+
+**Nothing is deleted.** The old folders stay as they were, each with a
+`.moved-to` note naming the new place. The musicker removes them once they
+have looked. A file the new place already had, with other contents, is kept
+as it was there and counted.
+
+**When the drive isn't plugged in.** Without the marker the chosen folder
+counts as away, and nothing is made at its path (an empty library there would
+look like a lost one). The pieces use the usual places meanwhile, which still
+hold everything up to the move, and a note, `.waiting-for-chosen`, in the
+usual library folder records that something was saved there. When the drive
+is back, the next listing or save copies those items and takes over, adding
+only, and takes the note down. A move is refused while the drive is away.
+
+**Take items keep their old path.** Items are never rewritten (§7), so a
+take's `payload.folder` still names where it was saved. `findTakeFolder()`
+looks for the same `<Piece>/<folder>` under `takesDir()` first, then the path
+as given (`~/` meaning home). Every reader of take folders should go through
+it, or do the same.
+
+**The iPad has no choice to make.** Its library is the App Group folder
+(§3, `group.com.enkerli.mtilt`); with a shared container set, the pointer is
+ignored and a move is refused. Nothing here can wipe or move the App Group
+folder.
+
+**Not a good place: iCloud Drive itself.** A Mac set to Optimize Mac Storage
+evicts files, and a plugin reading an evicted take would wait on a download
+inside a host's session (§9, option B). The mirror is the way to share; an
+external or network drive is the way to save space.
+
+**Where it is.** `packages/library/native/SuiteLibrary.hpp` (with copies in
+the JUCE repos, §9), tests in `native/test.cpp`. Until the pieces have a
+control for it, `make -C packages/library/native library-location` builds a
+small command-line tool: `library-location` shows where things are,
+`library-location move <folder>` moves, `library-location home` brings it
+back. Not done yet: a control in the pieces (the Take Player is the natural
+home), the take writers in Serpe (`TakeWriter.h`) and Vane (`TakeKeeper.h`)
+still pick their own folder instead of calling `takesDir()`, and Vane's takes
+are still in `~/Music/Vane/Takes`. Nobody has moved a real library with it
+yet, on any computer.

@@ -81,7 +81,7 @@ cd ~/Downloads && gh run download 49177914757 -R Enkerli/rhythm_pattern_explorer
 
 Built on `claude/suite-library-native` (and siblings): the iPad App Group
 `group.com.enkerli.mtilt`, the iCloud container `iCloud.com.enkerli.mtilt`
-with an add-only mirror that skips `localOnly` items, and the desktop folder
+with an add-only mirror (since 2026-12-14 it carries `localOnly` items too, which now means private), and the desktop folder
 `~/Library/Application Support/MTILT/Library` with a one-time copy from
 `Enkerli/Library`.
 
