@@ -115,9 +115,16 @@ Rules:
 | Browser | localStorage / IndexedDB, one index + items | ProgGenie's `proggenie.library.v1` is the seed |
 | Plugin WebView | **file-backed over the bridge** (C++-owned JSON) | `juce://` opaque origin breaks IndexedDB — MIDIcurator's `library.json` already does this correctly |
 | Desktop standalone | app-data directory (`userApplicationDataDirectory/<App>/`) | where Vane/Serpe presets live today |
-| Desktop plugins (DPF) | **the suite library folder**, shared by every plugin: `~/Library/Application Support/Enkerli/Library` (macOS), `$XDG_DATA_HOME/enkerli/library`, else `~/.local/share/enkerli/library` (Linux), `%APPDATA%\Enkerli\Library` (Windows). One envelope file per item in `items/`, so two plugins saving at once never overwrite each other; an index can always be rebuilt by reading the folder | Learner is the first writer (2026-12) |
-| iPadOS shared | App Group container `group.com.enkerli.suite` | **pending Apple-account provisioning** (plan doc §6 backlog); until then each sandbox is an island |
+| Desktop plugins (DPF) | **the suite library folder**, shared by every plugin: `~/Library/Application Support/MTILT/Library` (macOS), `$XDG_DATA_HOME/mtilt/library`, else `~/.local/share/mtilt/library` (Linux), `%APPDATA%\MTILT\Library` (Windows). One envelope file per item in `items/`, so two plugins saving at once never overwrite each other; an index can always be rebuilt by reading the folder | Learner is the first writer (2026-12) |
+| iPadOS shared | App Group container `group.com.enkerli.mtilt`: the suite library folder inside it (`Library/Application Support/MTILT/Library`) | wired on branch `claude/suite-library-native` (2026-12-13) in every app and its AUv3; works once the group is registered and added to the App IDs in the Apple developer account. Until then, or in an unsigned build, each sandbox keeps its own folder |
+| Between Mac and iPad | the musicker's own iCloud Drive: the suite's iCloud container `iCloud.com.enkerli.mtilt`, mirrored add-only with the folder on each device (§9) | built (2026-12-13; on `main` since 2026-12-14); works once the container is registered in the Apple developer account and an iPad app has run |
 | Interchange | explicit export: JSON file, or SMF with `MCURATOR:v1 PROG` text-meta | export is a user act; nothing syncs silently |
+
+The folder was `Enkerli/Library` (Linux `enkerli/library`) until the suite
+became MTILT Suite (2026-12-13, branch `claude/suite-library-native`). The
+first time a build with the new name uses its folder, it copies in the items
+of the earlier folder beside it and leaves a `.copied-from-enkerli` note so it
+doesn't happen again; the earlier folder stays as it was.
 
 A library on disk is: `library-index.json` (array of envelopes with
 `payloadRef`s, or small inline payloads) + payload files beside it.
@@ -201,7 +208,7 @@ A library on disk is: `library-index.json` (array of envelopes with
 | vane-wavetable-library | repo: `metadata/sources.json` + `tables.schema.json` + WAV banks | richest metadata in the suite (license evidence, curationStatus, family, morphIntent, analysis) | `kind: wavetable`, `payloadRef` to WAV; its fields map ~1:1 (it inspired §1–§4) | none; it's the model citizen |
 | manifold controller profiles | repo: YAML per controller, `schema_version: 0.2`, `meta.slug/category/status` | capability database | `kind: controller-profile`; slug = the authority key other items reference | YAML stays canonical in its repo; envelopes reference, not copy |
 | Corpus-derived tables | monorepo `packages/proggen/src/data/transitions.json`, `…/trigrams.json` (+ private `regenerated/`) | derived statistics | `kind: derived-table`; provenance chain: Bunks corpus + Impro-Visor imaginary book (attribute both), extractor version | provenance currently in prose (REGENERATION.md) — envelope makes it structured |
-| Learner models, GloriArp styles and takes | the suite library folder (one envelope file per item, `items/`), written by the GloriArp plugin (formerly Learner) on every save | `enkerli.learner` model (cells, transitions, step statistics); GloriArp `StyleModel`; `learner-take` (notes, SMF, chords, seed) | models and styles `kind: style-model`, takes `kind: clip`; inline payloads; `title` = the name given in the plugin; facets `mode`/`role`, `bars`, `meter`, `chords`, `model`, `localOnly` | first writer of the shared folder; Learner also reads GloriArp styles from it (its style source); MIDIcurator reads the folder too (Suite library panel: styles and models to its GloriArp list, takes to its clips; plugin over the bridge, `suiteLibraryList`/`suiteLibraryLoad`, or a folder picked in a desktop browser through a folder input, since Chromium's showDirectoryPicker refuses ~/Library and %APPDATA%) |
+| Learner models, GloriArp styles and takes | the suite library folder (one envelope file per item, `items/`), written by the GloriArp plugin (formerly Learner) on every save | `enkerli.learner` model (cells, transitions, step statistics); GloriArp `StyleModel`; `learner-take` (notes, SMF, chords, seed) | models and styles `kind: style-model`, takes `kind: clip`; inline payloads; `title` = the name given in the plugin; facets `mode`/`role`, `bars`, `meter`, `chords`, `model`, `localOnly` | first writer of the shared folder; Learner also reads GloriArp styles from it (its style source); MIDIcurator reads the folder too (Suite library panel: styles and models to its GloriArp list, takes to its clips; plugin over the bridge, `enkerliLibraryList`/`enkerliLibraryLoad`, or a folder picked in a desktop browser through a folder input, since Chromium's showDirectoryPicker refuses ~/Library and %APPDATA%) |
 | Consort's picks | the suite library folder, one `choice-log` item per pick (the plugin, through `enkerliLibrarySave`); in a browser, `localStorage` `consort.choices`, carried by the Keep menu's zip as one item (`choices/consort-picks.choice-log.json`) | `enkerli-choice-log`: what was offered (every version, its features as traits), what was kept, the context (the tune as `idea`, key, metre, texture and harmony language as tags) | `kind: choice-log`, `app: consort`, title "Consort melody pick, *tune*" | written beside Consort's own tastes, which stay in `localStorage` and are not replaced; only first picks from two or more versions are recorded, the same picks the tastes learn from (2026-12-13) |
 | SMF interchange files | user-chosen locations; `MCURATOR:v1 PROG` text-meta | format-0 SMF carrying a `Progression` | already self-carrying; an envelope with `payloadRef` describes exported copies in a library | none |
 
@@ -237,17 +244,44 @@ suite's name for that is **`enkerliLibrarySave`** `{ file, text }`: the page
 picks a plain file name (`itemFileName`: the title's slug and the start of the
 id) and writes the envelope; the shell writes a new file in `items/` and
 answers **`enkerliLibrarySaved`** `{ file, ok, error? }`. It never replaces a
-file, and refuses a name that could leave `items/`. The C++ is one header,
-`plugins/consort-dpf/core/SuiteLibrary.hpp`, which GloriArp and Consort
-share. GloriArp's older `gloriarpLibrarySave` is the same thing under its own
-name, kept so saved pages and tests stay valid. A new piece uses
-`enkerliLibrarySave`.
+file, and refuses a name that could leave `items/`.
+
+Reading has the same shape (2026-12-13, branch `claude/suite-library-native`):
+
+| Page sends | Shell answers |
+|---|---|
+| `enkerliLibraryList` `{ kinds?, formats? }` | `enkerliLibrary` `{ dir, items: [{ file, id, kind, format, title, savedAt, app?, facets? }] }`, newest first, only the kinds and formats asked for |
+| `enkerliLibraryLoad` `{ file }` | `enkerliLibraryItem` `{ file, text }` or `{ file, error }` |
+| `enkerliLibrarySave` `{ file, text }` | `enkerliLibrarySaved` `{ file, ok, error? }` |
+
+The folder rules are one header for the whole suite,
+`packages/library/native/SuiteLibrary.hpp` (plain C++17, no framework, so a
+DPF or a JUCE shell includes the same file), with `setSharedContainer()` for
+an iPad shell to point it at its App Group folder, `copyNewItemsFrom()` to
+bring in what an app kept in its own folder before, and `setLibraryDir()` for
+tests. On iPad the shells join the group `ENKERLI_APP_GROUP`
+(`group.com.enkerli.mtilt`; `-DENKERLI_APP_GROUP=` leaves it out): Consort and
+GloriArp through `packages/library/native/SuiteAppGroup.cmake` and
+`SuiteLibraryApple.mm`, the enkerli-juce plugins through `EnkerliPlugin.cmake`
+and `suitejuce::useAppGroup()`, Vane through its own CMake and
+`vane::suitelib::useAppGroup()`. Each finds the group's folder once, at
+start; when it isn't there the library stays in the app's own folder. The DPF shells answer the messages through
+`plugins/consort-dpf/core/LibraryMessages.hpp`, which Consort and GloriArp
+share; the JUCE plugins through `packages/library/native/SuiteLibraryJuce.h`.
+The JUCE plugin repos don't include music-suite, so midicurator-plugin and
+progression-studio-plugin carry byte-identical copies of both files in
+`Source/`, and Vane of `SuiteLibrary.hpp`; `tools/library-copies.test.mjs`
+checks them in CI. `packages/library/native/vectors.json` holds the
+file-name cases the C++ (`native/test.cpp`) and the pages' TypeScript
+(`isLibraryFileName`, `itemFileName`) are both checked against. GloriArp's
+older `gloriarpLibraryList`/`Load`/`Save` stay answered; every page, MIDIcurator's
+included, now uses the `enkerliLibrary*` names.
 
 | Piece | What it writes | Into | Since |
 |---|---|---|---|
 | GloriArp | models and styles (`style-model`), takes (`clip`, `learner-take`), choice logs: taps, and Variation, Wander, Pocket and Slides set by hand, when you press Keep these choices | the folder | 2026-12 (sliders 2026-12-13) |
 | Consort | a choice log per pick: chords (`progression`), melody and counterlines (`line`), arrangement (`voicing`) | the folder (plugin); this device (browser) | 2026-12-13 |
-| Vane | takes | its own `SuiteLibrary.h` | 2026-12 |
+| Vane | takes | the folder (through the shared header since 2026-12-13) | 2026-12 |
 | ProgGenie (Progression Studio) | Tap to play's choice logs, progressions, patches, curation profiles; in the plugin, *Save to library* also writes the progression (`progression`) | its web library (`proggenie.library.v1`); the folder too from the plugin (progression-studio-plugin branch `claude/suite-library-write`) | 2026-12-13 (folder) |
 | MIDIcurator | clips, with harmonic facets; a style learned there (`style-model`, `gloriarp-style-model`) from the Suite library panel's *Keep in the library* | its own library; the style goes to the folder from the plugin (midicurator-plugin branch `claude/suite-library-write`), a browser downloads the file | 2026-12-13 (styles) |
 
@@ -259,18 +293,18 @@ What the others need next, smallest first:
 2. **ProgGenie writes the folder**: its plugin shell answers
    `enkerliLibrarySave` with a JUCE copy of `SuiteLibrary.hpp`'s rules
    (progression-studio-plugin `Source/SuiteLibrary.h`), and saved progressions
-   go there. Still to do: Tap to play's logs, and the shared C++ reader and
-   writer LANDSCAPE §8.2 item 3 proposes in place of the copies.
+   go there. Still to do: Tap to play's logs. (The JUCE plugins now share
+   the suite's header, on branch `claude/suite-library-native` in each repo,
+   2026-12-13.)
 3. **MIDIcurator writes the folder** (SUITE_MAP §6, item 1): learned styles
    do; its clips, and its pass dispositions as `saved` and `like`/`cut`
    choices, don't yet.
 4. **Consort's taste resets and harmonize's taste updates** as choice records,
    if they turn out to say something the picks don't.
-5. **The iPad**: until the App Group exists, each app and its AUv3 keep separate
-   folders, so a choice made in the AUv3 isn't seen by the standalone.
-
-Non-goals, permanently: cloud sync, accounts, telemetry, DRM, and any
-"store." A library is the musician's own material, described well.
+5. **The iPad**: every app and its AUv3 now look for the suite's App Group
+   (branch `claude/suite-library-native`, 2026-12-13). Still to do: register
+   the group in the Apple developer account and add it to each App ID, then
+   check on the iPad that a take kept in the AUv3 shows in the standalone.
 
 ## 8. Takes from every piece: `mtilt-take` (2026-12-13, draft v1)
 
@@ -532,3 +566,84 @@ same way, and unzipping one into `~/Music/MTILT` puts its take in place:
   `items/`, with `payload.folder` the real path again. A take folder or an
   item already there is never written over.
 
+## 9. Sharing between the Mac and the iPad through iCloud (2026-12-13)
+
+*Written as §8 on its branch while the takes section was §8 on `main`; the
+comments in `SuiteLibrary.hpp`, `SuiteLibraryCloud.h` and `SuiteAppGroup.cmake`
+still say §8 and mean this one. They are left alone because the JUCE repos
+carry byte-identical copies (`tools/library-copies.test.mjs`).*
+
+The App Group folder (§3) is shared by the apps and AUv3s on one iPad, and
+the desktop folder by the plugins on one Mac. Neither leaves its device. To
+share between them, the suite uses the musicker's own iCloud Drive, with no
+server or account of its own.
+
+**Options weighed**
+
+| Option | How | Why not, or why |
+|---|---|---|
+| A. The suite's iCloud container, mirrored | the iPad apps get an iCloud Documents container, `iCloud.com.enkerli.mtilt`, shown in Files and Finder as a folder named MTILT Suite. Each device copies new items both ways between its own library folder and `Documents/Library/items/` in that container | **chosen.** No folder to pick, works the same in every app, and the library still works offline or with iCloud off |
+| B. Plugins use the container as their library folder | the Mac's library folder *is* the iCloud folder | a Mac set to Optimize Mac Storage can evict items, so a read can stall in a DAW's audio session; with iCloud off there is no library at all |
+| C. A folder the musicker picks in iCloud Drive | each iPad app asks once for a folder and keeps a bookmark | every app asks separately, and an AUv3 can't show the folder picker |
+| D. Export and import only | the Keep menu's zip, AirDrop, Files | already there, and stays; it isn't sharing |
+
+**How A works**
+
+- Items are written once under a name that holds the start of their id
+  (§7), so mirroring is copying the files that the other side lacks, with
+  `copyNewItemsInto()`, both ways. Nothing is replaced or deleted, so two
+  devices that saved while offline both keep everything once they sync. Two
+  different items with the same name can't arise in practice; if one did, the
+  copy keeps the local one and leaves the other where it is.
+- **Mac.** The plugins aren't sandboxed, so they reach the container as a
+  plain folder, `~/Library/Mobile Documents/iCloud~com~enkerli~mtilt/Documents/Library/items`.
+  Listing and saving mirror, if that folder's container exists; a plugin
+  never creates the container itself: it appears once an iPad app has used
+  it. The first time, macOS asks whether the host (Bitwig, Logic
+  and so on) may use files in iCloud Drive. If the musicker says no, the
+  library stays local. An item that iCloud has evicted is skipped until it is
+  back on the Mac.
+- **iPad.** The standalone apps mirror between the App Group folder and the
+  container when they open and when they come back to the front, off the main
+  thread, asking iCloud to download any item it shows as a placeholder; and
+  when they list or save, once they have found it.
+  The AUv3s use the App Group folder only: an extension's reach into an
+  iCloud container is not something to count on, so what a take saved in an
+  AUv3 reaches the Mac the next time any suite app opens on that iPad.
+- **Linux and Windows** have no iCloud. `ENKERLI_LIBRARY_MIRROR_DIR` names any
+  library folder to mirror with, one that another sync tool keeps, on any
+  platform.
+- **Local-only items stay on their device.** Items with the facet
+  `localOnly: true` (§4: learned styles and models, choice logs, takes from
+  GloriArp and Vane) never go into the iCloud folder and are never brought
+  in from it, so the consent sheet's promise that choice logs stay on the
+  device holds with iCloud on. A copy that an earlier build put there is taken
+  out of the iCloud folder by the device that also has the item (its own copy
+  stays). Patterns, progressions, clips, presets and every other kind are
+  shared.
+- A file named `.no-mirror` in a device's library folder turns the mirror
+  off there. Deleting an item means deleting it on both sides: a copy left in
+  the other folder comes back.
+
+**Where it is** (merged into mtilt-suite `main` on 2026-12-14; in the JUCE repos and Vane, branch `claude/suite-library-native` until each merges)
+
+- `SuiteLibrary.hpp`: `mirrorDir()`, `setMirrorDir()` and `mirrorNow()`, which
+  `listItemFiles()` and `writeNewItem()` call; `isLocalOnlyText()` and
+  `takeLocalOnlyOutOfMirror()` keep local-only items home. Tests in `native/test.cpp`.
+- `SuiteLibraryCloud.h` and `.mm`: `enkerliSuiteLibraryUseICloud()`, which an
+  iPad app calls after the App Group call (in an AUv3 it does nothing). The
+  JUCE plugin repos and Vane carry copies in `Source/`, checked by
+  `tools/library-copies.test.mjs`.
+- The app's iCloud entitlements and `NSUbiquitousContainers` (the folder's
+  name, MTILT Suite): `SuiteAppGroup.cmake` for Consort and GloriArp (with
+  `${ENKERLI_SUITE_ICLOUD_PLIST}` in the app's plist entries), enkerli-juce's
+  `cmake/SuiteICloud.cmake` for the JUCE plugins and a copy of it in Vane.
+  `-DENKERLI_ICLOUD_CONTAINER=` builds without iCloud.
+- In the Apple developer account: register the iCloud container
+  `iCloud.com.enkerli.mtilt` (Identifiers, +, iCloud Containers). Signing
+  then adds iCloud to each iPad app's App ID, as it does the App Group.
+
+Non-goals, permanently: a cloud service of the suite's own, accounts,
+telemetry, DRM, and any "store." Sharing between devices goes only through
+the musicker's own iCloud Drive, and only when they have it on. A library is
+the musician's own material, described well.

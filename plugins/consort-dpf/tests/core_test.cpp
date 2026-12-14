@@ -416,6 +416,39 @@ static void testMessages()
         save.set("file", Json::string("../escape.json"));
         send(save);
         CHECK(! Json::parse(*shell.last("enkerliLibrarySaved")).flag("ok", true) && ! fs::exists(dir / "escape.json"), "  ...a name that leaves items/ is refused");
+
+        // enkerliLibraryList / enkerliLibraryLoad: the same answers every shell gives (LibraryMessages.hpp).
+        const auto ask = [&](const char* id, const Json& payload) {
+            Json m = Json::object();
+            m.set("id", Json::string(id));
+            m.set("payload", payload);
+            return wire("enkerli " + m.dump());
+        };
+        const std::string style = R"({"envelope":"enkerli-library-item","envelopeVersion":1,"id":"aaaa1111","kind":"style-model",)"
+                                  R"("format":"gloriarp-style-model","formatVersion":1,"title":"Funk","savedAt":"2026-12-13T10:00:00Z","facets":{"bars":2}})";
+        std::string err;
+        enkerli::suitelib::writeNewItem("funk-aaaa1111.json", style, err);
+        CHECK(ask("enkerliLibraryList", Json::object()), "enkerliLibraryList is handled");
+        const Json all = Json::parse(*shell.last("enkerliLibrary"));
+        CHECK(all.get("items").size() == 2 && all.text("dir") == dir.string(), "  ...lists every item, with the folder");
+        CHECK(all.get("items")[0].text("file") == "funk-aaaa1111.json" && all.get("items")[0].get("facets").number("bars", 0) == 2,
+              "  ...newest first, with facets");
+        CHECK(all.get("items")[1].text("app") == "consort", "  ...and the app that wrote it");
+        Json only = Json::object();
+        Json kinds = Json::array();
+        kinds.push(Json::string("choice-log"));
+        only.set("kinds", kinds);
+        ask("enkerliLibraryList", only);
+        const Json some = Json::parse(*shell.last("enkerliLibrary"));
+        CHECK(some.get("items").size() == 1 && some.get("items")[0].text("kind") == "choice-log", "  ...or only the kinds asked for");
+        Json load = Json::object();
+        load.set("file", Json::string("funk-aaaa1111.json"));
+        CHECK(ask("enkerliLibraryLoad", load), "enkerliLibraryLoad is handled");
+        CHECK(Json::parse(*shell.last("enkerliLibraryItem")).text("text") == style, "  ...answers the item's text");
+        load.set("file", Json::string("missing-00000000.json"));
+        ask("enkerliLibraryLoad", load);
+        const Json missing = Json::parse(*shell.last("enkerliLibraryItem"));
+        CHECK(! missing.has("text") && ! missing.text("error").empty() && missing.text("file") == "missing-00000000.json", "  ...or an error, with the file");
         fs::remove_all(dir);
         unsetenv("ENKERLI_LIBRARY_DIR");
     }

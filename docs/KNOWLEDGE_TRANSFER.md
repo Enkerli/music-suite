@@ -275,7 +275,7 @@ chunk only — needs save-as-file first) → Vane presets / Serpe presets
 as `payloadRef` wraps → manifold controller setups → multilane rhythm
 patterns + accompaniment styles (new kinds already in the schema).
 The iPadOS cross-app dream needs the App Group
-(`group.com.enkerli.suite`) — gated on Apple-account provisioning,
+(`group.com.enkerli.mtilt`) — gated on Apple-account provisioning,
 steps written in the private plan doc §6 backlog.
 
 ## 7. Exquisite Fingerings as plugin/standalone, Exquis dev mode (L · ★★★, spike M first) — roadmap, 2026-07-20

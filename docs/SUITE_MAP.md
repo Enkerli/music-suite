@@ -173,8 +173,8 @@ ProgGenie progression that ProgGenie exported to MIDIcurator.
 ## 6. The shared library
 
 One folder, one envelope file per item (`items/`), as LIBRARY_SPEC.md
-describes: `~/Library/Application Support/Enkerli/Library` on macOS,
-`$XDG_DATA_HOME/enkerli/library` on Linux, `%APPDATA%\Enkerli\Library` on
+describes: `~/Library/Application Support/MTILT/Library` on macOS,
+`$XDG_DATA_HOME/mtilt/library` on Linux, `%APPDATA%\MTILT\Library` on
 Windows.
 
 | Kind (format) | Written by | Read by |

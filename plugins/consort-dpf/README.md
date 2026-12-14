@@ -88,7 +88,10 @@ class id is DPF's, not JUCE's. Sessions saved with **Consort Next** (`Arrn`,
   the tastes, and it is what MTILT, the small local model, learns from beside
   GloriArp's taps (docs/LIBRARY_SPEC.md §7). The page asks the core
   (`enkerliLibrarySave`), which writes a new file in `items/` and never
-  replaces one (`core/SuiteLibrary.hpp`, shared with GloriArp).
+  replaces one (`core/LibraryMessages.hpp` over
+  `packages/library/native/SuiteLibrary.hpp`, shared with GloriArp). The
+  core also answers `enkerliLibraryList` and `enkerliLibraryLoad`, for when
+  the page reads the folder.
 - **Mute and solo.** Each part's name in step 3 has an **M** (mute) and an
   **S** (solo) button. With any part soloed, only the soloed parts are heard;
   otherwise every part but the muted ones. This changes what is heard (the

@@ -43,6 +43,10 @@ endif()
 # ── enkerli-dpf: the glue, entry, scene and page helpers the DPF plugins share
 include("${SUITE_ROOT}/plugins/enkerli-dpf/apple/EnkerliDpf.cmake")
 
+# ── The suite library's App Group (iPadOS): the app and its AUv3 share the
+# suite's library folder with the other suite apps (ENKERLI_APP_GROUP).
+include("${SUITE_ROOT}/packages/library/native/SuiteAppGroup.cmake")
+
 # ── clap-wrapper ─────────────────────────────────────────────────────────────
 set(CLAP_WRAPPER_DOWNLOAD_DEPENDENCIES TRUE CACHE BOOL "")
 if(EXISTS "${SUITE_ROOT}/../clap-wrapper/CMakeLists.txt")
@@ -155,8 +159,8 @@ endif()
 
 # ── The iPad's app: holds the AUv3, and is a standalone GloriArp ─────────────
 # Consort's, with GloriArp's names. The app and its AUv3 each have a sandbox of
-# their own, so each keeps its own suite library (consort-dpf/core/SuiteLibrary.hpp finds
-# ~/Library/Application Support/Enkerli/Library inside it) until an App Group
+# their own, so each keeps its own suite library (packages/library/native/SuiteLibrary.hpp finds
+# ~/Library/Application Support/MTILT/Library inside it) until an App Group
 # lets them share one.
 if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
     add_executable(gloriarp_ios_host)
@@ -175,8 +179,10 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
         AU_MANUFACTURER "Enke"
         DEVELOPMENT_TEAM "${GLORIARP_IOS_TEAM}"
         ICON_ASSET_CATALOG "${CMAKE_CURRENT_SOURCE_DIR}/Assets.xcassets"   # Resources/icon.png
-        EXTRA_INFO_PLIST_ENTRIES "${GLORIARP_SCENE_PLIST}")
+        EXTRA_INFO_PLIST_ENTRIES "${GLORIARP_SCENE_PLIST}${ENKERLI_SUITE_ICLOUD_PLIST}")
     # The AUv3 shows GloriArp's icon too (in AUM and other hosts), as the app does.
     target_sources(gloriarp_auv3 PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/Assets.xcassets")
     set_target_properties(gloriarp_auv3 PROPERTIES XCODE_ATTRIBUTE_ASSETCATALOG_COMPILER_APPICON_NAME "AppIcon")
 endif()
+# The library code is in every build; the App Group only on the iPad.
+enkerli_suite_app_group(gloriarp-impl gloriarp_ios_host gloriarp_auv3)
