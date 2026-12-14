@@ -25,9 +25,8 @@
  *    must be a mtilt-take-curation object. take.json and everything a piece
  *    kept are never written: a take is the piece's record of what was played.
  *
- * Where the roots are: takesDir() below is a stand-in until the movable
- * library location lands in SuiteLibrary.hpp (which then decides both the
- * library and the takes root); Vane's own Music/Vane/Takes is read too, since
+ * Where the roots are: takesDir() is SuiteLibrary.hpp's, which follows the
+ * movable library location (LIBRARY_SPEC §10); Vane's own Music/Vane/Takes is read too, since
  * Vane kept its takes there before the suite's format, and on the iPad the
  * app's own Documents/Takes, until the App Group holds them.
  *
@@ -67,22 +66,12 @@ inline std::vector<fs::path>& rootsSlot()
 inline void setTakesRoots(std::vector<fs::path> roots) { rootsSlot() = std::move(roots); }
 
 /**
- * The suite's takes folder. STAND-IN: SuiteLibrary.hpp gains takesDir() with
- * the movable library location (ENKERLI_TAKES_DIR, then the chosen MTILT
- * folder's Takes/, then this default); this goes when it lands.
+ * The suite's takes folder: SuiteLibrary.hpp's, which follows a location the
+ * musicker chose on a computer (LIBRARY_SPEC §10): ENKERLI_TAKES_DIR, then the
+ * chosen folder's Takes/ when its drive is here, then <Music>/MTILT/Takes
+ * (an iPad app: <Documents>/MTILT/Takes, where Serpe's TakeWriter keeps them).
  */
-inline fs::path takesDir()
-{
-    const std::string chosen = suitelib::env("ENKERLI_TAKES_DIR");
-    if (! chosen.empty())
-        return fs::path(chosen);
-#if defined(_WIN32)
-    const std::string home = suitelib::env("USERPROFILE");
-#else
-    const std::string home = suitelib::env("HOME");
-#endif
-    return home.empty() ? fs::path() : fs::path(home) / "Music" / "MTILT" / "Takes";
-}
+inline fs::path takesDir() { return suitelib::takesDir(); }
 
 /** Every folder takes may be in, that exists: the suite's, Vane's older one, the iPad's. */
 inline std::vector<fs::path> takesRoots()
