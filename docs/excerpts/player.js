@@ -1269,8 +1269,11 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
       addSel.value = ""; addSel.disabled = !left.length;
       viewBar.hidden = !Object.keys(VIEWS).some(available);
       // Focus stays where it was when that button is still there to use, else goes back to the menu.
-      if (focus && !focus.isConnected) addSel.focus();
-      else if (focus && (focus.disabled || focus.hidden)) (focus === addSel ? null : addSel).focus?.();
+      // When the menu itself can't take it (the last view was just added, so it is disabled), focus goes to the
+      // Remove button of the view that came last, so the keyboard stays somewhere useful.
+      const fallback = () => (addSel.disabled ? panels[lanes.at(-1)]?.off || (upright ? panels.grid.off : null) : addSel);
+      if (focus && !focus.isConnected) fallback()?.focus();
+      else if (focus && (focus.disabled || focus.hidden)) fallback()?.focus();
       else if (focus && focus !== document.activeElement) focus.focus();
       if (shown("spectrogram")) ensureSpec();
       redraw();

@@ -720,3 +720,27 @@ describe("a take of drums (Serpe's)", () => {
     } finally { window.OfflineAudioContext = had; }
   });
 });
+
+// Seen in the Take Player app (2026-12-14): a take with no recorded sound has no spectrogram, so adding the grid
+// and then TUBS from the menu used up every view, the menu was disabled while it held the focus, and focus
+// went to null.focus(). The keyboard now lands on the Remove button of the view just added.
+describe("adding the last view from the menu", () => {
+  it("keeps the focus somewhere useful", async () => {
+    const { root, api } = await mountTake(smf([[0, 1, 60], [1, 1, 64], [2, 1, 67], [3, 1, 72]]));
+    const errors = [];
+    const onErr = (e) => errors.push(e.error || e.message);
+    window.addEventListener("error", onErr);
+    const menu = root.querySelector(".vp-add-view");
+    const options = () => [...menu.options].map((o) => o.value).filter(Boolean);
+    for (const v of options()) {
+      menu.focus();
+      menu.value = v;
+      menu.onchange();
+    }
+    window.removeEventListener("error", onErr);
+    expect(errors).toEqual([]);
+    expect(api.state.views.length).toBeGreaterThan(0);
+    expect(menu.disabled).toBe(true);
+    expect(document.activeElement?.classList.contains("vp-view-off")).toBe(true);
+  });
+});
