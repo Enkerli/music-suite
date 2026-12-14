@@ -26,6 +26,15 @@ shell trade are §8.4.
 - **Plays one**, with everything the browser page shows: the notes, the
   sound, other pieces' sounds beside it (Cushion's wet and dry), Twirl's
   gestures, Serpe's patterns, the grid, TUBS and spectrogram views.
+- **Gets out of the way.** On a wide window the takes are a column on the
+  left of the player; on a narrow one they fold away once a take plays.
+  *Hide the takes* / *Show the takes* does either by hand.
+- **Takes a sound you bring.** *Add a sound…* (say, the render you bounced in
+  your DAW) keeps it in the take's folder and lists it in
+  `lanes/musicker.json`, so it plays as a lane, with a spectrogram, every time
+  the take opens. A take with no folder here (one opened from a zip) plays it
+  for this visit only. *Play a MIDI file…* plays a MIDI file that belongs to
+  no take, and *Add a sound…* adds its render beside it.
 - **Rates and tags it.** Written into the take's own folder as `curation.json`
   (§8.2), so the rating travels with the take. This is the only file the
   player ever writes; `take.json` and everything a piece kept stay as kept.

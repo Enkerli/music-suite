@@ -269,6 +269,7 @@ $("lib-list").addEventListener("keydown", (e) => {
 async function choose(t) {
   current = t;
   shell?.onChoose?.(t);
+  if (t.source === "loose") { render(); showCuration(); showShare(); mount(t, t.midiBlob, t.audioBlob); return; }
   render();
   showCuration();
   showShare();
@@ -321,6 +322,7 @@ async function gestures(t, file) {
 }
 
 function mount(t, midi, audio, screen = null, marks = null, sounds = []) {
+  sounds = [...sounds, ...(addedHere.get(takeKey(t)) || [])];
   urls.splice(0).forEach(URL.revokeObjectURL);
   const u = (f) => { if (!f) return null; const x = URL.createObjectURL(f); urls.push(x); return x; };
   const views = t.folderName ? zipViews.get(t.folderName) : null;   // the views a shared take came with
@@ -487,6 +489,30 @@ function saveBlob(blob, name) {
   a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
+
+// ── Files the musicker brings ──
+// A sound added to a take for this visit only (a take from a zip, a GloriArp take, or loose files): kept here by
+// the take's key, and given to the player with the take's own add-ons. A take whose folder the page can write
+// to keeps the sound in the folder instead (the Take Player's shell, LIBRARY_SPEC §8.4), and this isn't used.
+const addedHere = new Map();
+/** Adds a sound ({ name, blob }) to the take that is open, for this visit, and plays the take again with it. */
+export function addSoundHere({ name, blob }) {
+  if (!current) return false;
+  const k = takeKey(current), list = addedHere.get(k) || [];
+  list.push({ name: name.replace(/\.[a-z0-9]+$/i, ""), blob, role: "render", start: 0 });
+  addedHere.set(k, list);
+  choose(current);
+  return true;
+}
+/** Plays a MIDI file that belongs to no take (with a sound, if one is given): the lab page's "Or load files". */
+export function playLooseFiles({ midi, audio = null }) {
+  const title = midi.name.replace(/\.[a-z0-9]+$/i, "");
+  const t = { source: "loose", id: `loose:${midi.name}:${midi.size}`, file: "", title, savedAt: "", lanes: [], midiBlob: midi, audioBlob: audio };
+  return choose(t);
+}
+/** The take that is open, or null. */
+export const currentTake = () => current;
+export const canKeepWithTake = (t) => !!(t && t.folderName && takesDir?.writable(t.folderName));
 
 // ── Small helpers ──
 function segments(f) { return (f.webkitRelativePath || f.name).split("/").filter(Boolean); }
