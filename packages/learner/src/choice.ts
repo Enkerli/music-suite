@@ -26,8 +26,9 @@
  *      starts strong, but it gives way to what playing shows as choices build
  *      up, unless the musicker pins it.
  *
- * Choice logs stay local, like models (INTENT D7): as library items they carry
- * `localOnly: true` and license NOASSERTION.
+ * Choice logs are private, like models (INTENT D7): as library items they carry
+ * `localOnly: true` and license NOASSERTION. Private means they sync between
+ * the musicker's own devices (LIBRARY_SPEC §9) and leave them only when asked.
  *
  * Headless and storage-free: where a log lives is the app's concern.
  */

@@ -143,7 +143,9 @@ A library on disk is: `library-index.json` (array of envelopes with
   cells and transitions, and `gloriarp-style-model`, GloriArp's per-slot
   `StyleModel`. These
   models are kept locally and not published, so their license is
-  `NOASSERTION` and they carry the facet `localOnly: true`) ·
+  `NOASSERTION` and they carry the facet `localOnly: true`, which means
+  *private*: synced between the musicker's own devices, §9, and never sent
+  anywhere else without asking) ·
   `choice-log` (what a musicker chose, wherever in the suite: each
   choice says when, which app, which dimension, its context, what was
   offered, what was kept and how the keep was shown. Format
@@ -528,8 +530,8 @@ same way, and unzipping one into `~/Music/MTILT` puts its take in place:
   path inside the zip (`Takes/<Piece>/<folder>`), so no `/Users/…`, `~` or
   `$HOME` leaves the computer. A piece that unpacks the zip writes the
   folder's real path back. Nothing else in the item changes: `localOnly`
-  stays `true`, since sharing is the musicker's own act, and the iCloud
-  mirror still skips it.
+  stays `true`, since sharing is the musicker's own act (§9: the flag means
+  private, and the musicker sharing it is the one who decides).
 - **The rating and tags** are the newest the sharer has (the browser's copy
   or the folder's, §8.2), written as the take's `curation.json`.
 - **`views.json`** keeps the views chosen beside the lanes, the same keys the
@@ -613,14 +615,18 @@ server or account of its own.
 - **Linux and Windows** have no iCloud. `ENKERLI_LIBRARY_MIRROR_DIR` names any
   library folder to mirror with, one that another sync tool keeps, on any
   platform.
-- **Local-only items stay on their device.** Items with the facet
-  `localOnly: true` (§4: learned styles and models, choice logs, takes from
-  GloriArp and Vane) never go into the iCloud folder and are never brought
-  in from it, so the consent sheet's promise that choice logs stay on the
-  device holds with iCloud on. A copy that an earlier build put there is taken
-  out of the iCloud folder by the device that also has the item (its own copy
-  stays). Patterns, progressions, clips, presets and every other kind are
-  shared.
+- **Every item syncs, private ones too** (decided by Alex, 2026-12-14). Items
+  with the facet `localOnly: true` (§4: learned styles and models, choice
+  logs, takes) go through the iCloud folder like every other kind. The iCloud
+  folder is the musicker's own storage, so one library in one place wins over
+  a promise about devices. The facet now means *private*: it guards what
+  leaves the musicker's own devices (a shared zip, an export, data offered to
+  anyone else's model), not what syncs between them. Until that date the
+  mirror kept these items out and took earlier copies out of the iCloud
+  folder; both are gone, so the mirror deletes nothing. What still does not
+  sync is a take's *folder* (its sound, video and MIDI files): only its item
+  does, so on another device the take lists and its files are missing until
+  the takes folder syncs too. That is next.
 - A file named `.no-mirror` in a device's library folder turns the mirror
   off there. Deleting an item means deleting it on both sides: a copy left in
   the other folder comes back.
@@ -628,8 +634,8 @@ server or account of its own.
 **Where it is** (merged into mtilt-suite `main` on 2026-12-14; in the JUCE repos and Vane, branch `claude/suite-library-native` until each merges)
 
 - `SuiteLibrary.hpp`: `mirrorDir()`, `setMirrorDir()` and `mirrorNow()`, which
-  `listItemFiles()` and `writeNewItem()` call; `isLocalOnlyText()` and
-  `takeLocalOnlyOutOfMirror()` keep local-only items home. Tests in `native/test.cpp`.
+  `listItemFiles()` and `writeNewItem()` call; `isLocalOnlyText()` reads the
+  private flag (no longer used by the mirror). Tests in `native/test.cpp`.
 - `SuiteLibraryCloud.h` and `.mm`: `enkerliSuiteLibraryUseICloud()`, which an
   iPad app calls after the App Group call (in an AUv3 it does nothing). The
   JUCE plugin repos and Vane carry copies in `Source/`, checked by

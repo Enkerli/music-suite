@@ -29,8 +29,10 @@
  * Documents/Library); an iPad app hands it over with setMirrorDir()
  * (SuiteLibraryCloud.mm); ENKERLI_LIBRARY_MIRROR_DIR names any folder, on any
  * platform. Listing and saving mirror; a file named .no-mirror in the library
- * folder turns it off on that device. Items marked local-only (takes, choice
- * logs, learned styles: "localOnly": true) never go into the mirror.
+ * folder turns it off on that device. Every item goes into the mirror, the
+ * private ones too (takes, choice logs, learned styles: "localOnly": true):
+ * the iCloud folder is the musicker's own storage, so the flag guards what
+ * leaves their devices (a shared zip, an export), not what syncs between them.
  *
  * This is the one source for the whole suite: plain C++17 and
  * std::filesystem, no framework. The DPF shells include it from here; each
@@ -184,11 +186,12 @@ inline bool isOnlyInTheCloud(const fs::path& file)
 }
 
 /**
- * Whether an item's text marks it local-only ("localOnly": true in its
- * facets, docs/LIBRARY_SPEC.md §4): takes, choice logs and learned styles stay
- * on the device that made them, so the mirror never carries them. Read
+ * Whether an item's text marks it private ("localOnly": true in its facets,
+ * docs/LIBRARY_SPEC.md §4): takes, choice logs and learned styles. Private
+ * items sync between the musicker's own devices like any other (§9, since
+ * 2026-12-14) and are what an export or a share must ask about first. Read
  * loosely, so that any "localOnly": true in the file counts: a wrong yes only
- * keeps an item at home.
+ * means asking once too often.
  */
 inline bool isLocalOnlyText(const std::string& text)
 {
@@ -225,8 +228,9 @@ inline bool readWholeFile(const fs::path& file, std::string& text)
 
 /**
  * Copies the items of `otherItems` that `dir` doesn't have yet. Returns how
- * many. With `keepLocalOnly`, items marked local-only are left where they are
- * (the mirror, both ways).
+ * many. With `keepLocalOnly`, items marked private are left where they are
+ * (nothing passes it since private items sync too; kept for a caller that
+ * must copy only what may be shared).
  */
 inline int copyNewItemsInto(const fs::path& otherItems, const fs::path& dir, bool keepLocalOnly = false)
 {
@@ -550,42 +554,8 @@ inline fs::path mirrorDir()
 }
 
 /**
- * Takes out of the mirror the local-only items this device also has: copies
- * an earlier build put there, before local-only items were kept home. One
- * that only the mirror has is left for the device that made it, which has the
- * item too and takes it out the same way. Returns how many it took out.
- */
-inline int takeLocalOnlyOutOfMirror(const fs::path& mirrorItems, const fs::path& items)
-{
-    std::error_code ec;
-    if (! fs::is_directory(mirrorItems, ec) || fs::equivalent(mirrorItems, items, ec))
-        return 0;
-    std::vector<fs::path> out;
-    for (fs::directory_iterator it(mirrorItems, ec), end; ! ec && it != end; it.increment(ec))
-    {
-        const std::string name = it->path().filename().string();
-        std::error_code fileEc;
-        if (! safeFileName(name) || ! it->is_regular_file(fileEc) || ! fs::exists(items / name, fileEc)
-            || isOnlyInTheCloud(it->path()))
-            continue;
-        std::string here;
-        if (readWholeFile(items / name, here) && isLocalOnlyText(here))
-            out.push_back(it->path());
-    }
-    int taken = 0;
-    for (const auto& file : out)
-    {
-        std::error_code removeEc;
-        if (fs::remove(file, removeEc))
-            ++taken;
-    }
-    return taken;
-}
-
-/**
  * Brings the library and the mirror folder in step: each gets the items it
- * lacks, except local-only ones (takes, choice logs, learned styles), which
- * never go into the mirror nor come out of it. Nothing else is replaced or
+ * lacks, private ones included. Nothing is replaced or
  * deleted (an item deleted on one side comes back from the other; delete it
  * in both). Off when there is no mirror folder, or a .no-mirror file in the
  * library folder. Returns how many items it copied.
@@ -599,9 +569,11 @@ inline int mirrorNow()
     std::error_code ec;
     if (mirror.empty() || dir.empty() || fs::exists(dir / ".no-mirror", ec))
         return 0;
-    takeLocalOnlyOutOfMirror(mirror / "items", dir / "items");
-    const int in = copyNewItemsInto(mirror / "items", dir / "items", true);
-    return in + copyNewItemsInto(dir / "items", mirror / "items", true);
+    // Until 2026-12-14 private items were kept out of the mirror (and copies of
+    // them taken out of it). Alex chose to sync everything through their own
+    // iCloud instead, so both of those are gone: nothing here deletes.
+    const int in = copyNewItemsInto(mirror / "items", dir / "items");
+    return in + copyNewItemsInto(dir / "items", mirror / "items");
 }
 
 /** The .json files in items/, sorted by name (after mirroring). Empty when the folder isn't there. */

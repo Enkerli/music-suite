@@ -160,19 +160,19 @@ int main(int argc, char** argv)
         CHECK(lib::mirrorNow() == 0 && ! fs::exists(here / "items" / "later-12121212.json"), ".no-mirror turns it off");
         fs::remove(here / ".no-mirror");
         CHECK(lib::mirrorNow() == 1, "and without it, on again");
-        // Local-only items (takes, choice logs, learned styles) stay on the device, both ways.
+        // Private items (takes, choice logs, learned styles: "localOnly": true) sync too, both ways, since
+        // 2026-12-14; and nothing takes them out of the mirror any more.
         const std::string take = "{\"kind\":\"take\",\"facets\":{\"localOnly\" : true}}";
-        CHECK(lib::writeNewItem("take-13131313.json", take, err), "a local-only take saved");
-        CHECK(! fs::exists(cloud / "items" / "take-13131313.json"), "doesn't go to the mirror");
+        CHECK(lib::writeNewItem("take-13131313.json", take, err), "a private take saved");
+        CHECK(fs::exists(cloud / "items" / "take-13131313.json"), "goes to the mirror");
         std::ofstream(cloud / "items" / "their-take-14141414.json") << "{\"facets\":{\"localOnly\":true}}";
         std::ofstream(cloud / "items" / "shared-15151515.json") << "{\"facets\":{\"localOnly\":false}}";
-        CHECK(lib::mirrorNow() == 1, "only the shared one comes in");
-        CHECK(! fs::exists(here / "items" / "their-take-14141414.json") && fs::exists(cloud / "items" / "their-take-14141414.json"),
-              "a local-only item in the mirror stays there, not brought in");
-        CHECK(fs::exists(here / "items" / "shared-15151515.json"), "localOnly false is shared");
-        std::ofstream(cloud / "items" / "take-13131313.json") << take;
-        CHECK(lib::mirrorNow() == 0 && ! fs::exists(cloud / "items" / "take-13131313.json") && fs::exists(here / "items" / "take-13131313.json"),
-              "an earlier copy of a local-only item this device has is taken out of the mirror, and kept here");
+        CHECK(lib::mirrorNow() == 2, "a private and a shared one both come in");
+        CHECK(fs::exists(here / "items" / "their-take-14141414.json") && fs::exists(cloud / "items" / "their-take-14141414.json"),
+              "the private one is in both places");
+        CHECK(lib::mirrorNow() == 0 && fs::exists(cloud / "items" / "take-13131313.json"), "and stays in the mirror");
+        { const int n = lib::copyNewItemsInto(here / "items", tmp / "shareable", true); CHECK(n == 6, "a caller can still copy only what isn't private"); }
+        CHECK(! fs::exists(tmp / "shareable" / "take-13131313.json") && fs::exists(tmp / "shareable" / "shared-15151515.json"), "leaving private ones");
         CHECK(lib::isLocalOnlyText("{\"localOnly\":\ttrue}") && ! lib::isLocalOnlyText("{\"localOnly\":\"true\"}")
               && ! lib::isLocalOnlyText("{\"notLocalOnly\":1}") && ! lib::isLocalOnlyText("{}"), "local-only, read loosely");
         lib::setMirrorDir(fs::path());
