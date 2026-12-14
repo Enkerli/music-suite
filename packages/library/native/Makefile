@@ -12,6 +12,11 @@ test: test.cpp SuiteLibrary.hpp vectors.json | $(OUT)
 test-asan: test.cpp SuiteLibrary.hpp vectors.json | $(OUT)
 	$(CXX) $(FLAGS) -O1 -g -fsanitize=address,undefined -fno-sanitize-recover $< -o $(OUT)/$@ && $(OUT)/$@ vectors.json
 
+# Shows or changes where the library and takes live on this computer (§10).
+library-location: library-location.cpp SuiteLibrary.hpp | $(OUT)
+	$(CXX) $(FLAGS) -O2 $< -o $(OUT)/$@
+.PHONY: library-location
+
 # The JUCE message layer (SuiteLibraryJuce.h), against juce_core alone.
 # Needs a JUCE checkout: make test-juce JUCE_DIR=/path/to/JUCE
 JUCE_DIR ?=
