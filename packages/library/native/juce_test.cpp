@@ -1,5 +1,6 @@
 // The JUCE message layer (SuiteLibraryJuce.h): what the pages get back for
-// enkerliLibraryList, enkerliLibraryLoad and enkerliLibrarySave.
+// enkerliLibraryList, enkerliLibraryLoad, enkerliLibrarySave, and the edits:
+// enkerliLibraryChange and enkerliLibraryEmptyTrash (LIBRARY_SPEC §11).
 // Run: make -C packages/library/native test-juce JUCE_DIR=/path/to/JUCE
 #include "SuiteLibraryJuce.h"
 
@@ -94,6 +95,59 @@ int main()
     CHECK (item["error"].toString().contains ("no missing-cccc3333.json") && ! item.hasProperty ("text"), "a missing file says so");
     item = sj::loadFile ("../etc/passwd.json");
     CHECK (item.hasProperty ("error"), "an unsafe name is refused");
+
+    // Edits made elsewhere (the Take Player, mtilt-library) show here
+    std::string why;
+    enkerli::Json edit = enkerli::Json::object();
+    edit.set ("title", enkerli::Json::string ("Renamed clip"));
+    edit.set ("rating", enkerli::Json::number (4));
+    edit.set ("addTags", enkerli::Json::parse ("[\"Bossa\"]"));
+    CHECK (lib::changeItems ({ "aaaa1111" }, edit, "takeplayer", why), "a record written elsewhere goes in: " + juce::String (why));
+    CHECK (tmp.getChildFile ("items/older-clip-aaaa1111.json").loadFileAsString() == a, "the item's file is untouched");
+    auto edited = sj::listing (request ({ { "kinds", list ({ "clip" }) } }));
+    CHECK (edited["items"].getArray()->size() == 1, "the edited item is still listed");
+    if (edited["items"].getArray()->size() == 1)
+    {
+        const auto row = edited["items"][0];
+        CHECK (row["title"].toString() == "Renamed clip", "its new title shows");
+        CHECK ((int) row["rating"] == 4, "its rating shows");
+        CHECK (row["tags"].getArray() != nullptr && row["tags"][0].toString() == "Bossa", "its tags show");
+        CHECK (row["changedAt"].toString().isNotEmpty(), "and when it last changed");
+        CHECK (! row.hasProperty ("trashed"), "it is not in the trash");
+    }
+
+    // The trash, from this plugin's page
+    auto changed = sj::change (request ({ { "items", list ({ "bbbb2222" }) }, { "trash", true } }), "midicurator");
+    CHECK ((bool) changed["ok"] && changed["file"].toString().endsWith (".json"), "a page can put an item in the trash");
+    CHECK (changed["items"][0].toString() == "bbbb2222", "the answer names the items");
+    auto shown = sj::listing();
+    CHECK (shown["items"].getArray()->size() == 1 && shown["items"][0]["id"].toString() == "aaaa1111", "the listing leaves out what is in the trash");
+    auto trash = sj::listing (request ({ { "trash", true } }));
+    CHECK (trash["items"].getArray()->size() == 1 && (bool) trash["items"][0]["trashed"], "{trash: true} lists only the trash");
+    CHECK (trash["items"][0]["trashedAt"].toString().isNotEmpty(), "with when it went there");
+    item = sj::loadFile ("newer-progression-bbbb2222.json");
+    CHECK (item["text"].toString() == b, "an item in the trash can still be opened");
+    changed = sj::change (request ({ { "items", list ({ "bbbb2222" }) }, { "remove", true } }), "midicurator");
+    CHECK (! (bool) changed["ok"] && changed["error"].toString().contains ("emptying"), "a change cannot remove anything");
+    changed = sj::change (request ({ { "items", list ({ "bbbb2222" }) } }), "midicurator");
+    CHECK (! (bool) changed["ok"], "a change that changes nothing is refused");
+    changed = sj::change (request ({ { "items", list ({ "bbbb2222" }) }, { "trash", false } }), "midicurator");
+    CHECK ((bool) changed["ok"] && sj::listing()["items"].getArray()->size() == 2, "taking it out of the trash lists it again");
+
+    // Emptying
+    auto emptied = sj::emptyTrash (request ({}), "midicurator");
+    CHECK ((bool) emptied["ok"] && (int) emptied["items"] == 0, "emptying an empty trash removes nothing");
+    CHECK (tmp.getChildFile ("items/newer-progression-bbbb2222.json").existsAsFile(), "and a restored item stays");
+    sj::change (request ({ { "items", list ({ "bbbb2222" }) }, { "trash", true } }), "midicurator");
+    emptied = sj::emptyTrash (request ({}), "midicurator");
+    CHECK ((bool) emptied["ok"] && (int) emptied["items"] == 1, "emptying removes what is in the trash");
+    CHECK (! tmp.getChildFile ("items/newer-progression-bbbb2222.json").existsAsFile(), "its file is gone");
+    CHECK (sj::listing (request ({ { "trash", true } }))["items"].getArray()->isEmpty(), "the trash is empty");
+    tmp.getChildFile ("items/newer-progression-bbbb2222.json").replaceWithText (b);   // an offline device brings it back
+    shown = sj::listing();
+    CHECK (shown["items"].getArray()->size() == 1, "an emptied item that comes back is not listed");
+    CHECK (! tmp.getChildFile ("items/newer-progression-bbbb2222.json").existsAsFile(), "and the listing deletes it again");
+    CHECK (tmp.getChildFile ("items/older-clip-aaaa1111.json").existsAsFile(), "what was never in the trash stays");
 
     lib::setLibraryDir ({});
     tmp.deleteRecursively();

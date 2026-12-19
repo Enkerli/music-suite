@@ -43,6 +43,6 @@ $(OUT)/juce_core_time.o: | $(OUT)
 $(OUT)/juce_core_zlib.o: | $(OUT)
 	$(CC) -O1 -w $(JUCE_FLAGS) -c $(JUCE_DIR)/modules/juce_core/juce_core_zlib.c -o $@
 .PHONY: test-juce
-test-juce: juce_test.cpp SuiteLibraryJuce.h SuiteLibrary.hpp $(JUCE_OBJS)
+test-juce: juce_test.cpp SuiteLibraryJuce.h SuiteLibrary.hpp SuiteLibraryChanges.hpp $(JUCE_OBJS)
 	@test -n "$(JUCE_DIR)" || (echo "set JUCE_DIR to a JUCE checkout" && false)
 	$(CXX) $(FLAGS) -O1 $(JUCE_FLAGS) juce_test.cpp $(JUCE_OBJS) -o $(OUT)/$@ -lpthread -ldl -lrt && $(OUT)/$@
