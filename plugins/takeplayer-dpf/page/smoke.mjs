@@ -40,7 +40,36 @@ export async function smoke(playwright, pageFile, monorepo) {
     switch (id) {
       case "takePlayerHello": return ["takePlayerSession", { take: session }];
       case "takePlayerRemember": session = p.take; return null;
-      case "enkerliLibraryList": return ["enkerliLibrary", { dir: items, items: readdirSync(items).map((file) => ({ file })) }];
+      case "enkerliLibraryList": {   // as LibraryMessages.hpp's listing: items as they are now, the trash apart
+        const list = [];
+        for (const file of readdirSync(items)) {
+          const it = JSON.parse(readFileSync(join(items, file), "utf8")), st = edits.get(it.id) || {};
+          if (st.removed || !!st.trashed !== !!(p && p.trash)) continue;
+          list.push({ file, id: it.id, kind: it.kind, format: it.format, title: st.title || it.title, savedAt: it.savedAt, app: it.app,
+            tags: st.tags || it.tags, rating: st.rating, trashed: st.trashed, trashedAt: st.trashedAt, changedAt: st.changedAt });
+        }
+        return ["enkerliLibrary", { dir: items, items: list }];
+      }
+      case "enkerliLibraryChange": {   // the rules themselves are checked in packages/library; this records what was asked
+        changes.push(p);
+        for (const id of p.items) {
+          const it = JSON.parse(readFileSync(join(items, readdirSync(items).find((f) => readFileSync(join(items, f), "utf8").includes(`"${id}"`))), "utf8"));
+          const st = edits.get(id) || { tags: [...(it.tags || [])] };
+          if (p.addTags) st.tags = [...st.tags, ...p.addTags];
+          if (p.removeTags) st.tags = st.tags.filter((t) => !p.removeTags.includes(t));
+          if (p.rating !== undefined) st.rating = p.rating || undefined;
+          if (p.title) st.title = p.title;
+          if (p.trash !== undefined) { st.trashed = p.trash; st.trashedAt = p.trash ? new Date().toISOString() : undefined; }
+          st.changedAt = new Date().toISOString();
+          edits.set(id, st);
+        }
+        return ["enkerliLibraryChanged", { ok: true, items: p.items }];
+      }
+      case "enkerliLibraryEmptyTrash": {
+        let n = 0;
+        for (const [id, st] of edits) if (st.trashed && !st.removed && (!p.items.length || p.items.includes(id))) { st.removed = true; n++; }
+        return ["enkerliLibraryEmptied", { ok: true, items: n, takeFolders: 0, takeFoldersInSystemTrash: 0, kept: [] }];
+      }
       case "enkerliLibraryLoad": return ["enkerliLibraryItem", { file: p.file, text: readFileSync(join(items, p.file), "utf8") }];
       case "enkerliTakesList": return ["enkerliTakes", { roots: [join(tmp, "Takes")], folders }];
       case "enkerliTakeRead": {
@@ -69,6 +98,7 @@ export async function smoke(playwright, pageFile, monorepo) {
     }
   };
   let session = "", toOpen = null;
+  const edits = new Map(), changes = [];   // the pretend library's change records, by item id
   const hostLoads = [];
 
   const browser = await playwright.chromium.launch();
@@ -111,6 +141,7 @@ export async function smoke(playwright, pageFile, monorepo) {
     const twirl = folders.find((f) => /Two rings/.test(f.name)).path;
     const cur = existsSync(join(twirl, "curation.json")) ? JSON.parse(readFileSync(join(twirl, "curation.json"), "utf8")) : {};
     check(cur.format === "mtilt-take-curation" && cur.rating === 4, "four stars written to the take's curation.json");
+    check(changes.some((c) => c.rating === 4 && c.items.length === 1), "and to the library, as a change record (LIBRARY_SPEC §11)");
 
     await page.click("#share-zip");   // the sample takes are private: the first press asks
     check(/marked private/.test(await page.textContent("#share-out")) && !saved.length, "a private take asks before it is shared");
@@ -195,6 +226,48 @@ export async function smoke(playwright, pageFile, monorepo) {
     await page.click("#add-sound");
     await page.waitForFunction(() => /Loose render/.test(document.getElementById("player").textContent), null, { timeout: 15000 }).catch(() => {});
     check(/Loose render/.test(await page.textContent("#player")) && /for now/.test(await page.textContent("#add-out")), "and its render, for this visit");
+
+    console.log("managing the library");
+    await page.click("#mg-open");
+    await page.waitForFunction(() => document.querySelectorAll("#mg-list li").length === 4, null, { timeout: 15000 }).catch(() => {});
+    check(await page.$$eval("#mg-list li", (l) => l.length) === 4 && await page.isHidden("#lib-list"), "Manage the library lists every item, in the takes list's place");
+    check(await page.isDisabled("#mg-trash") && await page.isDisabled("#mg-rename"), "with nothing chosen, nothing can be done to nothing");
+    await page.fill("#mg-q", "serpe");
+    await page.waitForTimeout(100);
+    const serpeRows = await page.$$eval("#mg-list li", (l) => l.length);
+    await page.click("#mg-all");
+    check(/3 chosen/.test(await page.textContent("#mg-count")), `Find, then Choose all shown, chooses what is shown (${serpeRows} shown)`);
+    await page.fill("#mg-tags", "groove, smoke");
+    await page.click("#mg-tag-add");
+    await page.waitForFunction(() => /Tagged 3 items/.test(document.getElementById("mg-status").textContent), null, { timeout: 15000 }).catch(() => {});
+    check(changes.length && JSON.stringify(changes.at(-1).addTags) === '["groove","smoke"]' && changes.at(-1).items.length === 3,
+      "Add to chosen tags all three in one change");
+    check(/groove, smoke/.test(await page.textContent("#mg-list")), "and the list shows their tags");
+    if (process.env.SHOTDIR) await page.locator("#tp-lib").screenshot({ path: `${process.env.SHOTDIR}/manage.png` });
+    await page.click("#mg-trash");
+    await page.waitForFunction(() => /Moved 3 items to the trash/.test(document.getElementById("mg-status").textContent), null, { timeout: 15000 }).catch(() => {});
+    await page.fill("#mg-q", "");
+    await page.waitForTimeout(100);
+    check(await page.$$eval("#mg-list li", (l) => l.length) === 1, "Move chosen to the trash takes them out of the library");
+    await page.click("#mg-shelf-trash");
+    await page.waitForFunction(() => document.querySelectorAll("#mg-list li").length === 3, null, { timeout: 15000 }).catch(() => {});
+    check(await page.$$eval("#mg-list li", (l) => l.length) === 3 && /in the trash since/.test(await page.textContent("#mg-list")), "The trash shows them, and since when");
+    await page.click("#mg-list label:has-text('Take 1')");   // the take the reopened project below expects
+    await page.click("#mg-restore");
+    await page.waitForFunction(() => /Put 1 item back/.test(document.getElementById("mg-status").textContent), null, { timeout: 15000 }).catch(() => {});
+    check(await page.$$eval("#mg-list li", (l) => l.length) === 2, "Put chosen back takes one out of the trash");
+    await page.click("#mg-empty");
+    check(await page.isVisible("#mg-confirm") && /Remove 2 items for good/.test(await page.textContent("#mg-confirm-q")) && !posted.includes("enkerliLibraryEmptyTrash"),
+      "Empty the trash asks first, in the page, and sends nothing yet");
+    await page.click("#mg-keep");
+    check(!posted.includes("enkerliLibraryEmptyTrash") && await page.isHidden("#mg-confirm"), "Keep them keeps them");
+    await page.click("#mg-empty");
+    await page.click("#mg-remove");
+    await page.waitForFunction(() => /Removed 2 items/.test(document.getElementById("mg-status").textContent), null, { timeout: 15000 }).catch(() => {});
+    check(/Removed 2 items/.test(await page.textContent("#mg-status")) && await page.textContent("#mg-list") === "", "Remove for good empties it, and says what went");
+    await page.click("#mg-close");
+    await page.waitForTimeout(300);
+    check(await page.isHidden("#mg") && await page.isVisible("#lib-list"), "Back to the takes gives the takes list back");
     check(!errors.length, `no page errors${errors.length ? ": " + errors.join("; ") : ""}`);
     await page.close();
 

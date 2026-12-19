@@ -4,6 +4,8 @@
 import { createShell, folderDir } from "./shell.mjs";
 import { openFromShell, openZips, chooseByKey, takeKey, addSoundHere, playLooseFiles, currentTake, canKeepWithTake, currentPlayer } from "../../../docs/excerpts/lab-library.mjs";
 import { connectHost } from "./host.mjs";
+import { connectManager } from "./manage.mjs";
+import { curationChange } from "./manage-model.mjs";
 
 const bridge = (window.__ENKERLI__ ??= {});
 const shell = createShell(bridge);
@@ -75,10 +77,16 @@ async function look() {
     $("where").textContent = [lib.dir && `Library: ${lib.dir}`, ...(folders.roots || []).map((r) => `Takes: ${r}`)].filter(Boolean).join(" · ");
     dirNow = folderDir(shell, folders);
     const n = await openFromShell({
-      items: lib.items, dir: dirNow, roots: folders.roots || [],
+      items: lib.items, dir: dirNow, roots: folders.roots || [], now: lib.now,
       hooks: {
         openZip: async () => { const { name, bytes } = await shell.openFile("*.zip"); await openZips([new File([bytes], name, { type: "application/zip" })]); },
         onChoose: playing,
+        // A rating or a tag given in the rating panel goes to the library as a change record too, so the library
+        // manager and every device the library syncs with see it (LIBRARY_SPEC §11).
+        onCuration: (t, before, after) => {
+          const payload = curationChange(t.id, before, after);
+          if (payload) shell.change(payload).catch(() => { /* kept in the player and the take's folder still */ });
+        },
       },
     });
     if (first && remembered) chooseByKey(remembered);
@@ -90,6 +98,8 @@ async function look() {
   $("look-again").disabled = false;
 }
 $("look-again").addEventListener("click", look);
+// The library manager (manage.mjs): many items at once, and the trash. After a change, the takes are looked at again.
+connectManager({ shell, afterChange: look });
 shell.on("takePlayerSession", (p) => { remembered = p.take || ""; });
 shell.send("takePlayerHello");
 look();

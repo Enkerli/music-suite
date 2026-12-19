@@ -929,15 +929,29 @@ mtilt-library move <folder>  |  home    §10
 An item is named by its id, the start of one (as `list` shows it), or its
 file name.
 
-**Not done yet.** No piece has a screen for this yet: the Take Player is the
-natural home (select many, tag, rate, trash, a trash view, empty), and it
-still keeps its own ratings in `curation.json` and the browser (§8.2); it
-should write change records instead, and read both. The takes listing
+**In the Take Player** (2026-12-19, `plugins/takeplayer-dpf/page/manage.mjs`
+and `manage-model.mjs`): *Manage the library…* lists every item in the
+library, not only takes, each with a checkbox, findable by words and by kind
+(named in plain words: Take, Learned style, Choices you made…). Tags added
+or taken off, a rating and a move to the trash apply to every item chosen,
+as one record; *Rename* to one. *The trash* lists what is in it, since when;
+*Put chosen back*, and *Empty the trash…*, which asks in the page (two
+buttons, Keep them and Remove for good, never a browser dialog, which can
+freeze a plugin's web view) and empties what is chosen, or all of it. The
+rating panel under a playing take writes a record too (only what changed),
+besides `curation.json` (§8.2), and reads the newest of its three copies:
+the browser's, the take folder's, and the library's. The browser lab page
+(`docs/excerpts/lab.html`) has no manager: a page can't write the library
+folder.
+
+**Not done yet.** The takes listing
 (`enkerliTakesList`, §8.4) walks take folders and does not hide a take whose
 item is in the trash. The JUCE shells (MIDIcurator, Progression Studio) and
 Vane list items without applying records, so they still show what is in the
 trash until their copies are brought up to date (`SuiteLibraryJuce.h`
-needs the same listing). The iPad apps mirror `items/` only until they are
+needs the same listing). The Take Player has only been driven by a
+headless browser behind a pretend shell (`plugins/takeplayer-dpf/page/smoke.mjs`), never in a host
+or on an iPad. The iPad apps mirror `items/` only until they are
 rebuilt with this header. A take's folder doesn't sync yet (§9), so emptying
 removes it only on the device where it is. Nobody has tidied a real library
 with any of this yet.

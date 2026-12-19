@@ -14,7 +14,8 @@
  * A summary is the item's file, id, kind, format, title, savedAt, and app,
  * facets and tags when it has them, without its payload; newest first. It is
  * the item *as it is now*: its change records applied (SuiteLibraryChanges.hpp),
- * so it can also carry rating, trashed and trashedAt. kinds and formats, when
+ * so it can also carry rating, trashed and trashedAt, and changedAt (the time of
+ * the last record that named it, which says which of two copies of a rating is newer). kinds and formats, when
  * given, keep only items of those kinds and formats. A listing leaves out what
  * is in the trash; { trash: true } lists only that. Emptied items are never
  * listed.
@@ -73,6 +74,7 @@ inline std::string listingJson(const Keep& keep = Keep(), Shelf shelf = Shelf::k
         if (item.get("tags").isArray()) e.set("tags", item.get("tags"));
         if (item.get("rating").isNumber()) e.set("rating", item.get("rating"));
         if (isTrashed(item)) { e.set("trashed", Json::boolean(true)); e.set("trashedAt", item.get("trashedAt")); }
+        if (item.get("changedAt").isString()) e.set("changedAt", item.get("changedAt"));
         entries.push_back({ item.text("savedAt"), std::move(e) });
     }
     std::stable_sort(entries.begin(), entries.end(), [](const Entry& a, const Entry& b) { return a.savedAt > b.savedAt; });
