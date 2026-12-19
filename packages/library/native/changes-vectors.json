@@ -1,0 +1,105 @@
+{
+  "about": "Cases every reader of library change records must agree on (LIBRARY_SPEC §11): packages/library/src/changes.ts and native/SuiteLibraryChanges.hpp. Each case gives items (only the fields that matter), change records with their file names, and what each item looks like once they are applied. Checked by src/changes.test.ts and native/test.cpp.",
+  "fileNames": [
+    { "at": "2026-12-19T13:05:12.345Z", "random": "a1b2c3d4", "file": "20261219T130512345Z-a1b2c3d4.json" },
+    { "at": "2026-12-19T13:05:12Z", "random": "00000000", "file": "20261219T130512000Z-00000000.json" },
+    { "at": "2026-12-19T13:05:12.3Z", "random": "ffffffff", "file": "20261219T130512300Z-ffffffff.json" }
+  ],
+  "invalid": [
+    { "why": "changes nothing", "change": { "format": "enkerli-library-change", "formatVersion": 1, "at": "2026-12-19T13:00:00.000Z", "app": "t", "items": ["a"] } },
+    { "why": "rating out of range", "change": { "format": "enkerli-library-change", "formatVersion": 1, "at": "2026-12-19T13:00:00.000Z", "app": "t", "items": ["a"], "rating": 9 } },
+    { "why": "no items", "change": { "format": "enkerli-library-change", "formatVersion": 1, "at": "2026-12-19T13:00:00.000Z", "app": "t", "items": [], "trash": true } },
+    { "why": "takes localOnly away", "change": { "format": "enkerli-library-change", "formatVersion": 1, "at": "2026-12-19T13:00:00.000Z", "app": "t", "items": ["a"], "facets": { "localOnly": false } } },
+    { "why": "remove false", "change": { "format": "enkerli-library-change", "formatVersion": 1, "at": "2026-12-19T13:00:00.000Z", "app": "t", "items": ["a"], "remove": false } },
+    { "why": "time not UTC", "change": { "format": "enkerli-library-change", "formatVersion": 1, "at": "2026-12-19 13:00", "app": "t", "items": ["a"], "trash": true } },
+    { "why": "another format", "change": { "format": "mtilt-take-curation", "formatVersion": 1, "at": "2026-12-19T13:00:00.000Z", "app": "t", "items": ["a"], "trash": true } }
+  ],
+  "cases": [
+    {
+      "name": "a bulk edit tags every item it names; removing matches whatever the case or accents",
+      "items": [
+        { "id": "a", "title": "A", "tags": ["Été", "draft"] },
+        { "id": "b", "title": "B" },
+        { "id": "c", "title": "C", "tags": ["keep"] }
+      ],
+      "changes": [
+        { "file": "20261219T130000000Z-00000001.json", "change": { "format": "enkerli-library-change", "formatVersion": 1, "at": "2026-12-19T13:00:00.000Z", "app": "test", "items": ["a", "b"], "addTags": ["walking", "#Jazz"], "removeTags": ["ete", "DRAFT"] } }
+      ],
+      "expect": {
+        "a": { "title": "A", "tags": ["walking", "Jazz"], "changedAt": "2026-12-19T13:00:00.000Z" },
+        "b": { "title": "B", "tags": ["walking", "Jazz"], "changedAt": "2026-12-19T13:00:00.000Z" },
+        "c": { "title": "C", "tags": ["keep"] }
+      }
+    },
+    {
+      "name": "adding a tag the item has in another case keeps the first spelling",
+      "items": [ { "id": "a", "title": "A", "tags": ["Walking"] } ],
+      "changes": [
+        { "file": "20261219T130000000Z-00000001.json", "change": { "format": "enkerli-library-change", "formatVersion": 1, "at": "2026-12-19T13:00:00.000Z", "app": "test", "items": ["a"], "addTags": ["walking", "B♭ blues"] } },
+        { "file": "20261219T130001000Z-00000002.json", "change": { "format": "enkerli-library-change", "formatVersion": 1, "at": "2026-12-19T13:00:01.000Z", "app": "test", "items": ["a"], "removeTags": ["bb blues"] } }
+      ],
+      "expect": { "a": { "title": "A", "tags": ["Walking"], "changedAt": "2026-12-19T13:00:01.000Z" } }
+    },
+    {
+      "name": "the later record wins, by its time and not by its place in the list; a rating of 0 clears",
+      "items": [ { "id": "a", "title": "Old" } ],
+      "changes": [
+        { "file": "20261219T140000000Z-00000002.json", "change": { "format": "enkerli-library-change", "formatVersion": 1, "at": "2026-12-19T14:00:00.000Z", "app": "ipad", "items": ["a"], "title": "From the iPad", "rating": 0 } },
+        { "file": "20261219T130000000Z-00000001.json", "change": { "format": "enkerli-library-change", "formatVersion": 1, "at": "2026-12-19T13:00:00.000Z", "app": "mac", "items": ["a"], "title": "From the Mac", "rating": 4 } }
+      ],
+      "expect": { "a": { "title": "From the iPad", "changedAt": "2026-12-19T14:00:00.000Z" } }
+    },
+    {
+      "name": "two records at the same moment apply in file-name order",
+      "items": [ { "id": "a", "title": "Old" } ],
+      "changes": [
+        { "file": "20261219T130000000Z-bbbbbbbb.json", "change": { "format": "enkerli-library-change", "formatVersion": 1, "at": "2026-12-19T13:00:00.000Z", "app": "x", "items": ["a"], "rating": 2 } },
+        { "file": "20261219T130000000Z-aaaaaaaa.json", "change": { "format": "enkerli-library-change", "formatVersion": 1, "at": "2026-12-19T13:00:00.000Z", "app": "x", "items": ["a"], "rating": 5 } }
+      ],
+      "expect": { "a": { "title": "Old", "rating": 2, "changedAt": "2026-12-19T13:00:00.000Z" } }
+    },
+    {
+      "name": "the trash: in, out, and in again, which is when it last went in",
+      "items": [ { "id": "a", "title": "A" }, { "id": "b", "title": "B" } ],
+      "changes": [
+        { "file": "20261219T130000000Z-00000001.json", "change": { "format": "enkerli-library-change", "formatVersion": 1, "at": "2026-12-19T13:00:00.000Z", "app": "t", "items": ["a", "b"], "trash": true } },
+        { "file": "20261219T130100000Z-00000002.json", "change": { "format": "enkerli-library-change", "formatVersion": 1, "at": "2026-12-19T13:01:00.000Z", "app": "t", "items": ["a", "b"], "trash": false } },
+        { "file": "20261219T130200000Z-00000003.json", "change": { "format": "enkerli-library-change", "formatVersion": 1, "at": "2026-12-19T13:02:00.000Z", "app": "t", "items": ["a"], "trash": true } }
+      ],
+      "expect": {
+        "a": { "title": "A", "trashed": true, "trashedAt": "2026-12-19T13:02:00.000Z", "changedAt": "2026-12-19T13:02:00.000Z" },
+        "b": { "title": "B", "changedAt": "2026-12-19T13:01:00.000Z" }
+      }
+    },
+    {
+      "name": "emptied from the trash is final: a later restore or edit does not bring it back",
+      "items": [ { "id": "a", "title": "A" } ],
+      "changes": [
+        { "file": "20261219T130000000Z-00000001.json", "change": { "format": "enkerli-library-change", "formatVersion": 1, "at": "2026-12-19T13:00:00.000Z", "app": "t", "items": ["a"], "trash": true } },
+        { "file": "20261219T130100000Z-00000002.json", "change": { "format": "enkerli-library-change", "formatVersion": 1, "at": "2026-12-19T13:01:00.000Z", "app": "t", "items": ["a"], "remove": true } },
+        { "file": "20261219T130200000Z-00000003.json", "change": { "format": "enkerli-library-change", "formatVersion": 1, "at": "2026-12-19T13:02:00.000Z", "app": "offline-ipad", "items": ["a"], "trash": false, "title": "Back?" } }
+      ],
+      "expect": { "a": { "title": "A", "trashed": true, "trashedAt": "2026-12-19T13:00:00.000Z", "removed": true, "changedAt": "2026-12-19T13:02:00.000Z" } }
+    },
+    {
+      "name": "facets: set, taken away with null; private can be set and stays private",
+      "items": [ { "id": "a", "title": "A", "facets": { "mood": "dark", "bars": 8, "localOnly": true } }, { "id": "b", "title": "B" } ],
+      "changes": [
+        { "file": "20261219T130000000Z-00000001.json", "change": { "format": "enkerli-library-change", "formatVersion": 1, "at": "2026-12-19T13:00:00.000Z", "app": "t", "items": ["a", "b"], "facets": { "mood": "calm", "bars": null, "localOnly": true } } }
+      ],
+      "expect": {
+        "a": { "title": "A", "facets": { "mood": "calm", "localOnly": true }, "changedAt": "2026-12-19T13:00:00.000Z" },
+        "b": { "title": "B", "facets": { "mood": "calm", "localOnly": true }, "changedAt": "2026-12-19T13:00:00.000Z" }
+      }
+    },
+    {
+      "name": "a record that isn't valid is skipped, and one naming another item does nothing here",
+      "items": [ { "id": "a", "title": "A" } ],
+      "changes": [
+        { "file": "20261219T130000000Z-00000001.json", "change": { "format": "enkerli-library-change", "formatVersion": 1, "at": "2026-12-19T13:00:00.000Z", "app": "t", "items": ["a"], "rating": 9, "title": "Bad" } },
+        { "file": "20261219T130100000Z-00000002.json", "change": { "format": "enkerli-library-change", "formatVersion": 1, "at": "2026-12-19T13:01:00.000Z", "app": "t", "items": ["zzz"], "title": "Other" } }
+      ],
+      "expect": { "a": { "title": "A" } }
+    }
+  ]
+}

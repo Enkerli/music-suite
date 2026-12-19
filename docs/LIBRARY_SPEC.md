@@ -255,6 +255,14 @@ Reading has the same shape (2026-12-13, branch `claude/suite-library-native`):
 | `enkerliLibraryList` `{ kinds?, formats? }` | `enkerliLibrary` `{ dir, items: [{ file, id, kind, format, title, savedAt, app?, facets? }] }`, newest first, only the kinds and formats asked for |
 | `enkerliLibraryLoad` `{ file }` | `enkerliLibraryItem` `{ file, text }` or `{ file, error }` |
 | `enkerliLibrarySave` `{ file, text }` | `enkerliLibrarySaved` `{ file, ok, error? }` |
+| `enkerliLibraryChange` `{ items, title?, rating?, addTags?, removeTags?, facets?, trash? }` | `enkerliLibraryChanged` `{ ok, items, file?, error? }` (§11, 2026-12-19) |
+| `enkerliLibraryEmptyTrash` `{ items? }` | `enkerliLibraryEmptied` `{ ok, items, takeFolders, takeFoldersInSystemTrash, kept, error? }` (§11) |
+
+Since 2026-12-19 a listing gives each item *as it is now*, with its change
+records applied (§11): its summary can carry `tags`, `rating`, `trashed` and
+`trashedAt`, and it leaves out what is in the trash. `{ trash: true }` lists
+only the trash. (DPF shells so far; the JUCE copies of the listing don't
+apply change records yet.)
 
 The folder rules are one header for the whole suite,
 `packages/library/native/SuiteLibrary.hpp` (plain C++17, no framework, so a
@@ -707,8 +715,10 @@ server or account of its own.
   does, so on another device the take lists and its files are missing until
   the takes folder syncs too. That is next.
 - A file named `.no-mirror` in a device's library folder turns the mirror
-  off there. Deleting an item means deleting it on both sides: a copy left in
-  the other folder comes back.
+  off there. Deleting an item's file by hand means deleting it on both sides:
+  a copy left in the other folder comes back. The suite's own way to take
+  items away, the trash and emptying it, syncs and does not have that
+  problem (§11).
 
 **Where it is** (merged into mtilt-suite `main` on 2026-12-14; in the JUCE repos and Vane, branch `claude/suite-library-native` until each merges)
 
@@ -802,8 +812,175 @@ the JUCE repos, §9), tests in `native/test.cpp`. Until the pieces have a
 control for it, `make -C packages/library/native library-location` builds a
 small command-line tool: `library-location` shows where things are,
 `library-location move <folder>` moves, `library-location home` brings it
-back. Not done yet: a control in the pieces (the Take Player is the natural
+back (`mtilt-library move` and `mtilt-library home` do the same, §11). Not done yet: a control in the pieces (the Take Player is the natural
 home), the take writers in Serpe (`TakeWriter.h`) and Vane (`TakeKeeper.h`)
 still pick their own folder instead of calling `takesDir()`, and Vane's takes
 are still in `~/Music/Vane/Takes`. Nobody has moved a real library with it
 yet, on any computer.
+
+## 11. Managing the library: edits, the trash, emptying it (2026-12-19, draft v1)
+
+A library that only grows is a library nobody can tidy. The musicker needs to
+retitle an item, tag or rate forty of them at once, and take away what they
+don't want, without breaking the rule that makes the library safe to share
+between plugins and devices: **an item's file is written once and never
+replaced** (§7).
+
+**Change records.** So an edit does not change any item. Each act writes one
+small file of its own in the library's `changes/` folder, beside `items/`:
+
+```
+Library/changes/20261219T130512345Z-a1b2c3d4.json
+```
+
+```jsonc
+{
+  "format": "enkerli-library-change", "formatVersion": 1,
+  "at": "2026-12-19T13:05:12.345Z",   // ISO 8601, UTC, milliseconds: the order records apply in
+  "app": "take-player",               // what wrote it (a piece, "mtilt-library", "page")
+  "items": ["<id>", "<id>"],          // envelope ids, never file names: one record for a whole bulk edit
+  "title": "Two rings, kept",         // each of these is optional; a record says only what it changes
+  "rating": 4,                         // 1 to 5; 0 takes a rating away
+  "addTags": ["walking"], "removeTags": ["draft"],
+  "facets": { "mood": "calm", "old": null },   // null takes a facet away
+  "trash": true,                       // true: into the trash; false: out of it
+  "remove": true                       // emptied from the trash: final (below)
+}
+```
+
+The file name is the time without punctuation and eight random hex digits,
+so names sort by time and two records made in the same millisecond on two
+devices never share a name. One process never issues the same time twice
+(each is at least a millisecond after the one before), so a trash and a
+restore made in a hurry keep their order.
+
+**What an item looks like now** is its envelope with every valid record that
+names it applied, oldest first by `at` (file name only breaks a tie):
+
+- `title`, `rating`: the last one wins. Items carry no rating of their own;
+  only records give one. This is the same 1 to 5 the Take Player shows (§8.2).
+- tags: removed, then added, compared with case and accents folded the Take
+  Player's way (`Été` is `ete`, `B♭` is `bb`); added tags are tidied
+  (trimmed, no leading `#`, 40 characters at most) and the first spelling of
+  a tag is kept.
+- `facets`: set over the envelope's, `null` takes one away. **Privacy only
+  gets stricter**: `localOnly: true` can be set and never taken away by a
+  record; a record that tries is refused, and one that slipped in is ignored.
+- `trash`: the last one wins, and `trashedAt` is when it last went in.
+- `remove`: final. Nothing after it, not even a restore made offline on
+  another device, brings the item back.
+
+A record that isn't valid is skipped, not trusted. The rules are
+`packages/library/src/changes.ts` (`makeChange`, `applyChanges`, `isShown`,
+`isInTrash`) and, for the shells,
+`packages/library/native/SuiteLibraryChanges.hpp` (`changeItems`,
+`currentItems`, `trashItems`, `restoreItems`, `emptyTrash`); both are checked
+against `packages/library/native/changes-vectors.json`.
+
+Why records and not edits in place, beyond the never-replace rule: the
+history stays, as in the suite's take on judging material ("passes, not
+scores"). A tag a bulk edit took away can be seen and put back; an item in the
+trash is still whole until the trash is emptied.
+
+**The trash.** Moving to the trash is a record (`trash: true`). The item
+disappears from every listing and stays whole on disk; `trash: false` brings
+it back. Nothing is lost until the trash is emptied.
+
+**Emptying the trash** is the one act that loses anything, so a page asks
+the musicker first. `emptyTrash` writes one record with `remove: true` for
+every item it empties, *then* deletes their files, here and in the mirror. A
+take's folder goes with its item: to the system Trash on a Mac (`~/.Trash`)
+or on Linux (the freedesktop.org trash, with its `.trashinfo`), deleted where
+there is none (Windows, the iPad). A take folder is only ever removed when it
+holds a `take.json` and sits inside a folder named `Takes` (at most two
+levels up) or inside `takesDir()`; any other path an item names is left where
+it is and named in the report, so a wrong path can never remove a folder
+that isn't a take.
+
+**How it syncs.** `changes/` mirrors with `items/` (§9), the same add-only
+copy both ways, so an edit made on the iPad reaches the Mac, and both agree
+once both have every record: the order is the records' own times, not the
+order they arrived in. Emptying deletes the files on both sides, and the
+record stays, so when a device that was offline brings an emptied item back,
+the next listing reads it as removed and deletes its file again (the
+*sweep*). This is what makes taking things away safe in a library that
+otherwise only adds.
+
+**From a page** (DPF shells: Consort, GloriArp, the Take Player):
+`enkerliLibraryChange` writes one record for the items named, refusing
+`remove`; `enkerliLibraryEmptyTrash` empties all of the trash or the items
+named that are in it; `enkerliLibraryList { trash: true }` lists the trash
+(§7's table).
+
+**From a terminal**: `make -C packages/library/native mtilt-library` builds
+`mtilt-library`:
+
+```
+mtilt-library                          where the library is, and what is in it
+mtilt-library list [--trash] [--kind K] [--tag T] [--app A]
+mtilt-library tag +walking -draft <item…>
+mtilt-library rate <0-5> <item…>
+mtilt-library title "<new title>" <item>
+mtilt-library trash <item…>  |  restore <item…>
+mtilt-library empty [--yes] [<item…>]   asks first
+mtilt-library move <folder>  |  home    §10
+```
+
+An item is named by its id, the start of one (as `list` shows it), or its
+file name.
+
+**Not done yet.** No piece has a screen for this yet: the Take Player is the
+natural home (select many, tag, rate, trash, a trash view, empty), and it
+still keeps its own ratings in `curation.json` and the browser (§8.2); it
+should write change records instead, and read both. The takes listing
+(`enkerliTakesList`, §8.4) walks take folders and does not hide a take whose
+item is in the trash. The JUCE shells (MIDIcurator, Progression Studio) and
+Vane list items without applying records, so they still show what is in the
+trash until their copies are brought up to date (`SuiteLibraryJuce.h`
+needs the same listing). The iPad apps mirror `items/` only until they are
+rebuilt with this header. A take's folder doesn't sync yet (§9), so emptying
+removes it only on the device where it is. Nobody has tidied a real library
+with any of this yet.
+
+## 12. The library as a piece; removing the suite's pieces from a Mac (2026-12-19, draft v1)
+
+The library belongs to no plugin: every piece finds the same folder. So
+removing a plugin leaves the library where it is, which is right (it is the
+musicker's material), and until now left no way to remove the library too.
+
+**Installing the library** (`mtilt-library install`, `installLibrary()` in
+`packages/library/native/SuiteInstall.hpp`) makes the library folder with
+`items/` and `changes/`, the takes folder, and a note in the library folder,
+`About this folder.txt`, saying what it is and how to remove it. It changes
+nothing that is already there. Pieces don't need it (each makes the folder on
+its first save); it is there so the library can be a thing an installer puts
+in place and names.
+
+**Uninstalling the library** (`mtilt-library uninstall`, `uninstallLibrary()`)
+moves the library folder, the takes folder and the `library-location`
+pointer (§10) to the system Trash, after showing what will move and asking.
+Nothing is deleted. It never touches the iCloud folder (§9), which an iPad may
+still be using and which is the iPad's way back; it says so, and leaves the
+library from before the suite was MTILT (`Enkerli/Library`) where it is too.
+A library on another drive can't be moved to the Trash by a rename, so it is
+left and named. On an iPad there is nothing to do: the App Group folder goes
+when the apps do.
+
+**The suite's pieces on a Mac** (`mtilt-library pieces`, `findPieces()`):
+every AU, VST3 and CLAP bundle in `~/Library/Audio/Plug-Ins` and
+`/Library/Audio/Plug-Ins`, and every app in `~/Applications` and
+`/Applications`, whose bundle id starts with `com.enkerli.`, read from its
+`Info.plist`, grouped by name. Nobody else's bundles are listed, so none can
+be removed. `mtilt-library pieces remove Consort` moves every format of that
+piece to the Trash, after asking; the library stays. A bundle that needs an
+administrator (most of `/Library` and `/Applications`) is left and named:
+drag it to the Trash in Finder. A host may list a removed AU until it rescans.
+
+**Not done yet.** No installer runs `install` yet, and none offers
+`uninstall` (enkerli-juce's `suite-build` installs the plugins; it has no
+uninstall). Linux and Windows have no `pieces` listing (their plugin folders
+carry no bundle id to tell the suite's bundles from others). Nobody has run
+`pieces remove` or `uninstall` on a real Mac yet; they have been checked
+against bundles and folders made by the tests (`packages/library/native/test-manage.cpp`),
+on Linux.
+
