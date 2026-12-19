@@ -45,16 +45,36 @@ export function createShell(bridge, { timeoutMs = 20000 } = {}) {
 
   return {
     send, on,
-    /** The library's takes as [{ name, text }], the shape the library panel reads. */
+    /**
+     * The library's takes as [{ name, text }], the shape the library panel reads, and `now`: what change
+     * records say of each (LIBRARY_SPEC §11), by id: { rating, tags, changedAt }, for takes that have any
+     * (tags: the ones the musicker added, not those the piece saved the item with).
+     * Takes in the trash aren't listed (the shell leaves them out).
+     */
     async libraryTakes() {
       const list = await ask("enkerliLibraryList", { formats: TAKE_FORMATS }, "enkerliLibrary");
-      const out = [];
+      const out = [], now = new Map();
       for (const it of list.items || []) {
         const got = await ask("enkerliLibraryLoad", { file: it.file }, "enkerliLibraryItem", (p) => p.file === it.file);
         if (typeof got.text === "string") out.push({ name: it.file, text: got.text });
+        // The tags the piece gave when it saved ("take", its name) are the item's own, not the musicker's words:
+        // the rating panel shows only what the musicker added.
+        let own = [];
+        try { own = (JSON.parse(got.text || "{}").tags || []).map((t) => String(t).toLowerCase()); } catch { /* unreadable: no own tags */ }
+        if (it.id && it.changedAt) now.set(it.id, { rating: it.rating || 0, tags: (it.tags || []).filter((t) => !own.includes(String(t).toLowerCase())), changedAt: it.changedAt });
       }
-      return { dir: list.dir || "", items: out };
+      return { dir: list.dir || "", items: out, now };
     },
+    /** Every item in the library as it is now (summaries, no payloads), or every item in its trash. */
+    async libraryItems({ trash = false } = {}) {
+      const list = await ask("enkerliLibraryList", trash ? { trash: true } : {}, "enkerliLibrary");
+      return { dir: list.dir || "", items: list.items || [] };
+    },
+    /** One change record for the items named (enkerliLibraryChange); resolves with the shell's answer, { ok, error? }. */
+    change: (payload) => ask("enkerliLibraryChange", payload, "enkerliLibraryChanged",
+      (p) => JSON.stringify(p.items || []) === JSON.stringify(payload.items || [])),
+    /** Empties the trash: all of it, or the items named. Ask the musicker first. */
+    emptyTrash: (items = []) => ask("enkerliLibraryEmptyTrash", { items, app: "take-player" }, "enkerliLibraryEmptied"),
     takeFolders: () => ask("enkerliTakesList", {}, "enkerliTakes"),
     async read(path, file) {
       const got = await ask("enkerliTakeRead", { path, file }, "enkerliTakeFile", (p) => p.path === path && p.file === file);
