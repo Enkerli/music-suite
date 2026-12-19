@@ -71,6 +71,13 @@ Not done: .zip sharing; video export draws lanes only; grand staff view; the
 Twirl plugin has no audio lane; nothing has been tried in a real browser or
 host yet.
 
+Next for takes (added 2026-12-14): **group takes**, one take across several
+tracks and instances (Consort into several Frankensax, RND's four tracks),
+with Cushion as the group's end point. Design in GROUP_TAKES.md, first slice
+in BRIEF_GROUP_TAKES.md (both in this folder). The first slice also fixes a
+problem that exists now: every Cushion adds its sound to every take, even
+one it didn't hear.
+
 Waits on Alex: try Keep in Serpe's plugin. Install from CI:
 
 ```sh
@@ -91,6 +98,11 @@ BRIEF_LIBRARY_READS.md): MIDIcurator only reads GloriArp takes, and Vane keeps
 its takes in its own sandbox. Not done: Mac plugins from the branch; nothing
 tested on device beyond that first try. Items saved into `Enkerli/Library`
 after the one-time copy won't come over. `twirl-dpf` isn't on this branch.
+
+Next for the library (added 2026-12-14): a library folder that can move to
+another drive, sync with Linux and Windows, and encryption. Design in
+LIBRARY_LOCATION_SYNC.md, work in BRIEF_LIBRARY_LOCATION_SYNC.md (both in
+this folder). It starts after the iCloud work is pushed.
 
 ### Playback
 
@@ -129,6 +141,10 @@ All merged. Mac: 14 pieces plus the suite .pkg (unsigned until Developer ID
 secrets are added). Linux: 12 plus suite. Windows: 9 plus suite, unsigned.
 Gaps: no Vane FX or Cushion on Linux or Windows; no Windows builds for the
 DPF pieces; Consort.app and GloriArp.app only come from branches.
+Linux and Windows choices and portable builds (format presets, Windows
+"for me only", a portable zip, an asking `install.sh`, `linux-install`) are
+on enkerli-juce branch `installers/options-portable`, green in CI, not
+merged: see BRIEF_INSTALLERS_LINUX_WINDOWS.md.
 
 ## 4. Known issues
 
@@ -158,8 +174,17 @@ DPF pieces; Consort.app and GloriArp.app only come from branches.
    or ignore the generated file).
 8. **Performance list**: Vane on the Pi first, then TakeKeeper memory.
 9. **Security list**: bridge CORS first.
+10. **Group takes, first slice** (BRIEF_GROUP_TAKES.md): after step 1, since
+    it builds on the take spec; it also stops Cushions answering takes they
+    didn't hear.
+11. **Linux and Windows installer choices**: try the Ubuntu steps in
+    BRIEF_INSTALLERS_LINUX_WINDOWS.md, then Alex decides on merging.
 
 ## 6. Docs
+
+Ideas not yet planned live in `docs/BACKLOG.md` (seven added 2026-12-14:
+grid pads, voicings, chord and scale libraries, setlists, prepared
+progressions, leadsheets as takes), each with a row in `docs/STATUS.md` §4.
 
 Plans in Claude Docs (Alex has the links): Retroactive takes, Playback,
 Rhythm, Melody, Rename, Orchestration, Performance, Security audit, and "The

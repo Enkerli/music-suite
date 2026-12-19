@@ -156,6 +156,41 @@ int main()
     send(core, r, "enkerliTakeWrite", "{\"path\":" + q(serpe.string()) + ",\"file\":\"curation.json\",\"text\":\"not json\"}");
     CHECK(! r.last("enkerliTakeWritten").get("ok").asBool(), "not JSON: refused");
 
+    // 4b. Adding a sound the musicker brings (a DAW's render): a new file and a lane in lanes/musicker.json.
+    std::puts("adding a render to a take");
+    const std::string wav = enkerli::base64Encode((const uint8_t*) "RIFF....WAVEfmt ", 16);
+    send(core, r, "enkerliTakeAddSound", "{\"path\":" + q(serpe.string()) + ",\"name\":\"/Users/x/Bounce: final.wav\",\"b64\":" + q(wav) + ",\"laneName\":\"Logic bounce\"}");
+    Json added = r.last("enkerliTakeSoundAdded");
+    CHECK(added.get("ok").asBool() && added.text("file") == "Bounce_ final.wav", "added under a plain name, got %s", added.text("file").c_str());
+    CHECK(slurp(serpe / "Bounce_ final.wav") == "RIFF....WAVEfmt ", "the bytes as sent");
+    Json lanesDoc = Json::parse(slurp(serpe / "lanes" / "musicker.json"));
+    CHECK(lanesDoc.text("format") == "mtilt-take-lanes" && lanesDoc.get("lanes").size() == 1
+          && lanesDoc.get("lanes")[0].text("role") == "render" && lanesDoc.get("lanes")[0].text("name") == "Logic bounce", "and a lane for it");
+    send(core, r, "enkerliTakeAddSound", "{\"path\":" + q(serpe.string()) + ",\"name\":\"Bounce: final.wav\",\"b64\":" + q(wav) + "}");
+    added = r.last("enkerliTakeSoundAdded");
+    CHECK(added.text("file") == "Bounce_ final-2.wav" && Json::parse(slurp(serpe / "lanes" / "musicker.json")).get("lanes").size() == 2,
+          "a second one beside it, never over it");
+    send(core, r, "enkerliTakesList", "{}");
+    CHECK(r.last("enkerliTakes").dump().find("lanes/musicker.json") != std::string::npos, "the listing shows the new lanes file");
+    const std::vector<std::pair<std::string, std::string>> badAdds = {
+        { "take.json", "a name that isn't a sound" },
+        { "evil.sh", "a script" },
+        { ".wav", "a name that is only an extension" },
+    };
+    for (const auto& b : badAdds)
+    {
+        send(core, r, "enkerliTakeAddSound", "{\"path\":" + q(serpe.string()) + ",\"name\":" + q(b.first) + ",\"b64\":" + q(wav) + "}");
+        CHECK(! r.last("enkerliTakeSoundAdded").get("ok").asBool(), "refused: %s", b.second.c_str());
+    }
+    send(core, r, "enkerliTakeAddSound", "{\"path\":" + q(outside.string()) + ",\"name\":\"x.wav\",\"b64\":" + q(wav) + "}");
+    CHECK(! r.last("enkerliTakeSoundAdded").get("ok").asBool() && ! fs::exists(outside / "x.wav"), "refused: outside the takes folders");
+    send(core, r, "enkerliTakeAddSound", "{\"path\":" + q(serpe.string()) + ",\"name\":\"empty.wav\",\"b64\":\"\"}");
+    CHECK(! r.last("enkerliTakeSoundAdded").get("ok").asBool() && ! fs::exists(serpe / "empty.wav"), "refused: an empty file");
+    { std::ofstream(twirl / "lanes" / "musicker.json") << "{ broken"; }
+    send(core, r, "enkerliTakeAddSound", "{\"path\":" + q(twirl.string()) + ",\"name\":\"r.wav\",\"b64\":" + q(wav) + "}");
+    CHECK(! r.last("enkerliTakeSoundAdded").get("ok").asBool() && ! fs::exists(twirl / "r.wav"), "a broken lanes file is left alone, and no sound without its lane");
+    fs::remove(twirl / "lanes" / "musicker.json");
+
     // 5. The session, the save dialog's name, the open dialog.
     std::puts("the session and the dialogs");
     send(core, r, "takePlayerRemember", "{\"take\":\"twirl-two-rings\"}");

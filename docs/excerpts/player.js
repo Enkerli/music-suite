@@ -996,6 +996,7 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
     for (const e of extra) e.cv = el("canvas", { role: "img", "aria-label": `Waveform of ${e.name}` });
     const extraLanes = extra.map((e) => el("div", { class: "vp-lane vp-lane-sound" }, el("div", { class: "vp-lane-head" }, el("span", { text: e.name }), hearBox(e.k, e.name)), e.cv));
     if (extra.length) outLane.firstChild.append(hearBox("main", outName));
+    let outside = false;   // playing through somebody else (hostFeed, below)
     let heard = "main", shift = 0, holdAt = null, mainUrl = null;   // which sound the clock plays, and where that sound begins in the take
     const screen = data.screen ? el("video", { class: "vp-screen", src: data.screen, muted: true, playsinline: true, preload: "auto", "aria-label": "Screen capture, in sync with the sound" }) : null;
     if (screen) screen.muted = true;
@@ -1050,7 +1051,72 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
     }
     const addons = el("div", { class: "vp-addons" }), side = el("div", { class: "vp-side", hidden: true });
     const viewBar = el("div", { class: "vp-viewbar", hidden: true }, addSel);
-    const lanesCol = el("div", { class: "vp-lanes" }, screen, nowRow, partKey, spanCv, spanKey, chordLaneEl, marksLaneEl, roll, addons, outLane, ...extraLanes, ...partLanes, inLane);
+    // The notes get a lane of their own (a head with a name), so they can be moved like the others.
+    const notesLane = el("div", { class: "vp-lane vp-lane-notes" }, el("div", { class: "vp-lane-head" }, el("span", { text: "Notes" })), roll);
+    const lanesCol = el("div", { class: "vp-lanes" }, screen, nowRow, partKey, spanCv, spanKey, chordLaneEl, marksLaneEl, notesLane, addons, outLane, ...extraLanes, ...partLanes, inLane);
+    // ── Lanes in the musicker's order ──
+    // Each lane has a grip at the start of its head: drag it up or down (mouse, pen or finger), or focus it and
+    // use the up and down arrow keys. The added views (grid, TUBS, spectrogram) move as one block among the
+    // lanes, and keep their own up/down buttons among themselves. The order is remembered, and goes with a
+    // download (data.laneOrder), as keys that mean the same lane in another take: "notes", "out", "chords",
+    // "marks", "views", "input", "sound:<name>", "part:<name>".
+    const laneKeyed = [[chordLaneEl, "chords", "chords"], [marksLaneEl, "marks", "what changed"], [notesLane, "notes", "notes"], [addons, "views", null],
+      [outLane, "out", "rendered sound"], ...extraLanes.map((l, i) => [l, `sound:${extra[i].name}`, extra[i].name]),
+      ...partLanes.map((l, i) => [l, `part:${partsIn[partAudio[i].i].name || partAudio[i].i + 1}`, partsIn[partAudio[i].i].name || `part ${partAudio[i].i + 1}`]), [inLane, "input", "voice input"]]
+      .filter(([l]) => l);
+    for (const [l, key] of laneKeyed) l.dataset.lane = key;
+    const movable = () => [...lanesCol.children].filter((c) => c.dataset.lane);
+    const laneOrder = () => movable().map((c) => c.dataset.lane);
+    const keepOrder = () => { s.laneOrder = laneOrder(); remember("vp-lane-order", s.laneOrder.join("\n")); };
+    const setLaneOrder = (keys) => {   // lanes not named keep their place after the named ones, in the order they had
+      const at = (c) => { const i = keys.indexOf(c.dataset.lane); return i < 0 ? keys.length : i; };
+      const now = movable(), sorted = now.map((c, i) => [c, i]).sort((a, b) => at(a[0]) - at(b[0]) || a[1] - b[1]).map(([c]) => c);
+      if (now.length) now[now.length - 1].after(...sorted);
+    };
+    const laneSay = el("span", { class: "vp-sr", "aria-live": "polite" });
+    for (const [l, key, name] of laneKeyed) {
+      if (!name) continue;
+      const grip = el("button", { type: "button", class: "vp-grip", text: "\u2807", title: "Drag to move this lane",
+        "aria-label": `Move the ${name} lane: drag, or use the up and down arrow keys` });
+      l.firstChild.prepend(grip);
+      const move = (dir) => {
+        const ms = movable().filter((c) => !c.hidden), i = ms.indexOf(l), j = i + dir;
+        if (i < 0 || j < 0 || j >= ms.length) return false;
+        if (dir < 0) ms[j].before(l); else ms[j].after(l);
+        return true;
+      };
+      grip.addEventListener("keydown", (e) => {
+        const dir = { ArrowUp: -1, ArrowDown: 1 }[e.key];
+        if (!dir) return;
+        e.preventDefault();
+        if (move(dir)) { keepOrder(); grip.focus(); laneSay.textContent = `${name[0].toUpperCase() + name.slice(1)} moved ${dir < 0 ? "up" : "down"}.`; }
+      });
+      // Dragging with pointer events rather than HTML drag and drop, which a finger on an iPad doesn't start.
+      grip.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        // Listened for on the window, not with pointer capture on the grip: moving the lane takes the grip out of
+        // the page for a moment, and that lets go of a capture, so the drag stopped after one step.
+        const id = e.pointerId;
+        l.classList.add("vp-lane-moving");
+        const onMove = (ev) => {
+          if (ev.pointerId !== id) return;
+          if (ev.clientY > innerHeight - 40) scrollBy(0, 24); else if (ev.clientY < 40) scrollBy(0, -24);   // a lane dragged to the window's edge
+          const ms = movable().filter((c) => !c.hidden && c !== l);
+          const below = ms.find((c) => { const r = c.getBoundingClientRect(); return ev.clientY < r.top + r.height / 2; });
+          if (below) { if (l.nextElementSibling !== below) below.before(l); }
+          else if (ms.length && ms[ms.length - 1].nextElementSibling !== l) ms[ms.length - 1].after(l);
+        };
+        const onUp = (ev) => {
+          if (ev.pointerId !== id) return;
+          removeEventListener("pointermove", onMove); removeEventListener("pointerup", onUp); removeEventListener("pointercancel", onUp);
+          l.classList.remove("vp-lane-moving");
+          keepOrder();
+        };
+        addEventListener("pointermove", onMove); addEventListener("pointerup", onUp); addEventListener("pointercancel", onUp);
+      });
+    }
+    lanesCol.append(laneSay);
+    { const kept = data.laneOrder || remembered("vp-lane-order")?.split("\n").filter(Boolean); if (kept?.length) { setLaneOrder(kept); s.laneOrder = laneOrder(); } }
     const views = el("div", { class: "vp-views" }, viewBar, el("div", { class: "vp-views-row" }, lanesCol, side));
 
     const play = el("button", { class: "vp-play", type: "button", disabled: true, text: "▶ Play" });
@@ -1120,7 +1186,10 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
     nameIn.oninput = () => setTitle(nameIn.value || nameIn.placeholder, true);
 
     let th = readTheme(root), raf = 0, lastText = 0;
-    const now = () => holdAt ?? (audio.currentTime || 0) + shift;   // the take's time: the heard sound's, plus where it begins
+    // The take's time: the heard sound's, plus where it begins. `shownAt` is somebody else's clock (a host
+    // playing the take, api.showAt), which the cursor follows while it is set.
+    let shownAt = null;
+    const now = () => shownAt ?? holdAt ?? (audio.currentTime || 0) + shift;
     const setAt = (t) => { audio.currentTime = Math.max(0, t - shift); };
     function paint() {
       s.labels = labels.checked;
@@ -1203,7 +1272,8 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
     }
     // The sound heard: the take's own (or the sketch synth's), else one another piece added.
     const soundOf = (key) => (key === "main" ? { buf: s.outBuf, url: mainUrl, offset: 0, name: outName, real: hasSound } : { buf: extra[key].buf, url: extra[key].url, offset: extra[key].offset, name: extra[key].name, real: true });
-    const hearMuted = () => { audio.muted = heard === "main" && clockPart >= 0 && s.hidden.has(clockPart); };
+    const clockHidden = () => heard === "main" && clockPart >= 0 && s.hidden.has(clockPart);
+    const hearMuted = () => { audio.muted = outside || clockHidden(); };
     // Hear another sound of the take: the clock plays it from the same moment, and goes on playing if it was.
     function hearSound(key, save = true) {
       heard = key;
@@ -1220,6 +1290,7 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
       spec = specs.get(heard) || null; specCache.key = null;
       if (spec) describeSpec(); else if (shown("spectrogram")) ensureSpec();
       redraw();
+      feedChanged();
     }
     // The spectrogram of the sound heard, worked out once per sound.
     const specs = new Map();
@@ -1269,8 +1340,11 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
       addSel.value = ""; addSel.disabled = !left.length;
       viewBar.hidden = !Object.keys(VIEWS).some(available);
       // Focus stays where it was when that button is still there to use, else goes back to the menu.
-      if (focus && !focus.isConnected) addSel.focus();
-      else if (focus && (focus.disabled || focus.hidden)) (focus === addSel ? null : addSel).focus?.();
+      // When the menu itself can't take it (the last view was just added, so it is disabled), focus goes to the
+      // Remove button of the view that came last, so the keyboard stays somewhere useful.
+      const fallback = () => (addSel.disabled ? panels[lanes.at(-1)]?.off || (upright ? panels.grid.off : null) : addSel);
+      if (focus && !focus.isConnected) fallback()?.focus();
+      else if (focus && (focus.disabled || focus.hidden)) fallback()?.focus();
       else if (focus && focus !== document.activeElement) focus.focus();
       if (shown("spectrogram")) ensureSpec();
       redraw();
@@ -1368,6 +1442,7 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
       const abs = Math.round((baked.offset * k + s.off) * 1000) / 1000;
       saveCode.textContent = [abs ? `--offset ${abs}` : "", keepBpm ? `--bpm ${+keepBpm.toFixed(3)}` : ""].filter(Boolean).join(" ") || "(nothing to change)";
       setTotal();
+      feedChanged();
     }
     offMs.oninput = () => setTiming((+offMs.value || 0) / 1000, s.bpm);
     bpmIn.oninput = () => { if (+bpmIn.value >= 20) setTiming(s.off, +bpmIn.value); };
@@ -1401,7 +1476,7 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
       } catch (e) { guessOut.textContent = "Could not fit: " + e.message; }
     };
     const exportData = () => ({ ...data, share: undefined, private: undefined, title, offset: s.off, bpm: s.base && s.bpm !== s.base.bpm ? s.bpm : undefined, video: null,
-      view: undefined, hear: extra.length ? (heard === "main" ? "main" : extra[heard].x.role || "wet") : data.hear, views: s.views, gridPlace: gridSide ? "side" : "lane", grid: grid ? gridSel.value : data.grid, tubsStep: tubs ? tubsSel.value : data.tubsStep, brightness: specLine.checked });
+      view: undefined, hear: extra.length ? (heard === "main" ? "main" : extra[heard].x.role || "wet") : data.hear, views: s.views, laneOrder: s.laneOrder, gridPlace: gridSide ? "side" : "lane", grid: grid ? gridSel.value : data.grid, tubsStep: tubs ? tubsSel.value : data.tubsStep, brightness: specLine.checked });
     // A file name from the take's name: "Pretty Much (Wet)" → PrettyMuchWet, like the ones on the site.
     const fileStem = () => (title.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/['’]/g, "").split(/[^A-Za-z0-9]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join("") || "Take").slice(0, 60);
     // A private take (data.private, from the library item's localOnly) leaves the musicker's devices only when
@@ -1479,12 +1554,16 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
         s.outBuf = outBuf;
         mainUrl = URL.createObjectURL(new Blob([outBuf], { type: clockUrl ? (data.audio && data.audioType) || typeOf(clockUrl) : "audio/wav" }));
         // The sound heard first: the page's choice, else the kind picked last, else an effect's wet sound.
-        const want = data.hear || remembered("vp-hear") || "wet", first = want === "main" ? null : extra.find((e) => (e.x.role || "wet") === want);
+        // A take with no recorded sound of its own and a render beside it (the Take Player's Add a sound…) is heard
+        // through the render: the sketch synth is only a stand-in.
+        const want = data.hear || remembered("vp-hear") || "wet";
+        const first = want === "main" ? null : extra.find((e) => (e.x.role || "wet") === want) || (!hasSound ? extra.find((e) => e.x.role === "render") : null);
         if (first) try { await loadSound(first); } catch { /* the take's own sound, then */ }
         heard = first?.url ? first.k : "main";
         const snd = soundOf(heard); shift = snd.offset; audio.src = snd.url;
         for (const r of root.querySelectorAll(`input[name="${hearGroup}"]`)) r.checked = r.value === String(heard);
         hearMuted();
+        feedChanged();   // the sound is in: what the host plays is whole now
         if (shown("spectrogram")) ensureSpec();
         const kinds = SOURCES.filter((src) => s.base.has[src.id]);
         const P = s.base.parts;
@@ -1496,7 +1575,7 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
             const box = el("input", { type: "checkbox", checked: true });
             box.onchange = () => {
               if (box.checked) s.hidden.delete(i); else s.hidden.add(i);
-              const own = partAudio.find((pa) => pa.i === i); if (own) own.el.muted = !box.checked; if (i === clockPart) hearMuted();
+              const own = partAudio.find((pa) => pa.i === i); if (own) own.el.muted = outside || !box.checked; if (i === clockPart) hearMuted();
               setTiming(s.off, s.bpm);
             };
             partKey.append(el("label", {}, box, el("i", { style: `background:var(--${VOICES[i % VOICES.length]})` }), pt.name));
@@ -1532,8 +1611,40 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
       }
     })();
 
+    // ── Playing through somebody else ──
+    // Inside the Take Player plugin the host plays the take: its sound on the plugin's output and its notes on
+    // its MIDI out (plugins/takeplayer-dpf/core/HostPlayback.hpp). The page still decides everything (the sound
+    // heard, where it begins, the timing, the parts shown) and hands the result over: hostFeed() is that result,
+    // and a "vp-feed" event on the player's root says it changed. setOutside(true) silences the page's own sound
+    // (its clock keeps running, for the cursor); showAt(t) puts the cursor where the host is.
+    function feedChanged() { root.dispatchEvent(new CustomEvent("vp-feed")); }
+    function hostFeed() {
+      const snd = soundOf(heard), events = [];
+      const m = s.midi;
+      if (m) {
+        for (const n of m.notes) { const ch = n.ch & 15; events.push([n.t, 0x90 | ch, n.n, Math.max(1, Math.min(127, n.vel || 100))], [n.end, 0x80 | ch, n.n, 0]); }
+        // Breath (CC2) and expression (CC11) on the channel of their part's first note: the parser keeps their
+        // part, not their channel. Bends and pressure are drawn here but not sent yet.
+        const chOf = (part) => (m.notes.find((n) => part < 0 || n.part === part)?.ch ?? 0) & 15;
+        for (const p of m.cc || []) events.push([p.t, 0xb0 | chOf(p.part), 2, p.v]);
+        for (const p of m.expr || []) events.push([p.t, 0xb0 | chOf(p.part), 11, p.v]);
+      }
+      // In time order, a note's end before another's start at the same moment.
+      events.sort((a, b) => a[0] - b[0] || (a[1] & 0xf0) - (b[1] & 0xf0));
+      const recorded = snd.real && snd.buf ? { bytes: snd.buf, offset: snd.offset, name: snd.name } : null;
+      return { sound: recorded, events: events.filter((e) => e[0] >= 0).map((e) => [Math.round(e[0] * 1e5) / 1e5, ...e.slice(1)]), length: s.total };
+    }
+    function setOutside(on) {
+      outside = !!on;
+      hearMuted();
+      for (const pa of partAudio) pa.el.muted = outside || s.hidden.has(pa.i);
+    }
+
     const api = {
-      state: s, audio, voice, setTiming, guess: () => guessAlign(s.base, s.out.env, 100), fit: () => fitAlign(s.base, s.out.env, 100),
+      state: s, audio, voice, setTiming,
+      hostFeed, setOutside, loopBox: loop, now: () => now(),
+      showAt(t) { shownAt = t == null ? null : Math.max(0, t); redraw(); },
+      at(t) { setAt(t); redraw(); },   // move the take to t (seconds), playing or not guess: () => guessAlign(s.base, s.out.env, 100), fit: () => fitAlign(s.base, s.out.env, 100),
       exportData: () => exportData(),   // what a download keeps (the page's data, with the timing and the views as they are now)
       exportHtml: () => exportHtml(exportData()), exportZip: () => exportZip(exportData(), fileStem()), setTitle: (n) => { nameIn.value = n; setTitle(n, true); }, recordVideo: (o) => recordVideo(o),
       // A video frame (1280×720 by default), light palette, drawn off-screen. Used by tools/player-kit/video.mjs.
@@ -1595,8 +1706,8 @@ Made with the MTILT Suite player: https://enkerli.github.io/mtilt-suite/excerpts
         const src = ctx.createBufferSource(); src.buffer = await new Promise((ok, no) => ctx.decodeAudioData(buf.slice(0), ok, no));
         const g = ctx.createGain(); g.gain.value = gain; src.connect(g).connect(mix); sources.push({ src, delay });
       };
-      { const snd = soundOf(heard); await add(snd.buf, snd.offset, audio.muted ? 0 : 1); }
-      for (const pa of partAudio) if (pa.buf && !pa.el.muted) await add(pa.buf, pa.offset);
+      { const snd = soundOf(heard); await add(snd.buf, snd.offset, clockHidden() ? 0 : 1); }
+      for (const pa of partAudio) if (pa.buf && !s.hidden.has(pa.i)) await add(pa.buf, pa.offset);
       if (s.inBuf && !voice.muted) await add(s.inBuf);
       const cv = document.createElement("canvas"); cv.width = width; cv.height = height;
       drawFrame(cv, 0);

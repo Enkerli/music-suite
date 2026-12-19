@@ -61,6 +61,20 @@ public:
     }
     bool has(const char* key) const noexcept { return &get(key) != &null(); }
 
+    /** An object's members in order (empty for anything else). */
+    const std::vector<std::pair<std::string, Json>>& members() const noexcept
+    {
+        static const std::vector<std::pair<std::string, Json>> none;
+        return fType == Type::kObject ? fMembers : none;
+    }
+    /** Takes a member out of an object; false when it wasn't there. */
+    bool remove(const std::string& key)
+    {
+        for (auto it = fMembers.begin(); it != fMembers.end(); ++it)
+            if (it->first == key) { fMembers.erase(it); return true; }
+        return false;
+    }
+
     double number(const char* key, double fallback) const noexcept { const Json& v = get(key); return v.isNumber() ? v.fNumber : fallback; }
     bool flag(const char* key, bool fallback) const noexcept { const Json& v = get(key); return v.isBool() ? v.fBool : fallback; }
     std::string text(const char* key, const std::string& fallback = std::string()) const { const Json& v = get(key); return v.isString() ? v.fString : fallback; }

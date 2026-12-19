@@ -155,15 +155,23 @@ const STORE_KEY = "take-player.curation.v1";
 const store = (() => { try { return JSON.parse(localStorage.getItem(STORE_KEY)) || {}; } catch { return {}; } })();
 const saveStore = () => { try { localStorage.setItem(STORE_KEY, JSON.stringify(store)); } catch { /* private window: this visit only */ } };
 const fromFolders = new Map();   // take folder name → its curation.json, read when the takes folder opens
-const curOf = (t) => newerCuration(store[takeKey(t)] || null, t.folderName ? fromFolders.get(t.folderName) || null : null) || curation(null);
+// Inside the Take Player, a third copy: what the library's change records say of the take (LIBRARY_SPEC §11),
+// by its item id, as { rating, tags, updatedAt }. The newest of the three wins, so a rating given in the
+// library manager, or on another device, shows here; a rating given here goes to the library too (onCuration).
+let fromLibrary = new Map();
+const curOf = (t) => newerCuration(newerCuration(store[takeKey(t)] || null, t.folderName ? fromFolders.get(t.folderName) || null : null),
+  (t.id && fromLibrary.get(t.id)) || null) || curation(null);
 const filters = { minRating: 0, tags: [], sort: "newest" };
 $("lib-min").addEventListener("change", (e) => { filters.minRating = +e.target.value; render(); });
 $("lib-sort").addEventListener("change", (e) => { filters.sort = e.target.value; render(); });
 
 async function setCuration(t, change) {
-  const c = { ...curOf(t), ...change, updatedAt: new Date().toISOString() };
+  const before = curOf(t);
+  const c = { ...before, ...change, updatedAt: new Date().toISOString() };
   store[takeKey(t)] = curation(c); saveStore();
+  if (t.id && fromLibrary.has(t.id)) fromLibrary.set(t.id, curation(c));
   render(); showCuration();
+  if (shell?.onCuration && t.id) shell.onCuration(t, before, curation(c));
   if (!t.folderName || !takesDir?.writable(t.folderName)) return;
   try {
     if (await takesDir.write(t.folderName, "curation.json", curationText(c))) fromFolders.set(t.folderName, curation(c));
@@ -208,7 +216,9 @@ function showCuration() {
   }));
   const folder = t.folderName && takesDir?.names.has(t.folderName);
   $("cur-where").textContent = shell
-    ? (folder && takesDir.writable(t.folderName) ? "Kept with the take, in its folder (curation.json), where any computer that has the take finds them."
+    ? (shell.onCuration && t.id ? "Kept in the library, where every device it syncs with finds them"
+        + (folder && takesDir.writable(t.folderName) ? ", and with the take, in its folder (curation.json)." : ".")
+      : folder && takesDir.writable(t.folderName) ? "Kept with the take, in its folder (curation.json), where any computer that has the take finds them."
       : "Kept in this player only: this take has no folder of its own here.")
     : !t.folderName ? "Kept in this browser (this take has no folder of its own)."
     : folder && takesDir.writable(t.folderName) ? "Kept in this browser, and with the take, in its folder (curation.json)."
@@ -269,6 +279,7 @@ $("lib-list").addEventListener("keydown", (e) => {
 async function choose(t) {
   current = t;
   shell?.onChoose?.(t);
+  if (t.source === "loose") { render(); showCuration(); showShare(); mount(t, t.midiBlob, t.audioBlob); return; }
   render();
   showCuration();
   showShare();
@@ -321,6 +332,7 @@ async function gestures(t, file) {
 }
 
 function mount(t, midi, audio, screen = null, marks = null, sounds = []) {
+  sounds = [...sounds, ...(addedHere.get(takeKey(t)) || [])];
   urls.splice(0).forEach(URL.revokeObjectURL);
   const u = (f) => { if (!f) return null; const x = URL.createObjectURL(f); urls.push(x); return x; };
   const views = t.folderName ? zipViews.get(t.folderName) : null;   // the views a shared take came with
@@ -457,10 +469,13 @@ if (canPick) recall().then((h) => { if (h) { $("takes-reopen").hidden = false; $
 let shell = null;
 /**
  * items: [{ name, text }], the library items; dir: { names, file(folder, name), write?(folder, name, text) },
- * as the takes folder's; roots: where the shell looked, to say so; hooks: { openZip?, onChoose? }.
+ * as the takes folder's; roots: where the shell looked, to say so; hooks: { openZip?, onChoose?,
+ * onCuration?(take, before, after) }; now: what the library's change records say of each take, by id
+ * ({ rating, tags, changedAt }), the third copy of its rating and tags.
  */
-export async function openFromShell({ items, dir, roots = [], hooks = {} }) {
+export async function openFromShell({ items, dir, roots = [], hooks = {}, now = null }) {
   shell = { roots, ...hooks };
+  fromLibrary = new Map([...(now || new Map())].map(([id, x]) => [id, curation({ rating: x.rating, tags: x.tags, updatedAt: x.changedAt })]));
   libItems = items;
   listTakes();
   folderDir = dir && { ...dir, write: dir.write };
@@ -487,6 +502,32 @@ function saveBlob(blob, name) {
   a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
+
+// ── Files the musicker brings ──
+// A sound added to a take for this visit only (a take from a zip, a GloriArp take, or loose files): kept here by
+// the take's key, and given to the player with the take's own add-ons. A take whose folder the page can write
+// to keeps the sound in the folder instead (the Take Player's shell, LIBRARY_SPEC §8.4), and this isn't used.
+const addedHere = new Map();
+/** Adds a sound ({ name, blob }) to the take that is open, for this visit, and plays the take again with it. */
+export function addSoundHere({ name, blob }) {
+  if (!current) return false;
+  const k = takeKey(current), list = addedHere.get(k) || [];
+  list.push({ name: name.replace(/\.[a-z0-9]+$/i, ""), blob, role: "render", start: 0 });
+  addedHere.set(k, list);
+  choose(current);
+  return true;
+}
+/** Plays a MIDI file that belongs to no take (with a sound, if one is given): the lab page's "Or load files". */
+export function playLooseFiles({ midi, audio = null }) {
+  const title = midi.name.replace(/\.[a-z0-9]+$/i, "");
+  const t = { source: "loose", id: `loose:${midi.name}:${midi.size}`, file: "", title, savedAt: "", lanes: [], midiBlob: midi, audioBlob: audio };
+  return choose(t);
+}
+/** The take that is open, or null. */
+export const currentTake = () => current;
+/** The player mounted now (player.js's api), or null. */
+export const currentPlayer = () => api;
+export const canKeepWithTake = (t) => !!(t && t.folderName && takesDir?.writable(t.folderName));
 
 // ── Small helpers ──
 function segments(f) { return (f.webkitRelativePath || f.name).split("/").filter(Boolean); }

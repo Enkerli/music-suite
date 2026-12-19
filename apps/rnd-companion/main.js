@@ -124,6 +124,25 @@ function mount(host, bridge) {
       el("span", { class: "es-dot rc-dot-caution", "aria-hidden": "true" }),
       "Reading mutes the device briefly. Seeds arrive on their own when you turn the knob."));
 
+  // ── Keep ─────────────────────────────────────────────────────────────────
+  // The companion remembers the last ten minutes of what the RND played (its
+  // tracks arrive as notes, one channel each), so a passage can be kept after
+  // it was heard: no record button to remember to press first. Keep writes a
+  // take in the suite's format (LIBRARY_SPEC §8) that the Take Player opens.
+  const keepResult = el("p", { class: "rc-hint rc-muted", "aria-live": "polite", text:
+    "Keep saves what the RND played since its seed last changed: a take with a track per voice and the seed beside it." });
+  const keepPanel = el("section", { class: "es-panel rc-keep" },
+    el("div", { class: "es-eyebrow", text: "Takes" }),
+    el("div", { class: "rc-row" },
+      el("button", { class: "es-btn es-primary", text: "Keep",
+        title: "Keep what the RND played since its seed last changed",
+        onclick: () => {
+          if (bridge.kind !== "juce") { keepResult.textContent = "Keep needs the plugin or the app: a browser tab doesn't remember the notes."; return; }
+          keepResult.textContent = "Keeping…";
+          bridge.send("keepTake");
+        } })),
+    keepResult);
+
   // ── Live ─────────────────────────────────────────────────────────────────
   const scaleSelect = el("select", { class: "es-control", "aria-label": "Scale",
     onchange: () => bridge.send("sendScale", { index: Number(scaleSelect.value) }) },
@@ -288,7 +307,7 @@ function mount(host, bridge) {
 
   host.replaceChildren(header,
     el("div", { class: "rc-columns" },
-      el("div", { class: "rc-col" }, devicePanel, trackPanel, live),
+      el("div", { class: "rc-col" }, devicePanel, keepPanel, trackPanel, live),
       libraryPanel),
     logView);
 
@@ -525,6 +544,13 @@ function mount(host, bridge) {
   bridge.on("library", (payload) => { state.items = payload?.items ?? []; renderLibrary(); });
   bridge.on("log", (payload) => log(typeof payload === "string" ? payload : payload?.text ?? ""));
   bridge.on("ports", (p) => { state.ports = p ?? { inputs: [], outputs: [] }; renderPorts(); });
+  bridge.on("takeKept", (k) => {
+    if (!k?.ok) { keepResult.textContent = `Nothing kept: ${k?.error || "no answer"}`; return; }
+    const secs = Math.round(k.seconds ?? 0);
+    const bits = [`Kept "${k.name}"`, `${secs} s`, `${k.notes} note${k.notes === 1 ? "" : "s"}`,
+                  `${k.tracks} track${k.tracks === 1 ? "" : "s"}`];
+    keepResult.textContent = bits.join(", ") + (k.libraryItem ? ". It is in the suite library." : `. Not in the library: ${k.libraryError}.`);
+  });
   bridge.on("transport", (p) => { routeSelect.value = p?.transport ?? "direct"; });
   // An editor may publish the stamp explicitly; falling back to the injected
   // value means an event carrying no native field cannot blank out what the

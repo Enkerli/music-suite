@@ -3,7 +3,7 @@
 # Chromium behind a pretend shell), DPF's JACK, LV2, CLAP and VST3, the core tests
 # (plain, ASan/UBSan, TSan), the built CLAP through a minimal host, and the Mac
 # glue against a stub.
-# macOS: DPF's CLAP wrapped by clap-wrapper (CLAP, VST3, AUv2 aumi), and the
+# macOS: DPF's CLAP wrapped by clap-wrapper (CLAP, VST3, AUv2 aumu), and the
 # same host test on that CLAP. iPadOS: the app with its AUv3, compiled for the
 # simulator, which needs no signing (clap-wrapper's embedding step wants a
 # signing identity for a device build; apple/build.sh --ios signs one on a Mac).

@@ -51,7 +51,7 @@ plugin's own build files on 2026-12-13. Manufacturer is `Enke` throughout.
 |---|---|---|---|---|---|
 | **Consort** | `plugins/consort-dpf`; page in `apps/arranger` | DPF | `aumi Arrg` | Active. Chord channel 16 or 1 (#143). Old JUCE sessions in Linux LV2 and VST3 not yet confirmed | `plugins/consort-dpf/plugins/Consort/DistrhoPluginInfo.h#DISTRHO_PLUGIN_UNIQUE_ID Arrg` |
 | **GloriArp** | `plugins/gloriarp-dpf` | DPF | `aumi GlAr` | Active. Tap to play and Follow at once built 12-12. Its Mac build has not been run on a Mac (not confirmed either way) | `plugins/gloriarp-dpf/plugins/GloriArp/DistrhoPluginInfo.h#DISTRHO_PLUGIN_UNIQUE_ID GlAr` |
-| **Take Player** | `plugins/takeplayer-dpf`; page from `docs/excerpts` | DPF | `aumi TkPl` | New 12-14. Built and tested on Linux; Mac and iPad compiled by CI only; not yet opened in a host. Plays through the computer's output, not the host's | `plugins/takeplayer-dpf/plugins/TakePlayer/DistrhoPluginInfo.h#DISTRHO_PLUGIN_UNIQUE_ID TkPl` |
+| **Take Player** | `plugins/takeplayer-dpf`; page from `docs/excerpts` | DPF | `aumu TkPl` | New 12-14. Built and tested on Linux; Mac and iPad compiled by CI only; not yet opened in a host. Plays its sound and notes into the host (tested block by block, not yet heard) | `plugins/takeplayer-dpf/plugins/TakePlayer/DistrhoPluginInfo.h#DISTRHO_PLUGIN_UNIQUE_ID TkPl` |
 | **Twirl** | [twirl-dpf](https://github.com/Enkerli/twirl-dpf); page in `apps/twirl` | DPF | `aumu Twrl` | Active. abc tunes in the Music box, chord channel, Walk through bar notation (#141, #142). Features frozen until playtests (PLAN_2027) | `twirl-dpf:plugins/Twirl/DistrhoPluginInfo.h#Twrl` |
 | **ProgGenie** | [progression-studio-plugin](https://github.com/Enkerli/progression-studio-plugin) (product name *Progression Studio*); page in `apps/progression-studio` | JUCE | `aumi Prst` | Steady. Tap to play panel on the page (12-12) | `progression-studio-plugin:CMakeLists.txt#PLUGIN_CODE  Prst` |
 | **Serpe** | [rhythm_pattern_explorer](https://github.com/Enkerli/rhythm_pattern_explorer); page in `apps/serpe` | JUCE | `aumi RPEd` | Steady | `rhythm_pattern_explorer:CMakeLists.txt#PLUGIN_CODE RPEd` |
@@ -87,7 +87,8 @@ pull request or commit, when it lands.
 
 ## 4. Ideas from the suite's plans
 
-The rows of LANDSCAPE §5.1, rechecked where the code can answer.
+The rows of LANDSCAPE §5.1, rechecked where the code can answer, then new
+ideas from [BACKLOG.md](BACKLOG.md) as they are added.
 
 | Idea | Written in | Status | Confirmed | Evidence |
 |---|---|---|---|---|
@@ -142,6 +143,13 @@ The rows of LANDSCAPE §5.1, rechecked where the code can answer.
 | Data rules enforced in code (a `localOnly` flag honoured on export) | PLAN_2027 §3.1.1, INTENT D7 | Open: choice logs set `localOnly`, the library does not act on it | code | `packages/learner/src/choice.ts#localOnly` |
 | An evaluation harness across harmonize, proggen and GloriArp | LANDSCAPE §8.2 | Open | | |
 | GloriArp learning headless | LANDSCAPE §8.2 | Open; Consort's engine already runs in QuickJS | not rechecked | |
+| Grid pads: layout, PC number, colour coding, microtuning | [BACKLOG](BACKLOG.md) §1 | Open | Alex, 12-14 | |
+| Didactic on drop-2 and other voicings | [BACKLOG](BACKLOG.md) §2 | Open | Alex, 12-14 | |
+| Chord library in shared library (equivalent chords/inversions, etc.) | [BACKLOG](BACKLOG.md) §3 | Open | Alex, 12-14 | |
+| Scale library, with modes | [BACKLOG](BACKLOG.md) §4 | Open | Alex, 12-14 | |
+| Prepping setlists and chordpads and scale lists for modulation/transposition | [BACKLOG](BACKLOG.md) §5 | Open | Alex, 12-14 | |
+| Prepared chord progs | [BACKLOG](BACKLOG.md) §6 | Open | Alex, 12-14 | |
+| Leadsheets as takes | [BACKLOG](BACKLOG.md) §7 | Open | Alex, 12-14 | |
 
 ## 5. Per-piece roadmaps
 

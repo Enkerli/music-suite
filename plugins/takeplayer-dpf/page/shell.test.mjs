@@ -26,7 +26,9 @@ describe("the Take Player page's shell", () => {
       : id === "enkerliLibraryLoad" ? ["enkerliLibraryItem", p.file === "a.json" ? { file: "a.json", text: "{\"id\":\"a\"}" } : { file: "b.json", error: "gone" }] : null);
     const got = await createShell(bridge).libraryTakes();
     expect(bridge.posted[0].payload.formats).toEqual(TAKE_FORMATS);
-    expect(got).toEqual({ dir: "/lib", items: [{ name: "a.json", text: "{\"id\":\"a\"}" }] });
+    expect(got.dir).toBe("/lib");
+    expect(got.items).toEqual([{ name: "a.json", text: "{\"id\":\"a\"}" }]);
+    expect(got.now.size).toBe(0);   // no change records named either
   });
 
   it("matches answers that come back out of order", async () => {
@@ -74,5 +76,26 @@ describe("the Take Player page's shell", () => {
     expect(bridge.posted[0].payload.patterns).toBe("*.zip");
     expect(got.name).toBe("Two rings.mtilt-take.zip");
     expect([...got.bytes]).toEqual([0x50, 0x4b, 5, 6]);
+  });
+
+  it("carries what change records say of each take, without the tags the piece saved it with", async () => {
+    const bridge = pretend((id, p) => id === "enkerliLibraryList"
+      ? ["enkerliLibrary", { dir: "/lib", items: [{ file: "a.json", id: "a", rating: 4, tags: ["take", "warm"], changedAt: "2026-12-19T13:00:00.000Z" }] }]
+      : id === "enkerliLibraryLoad" ? ["enkerliLibraryItem", { file: p.file, text: "{\"id\":\"a\",\"tags\":[\"take\"]}" }] : null);
+    const got = await createShell(bridge).libraryTakes();
+    expect(got.now.get("a")).toEqual({ rating: 4, tags: ["warm"], changedAt: "2026-12-19T13:00:00.000Z" });
+  });
+
+  it("lists the library or its trash, writes a change, and empties the trash", async () => {
+    const bridge = pretend((id, p) => id === "enkerliLibraryList" ? ["enkerliLibrary", { dir: "/lib", items: p && p.trash ? [{ id: "t" }] : [{ id: "a" }, { id: "b" }] }]
+      : id === "enkerliLibraryChange" ? [["enkerliLibraryChanged", { ok: true, items: ["other"] }], ["enkerliLibraryChanged", { ok: true, items: p.items }, 5]]
+      : id === "enkerliLibraryEmptyTrash" ? ["enkerliLibraryEmptied", { ok: true, items: 1 }] : null);
+    const shell = createShell(bridge);
+    expect((await shell.libraryItems()).items.map((i) => i.id)).toEqual(["a", "b"]);
+    expect((await shell.libraryItems({ trash: true })).items.map((i) => i.id)).toEqual(["t"]);
+    expect(await shell.change({ items: ["a", "b"], trash: true })).toEqual({ ok: true, items: ["a", "b"] });   // its own answer, not another change's
+    expect(bridge.posted.find((m) => m.id === "enkerliLibraryChange").payload).toEqual({ items: ["a", "b"], trash: true });
+    expect((await shell.emptyTrash(["t"])).items).toBe(1);
+    expect(bridge.posted.at(-1).payload).toEqual({ items: ["t"], app: "take-player" });
   });
 });
