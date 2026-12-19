@@ -990,9 +990,21 @@ piece to the Trash, after asking; the library stays. A bundle that needs an
 administrator (most of `/Library` and `/Applications`) is left and named:
 drag it to the Trash in Finder. A host may list a removed AU until it rescans.
 
-**Not done yet.** No installer runs `install` yet, and none offers
-`uninstall` (enkerli-juce's `suite-build` installs the plugins; it has no
-uninstall). Linux and Windows have no `pieces` listing (their plugin folders
+**In the installer package** (2026-12-19, enkerli-juce `tools/make-pkg` and
+`tools/mac-uninstall`): every Mac package carries *MTILT library and
+uninstaller*, ticked and first in Customize. Its postinstall makes the
+library's folders and note for the person installing (as `install` does, in
+shell, since the package carries no build of `mtilt-library`), and it puts
+`mac-uninstall` in `/Applications/MTILT Suite` as *Uninstall MTILT
+Suite.command*: double-clicked, it lists the installed pieces and asks what
+to move to the Trash, through Finder (so Put Back works, and Finder asks for
+the password `/Library` needs), forgetting the package's receipts; typing
+`library` takes the library too, by the rules above. The *Installers (Mac)*
+workflow installs one package on a runner and uninstalls it again.
+
+**Not done yet.** `make-linux` and `make-windows` carry no library
+component and no uninstaller (their own package managers remove the
+plugins; the library stays). Linux and Windows have no `pieces` listing (their plugin folders
 carry no bundle id to tell the suite's bundles from others). Nobody has run
 `pieces remove` or `uninstall` on a real Mac yet; they have been checked
 against bundles and folders made by the tests (`packages/library/native/test-manage.cpp`),

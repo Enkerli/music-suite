@@ -48,8 +48,9 @@ inline std::string aboutText()
            "and the edits made to them (tags, ratings, the trash) in changes/.\n"
            "Every piece of the suite reads and writes this same folder.\n\n"
            "Removing a plugin leaves this folder where it is: it is your material.\n"
-           "To remove it too, run: mtilt-library uninstall\n"
-           "(it moves this folder and the takes to the Trash; nothing is deleted).\n\n"
+           "To remove it too, on a Mac open /Applications/MTILT Suite/Uninstall MTILT Suite.command\n"
+           "and type \"library\", or run: mtilt-library uninstall\n"
+           "(either moves this folder and the takes to the Trash; nothing is deleted).\n\n"
            "More: docs/LIBRARY_SPEC.md in the mtilt-suite repository.\n";
 }
 
