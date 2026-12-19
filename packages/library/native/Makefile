@@ -3,8 +3,8 @@
 CXX ?= g++
 OUT = build
 FLAGS = -std=c++17 -Wall -Wextra
-.PHONY: all test test-asan
-all: test test-asan
+.PHONY: all test test-asan test-manage test-manage-asan
+all: test test-asan test-manage test-manage-asan
 $(OUT):
 	mkdir -p $@
 test: test.cpp SuiteLibrary.hpp vectors.json | $(OUT)
@@ -12,7 +12,20 @@ test: test.cpp SuiteLibrary.hpp vectors.json | $(OUT)
 test-asan: test.cpp SuiteLibrary.hpp vectors.json | $(OUT)
 	$(CXX) $(FLAGS) -O1 -g -fsanitize=address,undefined -fno-sanitize-recover $< -o $(OUT)/$@ && $(OUT)/$@ vectors.json
 
-# Shows or changes where the library and takes live on this computer (§10).
+# Change records, the trash and emptying it (SuiteLibraryChanges.hpp), against changes-vectors.json,
+# and installing and removing the library and the pieces (SuiteInstall.hpp).
+CHANGES_DEPS = test-manage.cpp SuiteInstall.hpp SuiteLibraryChanges.hpp SuiteLibrary.hpp changes-vectors.json ../../../plugins/consort-dpf/core/Json.hpp
+test-manage: $(CHANGES_DEPS) | $(OUT)
+	$(CXX) $(FLAGS) -O2 $< -o $(OUT)/$@ && $(OUT)/$@ changes-vectors.json
+test-manage-asan: $(CHANGES_DEPS) | $(OUT)
+	$(CXX) $(FLAGS) -O1 -g -fsanitize=address,undefined -fno-sanitize-recover $< -o $(OUT)/$@ && $(OUT)/$@ changes-vectors.json
+
+# Looks after the library from a terminal: edits, the trash, where it lives, install and uninstall (§10 to §12).
+mtilt-library: mtilt-library.cpp $(CHANGES_DEPS) | $(OUT)
+	$(CXX) $(FLAGS) -O2 $< -o $(OUT)/$@
+.PHONY: mtilt-library
+
+# Shows or changes where the library and takes live on this computer (§10). mtilt-library does this too.
 library-location: library-location.cpp SuiteLibrary.hpp | $(OUT)
 	$(CXX) $(FLAGS) -O2 $< -o $(OUT)/$@
 .PHONY: library-location

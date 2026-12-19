@@ -778,3 +778,6 @@ export * from "./store.js";
 
 // ── The folder's file names (folder.ts), the shells' rule ─────────────────
 export * from "./folder.js";
+
+// ── Change records (changes.ts): edits, trash and removal without rewriting items ──
+export * from "./changes.js";

@@ -449,6 +449,47 @@ static void testMessages()
         ask("enkerliLibraryLoad", load);
         const Json missing = Json::parse(*shell.last("enkerliLibraryItem"));
         CHECK(! missing.has("text") && ! missing.text("error").empty() && missing.text("file") == "missing-00000000.json", "  ...or an error, with the file");
+
+        // enkerliLibraryChange / enkerliLibraryEmptyTrash (LIBRARY_SPEC §11): one record per bulk edit,
+        // the listing shows items as they are now, the trash apart, and only emptying removes.
+        Json change = Json::object();
+        Json both = Json::array();
+        both.push(Json::string("aaaa1111"));
+        both.push(Json::string("c0ffee12-x"));
+        change.set("items", both);
+        Json tags = Json::array();
+        tags.push(Json::string("groove"));
+        change.set("addTags", tags);
+        change.set("rating", Json::number(3));
+        CHECK(ask("enkerliLibraryChange", change), "enkerliLibraryChange is handled");
+        CHECK(Json::parse(*shell.last("enkerliLibraryChanged")).flag("ok", false), "  ...answers ok");
+        ask("enkerliLibraryList", Json::object());
+        const Json edited = Json::parse(*shell.last("enkerliLibrary"));
+        CHECK(edited.get("items").size() == 2 && edited.get("items")[0].get("tags").dump() == "[\"groove\"]"
+              && edited.get("items")[1].number("rating", 0) == 3, "  ...and the listing shows both items as they are now");
+        CHECK(enkerli::suitelib::readItem("funk-aaaa1111.json", text, error) && text == style, "  ...without touching either file");
+        Json bad = Json::object();
+        bad.set("items", both);
+        bad.set("remove", Json::boolean(true));
+        ask("enkerliLibraryChange", bad);
+        CHECK(! Json::parse(*shell.last("enkerliLibraryChanged")).flag("ok", true), "  ...a page can't remove with a change");
+        Json trash = Json::object();
+        Json one = Json::array();
+        one.push(Json::string("aaaa1111"));
+        trash.set("items", one);
+        trash.set("trash", Json::boolean(true));
+        ask("enkerliLibraryChange", trash);
+        ask("enkerliLibraryList", Json::object());
+        CHECK(Json::parse(*shell.last("enkerliLibrary")).get("items").size() == 1, "  ...an item in the trash leaves the listing");
+        Json trashShelf = Json::object();
+        trashShelf.set("trash", Json::boolean(true));
+        ask("enkerliLibraryList", trashShelf);
+        const Json inTrash = Json::parse(*shell.last("enkerliLibrary"));
+        CHECK(inTrash.get("items").size() == 1 && inTrash.get("items")[0].flag("trashed", false), "  ...and is listed in the trash");
+        CHECK(ask("enkerliLibraryEmptyTrash", Json::object()), "enkerliLibraryEmptyTrash is handled");
+        const Json emptied = Json::parse(*shell.last("enkerliLibraryEmptied"));
+        CHECK(emptied.flag("ok", false) && emptied.number("items", 0) == 1 && ! fs::exists(dir / "items" / "funk-aaaa1111.json")
+              && fs::exists(dir / "items" / "consort-melody-c0ffee12.json"), "  ...empties only what was in the trash");
         fs::remove_all(dir);
         unsetenv("ENKERLI_LIBRARY_DIR");
     }
