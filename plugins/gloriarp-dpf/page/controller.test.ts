@@ -847,6 +847,16 @@ describe("the suite library's messages", () => {
     ] });
     expect(c.libraryStyles().map((e) => e.file)).toEqual(["funk-aaaa1111.json"]);
     expect(c.library.map((e) => e.file)).toEqual(["funk-aaaa1111.json", "take-bbbb2222.json"]);
+    // The same style kept twice (here and from MIDIcurator) lists once, as the newer copy.
+    c.receive("enkerliLibrary", { dir: "/lib", items: [
+      { file: "acid-1111.json", id: "1111", kind: "style-model", format: "gloriarp-style-model", title: "acid", savedAt: "2026-12-13T01:00:00Z", facets: { role: "bass", bars: 8 } },
+      { file: "acid-2222.json", id: "2222", kind: "style-model", format: "gloriarp-style-model", title: "acid", savedAt: "2026-12-13T02:00:00Z", facets: { role: "bass", bars: 8 } },
+    ] });
+    expect(c.libraryStyles().map((e) => e.file)).toEqual(["acid-2222.json"]);
+    c.receive("enkerliLibrary", { dir: "/lib", items: [
+      { file: "funk-aaaa1111.json", id: "aaaa1111", kind: "style-model", format: "gloriarp-style-model", title: "Funk", savedAt: "" },
+      { file: "take-bbbb2222.json", id: "bbbb2222", kind: "clip", format: "learner-take", title: "Take", savedAt: "" },
+    ] });
     const asked = h.sent.filter((m) => m.id === "enkerliLibraryList").length;
     c.receive("enkerliLibrarySaved", { file: "new-dddd4444.json", ok: true });
     expect(h.sent.filter((m) => m.id === "enkerliLibraryList").length).toBe(asked + 1);

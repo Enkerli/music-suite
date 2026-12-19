@@ -6,7 +6,7 @@ import { MODEL_TPB } from "./cells.js";
 import type { Clip } from "./types.js";
 import {
   defaultModelName, slugify, uniqueName, wrapLearnerModel, unwrapLearnerModel, readModelText,
-  itemFileName, isLearnerItem, serializeItem, wrapGloriArpStyle, wrapLearnerTake, nextTakeName, learnerSaveKind,
+  itemFileName, isLearnerItem, serializeItem, wrapGloriArpStyle, wrapLearnerTake, nextTakeName, learnerSaveKind, distinctItems, STYLE_FORMAT, TAKE_FORMAT,
   type LearnerTake,
 } from "./library.js";
 import { toStyleModel } from "./gloriarp.js";
@@ -108,5 +108,31 @@ describe("GloriArp styles and takes in the suite library", () => {
     expect(learnerSaveKind(item)).toBe("take");
     expect(learnerSaveKind(wrapLearnerModel(model(), { name: "m" }))).toBe("model");
     expect(learnerSaveKind({ kind: "clip", format: "midicurator-clip" })).toBeNull();
+  });
+});
+
+describe("distinctItems", () => {
+  const style = (file: string, title: string, savedAt: string, facets: Record<string, unknown> = { role: "bass", bars: 5 }) =>
+    ({ file, kind: "style-model", format: STYLE_FORMAT, title, savedAt, facets });
+
+  it("shows a style kept twice once, as the newest, and says how many there are", () => {
+    const out = distinctItems([
+      style("funkacid-b.json", "funkacid", "2026-12-13T02:00:00Z"),
+      style("acid-a.json", "acid", "2026-12-13T01:30:00Z", { role: "bass", bars: 8 }),
+      style("funkacid-a.json", "funkacid", "2026-12-13T01:00:00Z"),
+      style("acid-b.json", "acid", "2026-12-13T01:00:00Z", { role: "bass", bars: 8 }),
+    ]);
+    expect(out.map((e) => [e.file, e.copies])).toEqual([["funkacid-b.json", 2], ["acid-a.json", 2]]);
+  });
+
+  it("keeps apart items that would read differently: another role, length, kind or title", () => {
+    const out = distinctItems([
+      style("a.json", "funkacid", "2026-12-13T01:00:00Z"),
+      style("b.json", "funkacid", "2026-12-13T01:00:00Z", { role: "comping", bars: 5 }),
+      style("c.json", "funkacid", "2026-12-13T01:00:00Z", { role: "bass", bars: 4 }),
+      { ...style("d.json", "funkacid", "2026-12-13T01:00:00Z"), kind: "clip", format: TAKE_FORMAT },
+      style("e.json", "funkacid 2", "2026-12-13T01:00:00Z"),
+    ]);
+    expect(out.map((e) => e.copies)).toEqual([1, 1, 1, 1, 1]);
   });
 });

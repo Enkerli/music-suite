@@ -54,7 +54,7 @@ import {
   LiveSession, followedProgression, clipFromSmf, takeToSmf, describeModel,
   heardPhrase, replay, playStyle, isGate, rhythmProblem, MODES, defaultModelName, uniqueName, wrapLearnerModel, itemFileName, serializeItem, readModelText,
   slugify, toStyleModel, wrapGloriArpStyle, wrapLearnerTake, nextTakeName, learnerSaveKind, serializeModel,
-  fromTap, fromSlider, wrapChoiceLog, emptyLog, tryChord,
+  fromTap, fromSlider, wrapChoiceLog, emptyLog, tryChord, distinctItems,
   type Choice, type ChoiceContext, type Gate, type Shaping, type ShapedNote, type LoopClip, type LearnerTake, type CapturedBar, type LearnerModel, type GenerateResult, type LiveState, type Mode, type ReplayResult,
 } from "@enkerli/learner";
 import { createSMF } from "@enkerli/midi";
@@ -473,9 +473,14 @@ export class Controller {
 
   // ── The style source ─────────────────────────────────────────────────────
 
-  /** The GloriArp styles in the suite library, saved here or by anyone else, for the style source. */
+  /**
+   * The GloriArp styles in the suite library, saved here or by anyone else,
+   * for the style source. A style kept more than once (here and again from
+   * MIDIcurator, say) shows once, as its newest copy: the list had every
+   * style twice on the iPad, with nothing to tell the two apart.
+   */
   libraryStyles(): LibraryEntry[] {
-    return this.library.filter((e) => entryKind(e) === "style");
+    return distinctItems(this.library.filter((e) => entryKind(e) === "style"));
   }
 
   /** Plays a style from the library: asks the plugin for it, and takes from it once it arrives. */

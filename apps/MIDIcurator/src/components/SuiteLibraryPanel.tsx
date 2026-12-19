@@ -19,7 +19,7 @@ import { downloadText } from '../lib/midi-export';
 import { bridge, IN_PLUGIN } from '../lib/juce-bridge';
 import {
   bridgeSuiteLibrary, canOpenFolder, filesSuiteLibrary, loopChords, STYLES_CHANGED, describeItem, suiteUse, takeFileName, takeFromText,
-  usableItems, type SuiteItemSummary, type SuiteLibrary,
+  alreadyKept, usableItems, type SuiteItemSummary, type SuiteLibrary,
 } from '../lib/suite-library';
 
 interface SuiteLibraryPanelProps {
@@ -53,7 +53,11 @@ export function SuiteLibraryPanel({ onAddTake }: SuiteLibraryPanelProps) {
     setBusy(true);
     try {
       const { file, text, title } = styleLibraryItem(name);
-      if (lib?.save) {
+      // The same style kept again would only add a copy to every list.
+      const there = lib ? await alreadyKept(items, title, text, (f) => lib.read(f)) : null;
+      if (there) {
+        setMsg(`✓ “${title}” is already in the suite library, unchanged`);
+      } else if (lib?.save) {
         await lib.save(file, text);
         setMsg(`✓ “${title}” is in the suite library, for the GloriArp plugin`);
         await refresh(lib);
