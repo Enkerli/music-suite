@@ -52,14 +52,47 @@
 .lab .lab-tags-now button { min-height: 28px; padding: 0 8px; border: 0; background: transparent; font-size: 15px; }
 .lab [hidden] { display: none !important; }
 .lab :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mg { border-top: 1px solid var(--border); margin-top: 10px; padding-top: 8px; }
+.mg h2 { margin-top: 4px; }
+.mg-list { list-style: none; margin: 6px 0; padding: 0; max-height: 360px; overflow: auto; border-top: 1px solid var(--border); }
+.mg-list li { display: flex; gap: 10px; align-items: flex-start; border-bottom: 1px solid var(--border); padding: 6px 4px; }
+.mg-list input[type=checkbox] { width: 20px; height: 20px; margin: 2px 0 0; flex: none; accent-color: var(--accent); }
+.mg-list label { flex: 1; min-width: 0; cursor: pointer; }
+.mg-list b { display: block; color: var(--ink); font-weight: 600; }
+.mg-list span { color: var(--muted); font-size: 13px; }
+.mg-list .lab-stars { color: var(--accent); }
+.mg-list .lab-tagline { display: block; }
+.mg input[type=text] { font: inherit; min-height: 36px; padding: 4px 10px; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--bg); color: var(--ink); }
+.lab button:disabled { opacity: 0.5; cursor: default; }
+.mg-confirm { border: 2px solid var(--accent); border-radius: 10px; padding: 8px 12px; margin: 8px 0; }
+.mg-confirm p { color: var(--ink); margin: 0 0 4px; }
+.lab button.mg-danger { background: var(--ink); border-color: var(--ink); color: var(--bg); }
 body { margin: 0; }
 .lab { padding-top: 8px; }
 .lab h1 { margin-top: 0; }
 #where { word-break: break-all; }
+/* The library beside the player on a wide window, above it on a narrow one; out of the way once a take plays
+   (Hide the takes / Show the takes). */
+.tp { display: grid; grid-template-columns: 1fr; align-items: start; }
+.tp-lib { max-width: none; margin: 0; }
+.tp-main { min-width: 0; }
+.tp-bar { max-width: none; padding: 8px 16px 0; margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.tp-host { display: inline-flex; align-items: center; gap: 6px; }
+.tp-take { max-width: 980px; margin: 0 auto; padding: 0 16px 24px; }
+.tp-take .lab-cur { border-top: 0; }
+body.tp-lib-off .tp-lib { display: none; }
+@media (min-width: 1100px) {
+  .tp { grid-template-columns: minmax(300px, 360px) minmax(0, 1fr); }
+  .tp-lib { position: sticky; top: 0; max-height: 100vh; overflow: auto; border-right: 1px solid var(--border); padding: 12px 14px; box-sizing: border-box; }
+  .tp-lib .lab-lib { border: 0; background: none; padding: 0; margin: 0; }
+  .tp-lib .lab-takes { max-height: none; }
+  body.tp-lib-off .tp { grid-template-columns: minmax(0, 1fr); }
+}
 </style>
 </head>
 <body>
-<div class="lab">
+<div class="tp" id="tp">
+<aside class="tp-lib lab" id="tp-lib" aria-label="Takes">
   <section class="lab-lib" aria-labelledby="lib-h">
     <h1 id="lib-h">Takes</h1>
     <p>Every take the suite's pieces kept, from the suite library and the takes folders on this computer. Choose one to play it with its lanes; rate it, tag it, and share it as a .zip or as one HTML file anyone can open.</p>
@@ -69,6 +102,8 @@ body { margin: 0; }
       <button type="button" id="lib-open" hidden>Open the library folder…</button>
       <input id="lib-input" type="file" webkitdirectory multiple hidden>
       <button type="button" id="zip-open">Open a shared take (.zip)…</button>
+      <button type="button" id="midi-open">Play a MIDI file…</button>
+      <button type="button" id="mg-open" aria-controls="mg" aria-expanded="false">Manage the library…</button>
       <input id="zip-input" type="file" accept=".zip,application/zip" multiple hidden>
       <label class="lab-hint" id="lib-search-wrap" hidden>Find <input id="lib-q" type="search" placeholder="Sound, chords, date…" aria-describedby="lib-status"></label>
     </div>
@@ -81,6 +116,77 @@ body { margin: 0; }
     </div>
     <p class="lab-hint" id="lib-status" role="status"></p>
     <ul class="lab-takes" id="lib-list" aria-label="Takes in the library" hidden></ul>
+    <!-- Manage the library (page/manage.mjs, LIBRARY_SPEC §11): every item, many at once, and the trash. -->
+    <section class="mg" id="mg" aria-labelledby="mg-h" hidden>
+      <h2 id="mg-h" tabindex="-1">Manage the library</h2>
+      <p class="lab-hint">Everything the suite keeps, not only takes. Choose items, then tag, rate, rename or move them to the trash. Nothing in an item is rewritten: each change is kept beside it, and reaches your other devices with the library.</p>
+      <div class="row" role="group" aria-label="Show">
+        <button type="button" class="lab-chip" id="mg-shelf-lib" aria-pressed="true">The library</button>
+        <button type="button" class="lab-chip" id="mg-shelf-trash" aria-pressed="false">The trash</button>
+        <button type="button" id="mg-close">Back to the takes</button>
+      </div>
+      <div class="row">
+        <label class="lab-hint">Find <input id="mg-q" type="search" placeholder="Name, tag, piece, date…" aria-describedby="mg-status"></label>
+        <label class="lab-hint">Kind <select id="mg-kind"><option value="">every kind</option></select></label>
+      </div>
+      <div class="row">
+        <button type="button" class="lab-chip" id="mg-all">Choose all shown</button>
+        <span class="lab-hint" id="mg-count" aria-live="polite"></span>
+      </div>
+      <ul class="mg-list" id="mg-list" aria-label="Items" hidden></ul>
+      <div id="mg-edit">
+        <div class="row">
+          <label class="lab-hint">Tags <input id="mg-tags" type="search" placeholder="warm, bridge idea…"></label>
+          <button type="button" id="mg-tag-add" data-needs="any">Add to chosen</button>
+          <button type="button" id="mg-tag-remove" data-needs="any">Take off chosen</button>
+        </div>
+        <div class="row">
+          <label class="lab-hint">Rating <select id="mg-rating">
+            <option value="0">none</option><option value="1">1 star</option><option value="2">2 stars</option>
+            <option value="3">3 stars</option><option value="4">4 stars</option><option value="5">5 stars</option></select></label>
+          <button type="button" id="mg-rate" data-needs="any">Rate chosen</button>
+        </div>
+        <div class="row">
+          <label class="lab-hint">New name <input id="mg-title" type="text"></label>
+          <button type="button" id="mg-rename" data-needs="one">Rename</button>
+        </div>
+        <div class="row">
+          <button type="button" id="mg-trash" data-needs="any">Move chosen to the trash</button>
+          <span class="lab-hint">Still whole there, and you can put it back.</span>
+        </div>
+      </div>
+      <div id="mg-trash-acts" hidden>
+        <div class="row">
+          <button type="button" id="mg-restore" data-needs="any">Put chosen back</button>
+          <button type="button" id="mg-empty">Empty the trash…</button>
+          <span class="lab-hint">With nothing chosen, empties all of it.</span>
+        </div>
+        <div class="mg-confirm" id="mg-confirm" role="group" aria-labelledby="mg-confirm-q" hidden>
+          <p id="mg-confirm-q"></p>
+          <div class="row">
+            <button type="button" id="mg-keep">Keep them</button>
+            <button type="button" class="mg-danger" id="mg-remove">Remove for good</button>
+          </div>
+        </div>
+      </div>
+      <p class="lab-hint" id="mg-status" role="status"></p>
+    </section>
+    <div id="takes-need" class="row" hidden>
+      <p class="lab-hint" id="takes-why"></p>
+      <button type="button" id="takes-open">Open the takes folder…</button>
+      <button type="button" id="takes-reopen" hidden>Use the takes folder from last time</button>
+      <input id="takes-input" type="file" webkitdirectory multiple hidden>
+    </div>
+  </section>
+</aside>
+<div class="tp-main">
+  <div class="tp-bar lab" id="tp-bar" hidden>
+    <button type="button" id="tp-toggle" aria-controls="tp-lib" aria-expanded="true">Hide the takes</button>
+    <label class="lab-hint tp-host"><input type="checkbox" id="host-on" aria-describedby="host-out"> Play through the host (its mixer, its MIDI, its clock)</label>
+    <span class="lab-hint" id="host-out" role="status"></span>
+  </div>
+  <main class="vp" id="player" aria-live="polite"></main>
+  <section class="tp-take lab" id="tp-take" aria-label="This take" hidden>
     <section class="lab-cur" id="cur" aria-labelledby="cur-h" hidden>
       <h3 id="cur-h">Rate and tag this take</h3>
       <div class="row">
@@ -97,15 +203,13 @@ body { margin: 0; }
       <button type="button" id="share-zip">Share this take as .zip</button>
       <span class="lab-hint" id="share-out" role="status"></span>
     </div>
-    <div id="takes-need" class="row" hidden>
-      <p class="lab-hint" id="takes-why"></p>
-      <button type="button" id="takes-open">Open the takes folder…</button>
-      <button type="button" id="takes-reopen" hidden>Use the takes folder from last time</button>
-      <input id="takes-input" type="file" webkitdirectory multiple hidden>
+    <div class="row" id="add-row">
+      <button type="button" id="add-sound">Add a sound…</button>
+      <span class="lab-hint" id="add-out" role="status">A render of this take from your DAW, say: it plays as a lane beside the others, with its spectrogram.</span>
     </div>
   </section>
 </div>
-<main class="vp" id="player" aria-live="polite"></main>
+</div>
 <!-- player js -->
 </body>
 </html>

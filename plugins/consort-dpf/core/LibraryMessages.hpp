@@ -1,14 +1,29 @@
 /*
  * The suite library's messages, answered the same way by every DPF shell
- * (docs/LIBRARY_SPEC.md §7). The page can't reach the folder, so it asks:
+ * (docs/LIBRARY_SPEC.md §7 and §11). The page can't reach the folder, so it asks:
  *
- *   enkerliLibraryList  { kinds?, formats? }  → enkerliLibrary     { dir, items: [summary…] }
- *   enkerliLibraryLoad  { file }              → enkerliLibraryItem { file, text | error }
- *   enkerliLibrarySave  { file, text }        → enkerliLibrarySaved { file, ok, error? }
+ *   enkerliLibraryList       { kinds?, formats?, trash? }   → enkerliLibrary      { dir, items: [summary…] }
+ *   enkerliLibraryLoad       { file }                       → enkerliLibraryItem  { file, text | error }
+ *   enkerliLibrarySave       { file, text }                 → enkerliLibrarySaved { file, ok, error? }
+ *   enkerliLibraryChange     { items, title?, rating?,      → enkerliLibraryChanged { ok, items, file?, error? }
+ *                              addTags?, removeTags?,
+ *                              facets?, trash? }
+ *   enkerliLibraryEmptyTrash { items? }                     → enkerliLibraryEmptied { ok, items, takeFolders,
+ *                                                                                    takeFoldersInSystemTrash, kept, error? }
  *
- * A summary is the item's file, id, kind, format, title, savedAt, and app and
- * facets when it has them, without its payload; newest first. kinds and
- * formats, when given, keep only items of those kinds and formats. A save
+ * A summary is the item's file, id, kind, format, title, savedAt, and app,
+ * facets and tags when it has them, without its payload; newest first. It is
+ * the item *as it is now*: its change records applied (SuiteLibraryChanges.hpp),
+ * so it can also carry rating, trashed and trashedAt, and changedAt (the time of
+ * the last record that named it, which says which of two copies of a rating is newer). kinds and formats, when
+ * given, keep only items of those kinds and formats. A listing leaves out what
+ * is in the trash; { trash: true } lists only that. Emptied items are never
+ * listed.
+ *
+ * A change names items by id (the envelope's, not a file name) and writes one
+ * record for all of them: a bulk edit is one message. The page cannot remove
+ * anything with it; only enkerliLibraryEmptyTrash does, and only what is in
+ * the trash, so the page asks the musicker before it sends that one. A save
  * never replaces a file. The folder rules are SuiteLibrary.hpp's
  * (packages/library/native); this file adds only the JSON, with Json.hpp.
  *
@@ -19,7 +34,7 @@
 #define ENKERLI_LIBRARY_MESSAGES_HPP_INCLUDED
 
 #include "Json.hpp"
-#include "../../../packages/library/native/SuiteLibrary.hpp"
+#include "../../../packages/library/native/SuiteLibraryChanges.hpp"
 
 #include <algorithm>
 #include <functional>
@@ -32,31 +47,34 @@ namespace suitelib {
 /** Which items a listing keeps; an empty function keeps them all. */
 using Keep = std::function<bool(const Json& item)>;
 
-/** The folder's items as the page sees them: { dir, items }, newest first. */
-inline std::string listingJson(const Keep& keep = Keep())
+/** Which part of the library a listing shows: what is in it, or what is in its trash. */
+enum class Shelf { kLibrary, kTrash };
+
+/** The folder's items as the page sees them, as they are now: { dir, items }, newest first. */
+inline std::string listingJson(const Keep& keep = Keep(), Shelf shelf = Shelf::kLibrary)
 {
     struct Entry { std::string savedAt; Json summary; };
     std::vector<Entry> entries;
-    for (const std::string& file : listItemFiles())
+    for (CurrentItem& c : currentItems())
     {
-        std::string text, error;
-        if (! readItem(file, text, error))
-            continue;
-        bool ok = false;
-        const Json item = Json::parse(text.data(), text.size(), &ok);
-        if (! ok || item.text("envelope") != "enkerli-library-item")
+        const Json& item = c.item;
+        if (shelf == Shelf::kTrash ? ! isTrashed(item) : ! isShown(item))
             continue;
         if (keep && ! keep(item))
             continue;
         Json e = Json::object();
-        e.set("file", Json::string(file));
+        e.set("file", Json::string(c.file));
         e.set("id", Json::string(item.text("id")));
         e.set("kind", Json::string(item.text("kind")));
         e.set("format", Json::string(item.text("format")));
-        e.set("title", Json::string(item.text("title", file)));
+        e.set("title", Json::string(item.text("title", c.file)));
         e.set("savedAt", Json::string(item.text("savedAt")));
         if (item.get("app").isString()) e.set("app", item.get("app"));
         if (item.get("facets").isObject()) e.set("facets", item.get("facets"));
+        if (item.get("tags").isArray()) e.set("tags", item.get("tags"));
+        if (item.get("rating").isNumber()) e.set("rating", item.get("rating"));
+        if (isTrashed(item)) { e.set("trashed", Json::boolean(true)); e.set("trashedAt", item.get("trashedAt")); }
+        if (item.get("changedAt").isString()) e.set("changedAt", item.get("changedAt"));
         entries.push_back({ item.text("savedAt"), std::move(e) });
     }
     std::stable_sort(entries.begin(), entries.end(), [](const Entry& a, const Entry& b) { return a.savedAt > b.savedAt; });
@@ -111,13 +129,55 @@ inline std::string saveJson(const std::string& file, const std::string& text, bo
     return o.dump();
 }
 
-/** Answers enkerliLibraryList, enkerliLibraryLoad and enkerliLibrarySave; false for any other id. */
+/**
+ * Writes one change record for the items the page names; { ok, items, file?, error? }.
+ * The page's app id goes in the record as who made the change ("page" when it sends none).
+ */
+inline std::string changeJson(const Json& p)
+{
+    std::string error, file;
+    const std::vector<std::string> ids = stringsOf(p.get("items"));
+    Json edit = Json::object();
+    for (const char* k : { "title", "rating", "addTags", "removeTags", "facets", "trash" })
+        if (p.has(k)) edit.set(k, p.get(k));
+    const std::string app = p.text("app", "page");
+    const bool ok = ! p.has("remove") && changeItems(ids, edit, app, error, &file);
+    if (p.has("remove")) error = "only emptying the trash removes items";
+    Json o = Json::object();
+    o.set("ok", Json::boolean(ok));
+    o.set("items", jsonStrings(ids));
+    if (ok) o.set("file", Json::string(file));
+    else o.set("error", Json::string(error));
+    return o.dump();
+}
+
+/** Empties the trash (all of it, or the items named that are in it); what was removed and what was kept. */
+inline std::string emptyTrashJson(const Json& p)
+{
+    const EmptyReport r = emptyTrash(stringsOf(p.get("items")), p.text("app", "page"));
+    Json o = Json::object();
+    o.set("ok", Json::boolean(r.ok));
+    o.set("items", Json::number(r.items));
+    o.set("takeFolders", Json::number(r.takeFolders));
+    o.set("takeFoldersInSystemTrash", Json::number(r.takeFoldersInSystemTrash));
+    o.set("kept", jsonStrings(r.kept));
+    if (! r.ok) o.set("error", Json::string(r.error));
+    return o.dump();
+}
+
+/** Answers the enkerliLibrary* messages; false for any other id. */
 template <typename Shell>
 bool handleLibraryMessage(const std::string& id, const Json& p, Shell& shell)
 {
-    if (id == "enkerliLibraryList") { shell.emit("enkerliLibrary", listingJson(keepFromRequest(p))); return true; }
+    if (id == "enkerliLibraryList")
+    {
+        shell.emit("enkerliLibrary", listingJson(keepFromRequest(p), p.flag("trash", false) ? Shelf::kTrash : Shelf::kLibrary));
+        return true;
+    }
     if (id == "enkerliLibraryLoad") { shell.emit("enkerliLibraryItem", loadJson(p.text("file"))); return true; }
     if (id == "enkerliLibrarySave") { shell.emit("enkerliLibrarySaved", saveJson(p.text("file"), p.text("text"))); return true; }
+    if (id == "enkerliLibraryChange") { shell.emit("enkerliLibraryChanged", changeJson(p)); return true; }
+    if (id == "enkerliLibraryEmptyTrash") { shell.emit("enkerliLibraryEmptied", emptyTrashJson(p)); return true; }
     return false;
 }
 

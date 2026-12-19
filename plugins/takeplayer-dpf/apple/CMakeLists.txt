@@ -2,7 +2,7 @@
 # DPF's CLAP (the MIDI and the state, without DPF's UI), a window of our own (TakePlayerGlue.cpp on enkerli-dpf's glue,
 # plugins/TakePlayer/TakePlayerPageApple.mm), and clap-wrapper for the formats, as Consort's
 # apple/CMakeLists.txt does:
-#   macOS:  CLAP, VST3, AUv2 (a MIDI processor, aumi), and TakePlayer.app
+#   macOS:  CLAP, VST3, AUv2 (an instrument, aumu, with MIDI out), and TakePlayer.app
 #   iPadOS: the AUv3, in an app that is also a standalone Take Player (-G Xcode)
 #
 #   cmake -S apple -B build-mac -DCMAKE_BUILD_TYPE=Release && cmake --build build-mac --config Release
@@ -140,7 +140,7 @@ make_clapfirst_plugins(
     AUV2_MANUFACTURER_NAME "Enkerli"
     AUV2_MANUFACTURER_CODE "Enke"
     AUV2_SUBTYPE_CODE "TkPl"
-    AUV2_INSTRUMENT_TYPE "aumi"
+    AUV2_INSTRUMENT_TYPE "aumu"   # an instrument: the take's sound into the host, its notes on MIDI out
     STANDALONE_MACOS_ICON "${TAKEPLAYER_ICNS}"
     STANDALONE_WINDOW_SIZE "900x680"   # the page's own size (TakePlayerGlue.cpp)
     ${TAKEPLAYER_STANDALONE})
@@ -171,7 +171,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
         OUTPUT_NAME "TakePlayer"
         BUNDLE_IDENTIFIER "${TAKEPLAYER_BUNDLE_ID}"
         BUNDLE_VERSION ${PROJECT_VERSION}
-        AU_TYPE "aumi"
+        AU_TYPE "aumu"
         AU_SUBTYPE "TkPl"
         AU_MANUFACTURER "Enke"
         DEVELOPMENT_TEAM "${TAKEPLAYER_IOS_TEAM}"

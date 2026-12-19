@@ -182,6 +182,10 @@ merged: see BRIEF_INSTALLERS_LINUX_WINDOWS.md.
 
 ## 6. Docs
 
+Ideas not yet planned live in `docs/BACKLOG.md` (seven added 2026-12-14:
+grid pads, voicings, chord and scale libraries, setlists, prepared
+progressions, leadsheets as takes), each with a row in `docs/STATUS.md` §4.
+
 Plans in Claude Docs (Alex has the links): Retroactive takes, Playback,
 Rhythm, Melody, Rename, Orchestration, Performance, Security audit, and "The
 suite library: where it stands, piece by piece". In this repo:

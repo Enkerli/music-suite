@@ -49,8 +49,8 @@ protected:
     const char* getLabel() const override { return "TakePlayer"; }
     const char* getDescription() const override
     {
-        return "Finds the takes kept by the suite's pieces, plays them with their lanes, "
-               "rates and tags them, and shares them as a .zip or one HTML file.";
+        return "Finds the takes kept by the suite's pieces, plays them with their lanes (their sound and "
+               "notes into the host, on its clock), rates and tags them, and shares them as a .zip or one HTML file.";
     }
     const char* getMaker() const override { return "Enkerli"; }
     const char* getHomePage() const override { return "https://github.com/Enkerli/mtilt-suite"; }
@@ -81,18 +81,43 @@ protected:
         fCore.restoreSession(value);
     }
 
-    // MIDI passes through untouched; the iPad's silent output is cleared.
+    // The take into the host (core/HostPlayback.hpp): its sound on the stereo output, its MIDI merged in
+    // time order with what comes in, which passes through untouched.
     void run(const float**, float** outputs, const uint32_t frames, const MidiEvent* const in, const uint32_t inCount) override
     {
-       #if DISTRHO_PLUGIN_NUM_OUTPUTS > 0
-        for (uint32_t c = 0; c < DISTRHO_PLUGIN_NUM_OUTPUTS; ++c)
-            std::memset(outputs[c], 0, sizeof(float) * frames);
-       #else
-        (void)outputs; (void)frames;
-       #endif
-        for (uint32_t i = 0; i < inCount; ++i)
-            if (! writeMidiEvent(in[i]))
+        const TimePosition& tp = getTimePosition();
+        takeplayer::HostClock clock;
+        clock.valid = true;   // DPF always fills playing and frame; a host with no transport reports stopped
+        clock.playing = tp.playing;
+        clock.seconds = (double) tp.frame / getSampleRate();
+
+        uint32_t n = 0;
+        fCore.host().render(outputs[0], outputs[1], frames, getSampleRate(), clock,
+            [this, &n](const uint32_t at, const uint8_t* const bytes, const uint8_t size) {
+                if (n >= kMaxOut) return;
+                MidiEvent& e = fOut[n++];
+                e.frame = at;
+                e.size = size;
+                std::memcpy(e.data, bytes, size);
+                e.dataExt = nullptr;
+            });
+        // Hosts want MIDI out in time order: the two lists, merged (each is in order already).
+        uint32_t i = 0, k = 0;
+        while (i < inCount || k < n)
+        {
+            const bool takeFirst = k < n && (i >= inCount || fOut[k].frame < in[i].frame);
+            if (! writeMidiEvent(takeFirst ? fOut[k++] : in[i++]))
                 break;
+        }
+    }
+
+    // Where the sound is, for the page's cursor, when it changes (the page's thread, a few times a second).
+    void sendHostState()
+    {
+        std::string state = fCore.host().stateJson();
+        if (state == fLastState) return;
+        fLastState = state;
+        emit("takePlayerHostState", state);
     }
 
     // The window: a page while it's open.
@@ -129,7 +154,7 @@ protected:
         fCore.handleWire(msg, std::strlen(msg), *this);
     }
 
-    void pageIdle() override {}
+    void pageIdle() override { sendHostState(); }
 
     // What the core asks of the shell.
 
@@ -164,6 +189,9 @@ protected:
 
 private:
     takeplayer::TakePlayerCore fCore;
+    static constexpr uint32_t kMaxOut = 1024;   // the take's MIDI in one block (more than that in one block is dropped)
+    MidiEvent fOut[kMaxOut];
+    std::string fLastState;   // the page's thread
 
     std::mutex fPageMutex;
     std::unique_ptr<ConsortPage> fPage;

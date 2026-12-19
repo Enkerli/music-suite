@@ -78,6 +78,7 @@ struct Session
     struct Timed { long frame; uint8_t s, d1, d2; };
     std::vector<Timed> timed;
 
+    float peak = 0.0f;   // the loudest sample out since it was last reset
     /** Play `frames` in blocks of `block`, transport as given (nullptr: none). */
     void run(long frames, uint32_t block, bool playing, double bpm, int num, int den, double* songQuarters)
     {
@@ -107,13 +108,20 @@ struct Session
             OutEvents oe; oe.blockStart = frame; oe.sink = &out;
             clap_output_events_t outList { &oe, OutEvents::push };
 
+            // The stereo output, filled with a value no silence has, to see that every sample is written.
+            std::vector<float> L(n, 9.0f), R(n, 9.0f);
+            float* chans[2] = { L.data(), R.data() };
+            clap_audio_buffer_t ob {};
+            ob.data32 = chans; ob.channel_count = 2;
             clap_process_t pr {};
             pr.steady_time = frame; pr.frames_count = n;
+            pr.audio_outputs = &ob; pr.audio_outputs_count = 1;
             pr.transport = songQuarters ? &tr : nullptr;
             pr.in_events = &inList; pr.out_events = &outList;
             const clap_process_status st = p->process(p, &pr);
             CHECK(st != CLAP_PROCESS_ERROR, "process error");
             CHECK(oe.ordered, "output events not in time order");
+            for (uint32_t i = 0; i < n; ++i) peak = std::max(peak, std::max(std::fabs(L[i]), std::fabs(R[i])));
             pendingMidi.clear();
 
             frame += n; done += n;
@@ -197,15 +205,19 @@ int main(int argc, char** argv)
     std::printf("plugin: %s (%s) %s\n", d->name, d->id, d->version);
     CHECK(! std::strcmp(d->id, "com.enkerli.takeplayer"), "CLAP id");
     CHECK(! std::strcmp(d->name, "Take Player"), "its name");
-    bool noteEffect = false;
-    for (const char* const* f = d->features; f && *f; ++f) if (! std::strcmp(*f, CLAP_PLUGIN_FEATURE_NOTE_EFFECT)) noteEffect = true;
-    CHECK(noteEffect, "note-effect feature");
+    bool instrument = false;
+    for (const char* const* f = d->features; f && *f; ++f) if (! std::strcmp(*f, CLAP_PLUGIN_FEATURE_INSTRUMENT)) instrument = true;
+    CHECK(instrument, "an instrument: the take's sound goes into the host");
 
     Session s;
     s.p = factory->create_plugin(factory, &gHost, d->id);
     CHECK(s.p && s.p->init(s.p), "create and init");
     auto* np = (const clap_plugin_note_ports_t*) s.p->get_extension(s.p, CLAP_EXT_NOTE_PORTS);
     CHECK(np && np->count(s.p, true) == 1 && np->count(s.p, false) == 1, "one note port in, one out");
+    auto* ap = (const clap_plugin_audio_ports_t*) s.p->get_extension(s.p, CLAP_EXT_AUDIO_PORTS);
+    clap_audio_port_info_t api {};
+    CHECK(ap && ap->count(s.p, true) == 0 && ap->count(s.p, false) == 1 && ap->get(s.p, 0, false, &api) && api.channel_count == 2,
+          "no audio in, one stereo out");
     auto* st = (const clap_plugin_state_t*) s.p->get_extension(s.p, CLAP_EXT_STATE);
     CHECK(st != nullptr, "state extension");
 
@@ -251,7 +263,8 @@ int main(int argc, char** argv)
     CHECK(openNotes(s.out, "through") == 0, "nothing left sounding");
     s.timed.clear(); s.out.clear();
     s.run(4096, 512, false, 120.0, 4, 4, nullptr);
-    CHECK(s.out.empty(), "nothing of its own: it plays no MIDI yet");
+    CHECK(s.out.empty(), "with no take loaded: no MIDI of its own");
+    CHECK(s.peak == 0.0f, "and silence, every sample written (peak %g)", s.peak);
 
     // 2. The session: the take that was open comes back.
     std::puts("the open take is kept with the project");
