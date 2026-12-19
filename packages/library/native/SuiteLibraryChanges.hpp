@@ -30,8 +30,9 @@
  * this folds ASCII, the Latin-1 letters and Œ (enough for English and French,
  * the suite's two languages) and compares anything else as written.
  *
- * Needs SuiteLibrary.hpp and a Json with members() and remove(): the DPF
- * shells' Json.hpp is included unless one was included before this file.
+ * Needs SuiteLibrary.hpp and a Json with members() and remove(): a Json.hpp
+ * beside this file (the copy a JUCE plugin repo carries), else the DPF
+ * shells' one, unless one was included before this file.
  * Not for the audio thread: it reads and writes files.
  */
 #ifndef ENKERLI_SUITE_LIBRARY_CHANGES_HPP_INCLUDED
@@ -39,7 +40,11 @@
 
 #include "SuiteLibrary.hpp"
 #ifndef ENKERLI_JSON_HPP_INCLUDED
- #include "../../../plugins/consort-dpf/core/Json.hpp"
+ #if __has_include("Json.hpp")
+  #include "Json.hpp"   // a JUCE plugin repo's copy, beside this file in its Source/
+ #else
+  #include "../../../plugins/consort-dpf/core/Json.hpp"
+ #endif
 #endif
 
 #include <cctype>

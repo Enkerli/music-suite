@@ -261,8 +261,9 @@ Reading has the same shape (2026-12-13, branch `claude/suite-library-native`):
 Since 2026-12-19 a listing gives each item *as it is now*, with its change
 records applied (§11): its summary can carry `tags`, `rating`, `trashed` and
 `trashedAt`, and it leaves out what is in the trash. `{ trash: true }` lists
-only the trash. (DPF shells so far; the JUCE copies of the listing don't
-apply change records yet.)
+only the trash. The DPF shells and the JUCE plugins (through
+`SuiteLibraryJuce.h`, which also answers the change and empty messages for a
+page that wires them) give the same listing.
 
 The folder rules are one header for the whole suite,
 `packages/library/native/SuiteLibrary.hpp` (plain C++17, no framework, so a
@@ -946,10 +947,12 @@ folder.
 
 **Not done yet.** The takes listing
 (`enkerliTakesList`, §8.4) walks take folders and does not hide a take whose
-item is in the trash. The JUCE shells (MIDIcurator, Progression Studio) and
-Vane list items without applying records, so they still show what is in the
-trash until their copies are brought up to date (`SuiteLibraryJuce.h`
-needs the same listing). The Take Player has only been driven by a
+item is in the trash. The JUCE plugins with pages (MIDIcurator,
+Progression Studio) list items as they are now since 2026-12-19, through
+their copies of `SuiteLibraryJuce.h`, `SuiteLibraryChanges.hpp` and
+`Json.hpp`; their editors don't wire `enkerliLibraryChange` or
+`enkerliLibraryEmptyTrash`, because their pages send neither. Vane and RND
+Companion only write items, so there is nothing for them to apply. The Take Player has only been driven by a
 headless browser behind a pretend shell (`plugins/takeplayer-dpf/page/smoke.mjs`), never in a host
 or on an iPad. The iPad apps mirror `items/` only until they are
 rebuilt with this header. A take's folder doesn't sync yet (§9), so emptying
