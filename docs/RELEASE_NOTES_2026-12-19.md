@@ -285,6 +285,23 @@ stay open. Their work lives on in mtilt-suite and the plugin repos.
 
 ## Where the suite stands
 
+### Rebuilt on Alex's Mac, 19 December
+
+All 13 public pieces built for Mac and iPad from `main`, with no build failure
+caused by this week's merges. Three build-side problems came up and were fixed:
+stale link-time-optimisation folders broke the Vane, Cushion and Frankensax
+links (a clean rebuild fixed them); a Frankensax take test expected a plain Vane
+title (Vane PR 36); and `mac-install` looked for Consort.app and GloriArp.app in
+the old `music-suite` folder (enkerli-juce PR 17). Installing on the iPad waits
+on Alex unlocking it. Nothing has been listened to yet.
+
+A few branches still hold commits that aren't on `main`: mtilt-suite
+`claude/choices-to-library` (6, choice records for Consort, GloriArp, MIDIcurator
+and ProgGenie) and `claude/peaceful-noether-8ox1xv` (2, Consort as a workspace),
+and twirl-dpf `claude/project-thread-x0niq9` (1, Twirl's Apple glue). The first
+two may be earlier copies of work that merged as PRs 148 and 137; worth checking
+before deleting or merging them.
+
 ### Solid
 
 - **Everything is on `main`.** The library, playback and Keep branches that had
